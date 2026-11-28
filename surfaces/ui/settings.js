@@ -184,6 +184,7 @@ function draw() {
   seg("power-profile", [["ac", "Plugged in"], ["battery", "On battery"]], powerProfile, (which) => { powerProfile = which; draw(); });
   const tm = pw[powerProfile] || {};
   const setTime = (key) => (v) => save({ power: { [powerProfile]: { ...tm, [key]: v * 60 } } });
+  slider("power-display", Math.round((tm.display || 0) / 60), mins, setTime("display"));
   slider("power-dim", Math.round((tm.dim || 0) / 60), mins, setTime("dim"));
   slider("power-dimto", pw.dimTo, (v) => `${v}%`, (v) => save({ power: { dimTo: v } }));
   slider("power-lock", Math.round((tm.lock || 0) / 60), mins, setTime("lock"));
@@ -194,10 +195,11 @@ function draw() {
   for (const which of ["ac", "battery", "docked"]) {
     seg(`lid-${which}`, LID, lid[which] || (which === "docked" ? "nothing" : "suspend"), (v) => save({ power: { lid: { ...lid, [which]: v } } }));
   }
-  for (const id of ["power-dim", "power-dimto", "power-lock", "power-off", "power-suspend"]) $(id).disabled = !pw.managed;
+  for (const id of ["power-display", "power-dim", "power-dimto", "power-lock", "power-off", "power-suspend"]) $(id).disabled = !pw.managed;
   if (bridge && $("power").classList.contains("on")) powerNote();
   drawNotifications();
   drawClipboard();
+  drawDisplay();
   drawActivity();
   drawLocation();
 
@@ -2037,6 +2039,45 @@ async function drawSealed() {
   }));
 }
 
+// ---------------------------------------------------------------- the desktop display (deskclock.py)
+
+/** Settings, Desktop display: its picture, the clock's face and color, and what shows with it. */
+let displayStamp = Date.now();
+function drawDisplay() {
+  const d = cfg.display || {};
+  const put = (change) => save({ display: { ...d, ...change } });
+  $("dp-preview").src = `talaris-ui://wallpaper/?display=1&t=${displayStamp}`;
+  $("dp-name").textContent = d.picture ? d.picture.split("/").pop() : "The wallpaper";
+  $("dp-default").style.display = d.picture ? "" : "none";
+  slider("dp-dim", d.dim ?? 35, (v) => `${v}%`, (dim) => put({ dim }));
+  slider("dp-blur", d.blur ?? 0, (v) => (Number(v) ? `${v}px` : "None"), (blur) => put({ blur }));
+  seg("dp-face", [["digital", "Digital"], ["analog", "Analog"]], d.face || "digital", (face) => put({ face }));
+  $("dp-seconds").classList.toggle("on", !!d.seconds);
+  $("dp-blink").classList.toggle("on", !!d.blink);
+  $("dp-date").classList.toggle("on", d.date !== false);
+  needs(["dp-blink"], (d.face || "digital") === "digital");
+  // The clock's color: white (its own), the accent, or one of your own.
+  const accent = (cfg.theme || {}).accent || "";
+  const which = !d.color ? "white" : d.color === accent ? "accent" : "own";
+  seg("dp-color", [["white", "White"], ["accent", "Accent"], ["own", "Own"]], which, (v) => put({ color: v === "white" ? "" : v === "accent" ? accent : (d.color || accent) }));
+  $("dp-hex").style.display = which === "own" ? "" : "none";
+  if (document.activeElement !== $("dp-hex")) $("dp-hex").value = d.color || "";
+  seg("dp-weather", [["off", "Off"], ["today", "Today"], ["days", "Five days"]], d.weather || "today", (weather) => put({ weather }));
+  slider("dp-events", d.events ?? 3, (v) => (Number(v) ? `${v}` : "None"), (events) => put({ events }));
+}
+for (const [id, key] of [["dp-seconds", "seconds"], ["dp-blink", "blink"], ["dp-date", "date"]]) {
+  $(id).addEventListener("click", () => { const d = cfg.display || {}; save({ display: { ...d, [key]: key === "date" ? d.date === false : !d[key] } }); });
+}
+$("dp-hex").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const v = $("dp-hex").value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) save({ display: { ...(cfg.display || {}), color: v } });
+  else say("A color is like #ffffff", true); // look: an example, in words
+});
+$("dp-choose").addEventListener("click", () => bridge && bridge.chooseDisplayPicture());
+$("dp-default").addEventListener("click", () => save({ display: { ...(cfg.display || {}), picture: "" } }));
+$("dp-show").addEventListener("click", () => bridge && bridge.showDisplay());
+
 function drawRevive() {
   if (!reviving) { $("revive").replaceChildren(); return; }
   const key = el("input", { spellcheck: "false", autocomplete: "off", placeholder: "Its recovery key" });
@@ -2453,6 +2494,14 @@ Surface.connect({
     if (going) going.onfinish = () => bridge.left(); else bridge.left();
   });
   // Only the wallpaper on show is redrawn by a change to it; another scope's answer is for its own showing.
+  b.displayPicked.connect((text) => {
+    const r = JSON.parse(text);
+    if (r.error) { say(r.error, true); return; }
+    if (!r.changed) return;
+    displayStamp = Date.now();
+    bridge.config((t) => { cfg = JSON.parse(t).config; draw(); });
+    say("Saved");
+  });
   b.wallpaperChanged.connect((text) => { const w = JSON.parse(text); if ((w.scope || "") === (wallScope || "")) drawWallpaper({ ...w, changed: !w.error }); });
   b.panel.connect((text) => onRadio(JSON.parse(text)));
   b.accountsChanged.connect(() => { if ($("accounts").classList.contains("on")) drawAccounts(); });

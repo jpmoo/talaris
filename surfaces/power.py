@@ -108,6 +108,9 @@ def _file(p: dict, plugged: bool) -> str:
             lines.extend(["", "listener {", f"    timeout = {seconds}", f"    on-timeout = {on}"]
                          + ([f"    on-resume = {back}"] if back else []) + ["}"])
 
+    # The desktop display first (deskclock.py), if Settings, Power gives it a time: a clock over a picture, put away
+    # again by whatever wakes the machine — unless it was opened by hand, which only a key or a touch puts away.
+    listener(int(t.get("display", 0)), f"{TALARIS} --display idle", f"{TALARIS} --display back")
     # Dimmed by brightnessctl, which saves the level and puts it back.
     listener(int(t.get("dim", 0)), f"brightnessctl -s set {int(p.get('dimTo', 20))}%", "brightnessctl -r")
     listener(int(t.get("lock", 0)), "loginctl lock-session")

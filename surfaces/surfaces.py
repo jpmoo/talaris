@@ -71,6 +71,7 @@ from archive_panel import Archive
 from review_panel import Review
 from webapps import WebApps
 from desk import Desk
+from deskclock import DeskClock
 from notifications import Notifications
 import clipboard
 from clipboard import Clipboard
@@ -142,6 +143,8 @@ CLIP_KEYS = "SUPER, V"
 #: Every bar panel by a key of its own, as Canvas (C), Notes (W), New (N) and Glance (G) were (UX-AUDIT 2.7): Super+Shift
 #: and a letter, said in each button's tip and on the Keys page. Calendar is K, its L being the Library's. The names
 #: are the CLI's (`--tasks`…).
+#: The desktop display, by hand (deskclock.py).
+DISPLAY_KEYS = "SUPER SHIFT, D"
 PANEL_KEYS = (("tasks", "SUPER SHIFT, T", "Tasks"), ("people", "SUPER SHIFT, P", "People"), ("files", "SUPER SHIFT, L", "The Library"),
               ("calendar", "SUPER SHIFT, K", "The calendar"), ("review", "SUPER SHIFT, R", "The weekly review"))
 #: What Super+Alt was once bound to — the project jump, its letters, the old way
@@ -216,6 +219,10 @@ class Files(QWebEngineUrlSchemeHandler):
             project = QUrlQuery(url).queryItemValue("project")
             config = getattr(self.parent(), "config", None)
             path = wallpaper.for_project(config, project)["path"] if project and config else wallpaper_current()["path"]
+            # `?display=1`: the desktop display's own picture (deskclock.py), kept among the wallpapers; else the wallpaper.
+            own = str(((config or {}).get("display") or {}).get("picture") or "") if QUrlQuery(url).queryItemValue("display") else ""
+            if own and os.path.isfile(own):
+                path = own
             if not path or not os.path.isfile(path):
                 job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
                 return
@@ -366,6 +373,8 @@ class Desktop(QObject):
         self.location.changed.connect(lambda: self.bar.bridge.state.emit(json.dumps(self.bar.describe())))
         self.location.forecast_ready.connect(self.bar.popup.bridge.panel.emit)
         self.location.calendar_weather.connect(lambda text: self.calendar.bridge.weather.emit(text) if getattr(self, "calendar", None) else None)
+        # The desktop display: a clock over a picture, by hand or after a while idle (deskclock.py).
+        self.deskclock = DeskClock(profile, self)
         self.location.changed.connect(lambda: self.settings.up and self.settings.bridge.state.emit(json.dumps(self.settings.describe())))
         # The canvas and the writing surface: panels from the bar, as the rest.
         self.workspaces = {name: Workspace(name, profile, self) for name in ("canvas", "writing")}
@@ -819,6 +828,7 @@ class Desktop(QObject):
             hypr.unbind("SUPER SHIFT, M")
         hypr.bind("SUPER SHIFT, N", f"{LAUNCHER} --new")
         hypr.bind("SUPER SHIFT, G", f"{LAUNCHER} --glance")
+        hypr.bind(DISPLAY_KEYS, f"{LAUNCHER} --display")
         for name, keys, _ in PANEL_KEYS:
             hypr.bind(keys, f"{LAUNCHER} --{name}")
         hypr.bind(CLIP_KEYS, f"{LAUNCHER} --popup clipboard")
@@ -857,7 +867,7 @@ class Desktop(QObject):
         os._exit(code)
 
     def unbind(self) -> None:
-        for keys in ("SUPER SHIFT, C", "SUPER SHIFT, W", PROJECTS_KEYS, FILE_ALL_KEYS, HIDE_KEYS, SEND_KEYS, SEND_FOLLOW_KEYS, "SUPER SHIFT, M", "SUPER SHIFT, N", "SUPER SHIFT, G", *(k for _, k, _ in PANEL_KEYS), CLIP_KEYS, SHOT_KEYS, ", switch:on:Lid Switch",
+        for keys in ("SUPER SHIFT, C", "SUPER SHIFT, W", PROJECTS_KEYS, FILE_ALL_KEYS, HIDE_KEYS, SEND_KEYS, SEND_FOLLOW_KEYS, "SUPER SHIFT, M", "SUPER SHIFT, N", "SUPER SHIFT, G", DISPLAY_KEYS, *(k for _, k, _ in PANEL_KEYS), CLIP_KEYS, SHOT_KEYS, ", switch:on:Lid Switch",
                      ", switch:off:Lid Switch", self.config["launcher"]["keys"]):
             hypr.unbind(keys)
         self.osd.unbind()
@@ -936,6 +946,8 @@ class Desktop(QObject):
             self.corners.apply()
             self.rotation.apply()
             self.displays.apply()
+        if after.get("display") != before.get("display"):
+            self.deskclock.configured()
         if after.get("clipboard") != before.get("clipboard"):
             self.clipboard.apply()
             if after.get("clipboard", {}).get("keep") != before.get("clipboard", {}).get("keep"):
@@ -1424,6 +1436,9 @@ class Desktop(QObject):
                 self.archive.toggle()
             elif verb == "review":
                 self.review.toggle()
+            elif verb == "display":
+                # By hand (a key, the power menu): up or away. From hypridle (power.py): "idle", and "back" on waking.
+                {"idle": self.deskclock.idle, "back": self.deskclock.back}.get(arg, self.deskclock.toggle)()
             elif verb == "review-remind":
                 self.review.look(now=True)
             elif verb == "new":
@@ -1503,6 +1518,8 @@ def main() -> int:
         return send("files")
     if args[:1] == ["--glance"]:
         return send("glance")
+    if args[:1] == ["--display"]:
+        return send(f"display {args[1] if len(args) > 1 else ''}".strip())
     if args[:1] == ["--app"] and len(args) == 2:
         return send(f"app {args[1]}")
     if args[:1] == ["--archive"]:

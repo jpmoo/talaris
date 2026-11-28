@@ -101,7 +101,7 @@ input[type="range"] { width: 200px; }
 /* A setting that only matters when another is on: dimmed, and not to be changed, while that one is off. */
 .row.needs-off { opacity: var(--disabled); pointer-events: none; }
 .row.needs-off .switch, .row.needs-off .seg button { cursor: default; }
-#wall-preview { width: 128px; height: 80px; object-fit: cover; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--desk); }
+#wall-preview, #dp-preview { width: 128px; height: 80px; object-fit: cover; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--desk); }
 #wall-name { word-break: break-all; }
 #wall-colors { display: flex; gap: 6px; }
 #wall-colors button { width: 26px; height: 26px; border-radius: var(--radius-control); border: 1px solid var(--line); padding: 0; cursor: pointer; }
@@ -291,6 +291,7 @@ footer #msg.err, .note.err { color: var(--danger); }
     <!-- The pages in a few groups: how the desktop looks and works, what it connects to, the machine, what is kept, and what adds to it. -->
     <span class="group">Desktop</span>
     <button data-page="look">Look and feel</button>
+    <button data-page="display-page">Desktop display</button>
     <button data-page="bar-page">Bar</button>
     <button data-page="dock-page">Dock</button>
     <button data-page="drawers">Panels</button>
@@ -342,6 +343,23 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div class="row"><span class="name">Canvas<small>What you type in notes and shapes</small></span><span class="what"><span class="seg" id="text-canvas"></span></span></div>
       <h3>Typeface</h3>
       <div class="faces" id="faces"></div>
+    </section>
+    <section id="display-page">
+      <p class="note">The whole screen as a clock, over a picture: from the power menu, Super+Shift+D, or by itself after a while idle (Power). A key or a touch puts it away.</p>
+      <div class="row"><span class="name">See it</span><span class="what"><button class="t-btn" id="dp-show">Show it now</button></span></div>
+      <h3>Picture</h3>
+      <div class="row"><span class="name">Picture<small id="dp-name"></small></span><span class="what"><img id="dp-preview" alt=""><button class="t-btn" id="dp-default">Use the wallpaper</button><button class="t-btn" id="dp-choose">Choose…</button></span></div>
+      <div class="row"><span class="name">Dim</span><span class="what"><input type="range" id="dp-dim" min="0" max="90" step="5"><span class="n" id="dp-dim-n"></span></span></div>
+      <div class="row"><span class="name">Blur</span><span class="what"><input type="range" id="dp-blur" min="0" max="40" step="2"><span class="n" id="dp-blur-n"></span></span></div>
+      <h3>Clock</h3>
+      <div class="row"><span class="name">Face</span><span class="what"><span class="seg" id="dp-face"></span></span></div>
+      <div class="row"><span class="name">Seconds</span><span class="what"><button class="switch" id="dp-seconds"></button></span></div>
+      <div class="row"><span class="name">Blinking colon<small>The digital clock's, once a second</small></span><span class="what"><button class="switch" id="dp-blink"></button></span></div>
+      <div class="row"><span class="name">Date</span><span class="what"><button class="switch" id="dp-date"></button></span></div>
+      <div class="row"><span class="name">Color<small>Of the clock and its words</small></span><span class="what"><span class="seg" id="dp-color"></span><input id="dp-hex" class="hex" spellcheck="false" maxlength="7" placeholder="#ffffff" aria-label="The clock's color as #rrggbb"></span></div>
+      <h3>With it</h3>
+      <div class="row"><span class="name">Weather<small>From Location, where you are</small></span><span class="what"><span class="seg" id="dp-weather"></span></span></div>
+      <div class="row"><span class="name">Coming up<small>Events from your calendars</small></span><span class="what"><input type="range" id="dp-events" min="0" max="8"><span class="n" id="dp-events-n"></span></span></div>
     </section>
     <section id="bar-page">
       <h2>Bar</h2>
@@ -468,6 +486,7 @@ footer #msg.err, .note.err { color: var(--danger); }
       <p class="note" id="power-note"></p>
       <h3>When idle</h3>
       <div class="row"><span class="name">Times for<small id="power-now"></small></span><span class="what"><span class="seg" id="power-profile"></span></span></div>
+      <div class="row"><span class="name">Desktop display<small>The clock over a picture, before the dimming</small></span><span class="what"><input type="range" id="power-display" min="0" max="30"><span class="n" id="power-display-n"></span></span></div>
       <div class="row"><span class="name">Dim the screen</span><span class="what"><input type="range" id="power-dim" min="0" max="30"><span class="n" id="power-dim-n"></span></span></div>
       <div class="row"><span class="name">Dim to</span><span class="what"><input type="range" id="power-dimto" min="5" max="60" step="5"><span class="n" id="power-dimto-n"></span></span></div>
       <div class="row"><span class="name">Lock</span><span class="what"><input type="range" id="power-lock" min="0" max="60"><span class="n" id="power-lock-n"></span></span></div>

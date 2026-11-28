@@ -126,8 +126,9 @@ DEFAULTS = {
     # and embedding model it uses — Morgan's, unless chosen otherwise.
     "meaning": {"on": False, "url": "", "model": ""},
     "power": {"managed": False, "dimTo": 20,
-              "ac": {"dim": 0, "lock": 600, "screenOff": 900, "suspend": 0},
-              "battery": {"dim": 120, "lock": 300, "screenOff": 420, "suspend": 1200},
+              # display: the desktop display (deskclock.py) shown after this long idle, before the dimming; 0 never.
+              "ac": {"display": 0, "dim": 0, "lock": 600, "screenOff": 900, "suspend": 0},
+              "battery": {"display": 0, "dim": 120, "lock": 300, "screenOff": 420, "suspend": 1200},
               "lid": {"ac": "suspend", "battery": "suspend", "docked": "nothing"}},
     # The space between the windows and whatever is round them — the bar, the
     # dock, the screen's edge — the same on every side.
@@ -138,6 +139,12 @@ DEFAULTS = {
     # solid: window classes always drawn solid, whatever Hyprland does to windows not in use.
     # Each project its own desktop ("own"), or all of them on one ("one": DESIGN, *One desktop*).
     "projects": {"desktops": "own"},
+    # The desktop display (deskclock.py): a clock over a picture, with the weather and what is coming up.
+    # picture: "" for the wallpaper, or a picture kept among the wallpapers; dim and blur over it (%, px).
+    # face: "digital" or "analog"; seconds; blink (the digital clock's colon); date; color: "" for the text's own.
+    # weather: "off", "today" or "days" (five); events: how many coming up (0 for none).
+    "display": {"picture": "", "dim": 35, "blur": 0, "face": "digital", "seconds": False, "blink": True, "date": True,
+                "color": "", "weather": "today", "events": 3},
     "windows": {"gap": 10, "between": 10, "outline": "focus", "border": 2, "motion": "pop", "speed": "normal", "solid": [], "tiling": "tiles", "tilingIn": {}},
     # A pulled drawer files itself after this long with no input. Idle, not a
     # deadline: a fixed timeout fired mid-scroll in the spike.

@@ -349,6 +349,9 @@ class BarBridge(Bridge):
         self.owner.desktop.bar.close_popup()
         if verb == "settings":
             self.owner.desktop.settings.open()
+        elif verb == "display":
+            # The desktop display (deskclock.py), until a key or a touch puts it away.
+            self.owner.desktop.deskclock.open()
         elif verb == "taskmanager":
             # The task manager installed (apps.task_manager): brought here, gone to or started, as the launcher would.
             found = task_manager()

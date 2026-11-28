@@ -168,8 +168,14 @@ def _checked(c: dict) -> str:
         return "The bar is a strip or floating, its margins up to 40 pixels"
     pw = c["power"]
     if not isinstance(pw.get("managed"), bool) or not 1 <= int(pw.get("dimTo", 20)) <= 100 \
-            or any(not 0 <= int(pw.get(s, {}).get(k, 0)) <= 7200 for s in ("ac", "battery") for k in ("dim", "lock", "screenOff", "suspend")):
+            or any(not 0 <= int(pw.get(s, {}).get(k, 0)) <= 7200 for s in ("ac", "battery") for k in ("display", "dim", "lock", "screenOff", "suspend")):
         return "Not a power setting"
+    dp = c.get("display", {})
+    if dp.get("face") not in ("digital", "analog") or dp.get("weather") not in ("off", "today", "days") \
+            or not all(isinstance(dp.get(k), bool) for k in ("seconds", "blink", "date")) \
+            or not 0 <= int(dp.get("dim", 0)) <= 90 or not 0 <= int(dp.get("blur", 0)) <= 40 or not 0 <= int(dp.get("events", 0)) <= 8 \
+            or not (dp.get("color", "") == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", str(dp.get("color")))) or not isinstance(dp.get("picture", ""), str):
+        return "Not a desktop display setting"
     if any(v not in LID_ACTIONS for v in pw.get("lid", {}).values()):
         return "The lid suspends, locks, turns the screen off or does nothing"
     if not (2 <= int(c["touch"]["thick"]) <= 30 and 10 <= int(c["touch"]["length"]) <= 100):
@@ -417,6 +423,8 @@ class SettingsBridge(Bridge):
 
     #: Pushed to the page: the wallpaper changed — `{path, fit, error}`.
     wallpaperChanged = Signal(str)
+    #: Pushed to the page: a picture chosen for the desktop display — `{error, changed}`.
+    displayPicked = Signal(str)
     #: Pushed to the page: Wi-Fi's or Bluetooth's state after a read or a change, `{kind, state, error}`.
     panel = Signal(str)
 
@@ -463,6 +471,16 @@ class SettingsBridge(Bridge):
         """A project's own wallpaper given up: it shows the default again."""
         error = self.owner.desktop.set_wallpaper(scope, clear=True) if scope else ""
         self.wallpaperChanged.emit(json.dumps({**self.owner.wallpapers(scope), "error": error}))
+
+    @Slot()
+    def chooseDisplayPicture(self) -> None:  # noqa: N802 — called from the page by this name
+        """The desktop display's own picture (deskclock.py), from the desktop's chooser."""
+        self.owner.choose_display_picture()
+
+    @Slot()
+    def showDisplay(self) -> None:  # noqa: N802 — called from the page by this name
+        """The desktop display, now: to see what the settings look like."""
+        self.owner.desktop.deskclock.open()
 
     #: Pushed to the page: the accounts changed (one was added in its window, say).
     accountsChanged = Signal()
@@ -721,6 +739,25 @@ class Settings(Overlay):
         self.step_aside()
         wallpaper.pick(self, os.path.dirname(now["path"]), chosen)
 
+    def choose_display_picture(self) -> None:
+        """
+        A picture for the desktop display, kept among the wallpapers (wallpaper.keep) so it is there whatever becomes
+        of the original, and saved as Settings saves anything; the page hears it as any change (`displayPicked`).
+        """
+        if getattr(self, "_chooser", None):
+            return
+        now = self.desktop.config.get("display", {}).get("picture") or wallpaper.current()["path"]
+
+        def chosen(path: str) -> None:
+            self._chooser = None
+            self.come_back()
+            error = self.apply({"display": {"picture": wallpaper.keep(path)}}) if path else ""
+            self.bridge.displayPicked.emit(json.dumps({"error": error, "changed": bool(path) and not error}))
+
+        self._chooser = True
+        self.step_aside()
+        wallpaper.pick(self, os.path.dirname(now) if now else "", chosen)
+
     def choose_path(self, kind: str) -> None:
         if getattr(self, "_chooser", None):
             return
@@ -760,7 +797,7 @@ class Settings(Overlay):
         """Take a whole configuration, check it, keep it, and make the screen match it."""
         before = self.desktop.config
         after = copy.deepcopy(before)
-        for key in ("theme", "bar", "dock", "launcher", "overlays", "calendar", "windows", "clock", "panels", "touch", "text", "power", "data", "notifications", "clipboard", "screen", "activity", "meaning", "shown", "location", "projects"):
+        for key in ("theme", "bar", "dock", "launcher", "overlays", "calendar", "windows", "clock", "panels", "touch", "text", "power", "data", "notifications", "clipboard", "screen", "activity", "meaning", "shown", "location", "projects", "display"):
             after.setdefault(key, copy.deepcopy(DEFAULTS.get(key, {})))
             after[key].update(wanted.get(key, {}))
         if "idleSeconds" in wanted:

@@ -1,0 +1,181 @@
+<!doctype html>
+<!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (c) 2026 Jeff Moore
+
+The desktop display (deskclock.py): a clock over a picture, and the weather and what is coming up if Settings,
+Desktop display says. Any key, click or touch puts it away.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Talaris desktop display</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+html, body { height: 100%; margin: 0; overflow: hidden; background: black; cursor: none; user-select: none; }
+/* The picture, blurred as asked; scaled a little so a blur's soft edge falls off the screen. */
+#pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(var(--grow, 1)); filter: blur(var(--blur, 0px)); }
+#veil { position: absolute; inset: 0; background: color-mix(in srgb, black var(--dim, 35%), transparent); }
+#dial { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh;
+  color: var(--clock, white); text-shadow: 0 0 2.4vh color-mix(in srgb, black 55%, transparent); padding: 4vh 4vw; box-sizing: border-box; }
+#dial.with-more { justify-content: flex-start; padding-top: 9vh; }
+
+/* Digital: hours and minutes large, seconds smaller beside them, the colon that may blink. */
+#digital { display: flex; align-items: baseline; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
+#digital .hm { font-size: 19vw; font-weight: 400; } /* look: a clock face sized to the screen, not text */
+#digital .colon { transition: opacity 120ms; }
+#digital .colon.off { opacity: 0.15; }
+#digital .sec { font-size: 6vw; margin-left: 1.2vw; opacity: 0.8; } /* look: a clock face sized to the screen, not text */
+#digital .ampm { font-size: 3vw; margin-left: 1vw; letter-spacing: 0.1em; opacity: 0.8; } /* look: a clock face sized to the screen, not text */
+#dial.with-more #digital .hm { font-size: 15vw; } /* look: a clock face sized to the screen, not text */
+
+/* Analog: a ring of marks and three hands, sized to the shorter side. */
+#analog { width: min(62vh, 62vw); height: min(62vh, 62vw); filter: drop-shadow(0 0 1.2vh color-mix(in srgb, black 55%, transparent)); }
+#dial.with-more #analog { width: min(46vh, 46vw); height: min(46vh, 46vw); }
+#analog line { stroke: currentColor; stroke-linecap: round; }
+#analog .tick { stroke-width: 1; opacity: 0.55; }
+#analog .tick.hour { stroke-width: 2.6; opacity: 0.95; }
+#analog .h { stroke-width: 6; }
+#analog .m { stroke-width: 4; }
+#analog .s { stroke: var(--accent); stroke-width: 1.6; }
+#analog .hub { fill: currentColor; }
+
+#date { font-size: 3.2vw; letter-spacing: 0.04em; opacity: 0.92; } /* look: a clock face sized to the screen, not text */
+
+/* The weather and what is coming up: side by side under the clock, on a quiet glass. */
+#more { display: flex; gap: 3vw; align-items: stretch; justify-content: center; margin-top: 3vh; max-width: 92vw; }
+#more:empty { display: none; }
+.glass { background: color-mix(in srgb, black 28%, transparent); border-radius: var(--radius-panel); padding: 1.8vh 2vw; min-width: 0; }
+.wx-today { display: flex; align-items: center; gap: 1.6vw; }
+.wx-today .ic { width: 7vh; height: 7vh; }
+.wx-today .t { font-size: 5.4vh; font-variant-numeric: tabular-nums; } /* look: a clock face sized to the screen, not text */
+.wx-today .s { display: flex; flex-direction: column; gap: 0.6vh; font-size: 2.4vh; opacity: 0.9; } /* look: a clock face sized to the screen, not text */
+.wx-days { display: flex; gap: 2.4vw; }
+.wx-day { display: flex; flex-direction: column; align-items: center; gap: 0.8vh; font-size: 2.3vh; font-variant-numeric: tabular-nums; } /* look: a clock face sized to the screen, not text */
+.wx-day .ic { width: 5vh; height: 5vh; }
+.wx-day .lo, .wx-today .lo { opacity: 0.6; margin-left: 0.5vw; }
+.ev { display: flex; flex-direction: column; gap: 1.1vh; font-size: 2.4vh; max-width: 46vw; } /* look: a clock face sized to the screen, not text */
+.ev .row { display: flex; align-items: baseline; gap: 1vw; min-width: 0; }
+.ev .dot { width: 1.1vh; height: 1.1vh; border-radius: 50%; flex: none; background: var(--c, var(--accent)); align-self: center; }
+.ev .when { opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ev .none, .wx-note { opacity: 0.7; }
+</style>
+</head>
+<body>
+<img id="pic" alt="">
+<div id="veil"></div>
+<div id="dial">
+  <div id="digital" style="display:none"><span class="hm"><span id="hh"></span><span class="colon" id="colon">:</span><span id="mm"></span></span><span class="sec" id="ss"></span><span class="ampm" id="ampm"></span></div>
+  <svg id="analog" viewBox="0 0 200 200" style="display:none"><g id="ticks"></g><line class="h" id="hand-h" x1="100" y1="100" x2="100" y2="52"/><line class="m" id="hand-m" x1="100" y1="100" x2="100" y2="30"/><line class="s" id="hand-s" x1="100" y1="112" x2="100" y2="22"/><circle class="hub" cx="100" cy="100" r="4.5"/></svg>
+  <div id="date"></div>
+  <div id="more"></div>
+</div>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<script src="surface.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let s = { display: {}, clock: {} };
+let bridge = null;
+let pictureAt = -1;
+
+// Any key, click or touch: away. (It holds the keyboard while it is up, so the key goes nowhere else.)
+for (const type of ["keydown", "pointerdown"]) addEventListener(type, (e) => { e.preventDefault(); if (bridge && s.up) bridge.away(); }, { capture: true });
+
+// The analog face's marks: sixty, every fifth a longer one.
+$("ticks").innerHTML = Array.from({ length: 60 }, (_, i) => {
+  const a = (i * 6 * Math.PI) / 180, long = i % 5 === 0, r1 = long ? 84 : 89, r2 = 94;
+  const x = (r) => (100 + r * Math.sin(a)).toFixed(2), y = (r) => (100 - r * Math.cos(a)).toFixed(2);
+  return `<line class="tick${long ? " hour" : ""}" x1="${x(r1)}" y1="${y(r1)}" x2="${x(r2)}" y2="${y(r2)}"/>`;
+}).join("");
+
+const pad = (n) => String(n).padStart(2, "0");
+function tick() {
+  const d = s.display || {}, now = new Date();
+  const h = now.getHours(), m = now.getMinutes(), sec = now.getSeconds();
+  if (d.face === "analog") {
+    const turn = (id, deg) => $(id).setAttribute("transform", `rotate(${deg} 100 100)`);
+    turn("hand-h", ((h % 12) + m / 60) * 30);
+    turn("hand-m", (m + sec / 60) * 6);
+    turn("hand-s", sec * 6);
+    $("hand-s").style.display = d.seconds ? "" : "none";
+  } else {
+    const twelve = (s.clock || {}).hours !== "24";
+    $("hh").textContent = twelve ? String(h % 12 || 12) : pad(h);
+    $("mm").textContent = pad(m);
+    $("ss").textContent = d.seconds ? pad(sec) : "";
+    $("ampm").textContent = twelve ? (h < 12 ? "AM" : "PM") : "";
+    $("colon").classList.toggle("off", !!d.blink && sec % 2 === 1);
+  }
+  $("date").textContent = d.date ? Kit.day(now, { weekday: "long", month: "long", year: false }) : "";
+}
+
+function dayWord(at) {
+  const d = new Date(at), today = Kit.startOfDay(new Date());
+  if (Kit.sameDay(d, today)) return "Today";
+  if (Kit.sameDay(d, Kit.addDays(today, 1))) return "Tomorrow";
+  return Kit.dayName(d, "long");
+}
+
+function weather(d) {
+  if (d.weather === "off") return null;
+  const f = s.weather;
+  if (!f) return s.weatherError ? Kit.el("div", { class: "glass wx-note" }, s.weatherError) : null;
+  if (d.weather === "days") {
+    return Kit.el("div", { class: "glass wx-days" }, ...(f.days || []).slice(0, 5).map((x, i) => {
+      const day = new Date(`${x.at}T12:00`);
+      const box = Kit.el("div", { class: "wx-day" }, Kit.el("span", {}, i === 0 ? "Today" : Kit.dayName(day)));
+      box.insertAdjacentHTML("beforeend", Icons.sky(x.icon, true));
+      box.append(Kit.el("span", {}, `${x.hi}°`, Kit.el("span", { class: "lo" }, `${x.lo}°`)));
+      return box;
+    }));
+  }
+  const now = f.now || {}, today = (f.days || [])[0];
+  const box = Kit.el("div", { class: "glass wx-today" });
+  box.insertAdjacentHTML("beforeend", Icons.sky(now.icon, now.day));
+  box.append(Kit.el("span", { class: "t" }, `${now.temp ?? ""}${f.unit || ""}`),
+    Kit.el("span", { class: "s" }, Kit.el("span", {}, now.sky || ""),
+      today ? Kit.el("span", {}, `${today.hi}°`, Kit.el("span", { class: "lo" }, `${today.lo}°`)) : ""));
+  return box;
+}
+
+function events(d) {
+  if (!Number(d.events)) return null;
+  const list = s.events || [];
+  if (!list.length) return Kit.el("div", { class: "glass ev" }, Kit.el("span", { class: "none" }, "Nothing coming up"));
+  return Kit.el("div", { class: "glass ev" }, ...list.map((e) => {
+    const started = e.start <= Date.now();
+    const when = e.allDay ? `${dayWord(e.start)} · All day` : `${started ? "Now" : dayWord(e.start)} · ${Kit.clock(e.start)}`;
+    const row = Kit.el("div", { class: "row" }, Kit.el("span", { class: "dot" }), Kit.el("span", { class: "when" }, when), Kit.el("span", { class: "what" }, e.title || "Busy"));
+    if (e.color) row.querySelector(".dot").style.setProperty("--c", e.color);
+    return row;
+  }));
+}
+
+function draw() {
+  const d = s.display || {};
+  const root = document.documentElement.style;
+  root.setProperty("--dim", `${Number(d.dim ?? 35)}%`);
+  root.setProperty("--blur", `${Number(d.blur || 0)}px`);
+  root.setProperty("--grow", d.blur ? String(1 + Math.min(0.12, Number(d.blur) / 200)) : "1");
+  if (d.color) root.setProperty("--clock", d.color); else root.removeProperty("--clock");
+  if (s.picture !== pictureAt) { pictureAt = s.picture; $("pic").src = `talaris-ui://wallpaper/?display=1&t=${s.picture}`; }
+  // Shown by display, not `hidden`: an SVG element has no `hidden` of its own to set.
+  $("digital").style.display = d.face === "analog" ? "none" : "";
+  $("analog").style.display = d.face === "analog" ? "" : "none";
+  const more = [weather(d), events(d)].filter(Boolean);
+  $("more").replaceChildren(...more);
+  $("dial").classList.toggle("with-more", more.length > 0);
+  tick();
+}
+
+Surface.connect({ onState: (state) => { s = state; if (s.up) draw(); } }).then((b) => { bridge = b; });
+// Each second, on the second.
+const start = () => { tick(); setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000)); };
+start();
+</script>
+</body>
+</html>

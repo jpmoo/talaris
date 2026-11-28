@@ -197,6 +197,8 @@ class Location(QObject):
     forecast_ready = Signal(str)
     #: The whole forecast, for the calendar's days and hours ({"state", "error"}).
     calendar_weather = Signal(str)
+    #: The forecast for the desktop display (deskclock.py): {state, error}, as the calendar's.
+    display_weather = Signal(str)
     _forecast_fetched = Signal(str, str)
     _set_up = Signal(int, str)
     _finger = Signal()
@@ -680,8 +682,8 @@ class Location(QObject):
     def forecast(self, to: str = "popup") -> None:
         """
         The forecast — every hour of the next 10 days, and the days — for the
-        weather popup (`to` "popup": the hours ahead Settings says) or the calendar
-        ("calendar": all of it). Asked of Open-Meteo off the screen's thread,
+        weather popup (`to` "popup": the hours ahead Settings says), the calendar
+        ("calendar": all of it) or the desktop display ("display"). Asked of Open-Meteo off the screen's thread,
         with the rounded fix and nothing else; kept a quarter of an hour, so
         the popup and the calendar share one asking.
         """
@@ -740,6 +742,9 @@ class Location(QObject):
     def _forecast_out(self, to: str, state: dict | None, error: str) -> None:
         if to == "calendar":
             self.calendar_weather.emit(json.dumps({"state": state, "error": error}))
+            return
+        if to == "display":
+            self.display_weather.emit(json.dumps({"state": state, "error": error}))
             return
         if state:
             # The popup: from this hour, as many ahead as Settings says.
