@@ -274,9 +274,29 @@ export function sortEntities(rows: { o: Entity; position: string }[], order: Lis
 
 // ------------------------------------------------------------ lists kept
 
+/**
+ * Each object once in a list's members. Sync keeps members as a set of whole entries (records.ts: object, position
+ * and region together), so a card moved on two machines before they spoke has two entries after — each machine took
+ * the old one away and put its own in. Read here as one, the same one on every machine (the later position, then
+ * the entry itself, compared as text); the next change to the list writes the others away.
+ */
+function oneEach(l: List): List {
+  if (!Array.isArray(l.members) || l.members.length < 2) return l;
+  const kept = new Map<string, Member>();
+  const key = (m: Member) => `${m.position ?? ""}\u0000${JSON.stringify(m)}`;
+  for (const m of l.members) {
+    const had = kept.get(m.object);
+    if (!had || key(m) > key(had)) kept.set(m.object, m);
+  }
+  if (kept.size === l.members.length) return l;
+  const chosen = new Set(kept.values());
+  return { ...l, members: l.members.filter((m) => chosen.has(m)) };
+}
+
 export function allLists(options: { archived?: boolean } = {}): List[] {
   ensureStarters();
   return sealedList<List>(LISTS)
+    .map(oneEach)
     .filter((l) => Boolean(l.archived) === Boolean(options.archived))
     .sort((a, b) => String(a["talaris:position"] ?? "").localeCompare(String(b["talaris:position"] ?? "")) || a.name.localeCompare(b.name));
 }
@@ -284,7 +304,7 @@ export function allLists(options: { archived?: boolean } = {}): List[] {
 export function getList(id: string): List {
   const l = sealedList<List>(LISTS).find((x) => x.id === id);
   if (!l) throw new NotFound(`no list ${id}`);
-  return l;
+  return oneEach(l);
 }
 
 export function putList(l: List): List {

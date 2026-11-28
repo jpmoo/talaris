@@ -119,3 +119,18 @@ test("a mention of a thing whose id has dashes (one from another app) is a menti
   const text = "Ask [@Emily Lucas](talaris:c1e7fcda-0acc-4f11-93bf-fe975dbbf796) today";
   assert.equal(entities.titleOf({ id: "x", type: "", properties: { title: text } } as never), "Ask @Emily Lucas today");
 });
+
+test("a card two machines moved before they spoke is in the list once, the same one everywhere, and a change tidies it", () => {
+  const t = tasks.createTask({ title: "Prep the budget" });
+  const m = lists.createList({ name: "Eisenhower again", kind: "matrix" });
+  // What sync leaves: each machine took the old entry away and put its own in (records.ts, members as whole entries).
+  const twice = { ...lists.getList(m.id), members: [{ object: t.id, position: "zzzzzzy", region: "do" }, { object: t.id, position: "zzy", region: "decide" }] };
+  lists.putList(twice);
+  const read = lists.getList(m.id);
+  assert.equal(read.members.filter((x) => x.object === t.id).length, 1);
+  assert.equal(read.members[0]!.position, "zzzzzzy", "the later position is the one kept, on every machine");
+  assert.equal(lists.show(read).rows.filter((r) => r.id === t.id).length, 1, "drawn once");
+  assert.equal(lists.allLists().find((l) => l.id === m.id)!.members.length, 1);
+  lists.addMember(m.id, t.id, { region: "decide" });
+  assert.equal(lists.getList(m.id).members.length, 1, "the next change writes the other away");
+});
