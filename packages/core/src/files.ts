@@ -660,7 +660,7 @@ export function setFileTags(projectId: string, rel: string, tags: string[]): str
 
 const inHome = (path: string) => {
   const full = resolve(path.replace(/^~(?=$|\/)/, home()));
-  if (!homeHolds(full)) throw new Conflict("a file in your home folder");
+  if (!homeHolds(full)) throw new Conflict(`only what is in your home folder can be linked, and ${full} is not`);
   return full;
 };
 

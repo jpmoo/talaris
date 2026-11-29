@@ -101,7 +101,7 @@ export function homeHolds(path: string): boolean {
 /** A path inside the home folder, resolved — or refused. */
 function inHome(path: string): string {
   const full = resolve(path.replace(/^~(?=$|\/)/, home()));
-  if (!homeHolds(full)) throw new Conflict("a link points at a file in your home folder");
+  if (!homeHolds(full)) throw new Conflict(`a link can only point into your home folder, and ${full} is not in it`);
   return full;
 }
 
