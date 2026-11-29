@@ -567,10 +567,13 @@ class Popup(QObject):
         if self.kind not in self.FITTED or height <= 0:
             return
         want = math.ceil(height * zoom_of("interface"))
-        # Never taller than the screen below the bar: what is longer scrolls inside it.
+        # Never taller than the screen below the bar: what is longer scrolls inside it. The bar's own height, as
+        # it is zoomed, and not a guess at it: on the mini, with large text, a fixed allowance left the power menu
+        # running off the screen's bottom (2026-11-29).
         screen = QApplication.primaryScreen()
         if screen is not None:
-            want = min(want, screen.availableGeometry().height() - 60)
+            bar = 0 if self.bar.desktop.hides("bar") else self.bar.view.height() + self.bar.desktop.edge_gap("bar")
+            want = min(want, screen.geometry().height() - bar - 4)
         placed = self.surface.placement
         if placed and abs(placed.height - want) > 1:
             # Resized where it stands, not made anew: its list arrives in steps, and each one made anew was a jump
