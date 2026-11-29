@@ -753,7 +753,8 @@ export function resetStartersForTests(): void {
 export interface TaskQuery {
   /** A status, `open`, `complete`, or several separated by commas. */
   status?: string;
-  /** overdue, today (and overdue), tomorrow, week, available, unscheduled — or a date: due by then. */
+  /** overdue, today (and overdue), tomorrow, week, available, unscheduled — or a date: due by then. `available` and a
+   *  day (tomorrow, or a date): what becomes available that day. */
   when?: string;
   project?: string;
   tag?: string;
@@ -776,7 +777,16 @@ export function findTasks(q: TaskQuery): Row[] {
   const openOnly = () => { if (!statuses.length) items.push({ kind: "state", value: "open" }); };
   // Overdue is decided by isOverdue, as every row's `overdue` is: the query narrows to what is due by today, the rule decides.
   let overdueOnly = false;
-  switch (q.when) {
+  // What becomes available on a day: its available date that day, not before — "available" alone is everything
+  // available by now, which can't say what tomorrow brings (Morgan, asked so, found nothing, 2026-11-29).
+  const on = /^available(?:\s+on)?[\s:]+(today|tomorrow|\d{4}-\d\d-\d\d)$/i.exec((q.when ?? "").trim());
+  if (on) {
+    const word = (on[1] ?? "").toLowerCase();
+    const day = word === "today" ? resolveDate("today") : word === "tomorrow" ? resolveDate("today+1") : word;
+    const start = slotKey(startSlot());
+    items.push({ kind: "property", key: start, op: "gt", value: `${addDays(day, -1)}~` }, { kind: "property", key: start, op: "lt", value: `${day}~` });
+    openOnly();
+  } else switch (q.when) {
     case undefined: case "": break;
     case "overdue": items.push(end("lt", "today+1")); openOnly(); overdueOnly = true; break;
     case "today": items.push(end("lt", "today+1")); openOnly(); break;
@@ -790,7 +800,7 @@ export function findTasks(q: TaskQuery): Row[] {
       break;
     }
     default:
-      if (!/^\d{4}-\d\d-\d\d$/.test(q.when)) throw new Conflict("when is overdue, today, tomorrow, week, available, unscheduled or a date");
+      if (!/^\d{4}-\d\d-\d\d$/.test(q.when)) throw new Conflict("when is overdue, today, tomorrow, week, available, available and a day (tomorrow or a date), unscheduled or a date");
       items.push(end("lt", resolveDate(`${q.when}`) + "~"));
       openOnly();
   }

@@ -297,3 +297,17 @@ test("a field the task type gave up goes when the type grows, unless a task hold
   entities.reloadEntities();
   assert.ok(keys().includes("due"), "kept while a task holds a value in it");
 });
+
+test("what becomes available on a day: its available date that day, not before or after, and open", () => {
+  const already = tasks.createTask({ title: "avl already", start: day(0) });
+  const tomorrow = tasks.createTask({ title: "avl tomorrow", start: day(1) });
+  const timed = tasks.createTask({ title: "avl tomorrow at nine", start: `${day(1)}T09:00` });
+  const later = tasks.createTask({ title: "avl later", start: day(2) });
+  const done = tasks.createTask({ title: "avl tomorrow done", start: day(1) });
+  entities.updateEntity(done.id, { properties: { status: "done" } });
+  const found = (when: string) => lists.findTasks({ when, text: "avl" }).map((r) => r.id).sort();
+  assert.deepEqual(found("available tomorrow"), [tomorrow.id, timed.id].sort());
+  assert.deepEqual(found(`available ${day(1)}`), [tomorrow.id, timed.id].sort());
+  assert.deepEqual(found("available today"), [already.id]);
+  assert.ok(found("available").includes(already.id) && !found("available").includes(later.id), "available alone is still what is available now");
+});

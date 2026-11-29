@@ -319,7 +319,7 @@ async function projectId(name: string): Promise<string | null> {
 TOOLS.push(
   {
     name: "talaris_tasks",
-    description: "Find tasks in Talaris: by when (overdue, today — which includes overdue, tomorrow, week, available, unscheduled, or a YYYY-MM-DD date to mean due by then), status (one of the task statuses; or open; or complete), project, tag, words, or a list's id.",
+    description: "Find tasks in Talaris: by when (overdue, today — which includes overdue, tomorrow, week, available (available now), 'available tomorrow' or 'available YYYY-MM-DD' (what becomes available that day), unscheduled, or a YYYY-MM-DD date to mean due by then), status (one of the task statuses; or open; or complete), project, tag, words, or a list's id.",
     inputSchema: { type: "object", properties: {
       when: { type: "string" }, status: { type: "string" }, project: { type: "string", description: "Its name or id — either id, its own or its desktop's (from talaris_now for \"this project\")." },
       tag: { type: "string" }, text: { type: "string" }, list: { type: "string" }, limit: { type: "number" },
