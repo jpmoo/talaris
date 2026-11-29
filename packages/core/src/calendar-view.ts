@@ -75,13 +75,16 @@ export function viewRange(from: number, to: number) {
 }
 
 /**
- * A meeting a feed and an account both have (a published Outlook calendar beside its account), by its UID and start:
- * the account's kept, which has its invitees.
+ * A meeting a feed and an account both have (a published Outlook calendar beside its account): the account's kept,
+ * which has its invitees. The same by its UID and start, or by its title and start — one occurrence of a repeating
+ * meeting can carry a UID of its own in the feed and another in the account.
  */
 function once(calendars: ViewCalendar[], items: ViewEvent[]): ViewEvent[] {
   const feed = new Set(calendars.filter((c) => c.feed).map((c) => c.id));
-  const inAccount = new Set(items.filter((e) => !feed.has(e.calendar)).map((e) => `${e.uid}@${e.start}`));
-  return items.filter((e) => !feed.has(e.calendar) || !inAccount.has(`${e.uid}@${e.start}`));
+  const said = (t: unknown) => String(t ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const keys = (e: ViewEvent) => [`${e.uid}@${e.start}`, `t:${said(e.title)}@${e.start}`];
+  const inAccount = new Set(items.filter((e) => !feed.has(e.calendar)).flatMap(keys));
+  return items.filter((e) => !feed.has(e.calendar) || !keys(e).some((k) => inAccount.has(k)));
 }
 
 export const hasView = () => existsSync(FILE());

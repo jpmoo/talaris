@@ -138,11 +138,14 @@ function title() {
 }
 function shown() {
   const on = [...events, ...pluginEvents].filter((e) => !hidden.has(e.calendar) && !muted.has(e.calendar) && (declinedShown || e.mine !== "declined") && !isTaken(e));
-  // A feed of a calendar an account also reads (a published Outlook calendar beside its account): the same meeting,
-  // by its UID and start, shown once — the account's, which has its invitees and can be answered.
+  // A feed of a calendar an account also reads (a published Outlook calendar beside its account): the same meeting
+  // shown once — the account's, which has its invitees and can be answered. The same by its UID and start, or by its
+  // title and start: one occurrence of a repeating meeting can carry a UID of its own in the feed and another in the
+  // account (calendar-view.ts reads them the same way).
   const isFeed = new Set(calendars.filter((c) => c.feed).map((c) => c.id));
-  const inAccount = new Set(on.filter((e) => !isFeed.has(e.calendar)).map((e) => `${e.uid}@${e.start}`));
-  return on.filter((e) => !isFeed.has(e.calendar) || !inAccount.has(`${e.uid}@${e.start}`));
+  const said = (t) => String(t || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const inAccount = new Set(on.filter((e) => !isFeed.has(e.calendar)).flatMap((e) => [`${e.uid}@${e.start}`, `t:${said(e.title)}@${e.start}`]));
+  return on.filter((e) => !isFeed.has(e.calendar) || !(inAccount.has(`${e.uid}@${e.start}`) || inAccount.has(`t:${said(e.title)}@${e.start}`)));
 }
 // The events on a day: those that start before it ends and end after it starts.
 function onDay(day) {

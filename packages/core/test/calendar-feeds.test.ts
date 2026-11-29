@@ -44,7 +44,9 @@ test("the shared view shows a meeting a feed and an account both have once, the 
       { calendar: "acct", uid: "U1", title: "Observation", start: 100, end: 200, attendees: [{ email: "a@b.c" }] },
       { calendar: "feed:f1", uid: "U1", title: "Observation", start: 100, end: 200 },
       { calendar: "feed:f1", uid: "U2", title: "Only the feed", start: 300, end: 400 },
+      { calendar: "acct", uid: "A9", title: "Principal Central Staff", start: 500, end: 600 },
+      { calendar: "feed:f1", uid: "F9", title: "  principal  central staff ", start: 500, end: 600 },
     ] });
   const items = view.viewRange(0, 10_000).items;
-  assert.deepEqual(items.map((e) => `${e.calendar}/${e.uid}`), ["acct/U1", "feed:f1/U2"]);
+  assert.deepEqual(items.map((e) => `${e.calendar}/${e.uid}`), ["acct/U1", "feed:f1/U2", "acct/A9"], "by UID and start, or by title and start");
 });
