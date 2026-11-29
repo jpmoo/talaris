@@ -807,6 +807,21 @@
       const got = await api("GET", `/entities/${enc(body)}`);
       const standsFor = ((got.entity && got.entity["talaris:sources"]) || []).find((s) => s.kind === "talaris-project");
       if (standsFor) { await showCard(`project:${standsFor.key}`, stay); return; }
+      // A shortcut is shown as the file it is, with everything that can be done with one; not as a bare card.
+      const shortcutIn = got.entity && got.entity["talaris:shortcut"];
+      if (typeof shortcutIn === "string") {
+        cardOf = null;
+        visiting = null;
+        const key = `s:${body}`;
+        if (rows.some((r) => r.key === key)) { chosen = key; drawDetail(); return; }
+        clearFilters();
+        project = shortcutIn;
+        chosen = key;
+        await load();
+        const row = document.querySelector(`[data-key="${CSS.escape(key)}"]`);
+        if (row) row.scrollIntoView({ block: "nearest" });
+        return;
+      }
       cardOf = body;
       chosen = null;
       visiting = null;

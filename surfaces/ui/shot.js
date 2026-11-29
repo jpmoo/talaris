@@ -399,7 +399,6 @@
       iconBtn("one", "Actual size (1)", actual),
       el("span", { id: "zoom" }, `${Math.round(z * 100)}%`),
       msgEl,
-      el("span", { class: "spacer" }),
       el("span", { class: "dim-note", style: "font-size:var(--t-xs);color:var(--muted)" }, W ? `${cropNow().w} × ${cropNow().h}` : ""),
       el("button", { class: "t-btn", title: "Copy it (Ctrl+C)", onclick: copy }, "Copy"),
       el("button", { class: "t-btn primary", title: "Keep it in Screenshots (Ctrl+S)", onclick: save }, "Save"),
@@ -431,7 +430,7 @@
       const r = JSON.parse(text);
       if (r.error) { say(r.error, true); return; }
       kept = true;
-      const a = el("a", { title: "Show it in its folder", onclick: () => bridge.showFolder() }, r.name);
+      const a = el("a", { title: `${r.name}: show it in its folder`, onclick: () => bridge.showFolder() }, r.name);
       say("", false, el("span", {}, "Saved as ", a));
     });
   }

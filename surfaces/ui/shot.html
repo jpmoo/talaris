@@ -52,7 +52,8 @@ header .spacer { flex: 1; }
 .color.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .widths button { min-width: 26px; }
 #zoom { font-size: var(--t-sm); color: var(--muted); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
-#msg { font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* The space between the tools and Copy/Save: what happened, trimmed to fit rather than pushing the buttons down. */
+#msg { flex: 1 1 0; font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #msg.err { color: var(--danger); }
 #msg a { color: var(--accent-text); cursor: pointer; }
 
