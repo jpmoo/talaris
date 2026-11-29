@@ -58,7 +58,7 @@
   });
   $("view-slot").replaceWith(view.view);
   // The kinds, one pick now (UX-AUDIT 5.2), on the header's row beside the reach rather than a row of their own.
-  $("q-slot").replaceWith(view.q, view.mine, view.steps, view.kinds);
+  $("q-slot").replaceWith(view.q, view.steps, view.kinds);
   $("refresh-slot").replaceWith(view.refresh);
   $("trail-slot").replaceWith(view.trail);
   document.querySelector("main").append(view.main);

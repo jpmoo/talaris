@@ -232,7 +232,7 @@
         if (saidOff.size) saidOff.clear(); else for (const [k] of SAID_TYPES) saidOff.add(k);
         drawSaid();
       } }, saidOff.size ? "All" : "None"));
-    const pick = el("button", { class: "t-btn small pick kpick" + (shown < total ? " on" : ""), "aria-haspopup": "true", title: "Which kinds of thing are shown" },
+    const pick = el("button", { class: "t-btn kpick" + (shown < total ? " on" : ""), "aria-haspopup": "true", title: "Which kinds of thing are shown" },
       shown === total ? "Kinds ▾" : `${shown} of ${total} kinds ▾`);
     pick.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -345,6 +345,22 @@
     drawSide();
   }
 
+  // The order of the projects on the left: as they were made, by name, by how much is in them, by what changed last.
+  // Home stays at the top whichever.
+  const ORDERS = [["made", "As made"], ["name", "By name"], ["items", "Most items"], ["edited", "Last edited"]];
+  let projectOrder = store.get("talaris.files.projectOrder", "made");
+  if (!ORDERS.some(([k]) => k === projectOrder)) projectOrder = "made";
+  function orderedProjects() {
+    const c = counts || { projects: {}, edited: {} };
+    const by = {
+      made: () => 0,
+      name: (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }),
+      items: (a, b) => (c.projects[b.id] ?? 0) - (c.projects[a.id] ?? 0),
+      edited: (a, b) => ((c.edited || {})[b.id] ?? 0) - ((c.edited || {})[a.id] ?? 0),
+    }[projectOrder];
+    return [...projects].sort((a, b) => Number(Boolean(b.home)) - Number(Boolean(a.home)) || by(a, b));
+  }
+
   function drawSide() {
     const here = surface.project;
     // Each with how many there are (the core's /files/counts): in each project; and, in the project chosen, of each kind.
@@ -381,9 +397,15 @@
     $("side").replaceChildren(...[
       ...section("projects", "Projects", [
         item("All projects", project === "" && !collection, () => setProject(""), null, c.all),
-        ...projects.map((p) => item(p.name, project === p.id && !collection, () => setProject(p.id), p.id === here ? el("span", { class: "here" }, "here") : null, c.projects[p.id] ?? 0)),
+        ...orderedProjects().map((p) => item(p.name, project === p.id && !collection, () => setProject(p.id), p.id === here ? el("span", { class: "here" }, "here") : null, c.projects[p.id] ?? 0)),
         // The archived ones, at the foot (UX-AUDIT 5.3): the Archive panel, the desktop's (not on the web: data-verb).
-        bridge && bridge.openArchive ? (() => { const a = item("Archived projects", false, () => bridge.openArchive(), null, undefined); a.dataset.verb = "openArchive"; a.classList.add("archived-foot"); a.title = "Browse them, search them, bring one back"; return a; })() : null].filter(Boolean)),
+        bridge && bridge.openArchive ? (() => { const a = item("Archived projects", false, () => bridge.openArchive(), null, undefined); a.dataset.verb = "openArchive"; a.classList.add("archived-foot"); a.title = "Browse them, search them, bring one back"; return a; })() : null].filter(Boolean),
+        el("button", { class: "add order", title: "Order the projects", onclick: (e) => {
+          e.stopPropagation();
+          projectOrder = ORDERS[(ORDERS.findIndex(([k]) => k === projectOrder) + 1) % ORDERS.length][0];
+          store.set("talaris.files.projectOrder", projectOrder);
+          drawSide();
+        } }, ORDERS.find(([k]) => k === projectOrder)[1])),
       // Collections, Tasks' as well as any other: of any kind of thing, belonging to no project. Not the lists below,
       // which are one project's grouping of its files.
       ...section("collections", "Collections", collections.map((l) => item(l.name, collection === l.id, () => openCollection(l.id),
@@ -409,7 +431,7 @@
     const out = new Map();
     const put = (k, r, rank) => { if (!out.has(k)) out.set(k, { rank, rows: [] }); out.get(k).rows.push(r); };
     const DATES = ["Today", "This week", "This month", "Earlier", "No date"];
-    const pIndex = (id) => { const i = projects.findIndex((p) => p.id === id); return i < 0 ? projects.length : i; };
+    const order = orderedProjects(); const pIndex = (id) => { const i = order.findIndex((p) => p.id === id); return i < 0 ? order.length : i; };
     for (const r of list) {
       const pre = project ? "" : `${projectName(r.project)} · `;
       if (view === "type") put(TYPE_WORD[r.type] || "Other", r, [TYPES.findIndex((t) => t[0] === r.type)]);
@@ -501,7 +523,7 @@
       return n;
     };
     const byKey = new Map(list.map((r) => [r.key, r]));
-    const pIndex = (id) => { const i = projects.findIndex((x) => x.id === id); return i < 0 ? projects.length : i; };
+    const order = orderedProjects(); const pIndex = (id) => { const i = order.findIndex((x) => x.id === id); return i < 0 ? order.length : i; };
     const mine = new Map();
     for (const r of list) mine.set(r.project, [...(mine.get(r.project) || []), r]);
     for (const p of [...mine.keys()].sort((a, b) => pIndex(a) - pIndex(b))) {
@@ -1876,7 +1898,7 @@
     still: () => (surface.motion || {}).motion === "none",
     opener: { card: (key) => showCard(key, true).catch(failed) },
   });
-  $("glance").append(el("div", { class: "g-bar" }, glance.view, glance.mine, glance.steps, glance.kinds, glance.refresh), glance.trail, glance.main);
+  $("glance").append(el("div", { class: "g-bar" }, glance.view, glance.steps, glance.kinds, glance.refresh), glance.trail, glance.main);
 
   // ---------------------------------------------------------------- everything suggested in a project
 

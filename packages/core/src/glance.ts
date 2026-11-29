@@ -6,7 +6,7 @@ import { join, relative, sep } from "node:path";
 import type { CanvasNode, PageNode } from "@talaris/model";
 import { canvasIsEmpty, canvasTree, projectCanvases } from "./canvases.js";
 import { currentId, homeId, threadById, threads, unfiledThreads } from "./threads.js";
-import { allRecords, bySource, connections, getEntity, profilesOf, titleOf, type Entity } from "./entities.js";
+import { allRecords, bySource, connections, getEntity, profilesOf, titleOf, typeFor, type Entity } from "./entities.js";
 import { placeOf, placeSource, type PlaceKind } from "./mentionables.js";
 import { mentionsIn } from "./mentions.js";
 import { filedUnder, projectEntity } from "./filing.js";
@@ -14,7 +14,7 @@ import { pageModified, pageTree, readPage } from "./pages.js";
 import { MACHINERY, WRITING } from "./paths.js";
 import { archivedProjects, findProject } from "./projects.js";
 import { taskProjects } from "./tasks.js";
-import { listFiles, type FileRow } from "./files.js";
+import { SHORTCUT, listFiles, type FileRow } from "./files.js";
 import { leavesOut, leftOut, shownSettings, tooOld, type Shown } from "./shown.js";
 
 /**
@@ -88,7 +88,7 @@ const MOST_FILES = 400;
 const MOST_OUT = 400;
 export const MOST_STEPS = 3;
 /** Ties whose words stand alone, without the name of what they were found from. */
-const PLAIN = new Set(["in the project", "in the folder", "filed here"]);
+const PLAIN = new Set(["in the project", "in the folder", "filed here", "a shortcut here"]);
 const FILE_LINK = () => /\]\(talaris-file:([^)\s]+)\)/g;
 const decode = (href: string) => {
   try {
@@ -218,8 +218,9 @@ class Walk {
         if (o.stub || o.archived) return null;
         const kinds = profilesOf(o);
         const filedHere = this.filedUnder(o, this.here);
-        n = { key, id: o.id, title: titleOf(o), kind: ["task", "event", "contact", "note"].find((k) => kinds.includes(k)) ?? kinds[0] ?? "note",
-          updated: o.updated, own: filedHere, depth, how };
+        const file = o.type === typeFor("file").id;
+        n = { key, id: o.id, title: titleOf(o), kind: file ? "file" : ["task", "event", "contact", "note"].find((k) => kinds.includes(k)) ?? kinds[0] ?? "note",
+          updated: o.updated, own: filedHere || o[SHORTCUT] === this.here, depth, how };
       }
     } catch {
       return null;
@@ -304,6 +305,10 @@ class Walk {
         }
       }
       for (const rel of this.folder(id)) out.push({ key: `file:${id}/${rel}`, how: "in the folder" });
+      // Its shortcuts: to a file elsewhere (a linked folder's, say), or to a canvas or conversation of another project.
+      for (const r of this.rows) {
+        if (r.project === id && r.status.includes("shortcut") && !r.status.includes("missing")) out.push({ key: r.thing ?? this.fileKey(r), how: "a shortcut here" });
+      }
       // Home: Morgan's threads live there.
       if (id === homeId()) for (const t of [...threads(), ...unfiledThreads()]) out.push({ key: `thread:${id}/${t.id}`, how: "in the project" });
     } else if (key.startsWith("page:")) {
@@ -358,6 +363,12 @@ class Walk {
     } else if (key.startsWith("e:")) {
       this.ofEntity(key.slice(2), out);
       const id = key.slice(2);
+      try {
+        const sc = getEntity(id)[SHORTCUT];
+        if (typeof sc === "string") out.push({ key: `project:${sc}`, how: "a shortcut here", back: true });
+      } catch {
+        // Gone since.
+      }
       for (const r of this.rows) if (r.on.some((o) => o.id === id)) out.push({ key: this.fileKey(r), how: "file on it" });
     }
     return out;

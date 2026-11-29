@@ -64,7 +64,6 @@ window.GlanceView = (o) => {
   const ui = {
     view: part("span", "seg gv-view"),
     q: part("input", "gv-q", { type: "search", placeholder: "Find", spellcheck: "false" }),
-    mine: el("button", { class: "t-btn gv-mine", title: "Only the project's own things, not what they touch" }, "This project only"),
     steps: part("span", "seg gv-steps"),
     refresh: part("button", "icon-btn gv-refresh", { title: "Read it again" }),
     kinds: part("div", "gv-kinds"),
@@ -91,7 +90,6 @@ window.GlanceView = (o) => {
   // so nothing is missing for a filter set some other day and forgotten.
   let off = new Set();
   let shut = new Set(store.get("talaris.glance.shut", []));   // list groups folded
-  let mine = false;
   let data = null;        // the glance, as the core answers it
   // Where the walk is: "" for the project itself, or the key of the thing walked to, and
   // the things walked through on the way ({key, title}), the project first.
@@ -144,7 +142,7 @@ window.GlanceView = (o) => {
   const matches = (n, q) => Kit.matches(q, n.title);
   // Shown at all: its kind is on, and it is the project's own when only those are wanted.
   // The project itself is always there — the graph hangs from it.
-  const shown = (n) => isRoot(n) || (!off.has(groupOf(n)) && (!mine || n.own));
+  const shown = (n) => isRoot(n) || !off.has(groupOf(n));
   // What is tied: not what is only suggested, which has its own column.
   const things = () => (data ? data.nodes.filter((n) => !isRoot(n) && !n.sugOnly) : []);
 
@@ -220,7 +218,7 @@ window.GlanceView = (o) => {
   let kindsShut = 0;
   function kindCounts() {
     const counts = new Map();
-    for (const n of things()) if (!mine || n.own) counts.set(groupOf(n), (counts.get(groupOf(n)) || 0) + 1);
+    for (const n of things()) counts.set(groupOf(n), (counts.get(groupOf(n)) || 0) + 1);
     return counts;
   }
   function kindsList() {
@@ -239,7 +237,7 @@ window.GlanceView = (o) => {
   }
   function drawKinds() {
     const shown = GROUPS.length - GROUPS.filter(([k]) => off.has(k)).length;
-    const pick = el("button", { class: "t-btn small pick kpick" + (shown < GROUPS.length ? " on" : ""), "aria-haspopup": "true",
+    const pick = el("button", { class: "t-btn kpick" + (shown < GROUPS.length ? " on" : ""), "aria-haspopup": "true",
       title: "Which kinds of thing are shown" },
       shown === GROUPS.length ? "Kinds ▾" : `${shown} of ${GROUPS.length} kinds ▾`);
     pick.addEventListener("click", (e) => {
@@ -254,7 +252,6 @@ window.GlanceView = (o) => {
     ui.kinds.replaceChildren(pick);
     // Up while a kind was turned on or off: the list drawn again where it is, under the pick drawn anew.
     if (kindsOpen && kindsOpen.isConnected) { const next = kindsList(); kindsOpen.replaceWith(next); kindsOpen = next; }
-    ui.mine.classList.toggle("on", mine);
   }
 
   function drawView() {
@@ -1091,7 +1088,6 @@ window.GlanceView = (o) => {
   ui.q.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && ui.q.value) { e.preventDefault(); e.stopPropagation(); ui.q.value = ""; if (view === "list") drawList(); else Graph.need(); }
   });
-  ui.mine.addEventListener("click", () => { mine = !mine; filtered(); });
 
   // How far out from the project's own things: one step is what they touch; each more,
   // what that touches in turn (the core holds each step to a few hundred).
@@ -1115,7 +1111,7 @@ window.GlanceView = (o) => {
     /** The project it last asked for: a page compares, to know when to ask again. */
     loadedFor: () => loadedFor,
     /** Every kind on and everything shown, as each opening starts. */
-    fresh() { off = new Set(); mine = false; },
+    fresh() { off = new Set(); },
     /** The thing to have at the middle: from wherever the walk was, and kept if the project is new too. */
     startAt(key) { stepping++; from = key; trail = []; keepStart = true; },
     /** Back to the project at the middle. */

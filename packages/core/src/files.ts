@@ -502,10 +502,16 @@ export function listFiles(query: Query = {}): { rows: FileRow[]; total: number; 
  * (and all), and — in the project chosen, or all — of each status, type and
  * tag. A page is counted as a page, and as in the folder, as Files filters.
  */
-export function fileCounts(projectId?: string): { all: number; projects: Record<string, number>; status: Record<string, number>; type: Record<string, number>; tags: Record<string, number> } {
+export function fileCounts(projectId?: string): { all: number; projects: Record<string, number>; edited: Record<string, number>; status: Record<string, number>; type: Record<string, number>; tags: Record<string, number> } {
   const rows = allRows();
   const projects: Record<string, number> = {};
-  for (const r of rows) projects[r.project] = (projects[r.project] ?? 0) + 1;
+  /** When each project last had something in it change: its newest file's time, in ms. */
+  const edited: Record<string, number> = {};
+  for (const r of rows) {
+    projects[r.project] = (projects[r.project] ?? 0) + 1;
+    const t = r.mtime ? Date.parse(r.mtime) : NaN;
+    if (t > (edited[r.project] ?? 0)) edited[r.project] = t;
+  }
   const status: Record<string, number> = {}, type: Record<string, number> = {}, tags: Record<string, number> = {};
   const add = (m: Record<string, number>, k: string) => { m[k] = (m[k] ?? 0) + 1; };
   for (const r of rows) {
@@ -515,7 +521,7 @@ export function fileCounts(projectId?: string): { all: number; projects: Record<
     add(type, r.status.includes("page") ? "page" : r.type);
     for (const t of r.tags) add(tags, t);
   }
-  return { all: rows.length, projects, status, type, tags };
+  return { all: rows.length, projects, edited, status, type, tags };
 }
 
 /** What git ignores in a project, named: the folders and files Files does not list. */
