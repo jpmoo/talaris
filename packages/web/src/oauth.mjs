@@ -30,6 +30,21 @@ export const protectedResource = (prefix) => ({
   bearer_methods_supported: ["header"],
   resource_name: "Talaris",
 });
+/**
+ * Another service on this machine kept behind the same sign-in: RAGDoll, whose MCP Caddy lets through only once
+ * Talaris has checked the key (`/gate/<name>`, Caddy's forward_auth). Its document names the address the client used,
+ * as claude.ai's connector reaches RAGDoll by the tailnet's name and Talaris by app.schoolahead.today.
+ */
+export const GATED = { ragdoll: { name: "RAGDoll", what: "your RAGDoll library: searching your documents, and saving insights and memories to it" } };
+const hostOk = (h) => /^[a-z0-9.-]+(:\d+)?$/i.test(h);
+export const gatedResource = (name, host, prefix) => ({
+  resource: `https://${hostOk(host) ? host : auth.RP_ID}/${name}`,
+  authorization_servers: [publicBase(prefix)],
+  bearer_methods_supported: ["header"],
+  resource_name: GATED[name].name,
+});
+export const gatedMetadataUrl = (name, host) => `https://${hostOk(host) ? host : auth.RP_ID}/.well-known/oauth-protected-resource/${name}`;
+
 export const authServer = (prefix) => ({
   issuer: publicBase(prefix),
   authorization_endpoint: `${publicBase(prefix)}/oauth/authorize`,
@@ -64,13 +79,16 @@ export function consentPage(prefix, q) {
   const p = authorizeParams(q);
   if (!p) return { status: 400, html: "<p>That is not an authorization request Talaris can answer.</p>" };
   const who = clients.get(p.client_id) || "An app";
+  // A key asked for one of the gated services (RFC 8707's resource names it): said so, not "your Talaris".
+  const gated = Object.keys(GATED).find((n) => String(p.resource ?? "").replace(/\/+$/, "").endsWith(`/${n}`));
+  const asks = gated ? `asks to use ${esc(GATED[gated].what)}` : "asks to use your Talaris: your tasks, projects, notes, people, calendar and canvases — reading them and changing them, as you would";
   const fields = ["client_id", "redirect_uri", "state", "code_challenge"].map((k) => `<input type="hidden" name="${k}" value="${esc(p[k] ?? "")}">`).join("");
   const deny = `${p.redirect_uri}${p.redirect_uri.includes("?") ? "&" : "?"}error=access_denied${p.state ? `&state=${encodeURIComponent(p.state)}` : ""}`;
   return { status: 200, html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Allow access to Talaris</title>
 <script>document.documentElement.dataset.mode = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";</script>
 <link rel="stylesheet" href="${esc(prefix)}/ui/tokens.css"><link rel="stylesheet" href="${esc(prefix)}/web/login.css"></head><body><main><h1>Talaris</h1>
-<p><b>${esc(who)}</b> asks to use your Talaris: your tasks, projects, notes, people, calendar and canvases — reading them and changing them, as you would.</p>
+<p><b>${esc(who)}</b> ${asks}.</p>
 <p>It gets a key of its own, listed in Talaris and taken back there whenever you like.</p>
 <form method="post" action="${esc(publicBase(prefix))}/oauth/approve"><div class="row">${fields}<button type="submit">Allow</button><a href="${esc(deny)}">Deny</a></div></form>
 </main></body></html>` };

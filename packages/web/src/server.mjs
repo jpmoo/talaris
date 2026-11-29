@@ -382,6 +382,10 @@ async function handle(req, res) {
   // §3.1, RFC 8414 §3.1): Caddy sends /.well-known/oauth-*/talaris… here (docs/WEB.md).
   if (path === `/.well-known/oauth-protected-resource${PREFIX}/mcp` || path === `/.well-known/oauth-protected-resource${PREFIX}`) return send(res, 200, oauth.protectedResource(PREFIX));
   if (path === `/.well-known/oauth-authorization-server${PREFIX}` || path === `/.well-known/openid-configuration${PREFIX}`) return send(res, 200, oauth.authServer(PREFIX));
+  // The gated services' own documents (oauth.GATED): where their key comes from — this sign-in.
+  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "");
+  const gatedDoc = /^\/\.well-known\/oauth-protected-resource\/([a-z]+)\/?$/.exec(path);
+  if (gatedDoc && oauth.GATED[gatedDoc[1]]) return send(res, 200, oauth.gatedResource(gatedDoc[1], host, PREFIX));
   if (path === PREFIX) return send(res, 302, "", "text/plain", { location: `${PREFIX}/` });
   if (!path.startsWith(PREFIX + "/")) return send(res, 404, { error: "not here" });
   path = path.slice(PREFIX.length);
@@ -426,6 +430,15 @@ async function handle(req, res) {
     let body;
     try { body = await bodyOf(req); } catch { return send(res, 400, { ok: false, error: "not JSON" }); }
     return send(res, 200, await morgan.askAndWait(body?.text));
+  }
+  // Caddy's forward_auth for a gated service (oauth.GATED): let through on a connector's key, else told where to
+  // sign in, as the MCP spec has a client find out. Any method: Caddy asks with the request's own.
+  const gate = /^\/gate\/([a-z]+)$/.exec(path);
+  if (gate && oauth.GATED[gate[1]]) {
+    const key = auth.tokenFor(String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "").trim());
+    if (key && key.client === "claude") return send(res, 200, { ok: true });
+    return send(res, 401, { error: "Sign in: Authorization: Bearer <key>, from Talaris's sign-in" }, "application/json",
+      { "www-authenticate": `Bearer resource_metadata="${oauth.gatedMetadataUrl(gate[1], host)}"` });
   }
   if (path === "/oauth/register" && req.method === "POST") return send(res, 201, oauth.register(await formOf(req)));
   if (path === "/oauth/token" && req.method === "POST") { const r = oauth.token(await formOf(req)); return send(res, r.status, r.body); }
