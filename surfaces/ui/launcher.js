@@ -23,6 +23,17 @@ const PICKS = "talaris.launcher.picks";
 
 // What can be done, by name. Logging out, restarting and shutting down ask
 // for a second Enter, as the power menu asks for a second press.
+// What New makes, by the words that ask for it: "new task", "add an event", "create page Notes on the budget".
+const MAKES = [["task", "Task"], ["event", "Event"], ["contact", "Person"], ["note", "Page"], ["project", "Project"]];
+const MAKE_WORDS = { task: "task", todo: "task", "to-do": "task", event: "event", meeting: "event", appointment: "event",
+  person: "contact", contact: "contact", page: "note", note: "note", project: "project" };
+/** "new task Call Dina" → {as: "task", title: "Call Dina"}; null for anything else. */
+function makeAsked(query) {
+  const m = /^(?:new|add|make|create)\s+(?:an?\s+)?([a-z-]+)\b[:\s]*(.*)$/i.exec(query.trim());
+  const as = m && MAKE_WORDS[m[1].toLowerCase()];
+  return as ? { as, title: m[2].trim() } : null;
+}
+
 const VERBS = [
   { name: "canvas", title: "Canvas", sub: "Pull out the canvas drawer" },
   { name: "writing", title: "Notes", sub: "Pull out the notes drawer" },
@@ -82,7 +93,10 @@ function build(c) {
     ...c.apps.map((a) => ({ kind: "app", key: `app:${a.id}`, title: a.name, also: a.also, img: icon(a.icon), act: { kind: "app", id: a.id },
       sub: a.away ? `Open in ${a.away}` : "", presses: a.away ? a.presses : null })),
     ...VERBS.map((v) => ({ kind: "verb", key: `verb:${v.name}`, title: v.title, sub: v.sub || "", ask: v.ask, act: { kind: "verb", name: v.name } })),
-    ...c.files.map((f) => ({ kind: "file", key: `file:${f.path}`, title: f.title, sub: f.where, act: { kind: "file", path: f.path } })),
+    ...MAKES.map(([as, name]) => ({ kind: "verb", key: `new:${as}`, title: `New ${name.toLowerCase()}`, sub: "Make one in New", act: { kind: "new", as, title: "" } })),
+    // Every project's files by name, and the shortcuts to files elsewhere; this project's first.
+    ...c.files.map((f) => ({ kind: "file", key: `file:${f.key}`, title: f.title, sub: f.where, current: f.current,
+      act: f.shortcut ? { kind: "shortcut", entity: f.shortcut } : { kind: "file", project: f.project, path: f.path } })),
   ];
 }
 
@@ -278,6 +292,14 @@ function draw() {
         : { kind: "page", key: `tagged:${x.id}`, title: x.title, sub: `#${t} · ${(x.kinds || [])[0] || "thing"}`,
           act: { kind: "entity", id: x.id, as: AS[(x.kinds || []).find((k) => AS[k])] || "" } });
     }
+  }
+  // "new task <words>": New, on that kind, with the words as its title — first, above whatever else the words name.
+  const make = makeAsked(query);
+  if (make) {
+    const name = MAKES.find(([k]) => k === make.as)[1];
+    shown = shown.filter((x) => x.key !== `new:${make.as}`);
+    shown.unshift({ kind: "verb", key: `new:${make.as}`, title: make.title ? `New ${name.toLowerCase()}: ${make.title}` : `New ${name.toLowerCase()}`,
+      sub: "Make it in New", act: { kind: "new", as: make.as, title: make.title } });
   }
   // "archive <words>": the archive searched on purpose — it is in no other result.
   const inArchive = /^archive\s+(\S.*)$/i.exec(query.trim());

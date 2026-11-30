@@ -106,11 +106,22 @@ class New(Overlay):
         self.service = service
         #: Paths the chooser has given the page, the only ones it may send.
         self.chosen_paths: set = set()
+        self.asked: dict | None = None
+        self._asks = 0
         service.made.connect(self.bridge.eventMade.emit)
 
     def describe(self) -> dict:
-        # The current project, which a note is written into unless another is chosen.
-        return {**super().describe(), "project": self.desktop.project.get("id", "")}
+        # The current project, which a note is written into unless another is chosen; and what the launcher last
+        # asked for ("new task …"), numbered so the page takes each ask once.
+        return {**super().describe(), "project": self.desktop.project.get("id", ""), "asked": self.asked}
+
+    def start(self, kind: str, title: str = "") -> None:
+        """From the launcher: New, on this kind, with these words as its title, afresh."""
+        self._asks += 1
+        self.asked = {"n": self._asks, "kind": kind, "title": title}
+        if self.up:
+            self.bridge.state.emit(json.dumps(self.describe()))
+        self.open()
 
     def grow(self) -> None:
         """A sheet, not a panel: there is no window of it."""

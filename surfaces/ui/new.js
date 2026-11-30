@@ -590,7 +590,7 @@
     // What the forms are made from, fresh each time it opens: the types (and
     // the projects, mirrored as entities when asked for), the calendars.
     Promise.all([api("GET", "/entity-types"), api("GET", "/tasks/projects").catch(() => [])])
-      .then(([t, listed]) => { types = t || []; taskProjectList = listed || []; if (kind !== "event") { paint(); focusSoon(); } }).catch((e) => say(e.message, true));
+      .then(([t, listed]) => { types = t || []; taskProjectList = listed || []; if (kind !== "event") { paint(); focusSoon(); } putTitle(); }).catch((e) => say(e.message, true));
     api("GET", "/projects").then((ps) => { projectList = ps || []; if (kind === "note") paint(); }).catch(() => {});
     if (bridge) bridge.calendars((text) => { try { calendars = JSON.parse(text) || []; } catch { calendars = []; } if (kind === "event") paint(); });
   }
@@ -846,6 +846,27 @@
     return { kind: m.motion, speed: m.speed, edge: "top", flush: false, viewport: surface.viewport,
       shown: () => { if (bridge) bridge.drawn(); focusSoon(); } };
   }
+  // What the launcher asked for ("new task Call Dina"): that kind, afresh, those words its title — each ask taken once.
+  // The title waits for the types where the kind is one (its title field is the type's), and is put in when they come.
+  let askedDone = 0;
+  let pendingTitle = null;
+  function takeAsk(a) {
+    if (!a || a.n === askedDone || !KINDS.some(([k]) => k === a.kind)) return;
+    askedDone = a.n;
+    clearDraft();
+    kind = a.kind;
+    store.set("talaris.new.kind", kind);
+    pendingTitle = a.title || "";
+    putTitle();
+  }
+  function putTitle() {
+    if (pendingTitle === null || (kind !== "event" && !types.length)) return;
+    if (pendingTitle) v[titleKeyOf(kind)] = pendingTitle;
+    pendingTitle = null;
+    paintKinds();
+    paint();
+    focusSoon();
+  }
   function onState(s) {
     const was = surface;
     surface = s;
@@ -853,6 +874,7 @@
       Motion.arrive(document.body, how());
       if (bridge) reset();
     }
+    if (s.asked) takeAsk(s.asked);
   }
 
   Surface.connect({ onState }).then((b) => {
@@ -882,5 +904,6 @@
       if (going) going.onfinish = () => bridge.left(); else bridge.left();
     });
     if (surface.up) reset();
+    if (surface.asked) takeAsk(surface.asked);
   });
 })();

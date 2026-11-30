@@ -49,9 +49,7 @@ FOLLOW_MS = 1800
 TRAY_WAIT_MS = 1500
 LOOK_MS = 250
 
-#: How far into a project folder files are looked for, and how many at most —
-#: a launcher, not a file search.
-FILE_DEPTH = 4
+#: How many files at most, by name, from every project — a launcher, not a file search.
 FILE_LIMIT = 3000
 
 
@@ -64,25 +62,43 @@ def _flatten(nodes: list, key: str, trail: str = "") -> list[dict]:
     return out
 
 
-def _files(folder: str) -> list[dict]:
-    """The project's own files: not Talaris's machinery, not hidden, not its pages (listed as pages)."""
-    found: list[dict] = []
-    base = folder.rstrip(os.sep)
-    for root, dirs, files in os.walk(base):
-        rel = os.path.relpath(root, base)
-        depth = 0 if rel == "." else rel.count(os.sep) + 1
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not (rel == "." and d == "Writing")
-                         and d not in ("node_modules", "__pycache__"))
-        if depth >= FILE_DEPTH:
-            dirs[:] = []
-        for name in sorted(files):
-            if name.startswith("."):
-                continue
-            found.append({"path": os.path.join(root, name), "title": name,
-                          "where": "" if rel == "." else rel})
-            if len(found) >= FILE_LIMIT:
-                return found
-    return found
+def _files_everywhere(projects: list, here: str) -> list[dict]:
+    """
+    Every project's files by name, as Library lists them (the core's /files): each in its project's folder, and the
+    shortcuts to files elsewhere (a linked Drive folder's, say). Not pages, canvases or conversations (listed as
+    themselves), nor copies kept on tasks.
+    """
+    got = get_json("/files", {"rows": []}, timeout=10)
+    rows = got.get("rows", []) if isinstance(got, dict) else []
+    named = {p["id"]: p["name"] for p in projects if not p.get("archived")}
+    out: list[dict] = []
+    for r in rows:
+        st, project = r.get("status", []), r.get("project", "")
+        if project not in named or "page" in st or "missing" in st or r.get("thing"):
+            continue
+        if "folder" in st and r.get("path"):
+            at = r["path"].rsplit("/", 1)
+            where = f"{named[project]} › {at[0]}" if len(at) == 2 else named[project]
+            out.append({"key": r["key"], "title": r.get("name", ""), "where": where, "project": project, "path": r["path"], "current": project == here})
+        elif "shortcut" in st and r.get("entity"):
+            out.append({"key": r["key"], "title": r.get("name", ""), "where": f"{named[project]} › shortcut", "project": project,
+                        "shortcut": r["entity"], "current": project == here})
+        if len(out) >= FILE_LIMIT:
+            break
+    return out
+
+
+def _shortcut_file(entity: str) -> str:
+    """A shortcut's file, as the core has it — never a path the page names — and only a file in the home folder."""
+    got = get_json("/files", {"rows": []}, timeout=10)
+    row = next((r for r in (got.get("rows", []) if isinstance(got, dict) else []) if r.get("key") == f"s:{entity}"), None)
+    path = os.path.realpath(str((row or {}).get("abs") or ""))
+    home = os.path.realpath(os.path.expanduser("~"))
+    return path if path.startswith(home + os.sep) and os.path.isfile(path) else ""
+
+
+#: What New makes, as the launcher may ask for it.
+NEW_KINDS = {"task", "event", "contact", "note", "project"}
 
 
 class _MorganSearch(QRunnable):
@@ -349,7 +365,7 @@ class Launcher(Overlay):
             # The top canvas is the drawer itself; it is called Canvas there too.
             "canvases": [dict(c, title=c["title"] if c["where"] else "Canvas") for c in canvases if c["id"]] + self._other_canvases(projects, pid),
             "pages": pages,
-            "files": _files(here["folder"]) if here else [],
+            "files": _files_everywhere(projects, pid),
             "windows": windows,
             "apps": apps,
             "morgan": self.desktop.morgan_link.now != "absent",
@@ -405,6 +421,16 @@ class Launcher(Overlay):
             said = opened(self.desktop, {"kind": str(r.get("as", "")), "id": str(r["id"])})
             if not said.get("ok"):
                 return said.get("error", "That cannot be opened")
+        elif kind == "new":
+            what = str(r.get("as", ""))
+            if what not in NEW_KINDS:
+                return "That cannot be made here"
+            self.desktop.new.start(what, str(r.get("title", ""))[:500])
+        elif kind == "shortcut":
+            path = _shortcut_file(str(r.get("entity", "")))
+            if not path:
+                return "That shortcut's file is not here"
+            spawn.open_url(path)
         elif kind == "file" and r.get("project"):
             # Found by what it says, in any project: its project's file, opened (a sealed one as a copy).
             from files import open_project_file
