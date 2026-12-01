@@ -2019,7 +2019,8 @@
     // Opened on the project you are in, each time; All projects is a press away.
     if (project === null) project = s.project || "";
     // Opened on a thing: its card, from wherever the list was.
-    const asked = s.start && s.start.n && s.start.n !== startSeen ? s.start.key : "";
+    // Taken only once the page can act on it: one arriving as the page first loads, before its bridge, is taken then.
+    const asked = bridge && s.start && s.start.n && s.start.n !== startSeen ? s.start.key : "";
     if (asked) startSeen = s.start.n;
     if (WINDOW) {
       if (asked && bridge) loadProjects().then(() => showCard(asked)).catch(failed);
@@ -2087,7 +2088,10 @@
     });
     if (project === null) project = surface.project || "";
     // Opened on one thing's card (`?card=<key>`: the web app, from another module — bridge.js `libraryAt`).
-    const cardAsked = new URLSearchParams(location.search).get("card");
+    // Or by the desktop as it was first opened (files_panel.py, `open_on`): asked before there was a bridge to answer.
+    const startAsked = surface.start && surface.start.n && surface.start.n !== startSeen ? surface.start.key : "";
+    if (startAsked) startSeen = surface.start.n;
+    const cardAsked = new URLSearchParams(location.search).get("card") || startAsked;
     loadProjects().then(load).then(() => (cardAsked ? showCard(cardAsked) : null)).catch(failed).finally(() => placeHere.ready());
   });
 })();
