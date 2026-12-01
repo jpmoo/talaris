@@ -430,6 +430,9 @@ class Desktop(QObject):
             self._pen_watch.start(60)
         # In the carousel, the window with the keys kept in the middle, however it got them (tiling.py).
         self.centering = tiling.Centering(self.events, self.carousel)
+        # Its sides: a press on a window at the side brings it over, and does nothing in it (sides.py).
+        import sides  # noqa: PLC0415
+        self.sides = sides.Sides(self.events, self.carousel, tiling.slide)
         self.rotation.apply()
         # The on-screen keyboard, where there is a touchscreen and Squeekboard: up only when a field's button asks.
         self.keyboard = Keyboard(self)
@@ -738,6 +741,8 @@ class Desktop(QObject):
             hypr.keyword("input:follow_mouse", "0")
         else:
             hypr.keyword("input:follow_mouse", str(self._follow_mouse))
+        if getattr(self, "sides", None):
+            self.sides.soon()
 
     def edge_gap(self, which: str) -> int:
         """
