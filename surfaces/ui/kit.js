@@ -880,6 +880,8 @@ const Kit = (() => {
     onClock, fromClock, core, draggable, dropZone, halves, carried, twice, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
   };
 })();
+// On `window` too: a `const` is not, and surface.js (the link menu, the clock) asks for `window.Kit`.
+window.Kit = Kit;
 
 // What the kit's controls are, said to what reads a page aloud (UX-AUDIT 3.1): a switch is a switch, on or off by its
 // `on`; a segmented control is a group of radio buttons, the one `on` checked. Kept as pages redraw them.
