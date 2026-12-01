@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 //
 // Listening (listen.ts): what was heard, matched, distilled by a stand-in for Morgan, reviewed and approved into the
-// daily note — and nothing of it anywhere before approval, nor the words kept at all.
+// daily note — and nothing of it anywhere before approval; the words sealed beside the draft, never shown, and gone with it.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -30,6 +30,8 @@ const pages = await import("../src/pages.js");
 const threads = await import("../src/threads.js");
 
 const asked: string[] = [];
+/** What the stand-in answers `revise` with, set by a test. */
+let revised: Record<string, unknown> = {};
 const morgan: Server = createServer((c) => {
   let got = "";
   c.on("data", (d) => {
@@ -37,6 +39,7 @@ const morgan: Server = createServer((c) => {
     if (!got.includes("\n")) return;
     const line = got.trim();
     asked.push(line);
+    if (line.startsWith("revise ")) { c.end(JSON.stringify({ ok: true, ...revised }) + "\n"); return; }
     const req = JSON.parse(line.slice(line.indexOf(" ") + 1)) as { projects: string[] };
     c.end(JSON.stringify({ ok: true, summary: "Speaker 2 and You went over the budget.", outcome: "Open until the quotes come in.",
       decisions: ["Keep Sora flat"], todos: [
@@ -52,7 +55,7 @@ const voiceA = unit([1, 0.1, 0, 0.2]);
 const voiceB = unit([0, 1, 0.2, 0]);
 const settled = async (id: string) => { for (let i = 0; i < 100; i++) { const d = listen.getListening(id); if (d.state !== "distilling") return d; await new Promise((r) => setTimeout(r, 20)); } throw new Error("never distilled"); };
 
-test("heard, matched by voice, distilled; approved into the daily note with its links, tasks and voices — the words never kept", async () => {
+test("heard, matched by voice, distilled; approved into the daily note with its links, tasks and voices — the words gone with the draft", async () => {
   projects.createProject("Budget");
   const dina = entities.createEntity({ role: "person", properties: { title: "Dina Madden" } } as never);
   // Dina's voice known already: matched without asking.
@@ -75,9 +78,13 @@ test("heard, matched by voice, distilled; approved into the daily note with its 
   assert.equal(entities.allRecords().filter((x) => x.object.type === entities.typeFor("task").id).length, 0);
   const day = d.day;
   assert.throws(() => pages.readPage(threads.homeId(), `Daily/${day}`));
-  const kept = readdirSync(join(sandbox, "data", "listenings"));
+  const kept = readdirSync(join(sandbox, "data", "listenings")).filter((n) => n.endsWith(".sealed"));
   assert.equal(kept.length, 1);
   assert.equal(readFileSync(join(sandbox, "data", "listenings", kept[0]!)).includes(Buffer.from("secret-ish")), false, "sealed, and without the words");
+  const words = join(sandbox, "data", "listenings", "words", kept[0]!);
+  assert.equal(existsSync(words), true, "the words kept beside it");
+  assert.equal(readFileSync(words).includes(Buffer.from("secret-ish")), false, "sealed");
+  assert.equal(JSON.stringify(listen.getListening(d.id)).includes("secret-ish"), false, "never shown");
   // Reviewed: both todos kept; Dina's (Speaker 2's) is hers, so in the note only; the one for no one in particular, yours.
   const edited = listen.editListening(d.id, { todos: d.todos, makeEvent: true, event: -1 });
   assert.equal(edited.makeEvent, true);
@@ -96,6 +103,7 @@ test("heard, matched by voice, distilled; approved into the daily note with its 
   assert.match(note, new RegExp(`### \\[@Meeting\\]\\(talaris:${r.event}\\)`));
   // The draft gone; Dina's voice still known.
   assert.equal(existsSync(join(sandbox, "data", "listenings", kept[0]!)), false);
+  assert.equal(existsSync(words), false, "the words gone with it");
   assert.equal(listen.hasVoice(dina.id), true);
 });
 
@@ -272,4 +280,39 @@ test("told how many were in the room, the microphone's many voices are gathered 
   const asHeard = listen.editListening(d.id, { room: 0 });
   assert.equal(asHeard.speakers.length, 7);
   listen.discardListening(d.id);
+});
+
+test("told Morgan in review who was there and what to ignore: voices gathered and named, the words read again without the interruption", async () => {
+  const me = unit([0, 0, 0, 1]), rob = unit([0.1, 1, 0.9, 0]), rob2 = unit([0.15, 1, 0.85, 0.05]);
+  const made = listen.takeHeard({ from: Date.now() - 20 * 60_000, to: Date.now(),
+    lines: [{ speaker: "Speaker 1", text: "Let's look at the schedule." }, { speaker: "Speaker 4", text: "Sorry, quick question about lunch orders." },
+      { speaker: "Speaker 2", text: "I'll draft the schedule by Monday." }, { speaker: "Speaker 3", text: "And the rubric too." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 500, person: "", sample: "the schedule", vector: me },
+      { label: "Speaker 2", channel: "mic", seconds: 300, person: "", sample: "draft the schedule", vector: rob },
+      { label: "Speaker 3", channel: "mic", seconds: 100, person: "", sample: "the rubric", vector: rob2 },
+      { label: "Speaker 4", channel: "mic", seconds: 20, person: "", sample: "lunch orders", vector: unit([1, 0, 0, 0.1]) }] });
+  const d = await settled(made.id);
+  revised = { reply: "Two in the room, you and Robert Hohn; the interruption left out.", title: "", room: 2,
+    speakers: [{ label: "Speaker 1", person: "You" }, { label: "Speaker 3", person: "Robert Hohn" }], leaveOut: [{ from: 1, to: 1 }], content: "redo" };
+  const r = await listen.reviseListening(d.id, "There were only two people, me and Robert Hohn. I was interrupted partway through; ignore that.");
+  const asking = asked.filter((a) => a.startsWith("revise ")).at(-1)!;
+  assert.match(asking, /lunch orders/, "Morgan reads the words");
+  assert.equal(r.chat!.at(-1)!.reply, "Two in the room, you and Robert Hohn; the interruption left out.");
+  const after = await settled(d.id);
+  assert.equal(after.speakers.filter((s) => s.channel === "mic").length, 2, "gathered to two");
+  assert.deepEqual(after.speakers.map((s) => s.person).sort(), ["me", "new:Robert Hohn"], "named, though the voice named was gathered into another");
+  const again = asked.filter((a) => a.startsWith("distill ")).at(-1)!;
+  assert.match(again, /"guidance":"There were only two people/);
+  assert.doesNotMatch(again, /lunch orders/, "distilled again without the interruption");
+  assert.match(again, /"who":"Robert Hohn"/);
+  assert.equal(JSON.stringify(after).includes("lunch orders") && !after.speakers.some((s) => s.sample === "lunch orders"), false, "the words never shown");
+  // Edited by Morgan from the notes alone: a todo dropped by its key.
+  revised = { reply: "Dropped it.", title: "Schedule check-in", room: 0, speakers: [], leaveOut: [], content: "edit",
+    summary: after.summary, outcome: after.outcome, decisions: after.decisions, todos: after.todos.map((t, i) => ({ key: t.key, text: t.text, who: t.who, keep: i !== 0 })) };
+  const edited = await listen.reviseListening(d.id, "Drop the first todo, and call it Schedule check-in.");
+  assert.equal(edited.state, "ready");
+  assert.equal(edited.title, "Schedule check-in");
+  assert.equal(edited.todos[0]!.keep, false);
+  listen.discardListening(d.id);
+  assert.equal(existsSync(join(sandbox, "data", "listenings", "words", `${d.id}.sealed`)), false);
 });

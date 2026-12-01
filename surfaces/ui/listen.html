@@ -82,6 +82,15 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .voice .new-name { width: 100%; box-sizing: border-box; margin-top: 4px; }
 .todo .who .who-sel { width: auto; max-width: 60%; font-size: var(--t-xs); }
 .todo .match-on b { color: var(--text); font-weight: 500; }
+#ask { flex: none; border-top: 1px solid var(--line); padding: 8px 18px 6px; display: flex; flex-direction: column; gap: 6px; }
+#ask[hidden] { display: none; }
+#said { max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-sm); }
+#said:empty { display: none; }
+#said .you { align-self: flex-end; max-width: 80%; padding: 4px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+#said .morgan { align-self: flex-start; max-width: 85%; color: var(--muted); }
+#said .morgan b { color: var(--text); font-weight: 500; }
+#tell { display: flex; gap: 8px; margin: 0; }
+#tell input { flex: 1; min-width: 0; }
 </style>
 <link rel="stylesheet" href="kit.css">
 </head>
@@ -94,6 +103,10 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
   <button class="icon-btn" id="close"></button>
 </header>
 <main id="main"><div class="kit-empty">Reading…</div></main>
+<div id="ask" hidden>
+  <div id="said"></div>
+  <form id="tell"><input id="tell-text" type="text" autocomplete="off" placeholder="Tell Morgan what to change — “I was interrupted partway through; ignore that”"><button class="t-btn" id="tell-go" type="submit">Tell</button></form>
+</div>
 <footer id="foot" hidden>
   <button class="t-btn danger" id="discard">Discard</button>
   <span class="spacer"></span>

@@ -1967,9 +1967,12 @@ the windows (`desk.py`).
 For finding what a meeting came to — action items, mostly — without keeping the meeting. Decided 2026-12-01.
 
 **Not a recording.** Nothing of the sound and nothing of the words is kept for later: the sound is let go as each
-stretch of speech is sent to be heard, the words are held in memory only until they are distilled, and then they are
-gone. What survives is the distillation — a summary, where things were left, what was decided, the todos — and only
-once you approve it.
+stretch of speech is sent to be heard, and the words are kept only while their draft waits for review — sealed beside
+it, on this machine, and **never shown to anyone, you included**: no route answers them and the review never has
+them. They are there so that Morgan can revise the draft at your word (below). Approved, discarded, or left two weeks,
+they are gone with the draft. What survives is the distillation — a summary, where things were left, what was
+decided, the todos — and only once you approve it. (Decided 2026-12-01, a change from "held in memory only until
+distilled": Jeff's call, keeping the words until review and no further.)
 
 **On only when you start it**, and until you stop it: the launcher's *Listen to a meeting*, or `talaris-surfaces
 --listen`. Never by itself. While it is on, the bar shows a red dot and how long; pressed, it stops.
@@ -1998,7 +2001,7 @@ display still comes — and a sleep block is held. *Morgan out of reach* (the ne
 stretch that cannot be heard is held in memory and tried again, soon and then every half minute, the pill saying how
 much is held; after stopping, for ten minutes more, then given up and the review says how much was missed. A
 distilling that fails for want of Morgan keeps the words in the core's memory (never on disk) and tries again every
-minute for half an hour, or at Try again in the review; a restart of the core lets them go.
+minute for half an hour, or at Try again in the review; after a restart of the core, the sealed words are tried.
 
 **Stopped**, alike voiceprints on the same sound are taken as one speaker, and the words and speakers go to the core
 (listen.ts), which:
@@ -2015,6 +2018,16 @@ daily page's badge say how many wait. In the review everything can be changed: t
 or none and one made on Talaris's calendar), who each voice was, the summary, where it stands, the decisions, and each
 todo — kept or not, its project, its date.
 
+**Told to Morgan.** Under the review, a line: *Tell Morgan what to change*. "I was interrupted partway through;
+ignore that." "There were only two people, me and Robert Hohn." "That todo is Dina's." It goes to Morgan's `revise`
+(protocol 1.16) with the draft and the words, which Morgan reads to understand what was meant and never gives back —
+told never to quote them or say who said what, whatever it is asked. Morgan answers edits, not a new draft: how many
+were in the room (the voices gathered, as the count in the review does), who each voice is (a card, or someone new by
+the name said), which stretch of the words to leave out, and either the notes edited as they stand or **read again**:
+distilled anew from the words without what was left out, with what you said as guidance. What you said and Morgan's
+one-line answer stay with the draft, shown above the line; everything it changed is in the review to check or undo,
+and still nothing goes anywhere until you approve.
+
 **A todo may be a task already.** Each one distilled is set beside the open tasks by the words they share; up to
 three alike are offered under it in the review (*Might already be*), and one chosen is that task: linked in the daily
 note, not made again. Nothing is taken without your choosing.
@@ -2026,7 +2039,7 @@ unreviewed for two weeks — it is simply gone.
 
 **What was weighed, and decided.** New York is a one-party-consent state, and you are in the meeting; listening only
 when you start it keeps it there. What is approved is a note like any other you write, and is a record as those are;
-the sound and the words are not kept to be one. No announcement and no excluded kinds of meeting are built in; a
+the sound is never kept, and the words not past review, to be one. No announcement and no excluded kinds of meeting are built in; a
 voiceprint is kept without a consent step. These were Jeff's calls, made knowingly.
 
 ## The compositor is a backend

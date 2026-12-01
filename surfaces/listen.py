@@ -571,7 +571,9 @@ class ListenBridge(Bridge):
     @Slot(str, str, str, str)
     def core(self, ident: str, method: str, path: str, body: str) -> None:
         """Answered later, on `coreReply` (core.Bridge.answer_core)."""
-        self.answer_core(ident, method, path, body, ALLOWED, timeout=30, who="the listening review")
+        # Told to Morgan: read by the brain's model, which may take minutes on a long meeting.
+        wait = 360 if path.endswith("/revise") else 30
+        self.answer_core(ident, method, path, body, ALLOWED, timeout=wait, who="the listening review")
 
 
 class ListenPanel(Overlay):

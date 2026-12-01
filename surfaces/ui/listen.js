@@ -66,6 +66,7 @@
   function draw() {
     const main = $("main");
     $("foot").hidden = !d;
+    drawAsk();
     if (!d) {
       main.replaceChildren(drafts.length
         ? el("div", { class: "drafts" },
@@ -93,7 +94,7 @@
     if (d.state === "failed") {
       parts.push(el("p", { class: "bad" }, `It could not be distilled: ${d.error || "Morgan did not answer"}.`));
       if (d.canRetry) {
-        parts.push(el("p", { class: "hint" }, "The words are held in memory, not saved, and tried again by themselves every minute for half an hour."),
+        parts.push(el("p", { class: "hint" }, "Tried again by itself every minute for half an hour."),
           el("button", { class: "t-btn", onclick: () => api("POST", `/listenings/${enc(d.id)}/retry`).then((x) => { d = x; draw(); }).catch(failed) }, "Try again now"));
       }
       $("approve").disabled = true;
@@ -223,6 +224,41 @@
     parts.push(el("button", { class: "t-btn small", onclick: () => { todos.push({ key: `n${Date.now()}`, text: "", who: "", project: "", due: "", keep: true }); d.todos = todos; draw(); } }, "Add a todo"));
     $("main").replaceChildren(...parts);
   }
+
+  // ---------------------------------------------------------------- told to Morgan
+
+  // What you told Morgan about this draft and what it changed; the words it read are never here.
+  let telling = "";   // what was just told, while Morgan reads
+  function drawAsk() {
+    const ok = !!d && d.state === "ready";
+    $("ask").hidden = !d || d.state === "failed";
+    $("tell-text").disabled = !ok || !!telling;
+    $("tell-go").disabled = !ok || !!telling;
+    const log = (d && d.chat) || [];
+    $("said").replaceChildren(...log.flatMap((c) => [el("div", { class: "you" }, c.said), el("div", { class: "morgan" }, el("b", {}, "Morgan: "), c.reply)]),
+      ...(telling ? [el("div", { class: "you" }, telling), el("div", { class: "morgan" }, el("b", {}, "Morgan: "), "Reading the meeting…")] : []));
+    $("said").scrollTop = $("said").scrollHeight;
+  }
+  $("tell").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const said = $("tell-text").value.trim();
+    if (!d || !said || telling) return;
+    const id = d.id;
+    telling = said;
+    drawAsk();
+    try {
+      await saving;
+      const x = await api("POST", `/listenings/${enc(id)}/revise`, { said });
+      $("tell-text").value = "";
+      telling = "";
+      drafts = drafts.map((y) => (y.id === id ? x : y));
+      if (d && d.id === id) { d = x; draw(); } else drawAsk();
+    } catch (err) {
+      telling = "";
+      drawAsk();
+      failed(err);
+    }
+  });
 
   // Each change kept as it is made, in order: a draft closed half-reviewed is there as you left it.
   function edit(patch) {

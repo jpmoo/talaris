@@ -8,7 +8,10 @@
  * **What arrives** (from the surfaces' listener, listen.py, when you stop it): the words as said, each by a speaker
  * label, and each speaker's voiceprint. Here the voices are matched against the voiceprints on people's cards, the
  * meeting against the calendar, and the words handed to Morgan to distill (heymorgan's `distill`, protocol 1.15).
- * **The words are then let go**: they are never written anywhere. What is kept is the draft that came of them.
+ * **The words are kept only while the draft is**, sealed beside it, so that Morgan can revise it at your word in
+ * review ("I was interrupted partway through; ignore that": heymorgan's `revise`, 1.16) — and **never shown**: no
+ * route answers them, the review never sees them, and Morgan is told never to quote them. Approved, discarded or
+ * expired, they are gone with the draft. What is kept after is what the draft came to.
  *
  * **A draft is nobody's until you review it.** Kept sealed on this machine only, never synced, and shown nowhere but
  * the review — and the daily note's badge saying one is waiting. Each says plainly that it is unreviewed, from AI
@@ -132,7 +135,18 @@ export interface Draft {
   matched?: number;
   /** The voices as heard, before they were gathered: kept so the count can be changed again. */
   heard?: Speaker[];
+  /** Gathered to a count: each heard voice's label to its group's (`regroup`), for the words, which keep the heard ones. */
+  grouped?: Record<string, string>;
+  /** What you told Morgan in review, and what Morgan said it changed. */
+  chat?: { said: string; reply: string; at: number }[];
 }
+
+/**
+ * A draft's words: sealed beside it, never served, gone with it. `lines` by voice as heard (`grouped` says whose
+ * group); `before`, what an approved earlier part came to, for a continuation of one; `keep`, the todos carried
+ * from it, kept when the words are distilled again; `left`, the lines you said to ignore.
+ */
+interface Words { lines: Heard["lines"]; before: Before | null; keep: string[]; left: number[] }
 /** An approved meeting, as its daily-note section says it, remembered to be continued. */
 interface Approved {
   id: string;
@@ -156,6 +170,15 @@ interface Approved {
 const safe = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "");
 const file = (id: string) => join(DIR(), `${safe(id)}.sealed`);
 const approvedFile = (id: string) => join(APPROVED(), `${safe(id)}.sealed`);
+const WORDS = () => join(DIR(), "words");
+const wordsFile = (id: string) => join(WORDS(), `${safe(id)}.sealed`);
+const saveWords = (id: string, w: Words) => put(wordsFile(id), WORDS(), w);
+function readWords(id: string): Words | null {
+  try { return existsSync(wordsFile(id)) ? take<Words>(wordsFile(id)) : null; } catch { return null; }
+}
+const dropWords = (id: string) => rmSync(wordsFile(id), { force: true });
+/** The words as the draft's voices now are: each by its group's label. */
+const wordsNow = (d: Draft, w: Words) => w.lines.map((l, n) => ({ n, speaker: d.grouped?.[l.speaker] ?? l.speaker, text: l.text })).filter((l) => !w.left.includes(l.n));
 function put(path: string, dir: string, v: unknown): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeAtomic(path, seal(storeKey(), JSON.stringify(v)));
@@ -181,6 +204,11 @@ function all(): Draft[] {
       out.push(d);
     } catch { /* unreadable: left for now */ }
   }
+  // Words whose draft is gone (by a path that did not take them with it): gone too.
+  if (existsSync(WORDS())) {
+    const have = new Set(out.map((d) => safe(d.id)));
+    for (const name of readdirSync(WORDS())) if (name.endsWith(".sealed") && !have.has(name.slice(0, -7)) && !existsSync(join(DIR(), name))) rmSync(join(WORDS(), name), { force: true });
+  }
   return out.sort((a, b) => b.from - a.from);
 }
 function allApproved(): Approved[] {
@@ -198,7 +226,7 @@ function allApproved(): Approved[] {
 
 /** What the review and the badge are shown: a draft without its voiceprints. */
 function shown(d: Draft) {
-  return { ...d, canRetry: d.state === "failed" && heldWords.has(d.id), heard: undefined, rematch: d.state === "ready" && (d.matched ?? 0) < MATCHING && d.todos.length > 0, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
+  return { ...d, canRetry: d.state === "failed" && (heldWords.has(d.id) || existsSync(wordsFile(d.id))), heard: undefined, grouped: undefined, revisable: existsSync(wordsFile(d.id)), rematch: d.state === "ready" && (d.matched ?? 0) < MATCHING && d.todos.length > 0, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
     notice: "Unreviewed. Made by AI listening, and may not be accurate.",
     ...(d.continues ? { continuesApproved: true } : {}) };
 }
@@ -308,6 +336,7 @@ function regroup(d: Draft, n: number): Map<string, string> {
     d.room = undefined;
     d.speakers = heard.map((s) => ({ ...s, ...(was.get(s.label) ? { person: was.get(s.label)!.person, matched: was.get(s.label)!.matched, score: was.get(s.label)!.score } : {}) }));
     d.heard = undefined;
+    d.grouped = undefined;
     return into;
   }
   d.room = n;
@@ -364,6 +393,7 @@ function regroup(d: Draft, n: number): Map<string, string> {
   d.outcome = rename(d.outcome);
   d.decisions = d.decisions.map(rename);
   d.todos = d.todos.map((t) => ({ ...t, text: rename(t.text), who: rename(t.who) }));
+  d.grouped = Object.fromEntries(into);
   return into;
 }
 
@@ -414,9 +444,9 @@ export interface Heard {
 }
 
 /**
- * The words of a draft whose distilling failed for want of Morgan, held in this process's memory only — never
- * written — so it can be tried again: by itself every RETRY_EVERY_MS for RETRY_FOR_MS, or by Try again in the review.
- * A restart of the core lets them go; the draft then says they are gone.
+ * The words of a draft whose distilling failed for want of Morgan, held in this process's memory to be tried again:
+ * by itself every RETRY_EVERY_MS for RETRY_FOR_MS, or by Try again in the review. After a restart of the core, Try
+ * again reads them from where they are sealed beside the draft.
  */
 const heldWords = new Map<string, { lines: Heard["lines"]; before: Before | null; until: number; timer?: NodeJS.Timeout }>();
 const RETRY_EVERY_MS = 60_000;
@@ -485,6 +515,7 @@ export function takeHeard(h: Heard) {
   // Said up front how many were in the room: gathered now, before the words are distilled, so they name the groups.
   const into = h.room ? regroup(d, Math.max(0, Math.min(40, Math.round(Number(h.room) || 0)))) : null;
   save(d);
+  saveWords(d.id, { lines: h.lines.map((l) => ({ speaker: String(l.speaker), text: String(l.text) })), before: null, keep: [], left: [] });
   void distill(d.id, into ? h.lines.map((l) => ({ speaker: into.get(l.speaker) ?? l.speaker, text: l.text })) : h.lines, null);
   return shown(d);
 }
@@ -511,9 +542,14 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   }
   const joined = joinVoices(d.speakers, fresh, h.lines);
   const before = { summary: d.summary, outcome: d.outcome, decisions: d.decisions, todos: d.todos.filter((t) => t.keep).map((t) => t.text) };
+  // The words: a draft's earlier ones, by its voices as they are now, and the new; an approved part's are long gone.
+  const had = existsSync(file(earlierId)) ? readWords(earlierId) : null;
+  const earlierLines = had ? wordsNow(d, had).map(({ speaker, text }) => ({ speaker, text })) : [];
+  saveWords(d.id, { lines: [...earlierLines, ...joined.lines], before: had ? had.before : before, keep: had ? had.keep : d.todos.map((t) => t.key), left: [] });
   d.speakers = joined.speakers;
   // Gathered to a count before the break: the new part's voices too (from here, as heard is this joining).
   d.heard = undefined;
+  d.grouped = undefined;
   if (d.room) { const n = d.room; d.room = undefined; regroup(d, n); }
   d.parts = [...(d.parts ?? [{ from: d.from, to: d.to }]), { from: h.from, to: h.to }];
   d.to = Math.max(d.to, h.to);
@@ -525,7 +561,7 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   return shown(d);
 }
 
-async function distill(id: string, lines: Heard["lines"], before: Before | null): Promise<void> {
+async function distill(id: string, lines: Heard["lines"], before: Before | null, again?: { guidance: string; keep: string[] }): Promise<void> {
   let d = read(id);
   const nameOf = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
   const projects = taskProjects().filter((p) => !p.archived);
@@ -536,6 +572,7 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null)
     projects: projects.map((p) => p.title),
     today: localDate(new Date(d.from)),
     ...(before ? { before } : {}),
+    ...(again?.guidance ? { guidance: again.guidance } : {}),
   };
   const got = await morganCommand(`distill ${JSON.stringify(asked)}`, 330_000);
   try { d = read(id); } catch { return; } // discarded meanwhile
@@ -568,7 +605,8 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null)
     await matchTasks(fresh, new Set(d.todos.map((t) => t.task).filter((x): x is string => Boolean(x))));
     d.matched = MATCHING;
     // A continuation: the earlier part's todos as they were (and as reviewed), the new ones after them.
-    d.todos = before ? [...d.todos, ...fresh] : fresh;
+    // Distilled again: the todos carried from an approved earlier part kept, the rest made anew.
+    d.todos = again ? [...d.todos.filter((t) => again.keep.includes(t.key) || (t.task && !t.chosen)), ...fresh] : before ? [...d.todos, ...fresh] : fresh;
   }
   save(d);
 }
@@ -576,7 +614,15 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null)
 /** Distilling tried again, with the words held for it; gone (the core restarted) is said so. */
 export async function retryListening(id: string) {
   const d = read(id);
+  const sealed = readWords(id);
   const held = heldWords.get(id);
+  if (!held && sealed && d.state !== "distilling") {
+    // Kept sealed beside the draft: the whole of the words, distilled again, the todos carried from an approved part kept.
+    d.state = "distilling";
+    save(d);
+    void distill(id, wordsNow(d, sealed).map(({ speaker, text }) => ({ speaker, text })), sealed.before, { guidance: "", keep: sealed.keep });
+    return shown(d);
+  }
   if (!held) {
     d.canRetry = false;
     d.error = "The words are gone (Talaris restarted), so it cannot be tried again. Discard it, or approve what is here.";
@@ -587,6 +633,98 @@ export async function retryListening(id: string) {
   d.state = "distilling";
   save(d);
   void distill(id, held.lines, held.before);
+  return shown(d);
+}
+
+// ------------------------------------------------------------ told to Morgan, in review
+
+/** Who Morgan said a voice is, as the draft says it: you, a card of that name, or someone new by it; "" not known. */
+function personSaid(said: string): string {
+  const name = said.trim();
+  if (!name) return "";
+  if (/^(you|me|myself)$/i.test(name)) return "me";
+  const there = listPeople().find((p) => p.title.trim().toLowerCase() === name.toLowerCase());
+  return there?.id ?? NEW + name.slice(0, 120);
+}
+
+/**
+ * The draft changed at your word, by Morgan (heymorgan's `revise`): who was there and who each voice is, what to
+ * ignore, what to drop or reword — read with the words, which Morgan never gives back. What must be read again from
+ * the words (a stretch left out) is distilled again, with what you said. Answers the draft, Morgan's line among its
+ * `chat`.
+ */
+export async function reviseListening(id: string, said: string) {
+  const asked = String(said ?? "").trim().slice(0, 2000);
+  if (!asked) throw new Conflict("say what to change");
+  let d = read(id);
+  if (d.state !== "ready") throw new Conflict(d.state === "distilling" ? "it is still being distilled" : "there is nothing to change yet");
+  const words = readWords(id);
+  const got = await morganCommand(`revise ${JSON.stringify({
+    instruction: asked,
+    draft: { title: d.title, summary: d.summary, outcome: d.outcome, decisions: d.decisions, room: d.room ?? 0,
+      todos: d.todos.map((t) => ({ key: t.key, text: t.text, who: t.who, keep: t.keep })),
+      speakers: d.speakers.map((s) => ({ label: s.label, channel: s.channel, seconds: s.seconds, is: s.person ? personName(s.person) : "", sample: s.sample ?? "" })) },
+    lines: words ? wordsNow(d, words).map((l) => ({ n: l.n, who: l.speaker, text: l.text })) : [],
+    people: listPeople().map((p) => p.title).filter(Boolean).slice(0, 200),
+  })}`, 330_000);
+  if (!got || got.ok !== true) throw new Conflict(String(got?.error ?? "Morgan could not be reached"));
+  d = read(id); // changed meanwhile, in review
+  if (d.state !== "ready") throw new Conflict("it changed while Morgan was reading it; say it again");
+  let reply = String(got.reply ?? "").trim().slice(0, 400);
+  const title = String(got.title ?? "").trim();
+  if (title) d.title = title.slice(0, 200);
+  if (got.content === "edit") {
+    d.summary = String(got.summary ?? d.summary);
+    d.outcome = String(got.outcome ?? d.outcome);
+    if (Array.isArray(got.decisions)) d.decisions = (got.decisions as unknown[]).map(String).filter((x) => x.trim());
+    const fresh: Todo[] = [];
+    for (const [i, t] of ((got.todos as Record<string, unknown>[] | undefined) ?? []).entries()) {
+      const was = d.todos.find((x) => x.key === String(t.key ?? ""));
+      // A task already made stays what it is: changed in Tasks, not here.
+      if (was?.task && !was.chosen) continue;
+      if (was) { Object.assign(was, { text: String(t.text ?? was.text), who: String(t.who ?? was.who), keep: t.keep !== false }); continue; }
+      if (String(t.text ?? "").trim() && t.keep !== false) fresh.push({ key: `r${Date.now()}${i}`, text: String(t.text).trim(), who: String(t.who ?? ""), project: "", due: "", keep: true });
+    }
+    if (fresh.length) await matchTasks(fresh, new Set(d.todos.map((t) => t.task).filter((x): x is string => Boolean(x))));
+    d.todos.push(...fresh);
+  }
+  // How many were in the room, then who each voice is: a voice named that was gathered names its group, if no one has.
+  const room = Math.round(Number(got.room) || 0);
+  if (room > 0 && room !== (d.room ?? 0)) regroup(d, Math.min(40, room));
+  const named: string[] = [];
+  for (const { label, person } of (got.speakers as { label: string; person: string }[] | undefined) ?? []) {
+    const who = personSaid(String(person ?? ""));
+    if (who && who !== "me") named.push(who);
+    const head = d.speakers.find((s) => s.label === label);
+    const s = head ?? d.speakers.find((x) => x.label === d.grouped?.[label]);
+    // Its group named already, by you (a guess by voice gives way): left so.
+    if (!s || (!head && s.person && !s.matched)) continue;
+    s.person = who;
+    s.matched = false;
+  }
+  // Named but not placed (its voice gathered into another's), with one voice left no one's: that one.
+  const unplaced = [...new Set(named)].filter((p) => !d.speakers.some((s) => s.person === p));
+  const open = d.speakers.filter((s) => !s.person);
+  if (unplaced.length === 1 && open.length === 1) { open[0]!.person = unplaced[0]!; open[0]!.matched = false; }
+  // The lines to ignore, kept with the words, so a later reading leaves them out too.
+  if (words) {
+    const leave = new Set(words.left);
+    for (const r of (got.leaveOut as { from: number; to: number }[] | undefined) ?? []) {
+      for (let n = Math.max(0, r.from); n <= Math.min(words.lines.length - 1, r.to); n++) leave.add(n);
+    }
+    words.left = [...leave].sort((a, b) => a - b);
+    saveWords(id, words);
+  }
+  const redo = got.content === "redo" || (words && words.left.length && Array.isArray(got.leaveOut) && (got.leaveOut as unknown[]).length);
+  if (redo && !words) reply = `${reply} The words are gone, so it could not be read again.`.trim();
+  d.chat = [...(d.chat ?? []), { said: asked, reply: reply || "Done.", at: Date.now() }].slice(-30);
+  if (redo && words) {
+    d.state = "distilling";
+    save(d);
+    void distill(id, wordsNow(d, words).map(({ speaker, text }) => ({ speaker, text })), words.before, { guidance: asked, keep: words.keep });
+    return shown(d);
+  }
+  save(d);
   return shown(d);
 }
 
@@ -687,6 +825,7 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
 
 function gone(d: Draft): void {
   rmSync(file(d.id), { force: true });
+  dropWords(d.id);
   const held = heldWords.get(d.id);
   if (held?.timer) clearTimeout(held.timer);
   heldWords.delete(d.id);
@@ -818,6 +957,7 @@ export function approveListening(id: string) {
     summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
   put(approvedFile(keepId), APPROVED(), kept);
   rmSync(file(id), { force: true });
+  dropWords(id);
   heldWords.delete(id);
   return { ok: true, day, event: eventId || null, tasks: tasks.length, theirs: theirs.length, people: people.length, meeting: keepId };
 }
