@@ -56,7 +56,11 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .voice .guess { font-size: var(--t-xs); color: var(--accent-text); }
 .todo { display: grid; grid-template-columns: 22px 1fr 170px 140px; gap: 6px 10px; align-items: center; padding: 5px 0; }
 .todo .who { grid-column: 2 / -1; font-size: var(--t-xs); color: var(--muted); margin-top: -4px; }
-.todo.off input[type=text] { color: var(--muted); text-decoration: line-through; }
+.todo.off input[type=text], .todo.off .todo-text { color: var(--muted); text-decoration: line-through; }
+/* A todo's words wrap, the box as tall as they are. */
+.todo { align-items: start; }
+.todo > input[type=checkbox] { margin-top: 7px; }
+.todo .todo-text { min-height: 0; resize: none; overflow: hidden; line-height: 1.35; width: 100%; box-sizing: border-box; }
 .drafts .choice { justify-content: space-between; }
 .bad { color: var(--danger); }
 .hint { color: var(--muted); font-size: var(--t-sm); margin: 4px 0 0; }

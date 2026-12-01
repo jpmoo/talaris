@@ -183,6 +183,7 @@
       sel.value = at ? at.label : mine ? (d.speakers.find((sp) => sp.person === "me") || { label: "" }).label : t.who;
       return el("div", { class: "who" }, "For ", sel, el("span", { class: "whose" }, mine ? " · a task of yours" : " · in the note, not your tasks"));
     };
+    const fit = (ta) => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
     todos.forEach((t) => {
       const dueSaid = (iso) => (iso ? ` · due ${Kit.day(new Date(`${iso.slice(0, 10)}T12:00`), { weekday: false })}` : "");
       // Said to be an open task already (chosen here): that task, linked rather than made; undone by Not this.
@@ -202,7 +203,10 @@
           el("span", {}, t.text), el("span", { class: "who", style: "grid-column: auto; margin: 0" }, "Already a task")));
         return;
       }
-      const text = el("input", { type: "text", value: t.text, onchange: (e) => { t.text = e.target.value; saveTodos(); } });
+      // As tall as what it says: the whole todo read, however long; no line breaks of its own.
+      const text = el("textarea", { class: "todo-text", rows: "1", value: t.text, onchange: (e) => { t.text = e.target.value; saveTodos(); },
+        oninput: (e) => fit(e.target), onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } } });
+      requestAnimationFrame(() => fit(text));
       const proj = el("select", { onchange: (e) => { t.project = e.target.value; saveTodos(); } }, el("option", { value: "" }, "No project"),
         ...choices.projects.map((p) => el("option", { value: p.id }, p.title)));
       proj.value = t.project || "";
@@ -235,6 +239,9 @@
     }).catch(failed);
     return saving;
   }
+
+  // Wider or narrower (grown to a window, say): each todo's box as tall as its words again.
+  addEventListener("resize", () => { for (const ta of document.querySelectorAll(".todo-text")) { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; } });
 
   $("approve").addEventListener("click", async () => {
     if (!d) return;
