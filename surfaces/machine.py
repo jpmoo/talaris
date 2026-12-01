@@ -605,6 +605,23 @@ class _Panel(QRunnable):
         self.machine.refresh()
 
 
+def _wifi_on_and_look() -> str:
+    """
+    Wi-Fi turned on, and the networks in reach looked for at once: the radio takes a moment to come up (the device
+    "unavailable", then "disconnected"), and a list read before then is empty until something scans.
+    """
+    said = _ran("nmcli", "radio", "wifi", "on")
+    if said:
+        return said
+    for _ in range(20):
+        states = _run("nmcli", "-t", "-f", "TYPE,STATE", "device")
+        if any(line.startswith("wifi:") and "unavailable" not in line for line in states.splitlines()):
+            break
+        time.sleep(0.4)
+    wifi_state(rescan=True)
+    return ""
+
+
 def _ran(*cmd: str, timeout: float = 30) -> str:
     """Run it; answer the tool's own complaint if it failed, empty if it did not."""
     try:
@@ -764,7 +781,7 @@ class Machine(QObject):
     def network(self, r: dict) -> None:
         verb, ssid = r.get("verb"), str(r.get("ssid", ""))
         if verb == "power":
-            work = lambda: _ran("nmcli", "radio", "wifi", "on" if r.get("on") else "off")
+            work = _wifi_on_and_look if r.get("on") else (lambda: _ran("nmcli", "radio", "wifi", "off"))
         elif verb == "join" and ssid:
             password = str(r.get("password", ""))
             if r.get("known"):

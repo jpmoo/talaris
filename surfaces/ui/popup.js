@@ -576,7 +576,12 @@ function drawDisplays(d) {
 }
 $("disp-settings").addEventListener("click", () => bridge.openSettings("look"));
 
-$("wifi-on").addEventListener("click", () => wifi && sendNet({ verb: "power", on: !wifi.on }, ""));
+$("wifi-on").addEventListener("click", () => {
+  if (!wifi) return;
+  // Turned on, it looks for networks at once (machine.py): said so meanwhile.
+  if (!wifi.on) $("nets").replaceChildren(note("Turning on and looking…"));
+  sendNet({ verb: "power", on: !wifi.on }, "");
+});
 $("bt-on").addEventListener("click", () => blue && sendBt({ verb: "power", on: !blue.on }, ""));
 // ---------------------------------------------------------------- the tray
 function trayEntries(items, into) {

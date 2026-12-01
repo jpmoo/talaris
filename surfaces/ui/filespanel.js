@@ -400,12 +400,13 @@
         ...orderedProjects().map((p) => item(p.name, project === p.id && !collection, () => setProject(p.id), p.id === here ? el("span", { class: "here" }, "here") : null, c.projects[p.id] ?? 0)),
         // The archived ones, at the foot (UX-AUDIT 5.3): the Archive panel, the desktop's (not on the web: data-verb).
         bridge && bridge.openArchive ? (() => { const a = item("Archived projects", false, () => bridge.openArchive(), null, undefined); a.dataset.verb = "openArchive"; a.classList.add("archived-foot"); a.title = "Browse them, search them, bring one back"; return a; })() : null].filter(Boolean),
-        el("button", { class: "add order", title: "Order the projects", onclick: (e) => {
+        el("button", { class: "add order", onclick: (e) => {
           e.stopPropagation();
           projectOrder = ORDERS[(ORDERS.findIndex(([k]) => k === projectOrder) + 1) % ORDERS.length][0];
           store.set("talaris.files.projectOrder", projectOrder);
           drawSide();
-        } }, ORDERS.find(([k]) => k === projectOrder)[1])),
+        },
+          title: `Order: ${ORDERS.find(([k]) => k === projectOrder)[1]} — press for ${ORDERS[(ORDERS.findIndex(([k]) => k === projectOrder) + 1) % ORDERS.length][1].toLowerCase()}` }, "⇅", el("span", { class: "lbl" }, ORDERS.find(([k]) => k === projectOrder)[1]))),
       // Collections, Tasks' as well as any other: of any kind of thing, belonging to no project. Not the lists below,
       // which are one project's grouping of its files.
       ...section("collections", "Collections", collections.map((l) => item(l.name, collection === l.id, () => openCollection(l.id),

@@ -110,7 +110,11 @@ main { flex: 1; min-height: 0; display: flex; position: relative; }
 .tw.none { visibility: hidden; }
 /* A heading's +: as People's and Tasks'. */
 .s-head .add { margin-left: auto; border: 0 !important; padding: 0 6px !important; font-size: var(--t-lg); line-height: 1; color: var(--muted); border-radius: var(--radius-row) !important; background: transparent !important; }
-.s-head .add.order { font-size: var(--t-xs); letter-spacing: 0.04em; text-transform: none; }
+/* The projects' order: a ⇅ and the order's name — the name dropped where the column is narrow (the web on a phone),
+   so the control never falls off the end of the heading. */
+.s-head .add.order { font-size: var(--t-xs); letter-spacing: 0.04em; text-transform: none; flex: none; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.s-head .s-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 860px) { .s-head .add.order .lbl { display: none; } }
 .s-head .add:hover { color: var(--accent-text); background: var(--accent-wash) !important; }
 .d-lists { margin-top: 6px; }
 .d-lists .d-sub { width: 100%; }

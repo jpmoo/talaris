@@ -94,6 +94,29 @@ SKY = {0: ("Clear", "clear"), 1: ("Mostly clear", "clear"), 2: ("Partly cloudy",
        95: ("Thunderstorm", "storm"), 96: ("Thunderstorm, hail", "storm"), 99: ("Thunderstorm, hail", "storm")}
 
 
+def weather_json(params: dict) -> dict:
+    """
+    Open-Meteo's forecast for these parameters — or, when it is down (it answers "overloaded", or not at all), the
+    National Weather Service's for the same place, in Open-Meteo's shape (nws.py). Raises when neither answers.
+    """
+    q = urllib.parse.urlencode(params)
+    try:
+        with urllib.request.urlopen(f"https://api.open-meteo.com/v1/forecast?{q}", timeout=15) as reply:
+            got = json.loads(reply.read().decode("utf-8"))
+        if not got.get("error"):
+            return got
+        why = str(got.get("reason") or "an error")
+    except Exception as e:  # noqa: BLE001 — down, or offline: the fallback is tried either way
+        why = type(e).__name__
+    import nws
+    try:
+        got = nws.forecast(float(params["latitude"]), float(params["longitude"]), params.get("temperature_unit") == "fahrenheit")
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"Open-Meteo ({why}) and the National Weather Service ({type(e).__name__}) both failed") from e
+    log(f"location: Open-Meteo failed ({why}); the weather from the National Weather Service")
+    return got
+
+
 def _die_with_parent() -> None:
     """In the child, before gammastep runs: ended with Talaris, so a crash never leaves the screen warmed."""
     import ctypes
@@ -667,16 +690,15 @@ class Location(QObject):
         fix = self.last()
         if not s["on"] or not fix or not (s["weather"] or s["zone"]):
             return
-        q = urllib.parse.urlencode({"latitude": fix["lat"], "longitude": fix["lon"], "timezone": "auto",
-                                    "current": "temperature_2m,weather_code,is_day",
-                                    "temperature_unit": "fahrenheit" if self.units() == "f" else "celsius"})
+        q = {"latitude": fix["lat"], "longitude": fix["lon"], "timezone": "auto",
+             "current": "temperature_2m,weather_code,is_day",
+             "temperature_unit": "fahrenheit" if self.units() == "f" else "celsius"}
 
         def run() -> None:
             try:
-                with urllib.request.urlopen(f"https://api.open-meteo.com/v1/forecast?{q}", timeout=15) as reply:
-                    self._fetched.emit(reply.read().decode("utf-8"))
-            except Exception as e:  # noqa: BLE001 — offline, or the service down: the last weather stands, then none
-                log(f"location: no weather ({type(e).__name__})")
+                self._fetched.emit(json.dumps(weather_json(q)))
+            except Exception as e:  # noqa: BLE001 — offline, or both services down: the last weather stands, then none
+                log(f"location: no weather ({e})")
         threading.Thread(target=run, daemon=True).start()
 
     def forecast(self, to: str = "popup") -> None:
@@ -696,16 +718,15 @@ class Location(QObject):
         if kept and kept["unit"] == ("°F" if unit == "f" else "°C") and time.time() - kept["fetched"] < 15 * 60:
             self._forecast_out(to, kept, "")
             return
-        q = urllib.parse.urlencode({"latitude": fix["lat"], "longitude": fix["lon"], "timezone": "auto",
-                                    "current": "temperature_2m,weather_code,is_day,apparent_temperature",
-                                    "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
-                                    "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-                                    "forecast_days": 10, "temperature_unit": "fahrenheit" if unit == "f" else "celsius"})
+        q = {"latitude": fix["lat"], "longitude": fix["lon"], "timezone": "auto",
+             "current": "temperature_2m,weather_code,is_day,apparent_temperature",
+             "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
+             "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+             "forecast_days": 10, "temperature_unit": "fahrenheit" if unit == "f" else "celsius"}
 
         def run() -> None:
             try:
-                with urllib.request.urlopen(f"https://api.open-meteo.com/v1/forecast?{q}", timeout=15) as reply:
-                    got = json.loads(reply.read().decode("utf-8"))
+                got = weather_json(q)
                 sky = lambda code: SKY.get(int(code if code is not None else -1), ("", "cloud"))  # noqa: E731
                 h, d, c = got["hourly"], got["daily"], got["current"]
                 state = {
@@ -729,7 +750,7 @@ class Location(QObject):
                 self._forecast_fetched.emit(to, json.dumps(state))
             except Exception as e:  # noqa: BLE001 — offline, or the service down
                 self._forecast_fetched.emit(to, "")
-                log(f"location: no forecast ({type(e).__name__})")
+                log(f"location: no forecast ({e})")
         threading.Thread(target=run, daemon=True).start()
 
     def _fetched_forecast(self, to: str, text: str) -> None:
