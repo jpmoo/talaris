@@ -385,6 +385,10 @@ const TaskViews = (() => {
     const addRow = (row) => {
       n += 1;
       const tr = el("tr", { class: "tv-row" + (row.complete ? " done" : "") });
+      // A press anywhere on the row that is not one of its controls (a status, a date, a choice, a field being edited)
+      // opens its card: never a field turned into an editor by a press beside the words. A field is edited by a
+      // double-click on it, the title by its pen.
+      tr.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, .tv-in, .menu-list")) ctx.openTask(row.id); });
       if (numbered) tr.append(el("td", { class: "tv-num" }, String(n)));
       for (const c of cols) tr.append(cell(ctx, sh, c, row));
       tr.append(el("td"));
@@ -444,7 +448,6 @@ const TaskViews = (() => {
         pen.addEventListener("click", (e) => { e.stopPropagation(); edit(); });
         td.append(titled(row, "tv-title", { onclick: (e) => { e.stopPropagation(); ctx.openTask(row.id); },
           ondblclick: (e) => { e.stopPropagation(); if (window.Peek) Peek.openCard(`e:${row.id}`); } }), pen);
-        td.addEventListener("click", (e) => { if (e.target === td) edit(); });
         break;
       }
       case "status": {
@@ -477,10 +480,11 @@ const TaskViews = (() => {
       case "tags": {
         const tags = row.tags || [];
         td.append(...tags.map((t) => el("span", { class: "tv-tag" }, `#${t}`)));
-        td.addEventListener("click", () => editInPlace(td, tags.join(", "), (v) => {
+        td.title = "Double-click to change its tags";
+        td.addEventListener("dblclick", (e) => { e.stopPropagation(); editInPlace(td, tags.join(", "), (v) => {
           const next = [...new Set(v.split(/[,\s]+/).map((t) => t.replace(/^#/, "").trim()).filter(Boolean))];
           act(ctx.update(row.id, { tags: next }));
-        }));
+        }); });
         break;
       }
       case "enum": {
@@ -505,7 +509,9 @@ const TaskViews = (() => {
         const ids = Array.isArray(raw) ? raw : raw ? [raw] : [];
         const names = new Map([...(ctx.projects || []).map((p) => [p.id, p.title]), ...(row.projects || []).map((p) => [p.id, p.title])]);
         td.append(ids.map((id) => names.get(id) || id).join(", "));
-        td.addEventListener("click", () => {
+        td.title = "Double-click to choose";
+        td.addEventListener("dblclick", (e) => {
+          e.stopPropagation();
           const choices = (ctx.projects || []).filter((p) => !p.archived || ids.includes(p.id));
           if (!choices.length) return;
           const toggle = (id) => {
@@ -520,10 +526,11 @@ const TaskViews = (() => {
         const text = raw == null ? "" : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
         td.append(text);
         if (c.missing || (raw != null && typeof raw === "object")) break;
-        td.addEventListener("click", () => editInPlace(td, text, (v) => {
+        td.title = "Double-click to change it";
+        td.addEventListener("dblclick", (e) => { e.stopPropagation(); editInPlace(td, text, (v) => {
           if (c.kind === "number") { const n = v.trim() === "" ? null : Number(v); if (n === null || Number.isFinite(n)) props(c.fk, n); }
           else props(c.fk, v === "" ? null : v);
-        }));
+        }); });
       }
     }
     return td;
