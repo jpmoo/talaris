@@ -209,3 +209,48 @@ test("a todo like an open task is offered it; chosen, the open task is linked an
   assert.equal(r.tasks, 1);
   assert.match(pages.readPage(threads.homeId(), `Daily/${r.day}`), new RegExp(`\\(talaris:${pick}\\)`));
 });
+
+test("you are known by your own voice, kept when a meeting is approved — not just whoever spoke most on the microphone", async () => {
+  // The first test approved Speaker 1 (voiceA) as you: your voice kept. Here someone else speaks longer on your mic.
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Hi." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 900, person: "", vector: unit([0, 0.1, 1, 0.3]) },
+      { label: "Speaker 2", channel: "mic", seconds: 100, person: "", vector: unit([1, 0.12, 0.02, 0.2]) }] });
+  const d = await settled(made.id);
+  assert.equal(d.speakers.find((s) => s.label === "Speaker 2")!.person, "me");
+  assert.notEqual(d.speakers.find((s) => s.label === "Speaker 1")!.person, "me", "spoke longer, but not you");
+  listen.discardListening(d.id);
+});
+
+test("told how many were in the room, the microphone's many voices are gathered into that many — and can be told again", async () => {
+  const near = (v: number[], k: number) => unit(v.map((x, i) => x + (i === k ? 0.15 : 0)));
+  const a = unit([0, 0, 1, 0]), b = unit([0, 0, 0, 1]);
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Hi." }],
+    speakers: [
+      { label: "Speaker 1", channel: "mic", seconds: 500, person: "", vector: a },
+      { label: "Speaker 2", channel: "mic", seconds: 300, person: "", vector: b },
+      { label: "Speaker 3", channel: "mic", seconds: 20, person: "", vector: near(a, 0) },
+      { label: "Speaker 4", channel: "mic", seconds: 15, person: "", vector: near(b, 1) },
+      { label: "Speaker 5", channel: "mic", seconds: 10, person: "", vector: near(a, 1) },
+      { label: "Speaker 6", channel: "mic", seconds: 2, person: "" },
+      { label: "Speaker 7", channel: "call", seconds: 40, person: "", vector: unit([1, 1, 0, 0]) }] });
+  const d = await settled(made.id);
+  assert.equal(d.speakers.length, 7);
+  listen.editListening(d.id, { todos: d.todos.map((t, i) => (i === 0 ? { ...t, who: "Speaker 4" } : t)) });
+  const two = listen.editListening(d.id, { room: 2 });
+  assert.equal(two.room, 2);
+  const mic = two.speakers.filter((s) => s.channel === "mic");
+  assert.deepEqual(mic.map((s) => s.label), ["Speaker 1", "Speaker 2"]);
+  assert.equal(mic[0]!.seconds, 500 + 20 + 10 + 2);
+  assert.equal(mic[1]!.seconds, 300 + 15);
+  assert.ok(two.speakers.some((s) => s.label === "Speaker 7"), "the call's voices left as they were");
+  assert.equal(two.todos[0]!.who, "Speaker 2", "the words name the group");
+  assert.equal("heard" in two && two.heard !== undefined, false, "what was heard is not shown");
+  // Named in review, then told again: who it was carries.
+  listen.editListening(d.id, { people: { "Speaker 2": "me" } });
+  const again = listen.editListening(d.id, { room: 3 });
+  assert.equal(again.speakers.filter((s) => s.channel === "mic").length, 3);
+  assert.equal(again.speakers.find((s) => s.label === "Speaker 2")!.person, "me");
+  const asHeard = listen.editListening(d.id, { room: 0 });
+  assert.equal(asHeard.speakers.length, 7);
+  listen.discardListening(d.id);
+});

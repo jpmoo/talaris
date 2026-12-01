@@ -107,6 +107,14 @@
     }
     // Who each voice was.
     parts.push(el("h3", {}, "Voices"));
+    // How many were in the room: one person's voice is often heard as several; told the count, they are gathered.
+    const inRoom = d.speakers.filter((s) => s.channel !== "call").length;
+    if (d.room || inRoom > 1) {
+      const n = el("input", { type: "number", min: "0", max: "40", value: d.room ? String(d.room) : "", placeholder: String(inRoom), class: "room-n",
+        onchange: (e) => { say("Gathering voices…"); edit({ room: Math.max(0, parseInt(e.target.value, 10) || 0) }); } });
+      parts.push(el("label", { class: "room" }, el("span", {}, "People in the room"), n,
+        el("span", { class: "hint" }, d.room ? `${inRoom} voices, gathered from what was heard · empty for as heard` : `${inRoom} voices heard; say how many people there were`)));
+    }
     for (const s of d.speakers) {
       const sel = el("select", { onchange: (e) => edit({ people: { [s.label]: e.target.value } }) },
         el("option", { value: "" }, "Someone else"),
@@ -118,7 +126,7 @@
         el("span", { class: "said", title: s.sample || "" }, s.sample ? `“${s.sample}”` : ""),
         el("span", {}, sel, s.matched && s.person ? el("div", { class: "guess" }, `Guessed by voice${s.score ? ` (${s.score})` : ""}: check it`) : null)));
     }
-    parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card, so it is known next time."));
+    parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card (yours, to Talaris), so it is known next time."));
     // What it came to.
     const area = (key, label, rows = 4) => {
       const t = el("textarea", { rows: String(rows) });
@@ -178,7 +186,7 @@
     const id = d.id;
     saving = saving.then(() => api("PATCH", `/listenings/${enc(id)}`, patch)).then((x) => {
       if (d && d.id === id) {
-        const redraw = "event" in patch || "people" in patch;
+        const redraw = "event" in patch || "people" in patch || "room" in patch;
         d = x;
         drafts = drafts.map((y) => (y.id === id ? x : y));
         if (redraw) draw();

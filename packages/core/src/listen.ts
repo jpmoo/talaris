@@ -125,6 +125,10 @@ export interface Draft {
   lost?: number;
   /** The words are still held (in memory, never on disk) for distilling to be tried again: Morgan was out of reach. */
   canRetry?: boolean;
+  /** How many people you say were in the room: the microphone's voices gathered into that many (`regroup`). */
+  room?: number;
+  /** The voices as heard, before they were gathered: kept so the count can be changed again. */
+  heard?: Speaker[];
 }
 /** An approved meeting, as its daily-note section says it, remembered to be continued. */
 interface Approved {
@@ -189,7 +193,7 @@ function allApproved(): Approved[] {
 
 /** What the review and the badge are shown: a draft without its voiceprints. */
 function shown(d: Draft) {
-  return { ...d, canRetry: d.state === "failed" && heldWords.has(d.id), speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
+  return { ...d, canRetry: d.state === "failed" && heldWords.has(d.id), heard: undefined, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
     notice: "Unreviewed. Made by AI listening, and may not be accurate.",
     ...(d.continues ? { continuesApproved: true } : {}) };
 }
@@ -223,8 +227,19 @@ function printsOf(o: Entity): number[][] {
 }
 
 /** The people whose voices are known, for matching. */
+/** Your own voice: you have no card for it, so it is kept here (sealed, as the drafts are), and matched as "me". */
+const MINE = () => join(DIR(), "you.voice");
+function myPrints(): number[][] {
+  try {
+    const v = take<{ vectors?: unknown }>(MINE());
+    return Array.isArray(v?.vectors) ? (v.vectors as unknown[]).filter((x): x is number[] => Array.isArray(x)).map((x) => unit(x.map(Number))) : [];
+  } catch { return []; }
+}
+
 function knownVoices(): { id: string; prints: number[][] }[] {
   const out: { id: string; prints: number[][] }[] = [];
+  const mine = myPrints();
+  if (mine.length) out.push({ id: "me", prints: mine });
   for (const p of listPeople()) {
     try {
       const prints = printsOf(getEntity(p.id));
@@ -253,12 +268,97 @@ function matchVoices(speakers: Speaker[], taken = new Set<string>()): void {
 
 /** A voice confirmed on a card: its print added there, the oldest let go past KEEP_PRINTS. */
 function keepVoice(personId: string, vector: number[]): void {
+  if (personId === "me") {
+    const prints = [...myPrints(), unit(vector)].slice(-KEEP_PRINTS);
+    put(MINE(), DIR(), { vectors: prints.map((p) => p.map((x) => Number(x.toFixed(5)))), t: Date.now() });
+    return;
+  }
   const o = getEntity(personId);
   const prints = [...printsOf(o), unit(vector)].slice(-KEEP_PRINTS);
   updateEntity(personId, { [VOICE]: { vectors: prints.map((p) => p.map((x) => Number(x.toFixed(5)))), t: Date.now() } });
 }
 
 /** A card's voice forgotten. */
+/**
+ * The room's voices taken as `n` people. One person's voice drifts over a meeting (a laugh, a cough, across the
+ * table, louder, quieter) and is heard as many; told how many were there, the microphone's voices are gathered into
+ * that many: seeded by the one heard longest, then each next the most unlike those so far (weighed by how long it was
+ * heard), then each voice to its nearest and the centers made again, a few times over. Each group is its longest
+ * voice's label and who that was; a voice too short to have a print goes to the longest group. The call's voices are
+ * left as they are. Always from the voices as heard (kept on the draft), so the count can be changed, or set to 0 for
+ * as heard; whatever names the draft's words gave a voice now gathered, they say the group's label instead.
+ */
+function regroup(d: Draft, n: number): Map<string, string> {
+  const was = new Map(d.speakers.map((s) => [s.label, s]));
+  const heard = (d.heard ?? d.speakers).map((s) => ({ ...s }));
+  // Who each heard voice was, as the review now says: by its own label, or the group it was gathered into.
+  const into = new Map<string, string>();
+  for (const s of heard) into.set(s.label, s.label);
+  d.heard = heard;
+  const room = heard.filter((s) => s.channel === "mic");
+  if (!(n > 0) || n >= room.length) {
+    d.room = undefined;
+    d.speakers = heard.map((s) => ({ ...s, ...(was.get(s.label) ? { person: was.get(s.label)!.person, matched: was.get(s.label)!.matched, score: was.get(s.label)!.score } : {}) }));
+    d.heard = undefined;
+    return into;
+  }
+  d.room = n;
+  const printed = room.filter((s) => s.vector?.length).map((s) => ({ s, v: unit(s.vector!) }));
+  const w = (s: Speaker) => Math.max(1, s.seconds);
+  const byTime = [...printed].sort((a, b) => w(b.s) - w(a.s));
+  const centers: number[][] = byTime.length ? [byTime[0]!.v] : [];
+  while (centers.length < Math.min(n, byTime.length)) {
+    let best = byTime[0]!, far = -1;
+    for (const p of byTime) {
+      const d1 = (1 - Math.max(...centers.map((c) => cos(c, p.v)))) * Math.sqrt(w(p.s));
+      if (d1 > far) { far = d1; best = p; }
+    }
+    centers.push(best.v);
+  }
+  let of: number[] = [];
+  for (let round = 0; round < 12 && centers.length; round++) {
+    of = printed.map((p) => { let k = 0, top = -2; centers.forEach((c, i) => { const x = cos(c, p.v); if (x > top) { top = x; k = i; } }); return k; });
+    for (let i = 0; i < centers.length; i++) {
+      const sum = new Array(centers[i]!.length).fill(0) as number[];
+      printed.forEach((p, j) => { if (of[j] === i) p.v.forEach((x, m) => { sum[m] = (sum[m] ?? 0) + x * w(p.s); }); });
+      if (sum.some((x) => x)) centers[i] = unit(sum);
+    }
+  }
+  const groups: Speaker[][] = centers.map(() => []);
+  printed.forEach((p, j) => groups[of[j]!]!.push(p.s));
+  const nonEmpty = groups.filter((g) => g.length).map((g) => g.sort((a, b) => b.seconds - a.seconds));
+  nonEmpty.sort((a, b) => b.reduce((t, s) => t + s.seconds, 0) - a.reduce((t, s) => t + s.seconds, 0));
+  const unprinted = room.filter((s) => !s.vector?.length);
+  if (nonEmpty.length) nonEmpty[0]!.push(...unprinted); else if (unprinted.length) nonEmpty.push(unprinted);
+  const taken = new Set<string>();
+  const merged: Speaker[] = nonEmpty.map((g) => {
+    const head = g[0]!;
+    const vec = new Array(head.vector?.length ?? 0).fill(0) as number[];
+    for (const s of g) if (s.vector?.length) unit(s.vector).forEach((x, m) => { vec[m] = (vec[m] ?? 0) + x * w(s); });
+    for (const s of g) into.set(s.label, head.label);
+    // Who it was: who the review (or the match) said its longest-heard voice with someone was.
+    const said = g.map((s) => was.get(s.label) ?? s).find((s) => s.person && !taken.has(s.person));
+    if (said) taken.add(said.person);
+    return { label: head.label, channel: "mic", seconds: g.reduce((t, s) => t + s.seconds, 0), person: said?.person ?? "",
+      ...(said?.matched ? { matched: true, score: said.score } : {}), sample: head.sample ?? "", ...(vec.some((x) => x) ? { vector: unit(vec) } : {}) } as Speaker;
+  });
+  for (const s of d.speakers) if (s.person && s.channel === "call") taken.add(s.person);
+  matchVoices(merged, taken);
+  if (!merged.some((s) => s.person === "me") && !d.speakers.some((s) => s.channel === "call" && s.person === "me")) {
+    const mine = merged.find((s) => !s.person);
+    if (mine) mine.person = "me";
+  }
+  const call = heard.filter((s) => s.channel === "call").map((s) => ({ ...s, ...(was.get(s.label) ? { person: was.get(s.label)!.person } : {}) }));
+  d.speakers = [...merged, ...call];
+  // The words name a voice now gathered: they name its group.
+  const rename = (t: string) => t.replace(/\bSpeaker \d+\b/g, (m) => into.get(m) ?? m);
+  d.summary = rename(d.summary);
+  d.outcome = rename(d.outcome);
+  d.decisions = d.decisions.map(rename);
+  d.todos = d.todos.map((t) => ({ ...t, text: rename(t.text), who: rename(t.who) }));
+  return into;
+}
+
 export function forgetVoice(personId: string): void {
   updateEntity(personId, { [VOICE]: null });
 }
@@ -301,6 +401,8 @@ export interface Heard {
   continues?: string;
   /** Seconds of speech the listener could not have heard (Morgan out of reach). */
   lost?: number;
+  /** How many were in the room, said when listening began: the microphone's voices gathered into that many. */
+  room?: number;
 }
 
 /**
@@ -347,7 +449,7 @@ function joinVoices(earlier: Speaker[], fresh: Speaker[], lines: Heard["lines"])
     added.push({ ...s, label });
   }
   matchVoices(added, new Set(speakers.map((s) => s.person).filter(Boolean)));
-  if (!speakers.some((s) => s.person === "me")) {
+  if (![...speakers, ...added].some((s) => s.person === "me")) {
     const mine = added.filter((s) => s.channel === "mic" && !s.person).sort((a, b) => b.seconds - a.seconds)[0];
     if (mine) mine.person = "me";
   }
@@ -365,15 +467,17 @@ export function takeHeard(h: Heard) {
   matchVoices(fresh);
   // You, on your microphone: the one who spoke most there and matched no one else.
   const mine = fresh.filter((s) => s.channel === "mic" && !s.person).sort((a, b) => b.seconds - a.seconds)[0];
-  if (mine) mine.person = "me";
+  if (mine && !fresh.some((s) => s.person === "me")) mine.person = "me";
   const candidates = eventsAround(h.from, h.to);
   const d: Draft = {
     id: newId("lis"), state: "distilling", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }],
     title: candidates[0]?.title ?? "Meeting", summary: "", outcome: "", decisions: [], todos: [],
     speakers: fresh, candidates, event: candidates.length ? 0 : -1, makeEvent: false, ...(h.lost ? { lost: Math.round(h.lost) } : {}),
   };
+  // Said up front how many were in the room: gathered now, before the words are distilled, so they name the groups.
+  const into = h.room ? regroup(d, Math.max(0, Math.min(40, Math.round(Number(h.room) || 0)))) : null;
   save(d);
-  void distill(d.id, h.lines, null);
+  void distill(d.id, into ? h.lines.map((l) => ({ speaker: into.get(l.speaker) ?? l.speaker, text: l.text })) : h.lines, null);
   return shown(d);
 }
 
@@ -399,6 +503,9 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   const joined = joinVoices(d.speakers, fresh, h.lines);
   const before = { summary: d.summary, outcome: d.outcome, decisions: d.decisions, todos: d.todos.filter((t) => t.keep).map((t) => t.text) };
   d.speakers = joined.speakers;
+  // Gathered to a count before the break: the new part's voices too (from here, as heard is this joining).
+  d.heard = undefined;
+  if (d.room) { const n = d.room; d.room = undefined; regroup(d, n); }
   d.parts = [...(d.parts ?? [{ from: d.from, to: d.to }]), { from: h.from, to: h.to }];
   d.to = Math.max(d.to, h.to);
   if (h.lost) d.lost = Math.round((d.lost ?? 0) + h.lost);
@@ -502,7 +609,7 @@ function matchTasks(todos: Todo[], skip: Set<string>): void {
 }
 
 /** A draft's lines changed in review: what it says, who each voice is, which event, what to keep. */
-export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent">> & { people?: Record<string, string> }) {
+export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent">> & { people?: Record<string, string>; room?: number }) {
   const d = read(id);
   if (typeof p.title === "string") d.title = p.title.slice(0, 200);
   if (typeof p.summary === "string") d.summary = p.summary;
@@ -531,6 +638,8 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
     const s = d.speakers.find((x) => x.label === label);
     if (s) { s.person = String(person); s.matched = false; }
   }
+  // How many were in the room: after who each voice is, so a voice just named carries into its group.
+  if (typeof p.room === "number" && p.room !== (d.room ?? 0)) regroup(d, Math.max(0, Math.min(40, Math.round(p.room))));
   save(d);
   return shown(d);
 }
@@ -616,8 +725,8 @@ export function approveListening(id: string) {
   // Who: everyone named, by card; their voices kept.
   const people: string[] = [];
   for (const s of d.speakers) {
-    if (!s.person || s.person === "me") continue;
-    if (!people.includes(s.person)) people.push(s.person);
+    if (!s.person) continue;
+    if (s.person !== "me" && !people.includes(s.person)) people.push(s.person);
     if (s.vector?.length && (!s.matched || (s.score ?? 0) >= SURE)) keepVoice(s.person, s.vector);
   }
   const nameFor = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
