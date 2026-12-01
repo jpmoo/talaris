@@ -338,6 +338,8 @@ class Desktop(QObject):
         # Listening to a meeting (listen.py): on only when started, and its review, where a draft waits until approved.
         self.listener = Listener(self)
         self.listener.changed.connect(lambda: self.bar.changed())
+        # The calendar's Listen button, kept saying whether it is on.
+        self.listener.changed.connect(lambda: self.calendar.bridge.listening.emit(self.listener.up))
         self.listen_panel = ListenPanel(profile, self)
         # The project carousel: Super+Tab.
         self.jump = Jump(profile, self)

@@ -616,6 +616,18 @@ class CalendarBridge(Bridge):
     people = Signal(str)
     changed = Signal()
     status = Signal(str)
+    #: Listening to a meeting on, or not (listen.py): the header's Listen button says which.
+    listening = Signal(bool)
+
+    @Slot()
+    def listen(self) -> None:
+        """Listening started, or stopped: as the launcher, the bar's dot and Super+Shift+L do."""
+        self.owner.desktop.listener.toggle()
+
+    @Slot(result=bool)
+    def listeningNow(self) -> bool:  # noqa: N802 — the page's name
+        listener = getattr(self.owner.desktop, "listener", None)
+        return bool(listener and listener.up)
 
     @Slot(result=str)
     def hello(self) -> str:

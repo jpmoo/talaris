@@ -850,6 +850,14 @@ Surface.connect({ onState }).then((b) => {
   // Tasks change elsewhere (Tasks, a sync): read again now and then while on show.
   setInterval(() => { if ((surface.up || WINDOW) && !document.hidden) { fetchTasks(); fetchPlugins(); } }, 60000);
   if (b.weather) { b.weather.connect(gotWeather); readWeather(); }
+  // Listen: on or off from here, as from the launcher; the button says which.
+  const listenBtn = document.getElementById("listen");
+  const listening = (on) => { listenBtn.classList.toggle("on", on); listenBtn.textContent = on ? "Stop listening" : "Listen"; };
+  if (b.listen) {
+    listenBtn.addEventListener("click", () => b.listen());
+    b.listening.connect(listening);
+    b.listeningNow(listening);
+  } else listenBtn.hidden = true;
   b.done.connect((text) => {
     const d = JSON.parse(text);
     const wait = pending.get(d.req);
