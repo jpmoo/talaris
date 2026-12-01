@@ -31,7 +31,7 @@ LEAST = 12
 
 
 #: Talaris's surfaces that are always there, or never take the keys: not panels.
-_STANDING = ("talaris-bar", "talaris-dock", "talaris-edge-dock", "talaris-desk", "talaris-side-", "talaris-corner", "talaris-spacer", "talaris-dock-menu-catcher")
+_STANDING = ("talaris-bar", "talaris-dock", "talaris-edge-dock", "talaris-desk", "talaris-side-", "talaris-corner", "talaris-spacer", "talaris-dock-menu-catcher", "talaris-tip")
 
 
 def _panel(name: str) -> bool:
