@@ -868,6 +868,13 @@
     calendarLists = [...real, ...(brought || [])];
   }
 
+  // A card's changes come in runs (a date picked, then a time): the middle read again once they settle.
+  let reloadTimer = null;
+  function reloadSoon() {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => load().catch(failed), 250);
+  }
+
   async function drawCard(id) {
     await calendarsRead().catch(() => {});
     const seq = ++cardSeq;
@@ -875,10 +882,11 @@
     cardDrawn = id;
     const top = $("detail").scrollTop;
     const part = await ThingCard.draw(id, { api, say, failed, open: (key) => showCard(key, true).catch(failed), glance: bridge.glanceAt ? glanceAt : null, bridge,
-      types: () => entityTypes, kept: (t) => { entityTypes = t; }, redraw: () => drawCard(id).catch(failed), changed: () => { glanceOld = true; },
+      // Changed on its card: what the middle shows read again (a collection's view, its dates and order), the card kept open.
+      types: () => entityTypes, kept: (t) => { entityTypes = t; }, redraw: () => drawCard(id).catch(failed), changed: () => { glanceOld = true; reloadSoon(); },
       attachTask: (t) => bridge.attachTask(t), linkTask: (t) => bridge.linkTask(t),
       calendars: calendarList, send: calendarSend,
-      saved: () => { glanceOld = true; },
+      saved: () => { glanceOld = true; reloadSoon(); },
       gone: () => { cardOf = null; cardDrawn = null; ThingCard.putAway(); glanceOld = true; reload(); } });
     if (seq !== cardSeq || cardOf !== id) return;
     // Which collections hold it, and putting it in one: the Library's, beside what the card says of itself.
