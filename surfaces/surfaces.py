@@ -69,7 +69,7 @@ from files_panel import FilesPanel
 from glance_panel import Glance
 from archive_panel import Archive
 from review_panel import Review
-from listen import Listener, ListenPanel
+from listen import Listener, ListenPanel, ZoomWatch
 from webapps import WebApps
 from desk import Desk
 from deskclock import DeskClock
@@ -343,6 +343,8 @@ class Desktop(QObject):
         # The calendar's Listen button, kept saying whether it is on.
         self.listener.changed.connect(lambda: self.calendar.bridge.listening.emit(self.listener.up))
         self.listen_panel = ListenPanel(profile, self)
+        # A Zoom meeting begun: listening offered (never started by itself); ended, stopping it offered.
+        self.zoom_watch = ZoomWatch(self, self.listener)
         # The project carousel: Super+Tab.
         self.jump = Jump(profile, self)
         # Screenshots, on Print: what to take, then the shot to mark up, keep or copy (screenshot.py).

@@ -162,6 +162,96 @@ class _Ear:
             self.heard(self.channel, began, pcm)
 
 
+#: A Zoom meeting's own window, by its title: the app's (class zoom) "Zoom Meeting" or "Zoom Webinar" — not its home
+#: window ("Zoom Workplace"), its settings, or a chat.
+ZOOM_MEETING = re.compile(r"\bZoom (Meeting|Webinar)\b", re.I)
+#: How often the windows are looked at for one.
+ZOOM_EVERY_MS = 4000
+
+
+def _zoom_on_mic() -> bool:
+    """Zoom recording from the microphone (PipeWire): in a meeting, whatever its window is called."""
+    try:
+        nodes = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=3).stdout or "[]")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    for o in nodes:
+        p = (o.get("info") or {}).get("props") or {}
+        if str(o.get("type", "")).endswith("Node") and str(p.get("media.class", "")).startswith("Stream/Input/Audio") \
+                and "zoom" in f"{p.get('application.name', '')} {p.get('application.process.binary', '')}".lower():
+            return True
+    return False
+
+
+def zoom_meeting(clients: list, on_mic=_zoom_on_mic) -> str:
+    """
+    The address of a Zoom meeting's window, if one is on; else "". Its title says so ("Zoom Meeting"), or, the app's
+    window open, Zoom is on the microphone — the mic asked only while Zoom has a window.
+    """
+    zoom = [c for c in clients if str(c.get("class", "")).lower() in ("zoom", "zoom workplace")]
+    for c in zoom:
+        if ZOOM_MEETING.search(str(c.get("title", ""))):
+            return str(c.get("address", ""))
+    return str(zoom[0].get("address", "")) if zoom and on_mic() else ""
+
+
+class ZoomWatch(QObject):
+    """
+    A Zoom meeting begun: listening offered, never started by itself — a notification with Listen on it. Ended while
+    listening that began with it: Stop offered the same way. Each meeting offered once; the offer taken away if the
+    meeting ends unanswered.
+    """
+
+    def __init__(self, desktop, listener: "Listener") -> None:
+        super().__init__(desktop)
+        self.desktop, self.listener = desktop, listener
+        self.meeting = ""         # the meeting window's address, while one is open
+        self.offered = 0          # the notification offering to listen, while it is up
+        self.with_it = False      # listening started from that offer (or while the meeting was on)
+        self._timer = QTimer(self)
+        self._timer.setInterval(ZOOM_EVERY_MS)
+        self._timer.timeout.connect(self._look)
+        self._timer.start()
+
+    def _look(self) -> None:
+        import hypr
+        try:
+            now = zoom_meeting(json.loads(hypr.ask("j/clients") or "[]"))
+        except ValueError:
+            return
+        if now and not self.meeting:
+            self.meeting = now
+            self.with_it = self.listener.up
+            if not self.listener.up:
+                self.offered = self.desktop.notifications.own(
+                    "Zoom meeting started", "Listen to it? A summary, decisions and todos for your review; nothing recorded.",
+                    [("listen", "Listen")], self._answer, prominent=True)
+            log("listen: a Zoom meeting began")
+        elif now and self.listener.up and not self.with_it:
+            # Listening started some other way during the meeting: it is this meeting's too.
+            self.with_it = True
+            if self.offered:
+                self.desktop.notifications.dismiss(self.offered)
+                self.offered = 0
+        elif not now and self.meeting:
+            self.meeting = ""
+            log("listen: the Zoom meeting ended")
+            if self.offered:
+                self.desktop.notifications.dismiss(self.offered)
+                self.offered = 0
+            if self.listener.up and self.with_it:
+                self.desktop.notifications.own("Zoom meeting ended", "Still listening.", [("stop", "Stop listening")],
+                                               lambda key: self.listener.stop() if key == "stop" and self.listener.up else None,
+                                               prominent=True)
+            self.with_it = False
+
+    def _answer(self, key: str) -> None:
+        self.offered = 0
+        if key == "listen" and not self.listener.up:
+            self.listener.start()
+            self.with_it = True
+
+
 class Listener(QObject):
     """Listening: started and stopped by you only (the launcher, the bar's dot, the calendar's Listen, Super+Alt+L)."""
 
