@@ -1212,8 +1212,9 @@ export interface PersonRow {
   noContact?: boolean;
   /** When they were first in Talaris. */
   created: string;
-  /** Here only because a contacts account has them: made from a card, and nothing of their own written here since. */
-  onlyCard?: boolean;
+  /** Edited in Talaris: changed here by hand, or given anything an address book, a calendar or mail would not — an
+   *  organization, a project or any other field, notes, tags, a voice, links of theirs or anything made here linking to them. */
+  edited?: boolean;
 }
 
 // ------------------------------------------------------------ organizations
@@ -1323,16 +1324,18 @@ export function listPeople(): PersonRow[] {
     const image = p.image as { sha256?: string } | undefined;
     const ties = ((o["talaris:sources"] as Source[] | undefined) ?? []).filter((s) => s.kind === "eds-contact").map((s) => s.key);
     const orgs = organizationsOf(o);
-    // Here only through a contacts account: tied to a card, and nothing of their own here — nothing set beyond what a
-    // card fills in (personFromCard: name, addresses, phones, role), so no organization, project or anything else
-    // given them; no notes, tags or voice; no links of theirs and nothing linking to them.
-    const cardFills = new Set([titleKey, emailKey, String(c.phone ?? "phones"), "role"]);
-    const onlyCard = ties.length > 0 && !orgs.length && !String(o.content ?? "").trim() && !o.tags?.length && !o["talaris:voice"]
-      && Object.entries(p).every(([k, v]) => cardFills.has(k) || v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length))
-      && !load().records.get(o.id)?.relations?.length && !load().incoming.get(o.id)?.size;
+    // What comes in by itself (an address book's card, mail, a calendar) is a name, addresses, phones and a role;
+    // anything else, or a hand's change (`talaris:edited`, PATCH /entities/:id), is edited in Talaris.
+    const comesBy = new Set([titleKey, emailKey, String(c.phone ?? "phones"), "role"]);
+    const edited = Boolean(o["talaris:edited"]) || orgs.length > 0 || Boolean(String(o.content ?? "").trim()) || Boolean(o.tags?.length)
+      || Boolean(o["talaris:voice"])
+      || Object.entries(p).some(([k, v]) => !comesBy.has(k) && !(v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)))
+      || Boolean(load().records.get(o.id)?.relations?.length)
+      // Linked to from something made here — not a calendar's event listing them, nor anything else an account brings.
+      || [...(load().incoming.get(o.id) ?? [])].some((from) => { const f = load().records.get(from)?.object; return f && !(f["talaris:sources"] as Source[] | undefined)?.length; });
     out.push({
       id: o.id, title: String(p[titleKey] ?? "") || emails[0] || "Unnamed", updated: o.updated, created: o.created, ties,
-      ...(onlyCard ? { onlyCard: true } : {}),
+      ...(edited ? { edited: true } : {}),
       ...(orgs.length ? { organization: orgs[0]!.title, organizations: orgs } : {}),
       ...(typeof p.role === "string" && p.role.trim() ? { role: p.role.trim() } : {}),
       ...(emails[0] ? { email: emails[0] } : {}),

@@ -216,15 +216,17 @@ test("two people tied to one address-book card are one person, offered to be mad
   assert.ok(s.ways.some((w) => w.how === "merge"));
 });
 
-test("someone here only from a contacts account is said to be, until anything of theirs is in Talaris", () => {
-  const only = entities.personFromCard({ key: "book/card-only", name: "Card Only", emails: ["card.only@example.org"], phones: ["555-0100"] })!;
-  const row = () => entities.listPeople().find((p) => p.id === only.id)!;
-  assert.equal(row().onlyCard, true);
-  assert.ok(row().created, "when they came is said, to sort by");
-  const own = entities.createEntity({ role: "person", properties: { title: "Made Here" } });
-  assert.equal(entities.listPeople().find((p) => p.id === own.id)!.onlyCard, undefined, "made in Talaris");
-  entities.updateEntity(only.id, { tags: ["board"] } as never);
-  assert.equal(row().onlyCard, undefined, "given something here");
+test("a person is edited in Talaris once given anything that does not come in by itself, and not before", () => {
+  const card = entities.personFromCard({ key: "book/card-only", name: "Card Only", emails: ["card.only@example.org"], phones: ["555-0100"] })!;
+  const mailed = entities.createEntity({ role: "person", properties: { title: "someone@example.org", emails: ["someone@example.org"] } });
+  const row = (id: string) => entities.listPeople().find((p) => p.id === id)!;
+  assert.equal(row(card.id).edited, undefined, "a card's name, address and phone come in by themselves");
+  assert.equal(row(mailed.id).edited, undefined, "so does someone from mail");
+  assert.ok(row(card.id).created, "when they came is said, to sort by");
+  entities.updateEntity(card.id, { tags: ["board"] } as never);
+  assert.equal(row(card.id).edited, true, "given a tag");
+  entities.updateEntity(mailed.id, { "talaris:edited": "2026-12-01T00:00:00Z" } as never);
+  assert.equal(row(mailed.id).edited, true, "changed by hand");
 });
 
 test("a conversation with no thread yet is listed in Home, kept from search, and what is tied to it follows it into its thread", () => {

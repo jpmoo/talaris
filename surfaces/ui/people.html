@@ -37,7 +37,9 @@ header { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; b
 /* Two rows, each its own: the name, the search and the actions; under them, how the list is shown and filtered. */
 header .tools { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 header .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-header .row.filters { flex-wrap: wrap; gap: 6px 10px; }
+/* On one line: the choices compact, and the row scrolled sideways (not wrapped) on a narrow panel. */
+header .row.filters { flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+header .row.filters .seg button { padding: 2px 9px !important; letter-spacing: .4px; }
 header .corner { flex: none; display: flex; align-items: center; min-height: 28px; }
 /* The actions keep to the right, on whichever line they land. */
 #list-actions { display: inline-flex; gap: 6px; }
@@ -60,7 +62,9 @@ main { flex: 1; min-height: 0; display: flex; position: relative; }
 .ghead .name:hover { color: var(--accent-text); }
 .ghead:hover { color: var(--text); }
 /* One of my organizations: said on its heading. */
-.ghead .own-mark { color: var(--accent-text); letter-spacing: 1px; }
+/* One of my organizations: a badge, on its heading and its row. */
+.own-mark { flex: none; font-size: var(--t-xs); letter-spacing: .5px; line-height: 1; padding: 3px 8px; border-radius: var(--radius-pill);
+  background: var(--accent-wash); color: var(--accent-text); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .ghead .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ghead .n { letter-spacing: 0; flex: none; }
 .letter { padding: 10px 14px 2px; font-size: var(--t-xs); letter-spacing: 2px; color: var(--muted); }
@@ -132,7 +136,7 @@ main { flex: 1; min-height: 0; display: flex; position: relative; }
   </div>
   <div class="row filters">
     <span class="seg" id="mode" title="By organization, A–Z, newest first, or the organizations themselves"></span>
-    <span class="seg" id="where" title="Everyone; those with something of their own in Talaris; those here only from a contacts account"></span>
+    <span class="seg" id="where" title="Everyone; those edited in Talaris (changed here, or given an organization, project, notes, tags or links); those not"></span>
     <span class="seg" id="named" title="Known by a name, or only by an address"></span>
     <span class="seg" id="orgd" title="With an organization, or with none"></span>
   </div>

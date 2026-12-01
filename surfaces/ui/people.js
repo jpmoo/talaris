@@ -124,9 +124,9 @@
   // Has an organization, is in one of mine (marked on a group's heading, kept by the core), or has none —
   // apart from how the list is grouped and the other filters. None chosen: everyone.
   let orgd = store.get("talaris.people.orgd", "all");
-  // Everyone; those with something of their own in Talaris; those here only because a contacts account has them.
-  let where = store.get("talaris.people.where", "all");
-  const WHERE = { all: () => true, in: (p) => !p.onlyCard, card: (p) => Boolean(p.onlyCard) };
+  // Everyone; those edited in Talaris (changed by hand, or given anything an account would not bring); the rest.
+  let where = store.get("talaris.people.where2", "all");
+  const WHERE = { all: () => true, edited: (p) => Boolean(p.edited), not: (p) => !p.edited };
   let myOrgs = [];
   const hasOrg = (p) => Boolean((p.organizations || []).length);
   const isMine = (org) => myOrgs.some((m) => m.toLowerCase() === String(org || "").trim().toLowerCase());
@@ -134,7 +134,7 @@
   // The organizations on show, in Organizations: every one, found by its name, or one of mine.
   function shownOrgs() {
     const q = $("q").value.trim().toLowerCase();
-    return orgs.filter((o) => !q || Kit.matches(q, o.title));
+    return orgs.filter((o) => (orgd !== "mine" || o.mine) && (!q || Kit.matches(q, o.title)));
   }
   const peopleAt = (orgId) => people.filter((p) => (p.organizations || []).some((o) => o.id === orgId)).length;
   function orgRow(o) {
@@ -204,7 +204,9 @@
       const groups = new Map(bare.map((o) => [o.title, []]));
       const idOf = new Map(orgs.map((o) => [o.title, o.id]));
       // Someone at several is under each.
-      for (const p of rows) for (const g of (p.organizations || []).length ? p.organizations.map((o) => o.title) : [NO_ORG]) groups.set(g, [...(groups.get(g) || []), p]);
+      // My orgs: under mine only, not every other organization someone there is also in.
+      const under = (p) => (p.organizations || []).map((o) => o.title).filter((t) => orgd !== "mine" || isMine(t));
+      for (const p of rows) for (const g of under(p).length ? under(p) : [NO_ORG]) groups.set(g, [...(groups.get(g) || []), p]);
       const names = [...groups.keys()].filter((g) => g !== NO_ORG).sort(byName);
       if (groups.has(NO_ORG)) names.push(NO_ORG);
       // Searching opens every group: what was found is shown. A shut group still shows the one chosen.
@@ -252,16 +254,18 @@
   }
 
   function drawMode() {
-    seg("mode", [["org", "By Org"], ["az", "A–Z"], ["new", "Newest"], ["orgs", "Organizations"]], mode, (m) => { mode = m; store.set("talaris.people.mode", m); drawMode(); drawList(); });
+    seg("mode", [["org", "By Org"], ["az", "A–Z"], ["new", "Newest"], ["orgs", "Orgs"]], mode, (m) => { mode = m; store.set("talaris.people.mode", m); drawMode(); drawList(); });
     // Whether someone has a name or an organization says nothing of an organization: in Organizations, put away.
-    $("named").hidden = $("orgd").hidden = $("where").hidden = mode === "orgs";
+    $("named").hidden = $("where").hidden = mode === "orgs";
     $("add").textContent = mode === "orgs" ? "New organization" : "New person";
     $("review").hidden = mode === "orgs";
-    seg("where", [["all", "All"], ["in", "In Talaris"], ["card", "Not in Talaris"]], where, (w) => { where = w; store.set("talaris.people.where", w); drawMode(); drawList(); });
+    seg("where", [["all", "All"], ["edited", "Edited"], ["not", "Not edited"]], where, (w) => { where = w; store.set("talaris.people.where2", w); drawMode(); drawList(); });
     seg("named", [["all", "All"], ["named", "Named"], ["unnamed", "No name"]], named, (n) => { named = n; store.set("talaris.people.named", n); drawMode(); drawList(); });
     // Pressed again, the one chosen lets go: everyone.
-    seg("orgd", [["has", "Has org"], ["mine", "My orgs"], ["none", "No org"]], orgd, (o) => {
-      orgd = o === orgd ? "all" : o; store.set("talaris.people.orgd", orgd); drawMode(); drawList();
+    // In Organizations, the organizations themselves: all, or mine.
+    const orgChoices = mode === "orgs" ? [["all", "All"], ["mine", "My orgs"]] : [["all", "All"], ["has", "Has org"], ["mine", "My orgs"], ["none", "No org"]];
+    seg("orgd", orgChoices, mode === "orgs" && orgd !== "mine" ? "all" : orgd, (o) => {
+      orgd = o; store.set("talaris.people.orgd", orgd); drawMode(); drawList();
     });
   }
 

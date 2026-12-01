@@ -722,7 +722,9 @@ route("PATCH", "/entities/:id", async (req, [id]) => {
     const { archived: _a, ...rest } = patch;
     return Object.keys(rest).length ? entities.updateEntity(id!, rest) : entities.getEntity(id!);
   }
-  return entities.updateEntity(id!, patch);
+  // A person changed by hand here (People, a card, Morgan): edited in Talaris, whatever came from an address book.
+  const person = entities.kindOfEntity(entities.getEntity(id!)) === "person";
+  return entities.updateEntity(id!, person ? { ...patch, "talaris:edited": new Date().toISOString() } as entities.Patch : patch);
 });
 route("DELETE", "/entities/:id", (_r, [id]) => {
   // A person who came from a contact card is not made again from it.
