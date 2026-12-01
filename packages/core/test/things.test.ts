@@ -216,6 +216,17 @@ test("two people tied to one address-book card are one person, offered to be mad
   assert.ok(s.ways.some((w) => w.how === "merge"));
 });
 
+test("someone here only from a contacts account is said to be, until anything of theirs is in Talaris", () => {
+  const only = entities.personFromCard({ key: "book/card-only", name: "Card Only", emails: ["card.only@example.org"], phones: ["555-0100"] })!;
+  const row = () => entities.listPeople().find((p) => p.id === only.id)!;
+  assert.equal(row().onlyCard, true);
+  assert.ok(row().created, "when they came is said, to sort by");
+  const own = entities.createEntity({ role: "person", properties: { title: "Made Here" } });
+  assert.equal(entities.listPeople().find((p) => p.id === own.id)!.onlyCard, undefined, "made in Talaris");
+  entities.updateEntity(only.id, { tags: ["board"] } as never);
+  assert.equal(row().onlyCard, undefined, "given something here");
+});
+
 test("a conversation with no thread yet is listed in Home, kept from search, and what is tied to it follows it into its thread", () => {
   const talk = { ...thread(0, "So what should I plant", "", [T + 100_000, T + 101_000]), id: `u${T + 100_000}` };
   threads.setThreads([], undefined, [], [talk]);

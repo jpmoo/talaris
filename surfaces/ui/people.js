@@ -124,6 +124,9 @@
   // Has an organization, is in one of mine (marked on a group's heading, kept by the core), or has none —
   // apart from how the list is grouped and the other filters. None chosen: everyone.
   let orgd = store.get("talaris.people.orgd", "all");
+  // Everyone; those with something of their own in Talaris; those here only because a contacts account has them.
+  let where = store.get("talaris.people.where", "all");
+  const WHERE = { all: () => true, in: (p) => !p.onlyCard, card: (p) => Boolean(p.onlyCard) };
   let myOrgs = [];
   const hasOrg = (p) => Boolean((p.organizations || []).length);
   const isMine = (org) => myOrgs.some((m) => m.toLowerCase() === String(org || "").trim().toLowerCase());
@@ -147,7 +150,7 @@
   }
   function shown() {
     const q = $("q").value.trim().toLowerCase();
-    return people.filter((p) => matches(p, q) && (named === "all" || (named === "named") !== unnamed(p)) && (ORGD[orgd] || ORGD.all)(p));
+    return people.filter((p) => matches(p, q) && (named === "all" || (named === "named") !== unnamed(p)) && (ORGD[orgd] || ORGD.all)(p) && (WHERE[where] || WHERE.all)(p));
   }
   function markMine(org, on) {
     const next = on ? [...myOrgs, org] : myOrgs.filter((m) => m.toLowerCase() !== org.toLowerCase());
@@ -220,6 +223,14 @@
           Kit.caret(!folded), el("span", { class: "name", title: orgId ? `Open ${g}` : null, onclick: orgId ? (e) => { e.stopPropagation(); choose(orgId); drawList(); } : null }, g), own ? el("span", { class: "own-mark" }, "Mine") : null, el("span", { class: "n" }, String(mine.length))));
         out.push(...mine.filter((p) => !folded || p.id === chosen).map(personRow));
       }
+    } else if (mode === "new") {
+      // Newest first, under the month each came into Talaris.
+      let month = null;
+      for (const p of rows.slice().sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")))) {
+        const m = p.created ? new Date(p.created).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "Before that";
+        if (m !== month) { month = m; out.push(el("div", { class: "letter" }, m)); }
+        out.push(personRow(p));
+      }
     } else {
       let letter = null;
       for (const p of rows) {
@@ -241,11 +252,12 @@
   }
 
   function drawMode() {
-    seg("mode", [["org", "By Org"], ["az", "A–Z"], ["orgs", "Organizations"]], mode, (m) => { mode = m; store.set("talaris.people.mode", m); drawMode(); drawList(); });
+    seg("mode", [["org", "By Org"], ["az", "A–Z"], ["new", "Newest"], ["orgs", "Organizations"]], mode, (m) => { mode = m; store.set("talaris.people.mode", m); drawMode(); drawList(); });
     // Whether someone has a name or an organization says nothing of an organization: in Organizations, put away.
-    $("named").hidden = $("orgd").hidden = mode === "orgs";
+    $("named").hidden = $("orgd").hidden = $("where").hidden = mode === "orgs";
     $("add").textContent = mode === "orgs" ? "New organization" : "New person";
     $("review").hidden = mode === "orgs";
+    seg("where", [["all", "All"], ["in", "In Talaris"], ["card", "Not in Talaris"]], where, (w) => { where = w; store.set("talaris.people.where", w); drawMode(); drawList(); });
     seg("named", [["all", "All"], ["named", "Named"], ["unnamed", "No name"]], named, (n) => { named = n; store.set("talaris.people.named", n); drawMode(); drawList(); });
     // Pressed again, the one chosen lets go: everyone.
     seg("orgd", [["has", "Has org"], ["mine", "My orgs"], ["none", "No org"]], orgd, (o) => {

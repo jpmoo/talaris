@@ -34,10 +34,13 @@ html[data-window] body { width: 100%; height: 100%; margin: 0; box-shadow: none;
 
 /* Wrapping onto a second line rather than running off the panel's side. */
 header { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
-header .tools { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+/* Two rows, each its own: the name, the search and the actions; under them, how the list is shown and filtered. */
+header .tools { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+header .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+header .row.filters { flex-wrap: wrap; gap: 6px 10px; }
 header .corner { flex: none; display: flex; align-items: center; min-height: 28px; }
 /* The actions keep to the right, on whichever line they land. */
-#list-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+#list-actions { display: inline-flex; gap: 6px; }
 header h1 { font-size: var(--t-xl); font-weight: 500; margin: 0 2px 0 4px; letter-spacing: .3px; flex: none; white-space: nowrap; }
 header .t-btn { white-space: nowrap; flex: none; }
 header .spacer { flex: 1; }
@@ -46,7 +49,7 @@ header .seg { flex: none; }
 #count { font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 #msg { font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 40%; }
 #msg.err { color: var(--danger); }
-#q { width: 200px; flex: 0 1 200px; min-width: 90px; font-size: var(--t-md); }
+#q { flex: 1 1 260px; max-width: 360px; min-width: 90px; font-size: var(--t-md); }
 
 main { flex: 1; min-height: 0; display: flex; position: relative; }
 
@@ -117,17 +120,22 @@ main { flex: 1; min-height: 0; display: flex; position: relative; }
 <body data-arrives>
 <header>
   <div class="tools">
-  <h1>People</h1>
-  <span id="count"></span>
-  <input type="search" id="q" placeholder="Find in People" spellcheck="false">
-  <span class="seg" id="mode" title="By organization, A–Z, or the organizations themselves"></span>
-  <span class="seg" id="named" title="Known by a name, or only by an address"></span>
-  <span class="seg" id="orgd" title="With an organization, or with none"></span>
-  <span id="msg"></span>
-  <span class="spacer"></span>
-  <span id="list-actions"></span>
-  <button class="t-btn" id="review" title="Everyone, looked through for one person entered twice">Review</button>
-  <button class="t-btn primary" id="add">New person</button>
+  <div class="row">
+    <h1>People</h1>
+    <span id="count"></span>
+    <input type="search" id="q" placeholder="Find in People" spellcheck="false">
+    <span id="msg"></span>
+    <span class="spacer"></span>
+    <span id="list-actions"></span>
+    <button class="t-btn" id="review" title="Everyone, looked through for one person entered twice">Review</button>
+    <button class="t-btn primary" id="add">New person</button>
+  </div>
+  <div class="row filters">
+    <span class="seg" id="mode" title="By organization, A–Z, newest first, or the organizations themselves"></span>
+    <span class="seg" id="where" title="Everyone; those with something of their own in Talaris; those here only from a contacts account"></span>
+    <span class="seg" id="named" title="Known by a name, or only by an address"></span>
+    <span class="seg" id="orgd" title="With an organization, or with none"></span>
+  </div>
   </div>
   <!-- Expand (a panel) or close (a window): the top right corner, however the rest wraps. -->
   <span class="corner"><button class="icon-btn" id="grow"></button><button class="icon-btn" id="close"></button></span>

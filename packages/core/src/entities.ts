@@ -1210,6 +1210,10 @@ export interface PersonRow {
   ties: string[];
   /** Not to be offered contact cards to tie to (`talaris:noContact`). */
   noContact?: boolean;
+  /** When they were first in Talaris. */
+  created: string;
+  /** Here only because a contacts account has them: made from a card, and nothing of their own written here since. */
+  onlyCard?: boolean;
 }
 
 // ------------------------------------------------------------ organizations
@@ -1319,8 +1323,16 @@ export function listPeople(): PersonRow[] {
     const image = p.image as { sha256?: string } | undefined;
     const ties = ((o["talaris:sources"] as Source[] | undefined) ?? []).filter((s) => s.kind === "eds-contact").map((s) => s.key);
     const orgs = organizationsOf(o);
+    // Here only through a contacts account: tied to a card, and nothing of their own here — nothing set beyond what a
+    // card fills in (personFromCard: name, addresses, phones, role), so no organization, project or anything else
+    // given them; no notes, tags or voice; no links of theirs and nothing linking to them.
+    const cardFills = new Set([titleKey, emailKey, String(c.phone ?? "phones"), "role"]);
+    const onlyCard = ties.length > 0 && !orgs.length && !String(o.content ?? "").trim() && !o.tags?.length && !o["talaris:voice"]
+      && Object.entries(p).every(([k, v]) => cardFills.has(k) || v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length))
+      && !load().records.get(o.id)?.relations?.length && !load().incoming.get(o.id)?.size;
     out.push({
-      id: o.id, title: String(p[titleKey] ?? "") || emails[0] || "Unnamed", updated: o.updated, ties,
+      id: o.id, title: String(p[titleKey] ?? "") || emails[0] || "Unnamed", updated: o.updated, created: o.created, ties,
+      ...(onlyCard ? { onlyCard: true } : {}),
       ...(orgs.length ? { organization: orgs[0]!.title, organizations: orgs } : {}),
       ...(typeof p.role === "string" && p.role.trim() ? { role: p.role.trim() } : {}),
       ...(emails[0] ? { email: emails[0] } : {}),
