@@ -147,14 +147,23 @@ class Centering(QObject):
         # when it is looked at — one slide, Talaris's, to the middle. Its own slides are left alone (`quiet`).
         self._later.setInterval(100)
         self._later.timeout.connect(self.center)
-        events.focus.connect(lambda _a: self._later.start())
-        events.opened.connect(lambda _a: self._later.start())
-        events.closed.connect(lambda _a: self._later.start())
+        # Why it is looked at: the keys moving may be the pointer's doing (`center`), a window opened or closed is not.
+        self._by = ""
+        events.focus.connect(lambda _a: self._look("focus"))
+        events.opened.connect(lambda _a: self._look("opened"))
+        events.closed.connect(lambda _a: self._look("closed"))
         # As it starts, and as the carousel is chosen (surfaces.py): no key has moved, and the one in use is centered.
         QTimer.singleShot(1500, self.center)
 
+    def _look(self, why: str) -> None:
+        # An opening or a closing outweighs a move of the keys in the same moment (a new window takes them).
+        if why != "focus" or not self._later.isActive():
+            self._by = why
+        self._later.start()
+
     def soon(self) -> None:
         """Looked at in a moment: the carousel just chosen."""
+        self._by = ""
         QTimer.singleShot(400, self.center)
 
     def center(self) -> None:
@@ -178,6 +187,20 @@ class Centering(QObject):
         here = w["at"][0] + w["size"][0] / 2
         if abs(here - middle) <= 24 or w["size"][0] >= width - 40:
             return  # in the middle already, or alone and filling the screen
+        # The keys moved by the pointer passing over a window (focus follows the mouse): the carousel does not follow
+        # it — sliding under the pointer as it crossed the screen. Told by where the pointer is: over the window, but
+        # not at its middle, where Hyprland's own focus keys put it (they warp the pointer to the window's center).
+        if self._by == "focus":
+            try:
+                c = json.loads(hypr.ask("j/cursorpos") or "{}")
+                cx, cy = float(c.get("x", -1)), float(c.get("y", -1))
+            except (ValueError, TypeError):
+                cx = cy = -1.0
+            x0, y0, ww, wh = w["at"][0], w["at"][1], w["size"][0], w["size"][1]
+            inside = x0 <= cx <= x0 + ww and y0 <= cy <= y0 + wh
+            warped = abs(cx - (x0 + ww / 2)) <= 12 and abs(cy - (y0 + wh / 2)) <= 12
+            if inside and not warped:
+                return
         self._quiet_until = time.monotonic() + 0.6
         was = w.get("address")
         active = lambda: json.loads(hypr.ask("j/activewindow") or "{}").get("address")  # noqa: E731
