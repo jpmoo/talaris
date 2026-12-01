@@ -42,9 +42,20 @@ class ReviewBridge(Bridge):
 
     @Slot(str)
     def openList(self, list_id: str) -> None:  # noqa: N802 — called from the page by this name
-        """A step's collection, in Tasks, where every collection is and is drawn as itself (a matrix as a matrix)."""
+        """
+        A step's collection, where it is best shown: Tasks for one of tasks — a matrix or a table, or a list mostly of
+        tasks — where it is drawn as itself and each task opens beside it; the Library for anything else (pages,
+        projects, people), where a collection of any kind is shown.
+        """
         self.owner.file_away()
-        self.owner.desktop.show_list(list_id)
+        got = get_json(f"/lists/{list_id}", {}, timeout=5) or {}
+        kind = str((got.get("list") or {}).get("kind") or "list")
+        rows = got.get("rows") or []
+        tasks = sum(1 for r in rows if "task" in (r.get("kinds") or []))
+        if kind != "list" or (rows and tasks * 2 >= len(rows)):
+            self.owner.desktop.show_list(list_id)
+        else:
+            self.owner.desktop.files_panel.open_on(f"l:{list_id}")
 
 
 class Review(Overlay):
