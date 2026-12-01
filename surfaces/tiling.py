@@ -147,10 +147,12 @@ class Centering(QObject):
         # when it is looked at — one slide, Talaris's, to the middle. Its own slides are left alone (`quiet`).
         self._later.setInterval(100)
         self._later.timeout.connect(self.center)
-        # Why it is looked at: the keys moving may be the pointer's doing (`center`), a window opened or closed is not.
+        # Why it is looked at: a window just opened is given the keys before it is centered.
         self._by = ""
         events.focus.connect(lambda _a: self._look("focus"))
-        events.opened.connect(lambda _a: self._look("opened"))
+        # A window just opened is the one wanted: it is given the keys (the pointer may be over another) and centered.
+        self._new = ""
+        events.opened.connect(lambda a: (setattr(self, "_new", a), self._look("opened")))
         events.closed.connect(lambda _a: self._look("closed"))
         # As it starts, and as the carousel is chosen (surfaces.py): no key has moved, and the one in use is centered.
         QTimer.singleShot(1500, self.center)
@@ -172,6 +174,11 @@ class Centering(QObject):
         try:
             if json.loads(hypr.ask("j/getoption general:layout") or "{}").get("str") != "scrolling":
                 return
+            # Just opened: it has the keys, whatever the pointer is over.
+            if self._by == "opened" and self._new:
+                if json.loads(hypr.ask("j/activewindow") or "{}").get("address") != self._new:
+                    hypr.ask(f"/dispatch focuswindow address:{self._new}")
+                self._new = ""
             w = json.loads(hypr.ask("j/activewindow") or "{}")
             mons = json.loads(hypr.ask("j/monitors") or "[]")
         except ValueError:
@@ -187,20 +194,6 @@ class Centering(QObject):
         here = w["at"][0] + w["size"][0] / 2
         if abs(here - middle) <= 24 or w["size"][0] >= width - 40:
             return  # in the middle already, or alone and filling the screen
-        # The keys moved by the pointer passing over a window (focus follows the mouse): the carousel does not follow
-        # it — sliding under the pointer as it crossed the screen. Told by where the pointer is: over the window, but
-        # not at its middle, where Hyprland's own focus keys put it (they warp the pointer to the window's center).
-        if self._by == "focus":
-            try:
-                c = json.loads(hypr.ask("j/cursorpos") or "{}")
-                cx, cy = float(c.get("x", -1)), float(c.get("y", -1))
-            except (ValueError, TypeError):
-                cx = cy = -1.0
-            x0, y0, ww, wh = w["at"][0], w["at"][1], w["size"][0], w["size"][1]
-            inside = x0 <= cx <= x0 + ww and y0 <= cy <= y0 + wh
-            warped = abs(cx - (x0 + ww / 2)) <= 12 and abs(cy - (y0 + wh / 2)) <= 12
-            if inside and not warped:
-                return
         self._quiet_until = time.monotonic() + 0.6
         was = w.get("address")
         active = lambda: json.loads(hypr.ask("j/activewindow") or "{}").get("address")  # noqa: E731

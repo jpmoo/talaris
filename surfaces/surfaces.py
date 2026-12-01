@@ -264,6 +264,9 @@ class Desktop(QObject):
         # left it so, it goes back to following the pointer.
         if hypr.option("input:follow_mouse") == 2:
             hypr.keyword("input:follow_mouse", "1")
+        #: Focus following the mouse as hyprland.conf has it: what the carousel's click-to-focus gives back (0 is the
+        #: carousel's own, so one left by an earlier run is taken as following).
+        self._follow_mouse = hypr.option("input:follow_mouse") or 1
         self.project = self._home()
         # Started before the core had opened its store (it waits for the keyring), Home was asked for
         # and not answered, and stayed a Home with no id: every drawer then said "Core not answering"
@@ -725,6 +728,17 @@ class Desktop(QObject):
             self.centering.soon()
         log(f"tiling: {self.tiling_mode()} in {self.project.get('name', 'Home')}")
 
+    def _carousel_clicks(self) -> None:
+        """
+        While the carousel is shown, a window takes the keys by a click, never by the pointer passing over it
+        (follow_mouse 0: the pointer still reaches whatever it is over, a panel's scrolling included — unlike 2,
+        which kept it from layer surfaces until clicked). Elsewhere, focus follows the mouse as hyprland.conf says.
+        """
+        if self.carousel():
+            hypr.keyword("input:follow_mouse", "0")
+        else:
+            hypr.keyword("input:follow_mouse", str(self._follow_mouse))
+
     def edge_gap(self, which: str) -> int:
         """
         In the carousel, the space the bar or the dock reserves beyond itself (Qt's units): the windows' gap from it,
@@ -809,6 +823,7 @@ class Desktop(QObject):
             hypr.keyword("general:gaps_out", f"{sides['top']},{sides['right']},{sides['bottom']},{sides['left']}")
         self.gaps = sides
         self.hold_spaces()
+        self._carousel_clicks()
 
     def _bind(self) -> None:
         """Compositor binds, so the way back works whatever is covering the screen."""
