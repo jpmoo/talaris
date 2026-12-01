@@ -256,6 +256,7 @@
     if (on) $("count").textContent = "";
   }
 
+  let loadSeq = 0;
   async function load() {
     const q = new URLSearchParams();
     if (project) q.set("project", project);
@@ -268,12 +269,16 @@
     if (filters.list && inProject) q.set("list", filters.list);
     q.set("sort", view === "date" ? "date" : "name");
     // Asked together, not one after another.
+    // One overtaken by a later one (a collection or a card asked for while the first was out) leaves what it read: read
+    // before the collection was chosen, it would take the collection for gone and go back to the project.
+    const mine = ++loadSeq;
     const [got, c, l, cl, shownNow] = await Promise.all([
       api("GET", `/files?${q}`),
       api("GET", `/files/counts${project ? `?project=${enc(project)}` : ""}`).catch(() => counts),
       inProject ? api("GET", `/files/lists?project=${enc(project)}`).catch(() => []) : [],
       api("GET", "/lists").catch(() => collections),
       collection ? api("GET", `/lists/${enc(collection)}`).catch(() => null) : null]);
+    if (mine !== loadSeq) return;
     counts = c; lists = (l || []).filter((x) => !goingAway.has(`list:${x.id}`));
     collections = (cl || []).filter((x) => !goingAway.has(`coll:${x.id}`));
     if (collection) {
