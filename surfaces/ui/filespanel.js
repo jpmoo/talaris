@@ -1265,12 +1265,10 @@
   function tagEditor(r) {
     const put = (tags) => api("PUT", "/files/tags", r.entity && r.status.includes("shortcut") ? { entity: r.entity, tags } : { project: r.project, path: r.path, tags })
       .then(reload, failed);
-    const input = el("input", { type: "text", class: "tag-in", placeholder: "+ tag", spellcheck: "false", onkeydown: (e) => {
-      if (e.key !== "Enter" || !input.value.trim()) return;
-      e.preventDefault();
-      put([...r.tags, ...input.value.split(/[\s,]+/).filter(Boolean)]);
-    } });
-    return el("div", { class: "chips" }, ...r.tags.map((t) => el("span", { class: "chip" }, el("span", { class: "lbl" }, `#${t}`), xBtn("Take it off", () => put(r.tags.filter((x) => x !== t))))), input);
+    // A + as a task's projects and tags have: the tags in use to choose from, or a new one typed (Kit.pickTag).
+    const add = el("button", { class: "add tag-add-btn", title: "Add a tag", onclick: (e) => Kit.pickTag(e.currentTarget, {
+      have: r.tags, all: () => api("GET", "/tags"), add: (t) => put([...r.tags, t]) }) }, "+");
+    return el("div", { class: "chips" }, ...r.tags.map((t) => el("span", { class: "chip" }, el("span", { class: "lbl" }, `#${t}`), xBtn("Take it off", () => put(r.tags.filter((x) => x !== t))))), add);
   }
 
   /** Rename, move, or attach: asked for under the buttons. */

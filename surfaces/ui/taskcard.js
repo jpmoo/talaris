@@ -288,20 +288,13 @@ window.TaskCard = (() => {
         xBtn("Remove", () => setProjects(mine.filter((y) => y !== x))))),
       el("button", { class: "add", title: "Add to a project", onclick: (e) => pickProject(e.currentTarget) }, "+")), true) : null;
 
-    // ---- its tags: typed, Enter or a comma; Backspace in an empty field takes the last
+    // ---- its tags: a + as its projects have, a search over the tags in use, a new one typed (Kit.pickTag)
 
     const tags = entity().tags || [];
-    const tagIn = el("input", { type: "text", class: "t-tag-in", placeholder: "Add", spellcheck: "false", onkeydown: (e) => {
-      if (e.key === "Enter" || e.key === ",") {
-        e.preventDefault();
-        const t = tagIn.value.trim().replace(/^#/, "").replace(/,$/, "");
-        tagIn.value = "";
-        if (t && !tags.includes(t)) update({ tags: [...tags, t] });
-      }
-      if (e.key === "Backspace" && !tagIn.value && tags.length) update({ tags: tags.slice(0, -1) });
-    } });
+    const tagAdd = el("button", { class: "add", title: "Add a tag", onclick: (e) => Kit.pickTag(e.currentTarget, {
+      have: tags, all: () => api("GET", "/tags"), add: (t) => update({ tags: [...tags, t] }) }) }, "+");
     const tagRow = row("Tags", el("div", { class: "chips" }, tags.map((t) => el("span", { class: "chip" }, el("span", { class: "lbl" }, `#${t}`),
-      xBtn("Remove", () => update({ tags: tags.filter((x) => x !== t) })))), tagIn), true);
+      xBtn("Remove", () => update({ tags: tags.filter((x) => x !== t) })))), tagAdd), true);
 
     /*
      * Its files: a copy kept with it (attached), or a file linked where it is

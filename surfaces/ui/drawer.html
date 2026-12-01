@@ -244,6 +244,9 @@ body[data-zen] .editor .preview { width: 100%; }
 body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !important; }
 /* Drafts from listening waiting for review (drawer.js): in the warning's color, as unreviewed things are. */
 .listen-badge .t-btn { border-color: var(--warn) !important; color: var(--warn) !important; }
+/* Tags' + (Kit.pickTag): as a task card's projects and tags have it. */
+.tag-add-btn { border: 0; padding: 0 6px; font: inherit; font-size: var(--t-lg); line-height: 1; color: var(--muted); background: transparent; border-radius: var(--radius-row); cursor: pointer; }
+.tag-add-btn:hover { color: var(--accent-text); background: var(--accent-wash); }
 </style>
 <link rel="stylesheet" href="kit.css">
 </head>

@@ -348,7 +348,7 @@ function findBox(list) {
 /*
  * A page's tags (tags.ts: kept on the page's entity, so a rename carries them
  * and an undated note's travel to Hermes Notes): chips under the page, × to
- * take one off, and a field to add one, offered the tags already in use. And
+ * take one off, and a + to add one from the tags already in use, or a new one. And
  * the list filtered to one tag — the pages of this set carrying it, flat.
  */
 const tagFilter = new Map((() => { try { return JSON.parse(localStorage.getItem("talaris.writing.tagFilter") || "[]"); } catch { return []; } })());
@@ -392,46 +392,9 @@ async function drawPageTags() {
     drawPageTags();
     if (tagFilter.get(pid)) loadWriting();
   };
-  const input = el("input", { type: "text", class: "tag-add", placeholder: tags.length ? "+ tag" : "Add a tag", spellcheck: "false", autocomplete: "off" });
-  const add = (t) => { if (t && !tags.includes(t)) save([...tags, t]); else input.value = ""; };
-  /*
-   * The tags already in use, offered as it is typed, in the drawer's own menu
-   * — themed, and scrolling when there are many. It was a <datalist>, which is
-   * the browser's own list: drawn in no theme, and no taller than it chose.
-   * Above the box when there is more room there (the tags sit at the page's foot).
-   */
-  let known = [], offered = [], at = -1;
-  core("GET", "/tags").then((all) => { known = all; if (document.activeElement === input) offer(); }).catch(() => {});
-  let offeredList = null;
-  const mark = () => offeredList && [...offeredList.children].forEach((b, i) => { b.classList.toggle("hot", i === at); if (i === at) b.scrollIntoView({ block: "nearest" }); });
-  const offer = () => {
-    closeMenu();
-    at = -1;
-    const q = input.value.trim().replace(/^#+/, "").toLowerCase();
-    offered = known.filter(({ tag }) => !tags.includes(tag) && Kit.matches(q, tag));
-    if (!offered.length || document.activeElement !== input) return;
-    offeredList = el("div", { class: "menu-list" }, ...offered.map(({ tag, count }) =>
-      el("button", { class: "menu-item", title: `#${tag}`, onmousedown: (e) => { e.preventDefault(); closeMenu(); add(tag); } },
-        el("span", { class: "tg" }, `#${tag}`), el("span", { class: "n" }, String(count)))));
-    // Placed by the kit (kit.js): under the box, or above it when there is more room there (the tags sit at the page's foot).
-    Kit.pop(input, offeredList);
-  };
-  input.addEventListener("focus", offer);
-  input.addEventListener("input", offer);
-  input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) closeMenu(); }, 0));
-  input.addEventListener("keydown", (e) => {
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && Kit.isOpen() && offered.length) {
-      e.preventDefault();
-      at = e.key === "ArrowDown" ? (at + 1) % offered.length : (at - 1 + offered.length) % offered.length;
-      mark();
-    } else if (e.key === "Enter" || e.key === ",") {
-      e.preventDefault();
-      const chosen = at >= 0 && e.key === "Enter" ? offered[at].tag : input.value.trim().replace(/^#+/, "").trim();
-      closeMenu();
-      add(chosen);
-    } else if (e.key === "Backspace" && !input.value && tags.length) save(tags.slice(0, -1));
-    else if (e.key === "Escape") { closeMenu(); input.value = ""; input.blur(); e.stopPropagation(); }
-  });
+  // A + as a task's projects and tags have: the tags in use to choose from, or a new one typed (Kit.pickTag).
+  const input = el("button", { class: "add tag-add-btn", title: "Add a tag", onclick: (e) => Kit.pickTag(e.currentTarget, {
+    have: tags, all: () => core("GET", "/tags"), add: (t) => { if (t && !tags.includes(t)) save([...tags, t]); } }) }, tags.length ? "+" : "+ tag");
   box.replaceChildren(
     ...tags.map((t) => el("span", { class: "chip" }, el("span", { class: "lbl" }, `#${t}`), xBtn(`Take off #${t}`, () => save(tags.filter((x) => x !== t))))),
     input);

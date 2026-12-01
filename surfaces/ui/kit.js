@@ -839,7 +839,40 @@ const Kit = (() => {
     undoing[undoing.length - 1].cancel();
   }, true);
 
+  /**
+   * A tag added as a project is (task cards' +): a small search over the tags in use, the most used first, those it
+   * has already left out; what is typed and not yet a tag offered as a new one. `all()` answers the tags in use
+   * (the core's /tags: [{tag, count}]); `add(tag)` is told the one chosen. Enter takes the first offered.
+   */
+  function pickTag(anchor, { have = [], all, add }) {
+    if (openedBy() === anchor) { popAway(); return; }
+    const find = searchBox(el("input", { type: "search", class: "kit-filter", placeholder: "Tag", spellcheck: "false", autocomplete: "off" }));
+    const list = el("div", { class: "menu-list" });
+    let known = [];
+    const clean = (t) => String(t).trim().replace(/^#+/, "").replace(/[\s,]+/g, "-").replace(/-+$/, "");
+    const offered = () => {
+      const q = clean(find.value);
+      const out = known.filter((k) => !have.includes(k.tag) && matches(q, k.tag)).slice(0, 30).map((k) => ({ tag: k.tag, count: k.count }));
+      if (q && !have.includes(q) && !known.some((k) => k.tag.toLowerCase() === q.toLowerCase())) out.unshift({ tag: q, fresh: true });
+      return out;
+    };
+    const take = (t) => { popAway(); add(t); };
+    const draw = () => {
+      const items = offered();
+      list.replaceChildren(...(items.length ? items.map((x) => el("button", { class: "menu-item", onclick: (e) => { e.stopPropagation(); take(x.tag); } },
+        x.fresh ? `Add #${x.tag}` : `#${x.tag}`, x.count ? el("span", { class: "n", style: "margin-left:auto;color:var(--muted)" }, String(x.count)) : ""))
+        : [el("div", { class: "menu-item", style: "color:var(--muted);pointer-events:none" }, find.value ? "Nothing like it" : "Type a tag")]));
+    };
+    find.addEventListener("input", draw);
+    find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = offered()[0]; if (first) take(first.tag); } });
+    Promise.resolve(all ? all() : []).then((got) => { known = Array.isArray(got) ? got : []; draw(); }).catch(() => draw());
+    draw();
+    pop(anchor, el("div", {}, find, list));
+    setTimeout(() => find.focus(), 0);
+  }
+
   return {
+    pickTag,
     undoable, UNDO_MS,
     links, linked, linkName,
     place, el, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay,
