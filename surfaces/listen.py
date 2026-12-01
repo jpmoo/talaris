@@ -48,6 +48,14 @@ SHORTEST_S = 0.6
 #: Speech stands this far above the room's own noise, and above this at the least (RMS of 16-bit samples).
 OVER_NOISE = 3.2
 FLOOR = 180.0
+#: Morgan out of reach (the network, Tailscale, home-server down): what could not be heard is held, in memory only,
+#: and tried again — first soon, then at most this far apart; after stopping, for this long before it is given up;
+#: and no more than this much held at once (the oldest let go past it, and said to have been missed).
+RETRY_MOST_S = 30
+RETRY_AFTER_STOP_S = 10 * 60
+HOLD_MOST_S = 60 * 60
+#: Morgan's answers that say the stretch itself was wrong, not that Morgan was out of reach: not tried again.
+NOT_AGAIN = re.compile(r"^hear (takes|wants)")
 #: Voiceprints this alike, on the same sound, are one speaker.
 SAME_VOICE = 0.68
 #: What whisper says of silence and noise, not anybody's words.
@@ -155,6 +163,8 @@ class Listener(QObject):
     changed = Signal()
     #: The draft the core made of it, when it is stopped.
     done = Signal(str)
+    #: What is held for Morgan changed (from the hearing threads): the bar told.
+    held_changed = Signal()
 
     def __init__(self, desktop) -> None:
         super().__init__(desktop)
@@ -169,10 +179,17 @@ class Listener(QObject):
         self._sink = ""
         #: The earlier meeting this continues after a break (a draft's id, or an approved meeting's), or "".
         self.continues = ""
+        #: Seconds of speech held, waiting for Morgan to be in reach again; and given up on.
+        self.held_s = 0.0
+        self.lost_s = 0.0
+        self.stopped_at = 0.0
+        #: Whether Morgan was muted for this listening (its wake word not listened for meanwhile), to unmute after.
+        self._muted_morgan = False
         self._follow = QTimer(self)
         self._follow.setInterval(5000)
         self._follow.timeout.connect(self._follow_sink)
         self.done.connect(self._finished)
+        self.held_changed.connect(self.changed.emit)
 
     # ------------------------------------------------------------ on and off
 
@@ -185,6 +202,8 @@ class Listener(QObject):
         self.up, self.began = True, time.time()
         self._said = []
         self.continues = ""
+        self.held_s = self.lost_s = 0.0
+        self._quiet_morgan(True)
         self._pool = ThreadPoolExecutor(max_workers=3)
         mic = _morgan_mic() or _node("@DEFAULT_AUDIO_SOURCE@")
         self._sink = _node("@DEFAULT_AUDIO_SINK@")
@@ -194,6 +213,8 @@ class Listener(QObject):
         for ear in self._ears:
             ear.start()
         self._follow.start()
+        # Kept awake while it listens: the desktop display may come, nothing else (power.py).
+        self.desktop.power.keep_awake("Listening to a meeting")
         log(f"listen: started (mic {mic or 'default'}, call {self._sink or 'none'})")
         self.desktop.notifications.own("Listening", "Until you stop it. Nothing is recorded; the draft waits for your review.", [], None)
         self.changed.emit()
@@ -203,11 +224,32 @@ class Listener(QObject):
             return
         self.up = False
         self.busy = True
+        self.stopped_at = time.time()
         self._follow.stop()
+        self.desktop.power.let_sleep()
+        self._quiet_morgan(False)
         for ear in self._ears:
             ear.stop()
         self.changed.emit()
         threading.Thread(target=self._finish, daemon=True).start()
+
+    def _quiet_morgan(self, on: bool) -> None:
+        """
+        Morgan's wake word not listened for while a meeting is: "Morgan" said in it (a name, a mention) does not wake
+        it to answer into the meeting. Muted only if it was not already, and unmuted after only if muted here.
+        """
+        def run() -> None:
+            if on:
+                try:
+                    status = json.loads(morgan_command("status", timeout=5) or "{}")
+                except ValueError:
+                    status = {}
+                if status.get("ok") and not status.get("muted"):
+                    self._muted_morgan = json.loads(morgan_command("mute on", timeout=5) or "{}").get("ok", False) is not False
+            elif self._muted_morgan:
+                self._muted_morgan = False
+                morgan_command("mute off", timeout=5)
+        threading.Thread(target=run, daemon=True).start()
 
     def cancel(self, restart: bool = False) -> None:
         """Everything heard so far let go, unsent and unkept; and stopped, or started again afresh."""
@@ -215,6 +257,10 @@ class Listener(QObject):
             return
         self.up = False
         self._follow.stop()
+        if not restart:
+            self.desktop.power.let_sleep()
+            self._quiet_morgan(False)
+        self.held_s = self.lost_s = 0.0
         for ear in self._ears:
             ear.stop()
         self._ears = []
@@ -259,10 +305,30 @@ class Listener(QObject):
         pool = self._pool
         line = "hear " + json.dumps({"pcm": base64.b64encode(pcm).decode()})
         del pcm
-        try:
-            got = json.loads(morgan_command(line, timeout=90) or "{}")
-        except ValueError:
-            got = {}
+        wait, held = 3.0, False
+        while True:
+            try:
+                got = json.loads(morgan_command(line, timeout=90) or "{}")
+            except ValueError:
+                got = {}
+            if got.get("ok") or NOT_AGAIN.match(str(got.get("error") or "")):
+                break
+            # Out of reach: held, and tried again — while this listening is still this one, and not given up on.
+            if pool is not self._pool and not self.busy:
+                return
+            if not self.up and time.time() - self.stopped_at > RETRY_AFTER_STOP_S:
+                self._hold(seconds, -1 if held else 0, lost=True)
+                return
+            if not held:
+                if not self._hold(seconds, +1):
+                    self._hold(seconds, 0, lost=True)
+                    return
+                held = True
+                log(f"listen: Morgan out of reach ({str(got.get('error') or 'no answer')[:80]}); holding what was said")
+            time.sleep(wait)
+            wait = min(RETRY_MOST_S, wait * 2)
+        if held:
+            self._hold(seconds, -1)
         text = str(got.get("text") or "").strip()
         if not got.get("ok") or NOT_WORDS.match(text):
             return
@@ -271,6 +337,17 @@ class Listener(QObject):
             if pool is not self._pool and not self.busy:
                 return
             self._said.append({"t": began, "channel": channel, "seconds": seconds, "text": text, "vector": got.get("vector")})
+
+    def _hold(self, seconds: float, change: int, lost: bool = False) -> bool:
+        """What is held, waiting for Morgan (`change`: +1 held, -1 no longer), for the pill; what was given up on, for the draft."""
+        with self._lock:
+            if change > 0 and self.held_s + seconds > HOLD_MOST_S:
+                return False
+            self.held_s = max(0.0, self.held_s + change * seconds)
+            if lost:
+                self.lost_s += seconds
+        self.held_changed.emit()
+        return True
 
     # ------------------------------------------------------------ stopped
 
@@ -287,7 +364,7 @@ class Listener(QObject):
             lines, speakers = self._speakers(said)
             del said
             got, why = ask_json("POST", "/listenings", json.dumps({"from": int(self.began * 1000), "to": int(time.time() * 1000),
-                                                               "lines": lines, "speakers": speakers,
+                                                               "lines": lines, "speakers": speakers, "lost": round(self.lost_s),
                                                                **({"continues": self.continues} if self.continues else {})}), timeout=30)
             self.done.emit(json.dumps({"error": why} if why else got))
         except Exception as error:  # noqa: BLE001 — whatever went wrong, said, and listening let go

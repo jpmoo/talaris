@@ -116,6 +116,10 @@ export interface Draft {
   parts?: { from: number; to: number }[];
   /** A continuation of an approved meeting: that meeting, whose daily-note section this rewrites when approved. */
   continues?: string;
+  /** Seconds of speech that could not be heard (Morgan out of reach for too long): said in the review. */
+  lost?: number;
+  /** The words are still held (in memory, never on disk) for distilling to be tried again: Morgan was out of reach. */
+  canRetry?: boolean;
 }
 /** An approved meeting, as its daily-note section says it, remembered to be continued. */
 interface Approved {
@@ -180,7 +184,7 @@ function allApproved(): Approved[] {
 
 /** What the review and the badge are shown: a draft without its voiceprints. */
 function shown(d: Draft) {
-  return { ...d, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
+  return { ...d, canRetry: d.state === "failed" && heldWords.has(d.id), speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
     notice: "Unreviewed. Made by AI listening, and may not be accurate.",
     ...(d.continues ? { continuesApproved: true } : {}) };
 }
@@ -290,7 +294,19 @@ export interface Heard {
   speakers: Speaker[];
   /** An earlier part this continues, after a break: a draft's id, or an approved meeting's. */
   continues?: string;
+  /** Seconds of speech the listener could not have heard (Morgan out of reach). */
+  lost?: number;
 }
+
+/**
+ * The words of a draft whose distilling failed for want of Morgan, held in this process's memory only — never
+ * written — so it can be tried again: by itself every RETRY_EVERY_MS for RETRY_FOR_MS, or by Try again in the review.
+ * A restart of the core lets them go; the draft then says they are gone.
+ */
+const heldWords = new Map<string, { lines: Heard["lines"]; before: Before | null; until: number; timer?: NodeJS.Timeout }>();
+const RETRY_EVERY_MS = 60_000;
+const RETRY_FOR_MS = 30 * 60_000;
+type Before = { summary: string; outcome: string; decisions: string[]; todos: string[] };
 
 const cleanSpeakers = (list: Speaker[] | undefined): Speaker[] => (list ?? []).map((s) => ({
   label: String(s.label), channel: s.channel === "call" ? "call" : "mic", seconds: Math.round(Number(s.seconds) || 0),
@@ -349,7 +365,7 @@ export function takeHeard(h: Heard) {
   const d: Draft = {
     id: newId("lis"), state: "distilling", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }],
     title: candidates[0]?.title ?? "Meeting", summary: "", outcome: "", decisions: [], todos: [],
-    speakers: fresh, candidates, event: candidates.length ? 0 : -1, makeEvent: false,
+    speakers: fresh, candidates, event: candidates.length ? 0 : -1, makeEvent: false, ...(h.lost ? { lost: Math.round(h.lost) } : {}),
   };
   save(d);
   void distill(d.id, h.lines, null);
@@ -380,6 +396,7 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   d.speakers = joined.speakers;
   d.parts = [...(d.parts ?? [{ from: d.from, to: d.to }]), { from: h.from, to: h.to }];
   d.to = Math.max(d.to, h.to);
+  if (h.lost) d.lost = Math.round((d.lost ?? 0) + h.lost);
   d.state = "distilling";
   d.error = undefined;
   save(d);
@@ -387,7 +404,7 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   return shown(d);
 }
 
-async function distill(id: string, lines: Heard["lines"], before: { summary: string; outcome: string; decisions: string[]; todos: string[] } | null): Promise<void> {
+async function distill(id: string, lines: Heard["lines"], before: Before | null): Promise<void> {
   let d = read(id);
   const nameOf = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
   const projects = taskProjects().filter((p) => !p.archived);
@@ -403,8 +420,21 @@ async function distill(id: string, lines: Heard["lines"], before: { summary: str
   try { d = read(id); } catch { return; } // discarded meanwhile
   if (!got || got.ok !== true) {
     d.state = "failed";
-    d.error = String(got?.error ?? "Morgan could not be asked");
+    d.error = String(got?.error ?? "Morgan could not be reached");
+    // Held to be tried again, in memory: by itself a while, or by hand.
+    const had = heldWords.get(id);
+    const until = had?.until ?? Date.now() + RETRY_FOR_MS;
+    if (had?.timer) clearTimeout(had.timer);
+    const timer = Date.now() < until ? setTimeout(() => { void retryListening(id).catch(() => {}); }, RETRY_EVERY_MS) : undefined;
+    timer?.unref?.();
+    heldWords.set(id, { lines, before, until, ...(timer ? { timer } : {}) });
+    d.canRetry = true;
   } else {
+    const had = heldWords.get(id);
+    if (had?.timer) clearTimeout(had.timer);
+    heldWords.delete(id);
+    d.canRetry = false;
+    d.error = undefined;
     const byTitle = new Map(projects.map((p) => [p.title, p.id]));
     d.state = "ready";
     d.summary = String(got.summary ?? "");
@@ -417,6 +447,23 @@ async function distill(id: string, lines: Heard["lines"], before: { summary: str
     d.todos = before ? [...d.todos, ...fresh] : fresh;
   }
   save(d);
+}
+
+/** Distilling tried again, with the words held for it; gone (the core restarted) is said so. */
+export async function retryListening(id: string) {
+  const d = read(id);
+  const held = heldWords.get(id);
+  if (!held) {
+    d.canRetry = false;
+    d.error = "The words are gone (Talaris restarted), so it cannot be tried again. Discard it, or approve what is here.";
+    save(d);
+    return shown(d);
+  }
+  if (d.state === "distilling") return shown(d);
+  d.state = "distilling";
+  save(d);
+  void distill(id, held.lines, held.before);
+  return shown(d);
 }
 
 /** A draft's lines changed in review: what it says, who each voice is, which event, what to keep. */
@@ -449,6 +496,9 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
 
 function gone(d: Draft): void {
   rmSync(file(d.id), { force: true });
+  const held = heldWords.get(d.id);
+  if (held?.timer) clearTimeout(held.timer);
+  heldWords.delete(d.id);
   // A continuation let go: the approved meeting's section no longer says the rest waits.
   const a = d.continues ? readApproved(d.continues) : null;
   if (a) markWaiting(a, false);
@@ -555,6 +605,7 @@ export function approveListening(id: string) {
     summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
   put(approvedFile(keepId), APPROVED(), kept);
   rmSync(file(id), { force: true });
+  heldWords.delete(id);
   return { ok: true, day, event: eventId || null, tasks: tasks.length, people: people.length, meeting: keepId };
 }
 

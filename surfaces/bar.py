@@ -830,6 +830,7 @@ class Bar(QObject):
                           "since": int(getattr(getattr(self.desktop, "listener", None), "began", 0) * 1000),
                           "busy": bool(getattr(getattr(self.desktop, "listener", None), "busy", False)),
                           "continues": str(getattr(getattr(self.desktop, "listener", None), "continues", "")),
+                          "held": int(getattr(getattr(self.desktop, "listener", None), "held_s", 0)),
                           "waiting": int(getattr(getattr(self.desktop, "listen_panel", None), "waiting", 0))},
             "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.up),
             "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.up),

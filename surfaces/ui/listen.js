@@ -79,8 +79,13 @@
       $("main").replaceChildren(...parts);
       return;
     }
+    if (d.lost) parts.push(el("p", { class: "bad" }, `About ${Math.max(1, Math.round(d.lost / 60))} min of speech could not be heard: Morgan was out of reach too long.`));
     if (d.state === "failed") {
       parts.push(el("p", { class: "bad" }, `It could not be distilled: ${d.error || "Morgan did not answer"}.`));
+      if (d.canRetry) {
+        parts.push(el("p", { class: "hint" }, "The words are held in memory, not saved, and tried again by themselves every minute for half an hour."),
+          el("button", { class: "t-btn", onclick: () => api("POST", `/listenings/${enc(d.id)}/retry`).then((x) => { d = x; draw(); }).catch(failed) }, "Try again now"));
+      }
       $("approve").disabled = true;
       $("main").replaceChildren(...parts);
       return;

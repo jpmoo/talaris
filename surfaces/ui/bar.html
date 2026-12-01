@@ -160,6 +160,7 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 #listening { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; margin-right: 8px; }
 #listening[hidden] { display: none; }
 #listening::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+#listening.held::before { background: var(--warn) !important; }
 #listening.on::before { background: var(--danger); animation: listen-pulse 1.6s ease-in-out infinite; }
 @keyframes listen-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { #listening.on::before { animation: none; } }

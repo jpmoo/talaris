@@ -326,7 +326,11 @@ function drawListening() {
   clearInterval(listenTick);
   listenTick = null;
   b.classList.toggle("continues", !!(l.up && l.continues));
-  if (l.up) { show(); listenTick = setInterval(show, 1000); b.title = l.continues ? "Listening, continuing an earlier meeting — press for stop, discard or continue" : "Listening — press for stop, discard or continue. Nothing is recorded."; }
+  b.classList.toggle("held", !!l.held);
+  const held = l.held ? ` · holding ${Math.max(1, Math.round(l.held / 60))} min` : "";
+  const heldTip = l.held ? " Morgan is out of reach: what was said is held in memory and sent when it is back." : "";
+  if (l.up) { const tick = () => { show(); if (held) b.textContent += held; }; tick(); listenTick = setInterval(tick, 1000); b.title = l.continues ? "Listening, continuing an earlier meeting — press for stop, discard or continue" : "Listening — press for stop, discard or continue. Nothing is recorded."; b.title += heldTip; }
+  else if (l.busy && l.held) { b.textContent = `Waiting for Morgan${held}`; b.title = `What was said is held in memory until Morgan is in reach again (up to ten minutes), then distilled.`; }
   else if (l.busy) { b.textContent = "Distilling…"; b.title = "What was heard is being distilled into a draft for your review"; }
   else if (l.waiting) { b.textContent = `${l.waiting} to review`; b.title = "Drafts from listening, unreviewed — press to review"; }
 }

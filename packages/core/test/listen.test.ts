@@ -169,3 +169,25 @@ test("continued onto a draft not yet reviewed: the same draft grows", async () =
   assert.equal(d.parts?.length, 2);
   listen.discardListening(d.id);
 });
+
+test("Morgan out of reach: the draft fails, its words held in memory only, and tried again", async () => {
+  let down = true;
+  const was = morgan.listeners("connection");
+  // The stand-in refuses while "down".
+  const original = was[0] as (c: import("node:net").Socket) => void;
+  morgan.removeAllListeners("connection");
+  morgan.on("connection", (c) => { if (down) { c.on("data", () => c.end(JSON.stringify({ ok: false, error: "I can't reach the server." }) + "\n")); } else original(c); });
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Words held only in memory." }], speakers: [], lost: 42 });
+  const d = await settled(made.id);
+  assert.equal(d.state, "failed");
+  assert.equal(d.canRetry, true);
+  assert.equal(d.lost, 42);
+  const kept = readdirSync(join(sandbox, "data", "listenings")).filter((n) => n.endsWith(".sealed"));
+  for (const n of kept) assert.equal(readFileSync(join(sandbox, "data", "listenings", n)).includes(Buffer.from("held only")), false);
+  down = false;
+  await listen.retryListening(made.id);
+  const again = await settled(made.id);
+  assert.equal(again.state, "ready");
+  assert.equal(again.canRetry, false);
+  listen.discardListening(made.id);
+});

@@ -1991,6 +1991,15 @@ the continuation is a draft again, and the approved section in the daily note sa
 Approved, it rewrites that section in place (found by markers round it, which Notes does not show); the tasks made
 the first time are kept as they are, and only the new ones made. Discarded, the section is as it was.
 
+**While listening**, three more things hold. *Morgan's wake word is not listened for* (Morgan muted, if it was not
+already, and unmuted after): "Morgan" said in a meeting does not wake it to answer into the meeting. *The machine
+stays awake*: Talaris's idle file is written without dimming, the lock, the screen going off or suspend — the desktop
+display still comes — and a sleep block is held. *Morgan out of reach* (the network, Tailscale, home-server down): a
+stretch that cannot be heard is held in memory and tried again, soon and then every half minute, the pill saying how
+much is held; after stopping, for ten minutes more, then given up and the review says how much was missed. A
+distilling that fails for want of Morgan keeps the words in the core's memory (never on disk) and tries again every
+minute for half an hour, or at Try again in the review; a restart of the core lets them go.
+
 **Stopped**, alike voiceprints on the same sound are taken as one speaker, and the words and speakers go to the core
 (listen.ts), which:
 - matches each voice against the voiceprints on people's cards (`talaris:voice`), taking a close match, offering a

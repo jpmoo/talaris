@@ -90,9 +90,15 @@ def backlight_off(p: dict) -> bool:
     return any(str(m.get("name", "")).startswith("DSI") for m in mons)
 
 
-def _file(p: dict, plugged: bool) -> str:
-    """The hypridle file for these settings: each step only if it has a time (0 is never)."""
-    t = times(p, plugged)
+def _file(p: dict, plugged: bool, awake: bool = False) -> str:
+    """
+    The hypridle file for these settings: each step only if it has a time (0 is never). `awake` (listening to a
+    meeting, listen.py): the desktop display still comes, but nothing dims, locks, goes off or suspends.
+    """
+    t = dict(times(p, plugged))
+    if awake:
+        for step in ("dim", "lock", "screenOff", "suspend"):
+            t[step] = 0
     lines = [
         "# Written by Talaris from Settings, Power; changes here are overwritten.",
         f"# {'Plugged in' if plugged else 'On battery'}.",
@@ -215,6 +221,36 @@ class Power(QObject):
         self.plugged = on_mains()
         self.watch = QTimer(self)
         self.watch.timeout.connect(self._charger)
+        #: Kept awake (listening to a meeting): why, and the sleep block held meanwhile.
+        self.awake_for = ""
+        self.sleep_block: QProcess | None = None
+
+    def keep_awake(self, why: str) -> None:
+        """
+        Awake until `let_sleep`: the desktop display may come, but no dimming, lock, screen off or suspend — and, whoever
+        manages power, the machine not put to sleep (a sleep block, as systemd-inhibit holds one).
+        """
+        self.awake_for = why
+        if self.desktop.config["power"].get("managed"):
+            self._idle(self.desktop.config["power"])
+        if not (self.sleep_block and self.sleep_block.state() != QProcess.ProcessState.NotRunning):
+            self.sleep_block = QProcess(self)
+            self.sleep_block.setProgram("systemd-inhibit")
+            self.sleep_block.setArguments(["--what=sleep", "--who=Talaris", f"--why={why}", "--mode=block", "sleep", "infinity"])
+            self.sleep_block.start()
+        log(f"power: kept awake ({why})")
+
+    def let_sleep(self) -> None:
+        if not self.awake_for:
+            return
+        self.awake_for = ""
+        if self.sleep_block and self.sleep_block.state() != QProcess.ProcessState.NotRunning:
+            self.sleep_block.terminate()
+            self.sleep_block.waitForFinished(2000)
+        self.sleep_block = None
+        if self.desktop.config["power"].get("managed"):
+            self._idle(self.desktop.config["power"])
+        log("power: let sleep again")
 
     def apply(self) -> None:
         """Write the file and run Talaris's hypridle, and hold the lid — or let both go, if Talaris does not manage power."""
@@ -230,7 +266,7 @@ class Power(QObject):
     def _idle(self, p: dict) -> None:
         os.makedirs(os.path.dirname(IDLE_FILE), exist_ok=True)
         with open(IDLE_FILE, "w", encoding="utf-8") as f:
-            f.write(_file(p, self.plugged))
+            f.write(_file(p, self.plugged, bool(self.awake_for)))
         # hypridle reads its file once; a change is a new hypridle.
         self._stop_idle()
         self.process = QProcess(self)
