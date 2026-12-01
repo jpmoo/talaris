@@ -126,15 +126,27 @@
         el("span", { class: "hint" }, d.room ? `${inRoom} voices, gathered from what was heard · empty for as heard` : `${inRoom} voices heard; say how many people there were`)));
     }
     for (const s of d.speakers) {
-      const sel = el("select", { onchange: (e) => edit({ people: { [s.label]: e.target.value } }) },
+      // Someone not in Talaris yet: named here, made a person when the meeting is approved.
+      const isNew = (s.person || "").startsWith("new:");
+      const name = el("input", { type: "text", class: "new-name", placeholder: "Their name", value: isNew ? s.person.slice(4) : "",
+        onchange: (e) => edit({ people: { [s.label]: e.target.value.trim() ? `new:${e.target.value.trim()}` : "" } }),
+        onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } });
+      name.hidden = !isNew;
+      const sel = el("select", { onchange: (e) => {
+          if (e.target.value === "+new") { name.hidden = false; name.focus(); return; }
+          edit({ people: { [s.label]: e.target.value } });
+        } },
         el("option", { value: "" }, "Someone else"),
         el("option", { value: "me" }, "You"),
+        el("option", { value: "+new" }, "New person…"),
+        ...(isNew ? [el("option", { value: s.person }, `${s.person.slice(4)} · new`)] : []),
         ...choices.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => el("option", { value: p.id }, p.voice ? `${p.name} · voice known` : p.name)));
       sel.value = s.person || "";
       parts.push(el("div", { class: "voice" },
         el("span", { class: "lbl" }, s.label, el("small", {}, `${s.channel === "call" ? "on the call" : "in the room"} · ${Math.max(1, Math.round(s.seconds / 60))} min`)),
         el("span", { class: "said", title: s.sample || "" }, s.sample ? `“${s.sample}”` : ""),
-        el("span", {}, sel, s.matched && s.person ? el("div", { class: "guess" }, `Guessed by voice${s.score ? ` (${s.score})` : ""}: check it`) : null)));
+        el("span", {}, sel, name, isNew ? el("div", { class: "guess" }, "Made a person when you approve") : null,
+          s.matched && s.person ? el("div", { class: "guess" }, `Guessed by voice${s.score ? ` (${s.score})` : ""}: check it`) : null)));
     }
     parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card (yours, to Talaris), so it is known next time."));
     // What it came to.

@@ -109,6 +109,21 @@ test("a voice you name is kept on that person's card, and can be forgotten", asy
   assert.equal(listen.hasVoice(sam.id), false);
 });
 
+test("someone not in Talaris named in review: made a person, with their voice, only when the meeting is approved", async () => {
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Hi, I am new here." }],
+    speakers: [{ label: "Speaker 1", channel: "call", seconds: 60, person: "", vector: unit([0.3, 0, 1, 0.1]) }] });
+  const d = await settled(made.id);
+  const named = listen.editListening(d.id, { people: { "Speaker 1": "new:  Robin Vale " } });
+  assert.equal(named.speakers[0]!.person, "new:Robin Vale");
+  assert.ok(!entities.listPeople().some((p) => p.title === "Robin Vale"), "not made before approval");
+  listen.approveListening(d.id);
+  const robin = entities.listPeople().find((p) => p.title === "Robin Vale");
+  assert.ok(robin, "made on approval");
+  assert.equal(listen.hasVoice(robin!.id), true);
+  assert.equal(listen.editListening(listen.takeHeard({ from: Date.now() - 1000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "x" }],
+    speakers: [{ label: "Speaker 1", channel: "call", seconds: 1, person: "" }] }).id, { people: { "Speaker 1": "new:  " } }).speakers[0]!.person, "", "no name, no one");
+});
+
 test("a draft discarded is gone, and so is one left unreviewed too long", async () => {
   const made = listen.takeHeard({ from: Date.now(), to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Hi." }], speakers: [] });
   await settled(made.id);

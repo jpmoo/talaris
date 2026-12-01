@@ -229,6 +229,9 @@ function printsOf(o: Entity): number[][] {
   return Array.isArray(v?.vectors) ? (v!.vectors as unknown[]).filter((x): x is number[] => Array.isArray(x)).map((x) => unit(x.map(Number))) : [];
 }
 
+/** A voice named as someone not yet in Talaris: "new:" and their name, made a person only when the draft is approved. */
+const NEW = "new:";
+
 /** The people whose voices are known, for matching. */
 /** Your own voice: you have no card for it, so it is kept here (sealed, as the drafts are), and matched as "me". */
 const MINE = () => join(DIR(), "you.voice");
@@ -393,7 +396,7 @@ function eventsAround(from: number, to: number): EventRef[] {
   return out.sort((a, b) => b.cover - a.cover || Math.abs(a.start - from) - Math.abs(b.start - from)).slice(0, 6).map(({ cover: _c, ...e }) => e);
 }
 
-const personName = (id: string) => { if (id === "me") return "You"; try { return titleOf(getEntity(id)); } catch { return ""; } };
+const personName = (id: string) => { if (id === "me") return "You"; if (id.startsWith(NEW)) return id.slice(NEW.length); try { return titleOf(getEntity(id)); } catch { return ""; } };
 
 export interface Heard {
   from: number;
@@ -667,7 +670,11 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
   if (typeof p.makeEvent === "boolean") d.makeEvent = p.makeEvent;
   for (const [label, person] of Object.entries(p.people ?? {})) {
     const s = d.speakers.find((x) => x.label === label);
-    if (s) { s.person = String(person); s.matched = false; }
+    if (!s) continue;
+    // Someone new: by their name, trimmed; no name, no one.
+    const said = String(person), name = said.startsWith(NEW) ? said.slice(NEW.length).trim().slice(0, 120) : null;
+    s.person = name === null ? said : name ? NEW + name : "";
+    s.matched = false;
   }
   // How many were in the room: after who each voice is, so a voice just named carries into its group.
   if (typeof p.room === "number" && p.room !== (d.room ?? 0)) regroup(d, Math.max(0, Math.min(40, Math.round(p.room))));
@@ -752,6 +759,18 @@ export function approveListening(id: string) {
     const made = createEntity({ role: "event", properties: { title: d.title || "Meeting", allDay: false, start: at(d.from), end: at(d.to) }, "talaris:calendar": "talaris" } as never);
     eventId = made.id;
     eventTitle = d.title || "Meeting";
+  }
+  // Someone named who had no card: one made now (or the one of that exact name, if made since), each name once.
+  const made = new Map<string, string>();
+  for (const s of d.speakers) {
+    if (!s.person.startsWith(NEW)) continue;
+    const name = s.person.slice(NEW.length);
+    const key = name.toLowerCase();
+    if (!made.has(key)) {
+      const there = listPeople().find((p) => p.title.trim().toLowerCase() === key);
+      made.set(key, there?.id ?? createEntity({ role: "person", properties: { title: name } } as never).id);
+    }
+    s.person = made.get(key)!;
   }
   // Who: everyone named, by card; their voices kept.
   const people: string[] = [];
