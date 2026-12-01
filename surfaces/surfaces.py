@@ -69,6 +69,7 @@ from files_panel import FilesPanel
 from glance_panel import Glance
 from archive_panel import Archive
 from review_panel import Review
+from listen import Listener, ListenPanel
 from webapps import WebApps
 from desk import Desk
 from deskclock import DeskClock
@@ -331,6 +332,10 @@ class Desktop(QObject):
         self.review = Review(profile, self)
         # New: a task, an event, a person, a note or a project, from Super+Shift+N.
         self.new = New(profile, self, self.calendar_service)
+        # Listening to a meeting (listen.py): on only when started, and its review, where a draft waits until approved.
+        self.listener = Listener(self)
+        self.listener.changed.connect(lambda: self.bar.changed())
+        self.listen_panel = ListenPanel(profile, self)
         # The project carousel: Super+Tab.
         self.jump = Jump(profile, self)
         # Screenshots, on Print: what to take, then the shot to mark up, keep or copy (screenshot.py).
@@ -500,7 +505,7 @@ class Desktop(QObject):
 
     def overlays(self) -> list:
         """What opens from the bar, as a panel or a window: Morgan, the calendar, the canvas, the writing surface."""
-        return [p for p in (getattr(self, "morgan", None), getattr(self, "calendar", None), getattr(self, "tasks", None), getattr(self, "people", None), getattr(self, "files_panel", None), getattr(self, "glance", None), getattr(self, "archive", None), getattr(self, "review", None), getattr(self, "new", None), getattr(self, "jump", None),
+        return [p for p in (getattr(self, "morgan", None), getattr(self, "calendar", None), getattr(self, "tasks", None), getattr(self, "people", None), getattr(self, "files_panel", None), getattr(self, "glance", None), getattr(self, "archive", None), getattr(self, "review", None), getattr(self, "listen_panel", None), getattr(self, "new", None), getattr(self, "jump", None),
                             getattr(self, "shot", None), *getattr(self, "workspaces", {}).values()) if p]
 
     #: How far the dock's panel stops short of the space it reserves (dock.html:
@@ -1351,6 +1356,10 @@ class Desktop(QObject):
             self.archive.show("")
         elif name == "review":
             self.review.open()
+        elif name == "listen":
+            self.listener.toggle()
+        elif name == "listen-review":
+            self.listen_panel.open_on("")
         else:
             return "No such thing to do"
         return ""
@@ -1443,6 +1452,9 @@ class Desktop(QObject):
                 self.review.look(now=True)
             elif verb == "new":
                 self.new.toggle()
+            elif verb == "listen":
+                # On or off; "review": the drafts waiting (the daily note's badge, the bar's dot).
+                self.listen_panel.open_on("") if arg == "review" else self.listener.toggle()
             elif verb == "screenshot":
                 # Print: the panel. "done" or "cancel": Enter or Escape while it scrolls a region.
                 if arg in ("done", "cancel"):
@@ -1530,6 +1542,10 @@ def main() -> int:
         return send("review-remind")
     if args[:1] == ["--new"]:
         return send("new")
+    if args[:1] == ["--listen"]:
+        return send("listen")
+    if args[:1] == ["--listen-review"]:
+        return send("listen review")
     if args[:1] == ["--screenshot"]:
         return send("screenshot " + (args[1] if len(args) > 1 else ""))
     if args[:1] == ["--projects"]:

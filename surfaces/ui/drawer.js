@@ -1116,6 +1116,19 @@ async function loadWriting() {
   }
   // And on the daily notes as a whole (Sync all with Hermes Notes).
   if (scope === "daily" && window.Peek) actions.push(" ", Peek.actionButtons("daily", null, core, ""));
+  // Drafts from listening on this day, unreviewed: a badge saying so, which opens the review (listen.py). Nothing of
+  // them is on the page until approved there.
+  if (dailyOn && isDaily(open)) {
+    const badge = el("span", { class: "listen-badge" });
+    actions.push(" ", badge);
+    const day = open.slice(DAILY.length + 1);
+    core("GET", `/listenings?day=${day}`).then((list) => {
+      if (!Array.isArray(list) || !list.length) return;
+      badge.replaceChildren(el("button", { class: "t-btn small", title: "Made by AI listening, and may not be accurate. Review to approve or discard.",
+        onclick: () => bridge && bridge.openListening(list.length === 1 ? list[0].id : "") },
+        `${list.length} unreviewed from listening`));
+    }).catch(() => {});
+  }
   if (open && !dailyOn) {
     const page = { path: open, title: open.split("/").pop() };
     actions.push(" ", btn("New page inside", () => newPage(open)),

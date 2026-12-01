@@ -1962,6 +1962,50 @@ the default's faded — from a project's properties in Tasks, or by a
 right-click on the empty desktop, which is a clear surface of Talaris's under
 the windows (`desk.py`).
 
+## Listening to a meeting
+
+For finding what a meeting came to — action items, mostly — without keeping the meeting. Decided 2026-12-01.
+
+**Not a recording.** Nothing of the sound and nothing of the words is kept for later: the sound is let go as each
+stretch of speech is sent to be heard, the words are held in memory only until they are distilled, and then they are
+gone. What survives is the distillation — a summary, where things were left, what was decided, the todos — and only
+once you approve it.
+
+**On only when you start it**, and until you stop it: the launcher's *Listen to a meeting*, or `talaris-surfaces
+--listen`. Never by itself. While it is on, the bar shows a red dot and how long; pressed, it stops.
+
+**What is heard** (surfaces/listen.py): your microphone — Morgan's echo-cancelled one where Morgan made it — and the
+call, whatever plays to the output in use, wired or Bluetooth headphones or the speakers (PipeWire's monitor of the
+default sink, followed when it changes). Each is cut into stretches of speech by a loudness gate over the room's own
+noise, and each stretch, as it ends, goes to Morgan (heymorgan's `hear`, protocol 1.15) for its words and its
+voiceprint. The laptop does the listening and the gating; the hearing and the distilling are done where Morgan's
+speech and model are (home-ai), so nothing goes to any outside service.
+
+**Stopped**, alike voiceprints on the same sound are taken as one speaker, and the words and speakers go to the core
+(listen.ts), which:
+- matches each voice against the voiceprints on people's cards (`talaris:voice`), taking a close match, offering a
+  likely one, and taking the most-heard voice on your microphone as you;
+- finds the meeting on the calendar: the events overlapping the time, the closest first;
+- has Morgan distill the words (`distill`): a project only if the meeting plainly concerned one, a due date only if
+  one was said — never a guess;
+- and keeps the draft, sealed, on this machine only, never synced.
+
+**Nothing appears anywhere until it is reviewed.** A draft is shown in the review (ui/listen.html) and nowhere else,
+headed in the warning's color as *unreviewed, made by AI listening, and may not be accurate*; the bar's pill and the
+daily page's badge say how many wait. In the review everything can be changed: the meeting (one of the events, none,
+or none and one made on Talaris's calendar), who each voice was, the summary, where it stands, the decisions, and each
+todo — kept or not, its project, its date.
+
+**Approved**, it becomes what it is: a section of that day's daily note, headed with an @ link to the event, naming
+the people by @ link, saying *From AI listening, reviewed*; each todo a real task, linked there (and linked back to
+the event); each voice you named saved to that person's card, so it is known next time. Discarded — or left
+unreviewed for two weeks — it is simply gone.
+
+**What was weighed, and decided.** New York is a one-party-consent state, and you are in the meeting; listening only
+when you start it keeps it there. What is approved is a note like any other you write, and is a record as those are;
+the sound and the words are not kept to be one. No announcement and no excluded kinds of meeting are built in; a
+voiceprint is kept without a consent step. These were Jeff's calls, made knowingly.
+
 ## The compositor is a backend
 
 Decided 2026-10-23. Talaris needs two things from a compositor, and they are not

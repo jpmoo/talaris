@@ -1,0 +1,89 @@
+<!doctype html>
+<!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (c) 2026 Jeff Moore
+
+Listening's review (listen.py; the core's listen.ts): what listening to a meeting made, unreviewed — the meeting it
+was, who each voice was, the summary, where it stands, what was decided, the todos — each changed as you see fit,
+then approved into that day's daily note, or discarded. Nothing of it is anywhere else until it is approved.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Talaris listening</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="controls.css">
+<link rel="stylesheet" href="motion.css">
+<style>
+html { background: var(--catch); overflow: hidden; height: 100%; }
+html:not([data-window]) { cursor: pointer; }
+body { cursor: default; position: relative; }
+body {
+  width: min(820px, calc(100% - 32px)); height: 86vh; margin: 7vh auto 0; display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent); color: var(--text); border: 1px solid var(--frame); border-radius: var(--radius-panel);
+  box-shadow: var(--menu-shadow); overflow: hidden;
+}
+html[data-window] { background: var(--surface); }
+html[data-window] body { width: 100%; height: 100%; margin: 0; box-shadow: none; border: 0; border-radius: 0; }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex: none; }
+header h1 { font-size: var(--t-xl); font-weight: 500; margin: 0 2px 0 4px; letter-spacing: .3px; flex: none; }
+header .spacer { flex: 1; }
+header .icon-btn[hidden] { display: none !important; }
+#msg { font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#msg.err { color: var(--danger); }
+main { flex: 1; min-height: 0; overflow: auto; padding: 14px 22px 28px; }
+footer { display: flex; gap: 10px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line); flex: none; }
+footer[hidden] { display: none; }
+footer .spacer { flex: 1; }
+
+/* Unreviewed: said plainly, at the top, in the warning's color. */
+.notice { border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border-radius: var(--radius-row); padding: 9px 12px; font-size: var(--t-md); margin: 0 0 14px; }
+.notice b { color: var(--text); }
+h3 { font-size: var(--t-xs); letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 22px 0 8px; }
+.when { color: var(--muted); font-size: var(--t-md); }
+input[type=text], textarea, select, input[type=date] { font: inherit; font-size: var(--t-md); }
+input.title { width: 100%; font-size: var(--t-lg); box-sizing: border-box; }
+textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; }
+.choice { display: flex; align-items: center; gap: 10px; padding: 5px 4px; font-size: var(--t-md); cursor: pointer; border-radius: var(--radius-row); }
+.choice:hover { background: var(--accent-hover); }
+.choice .t { color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.voice { display: grid; grid-template-columns: 92px 1fr 220px; gap: 4px 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--t-md); }
+.voice .lbl { color: var(--muted); }
+.voice .lbl small { display: block; font-size: var(--t-xs); }
+.voice .said { font-style: italic; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice .guess { font-size: var(--t-xs); color: var(--accent-text); }
+.todo { display: grid; grid-template-columns: 22px 1fr 170px 140px; gap: 6px 10px; align-items: center; padding: 5px 0; }
+.todo .who { grid-column: 2 / -1; font-size: var(--t-xs); color: var(--muted); margin-top: -4px; }
+.todo.off input[type=text] { color: var(--muted); text-decoration: line-through; }
+.drafts .choice { justify-content: space-between; }
+.bad { color: var(--danger); }
+.hint { color: var(--muted); font-size: var(--t-sm); margin: 4px 0 0; }
+@media (max-width: 640px) { .voice { grid-template-columns: 1fr; } .todo { grid-template-columns: 22px 1fr; } .todo select, .todo input[type=date] { grid-column: 2; } }
+</style>
+<link rel="stylesheet" href="kit.css">
+</head>
+<body data-arrives>
+<header>
+  <h1>Listening</h1>
+  <span id="msg"></span>
+  <span class="spacer"></span>
+  <button class="icon-btn" id="grow"></button>
+  <button class="icon-btn" id="close"></button>
+</header>
+<main id="main"><div class="kit-empty">Reading…</div></main>
+<footer id="foot" hidden>
+  <button class="t-btn danger" id="discard">Discard</button>
+  <span class="spacer"></span>
+  <button class="t-btn" id="back">All drafts</button>
+  <button class="t-btn primary" id="approve">Approve</button>
+</footer>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="icons.js"></script>
+<script src="surface.js"></script>
+<script src="kit.js"></script>
+<script src="motion.js"></script>
+<script src="listen.js"></script>
+</body>
+</html>

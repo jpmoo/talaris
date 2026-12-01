@@ -17,6 +17,7 @@ import type { CanvasDocument, Health } from "@talaris/model";
 import { FILES, projectsRoot } from "./paths.js";
 import { filedUnder, filingPatch, folderProjectOf, projectIdOf, resolveProject } from "./filing.js";
 import { glance, nearProject } from "./glance.js";
+import * as listening from "./listen.js";
 import { archiveProject, archivedContents, listArchive, restoreProject, searchArchive, type Restore } from "./archive.js";
 import { setStarredOrder, starredOrder } from "./starred.js";
 import { findMentionables, placeEntity, placeOf } from "./mentionables.js";
@@ -776,6 +777,16 @@ route("GET", "/plugins/calendars/taken", () => takenElsewhere());
 // The accounts' calendars, shared (calendar-view.ts): published by a desktop machine's calendar, read where there are none.
 route("PUT", "/calendar/view", async (req) => publishView(await json<Parameters<typeof publishView>[0]>(req)));
 // The calendar's feeds, the same on every machine (calendar-feeds.ts): the list, and one brought in, changed or put away.
+// Listening (listen.ts): what the listener heard, in; the drafts, reviewed, changed, approved or discarded.
+route("POST", "/listenings", async (req) => listening.takeHeard(await json<listening.Heard>(req)));
+route("GET", "/listenings", (_r, _p, q) => listening.listListenings(q.get("day") || undefined));
+route("GET", "/listenings/choices", () => listening.listeningChoices());
+route("GET", "/listenings/:id", (_r, [id]) => listening.getListening(id!));
+route("PATCH", "/listenings/:id", async (req, [id]) => listening.editListening(id!, await json<Parameters<typeof listening.editListening>[1]>(req)));
+route("POST", "/listenings/:id/approve", (_r, [id]) => listening.approveListening(id!));
+route("DELETE", "/listenings/:id", (_r, [id]) => { listening.discardListening(id!); return { ok: true }; });
+route("GET", "/people/:id/voice", (_r, [id]) => ({ voice: listening.hasVoice(id!) }));
+route("DELETE", "/people/:id/voice", (_r, [id]) => { listening.forgetVoice(id!); return { ok: true }; });
 route("GET", "/calendar/feeds", () => calendarFeeds.feeds());
 route("PUT", "/calendar/feeds/:id", async (req, [id]) => calendarFeeds.tell(id, await json<Record<string, unknown>>(req)));
 route("GET", "/calendar/view", (_r, _p, q) => viewRange(Number(q.get("from") ?? 0), Number(q.get("to") ?? 0)));

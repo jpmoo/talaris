@@ -156,6 +156,13 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 #power[data-health="1"] .health-dot { display: block; background: var(--warn); }
 #power[data-health="2"] .health-dot { display: block; background: var(--danger); }
 /* The weekly review's button while a review is open and not done: a dot in the accent at its corner. */
+/* Listening (listen.py): a red dot and how long, while it is on; then a dot in the accent while drafts wait. */
+#listening { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; margin-right: 8px; }
+#listening[hidden] { display: none; }
+#listening::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+#listening.on::before { background: var(--danger); animation: listen-pulse 1.6s ease-in-out infinite; }
+@keyframes listen-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #listening.on::before { animation: none; } }
 #review { position: relative; }
 #review.due::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 #bell .dot {
@@ -196,7 +203,7 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
     <button id="review" class="bar-item" title="Weekly review (Super+Shift+R)"></button>
   </div>
   <!-- The middle: the clock (the calendar), and beside it the weather (its own popup) — each its own button. -->
-  <span id="middle" data-region="middle"><span id="clock"><span class="day" id="day"></span><span id="time"></span></span><span id="weather"></span></span>
+  <span id="middle" data-region="middle"><button id="listening" class="bar-item" hidden></button><span id="clock"><span class="day" id="day"></span><span id="time"></span></span><span id="weather"></span></span>
   <div class="side end" data-region="end">
     <span id="loc" hidden></span>
     <span id="tray"></span>

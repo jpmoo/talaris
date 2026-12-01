@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+//
+// Listening's review (listen.html; the core's listen.ts): the drafts listening made, each unreviewed until approved
+// here — the meeting it was, who each voice was, the summary, where it stands, the decisions, the todos — changed as
+// you see fit and kept as you go, then approved into that day's daily note, or discarded.
+
+"use strict";
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+  function el(tag, attrs = {}, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (k === "class") e.className = v;
+      else if (k === "checked") e.checked = !!v;
+      else if (k === "value") e.value = v;
+      else e.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== "" && k !== false) e.append(k);
+    return e;
+  }
+
+  let bridge = null;
+  let surface = { up: false };
+  const WINDOW = new URLSearchParams(location.search).has("window");
+  if (WINDOW) document.documentElement.dataset.window = "1";
+  const asked = Kit.core((id, method, path, body) => !!bridge && (bridge.core(id, method, path, body), true));
+  const api = (method, path, body) => asked.call(method, path, body);
+  function say(text, error = false) { Kit.say($("msg"), text, error, 0); }
+  const failed = (e) => say(e.message, true);
+  const enc = encodeURIComponent;
+
+  let drafts = [];
+  let d = null;            // the draft open
+  let choices = { people: [], projects: [] };
+  let poll = null;
+  let saving = Promise.resolve();
+  const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const dayOf = (ms) => Kit.day(new Date(ms), { weekday: true });
+
+  async function load(id) {
+    clearTimeout(poll);
+    try {
+      [drafts, choices] = await Promise.all([api("GET", "/listenings"), api("GET", "/listenings/choices").catch(() => choices)]);
+      const want = id || (d && d.id) || (drafts.length === 1 ? drafts[0].id : "");
+      d = want ? drafts.find((x) => x.id === want) || null : null;
+      draw();
+    } catch (e) { failed(e); }
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  function draw() {
+    const main = $("main");
+    $("foot").hidden = !d;
+    if (!d) {
+      main.replaceChildren(drafts.length
+        ? el("div", { class: "drafts" },
+          el("p", { class: "notice" }, el("b", {}, "Unreviewed."), " Made by AI listening, and may not be accurate. Nothing from them is anywhere until you approve it."),
+          ...drafts.map((x) => el("div", { class: "choice", onclick: () => { d = x; draw(); } },
+            el("span", {}, x.title || "Meeting"), el("span", { class: "t" }, `${dayOf(x.from)} · ${clock(x.from)}–${clock(x.to)}${x.state === "distilling" ? " · distilling…" : x.state === "failed" ? " · failed" : ""}`))))
+        : Kit.empty("Nothing from listening waits for review"));
+      return;
+    }
+    const parts = [el("p", { class: "notice" }, el("b", {}, "Unreviewed."), " Made by AI listening, and may not be accurate. Nothing here is saved anywhere until you approve it; then it goes into the daily note for ",
+      el("b", {}, dayOf(d.from)), ".")];
+    parts.push(el("div", { class: "when" }, `${clock(d.from)}–${clock(d.to)}`));
+    if (d.state === "distilling") {
+      parts.push(el("p", {}, "Distilling what was heard… this takes a minute or two for a long meeting."));
+      poll = setTimeout(() => load(d.id), 3000);
+      $("approve").disabled = true;
+      $("main").replaceChildren(...parts);
+      return;
+    }
+    if (d.state === "failed") {
+      parts.push(el("p", { class: "bad" }, `It could not be distilled: ${d.error || "Morgan did not answer"}.`));
+      $("approve").disabled = true;
+      $("main").replaceChildren(...parts);
+      return;
+    }
+    $("approve").disabled = false;
+    const title = el("input", { type: "text", class: "title", value: d.title, placeholder: "What the meeting was" });
+    title.addEventListener("change", () => edit({ title: title.value }));
+    parts.push(el("h3", {}, "Meeting"), title);
+    // The calendar's events around it, or none — and then, if you like, one made.
+    const pick = (i) => edit({ event: i });
+    parts.push(el("h3", {}, "On the calendar"),
+      ...d.candidates.map((c, i) => el("label", { class: "choice" }, el("input", { type: "radio", name: "ev", checked: d.event === i, onchange: () => pick(i) }),
+        el("span", {}, c.title), el("span", { class: "t" }, `${clock(c.start)}–${clock(c.end)}`))),
+      el("label", { class: "choice" }, el("input", { type: "radio", name: "ev", checked: d.event < 0, onchange: () => pick(-1) }),
+        el("span", {}, d.candidates.length ? "None of these" : "Nothing on the calendar then")));
+    if (d.event < 0) {
+      parts.push(el("label", { class: "choice" }, el("input", { type: "checkbox", checked: d.makeEvent, onchange: (e) => edit({ makeEvent: e.target.checked }) }),
+        el("span", {}, "Make an event on Talaris's calendar for it")));
+    }
+    // Who each voice was.
+    parts.push(el("h3", {}, "Voices"));
+    for (const s of d.speakers) {
+      const sel = el("select", { onchange: (e) => edit({ people: { [s.label]: e.target.value } }) },
+        el("option", { value: "" }, "Someone else"),
+        el("option", { value: "me" }, "You"),
+        ...choices.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => el("option", { value: p.id }, p.voice ? `${p.name} · voice known` : p.name)));
+      sel.value = s.person || "";
+      parts.push(el("div", { class: "voice" },
+        el("span", { class: "lbl" }, s.label, el("small", {}, `${s.channel === "call" ? "on the call" : "in the room"} · ${Math.max(1, Math.round(s.seconds / 60))} min`)),
+        el("span", { class: "said", title: s.sample || "" }, s.sample ? `“${s.sample}”` : ""),
+        el("span", {}, sel, s.matched && s.person ? el("div", { class: "guess" }, `Guessed by voice${s.score ? ` (${s.score})` : ""}: check it`) : null)));
+    }
+    parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card, so it is known next time."));
+    // What it came to.
+    const area = (key, label, rows = 4) => {
+      const t = el("textarea", { rows: String(rows) });
+      t.value = d[key] || "";
+      t.addEventListener("change", () => edit({ [key]: t.value }));
+      return [el("h3", {}, label), t];
+    };
+    parts.push(...area("summary", "Summary", 5), ...area("outcome", "Where it stands", 2));
+    const dec = el("textarea", { rows: "3", placeholder: "One per line" });
+    dec.value = d.decisions.join("\n");
+    dec.addEventListener("change", () => edit({ decisions: dec.value.split("\n").map((x) => x.trim()).filter(Boolean) }));
+    parts.push(el("h3", {}, "Decided"), dec);
+    // The todos: each a task once approved, filed and dated only where the meeting was sure, or you are.
+    parts.push(el("h3", {}, "To do"));
+    const todos = d.todos.map((t) => ({ ...t }));
+    const saveTodos = () => edit({ todos });
+    todos.forEach((t) => {
+      const text = el("input", { type: "text", value: t.text, onchange: (e) => { t.text = e.target.value; saveTodos(); } });
+      const proj = el("select", { onchange: (e) => { t.project = e.target.value; saveTodos(); } }, el("option", { value: "" }, "No project"),
+        ...choices.projects.map((p) => el("option", { value: p.id }, p.title)));
+      proj.value = t.project || "";
+      const due = el("input", { type: "date", value: t.due || "", title: "Due", onchange: (e) => { t.due = e.target.value; saveTodos(); } });
+      const row = el("div", { class: `todo${t.keep ? "" : " off"}` },
+        el("input", { type: "checkbox", checked: t.keep, title: "Make it a task", onchange: (e) => { t.keep = e.target.checked; row.classList.toggle("off", !t.keep); saveTodos(); } }),
+        text, proj, due, t.who ? el("div", { class: "who" }, `For ${t.who}`) : null);
+      parts.push(row);
+    });
+    parts.push(el("button", { class: "t-btn small", onclick: () => { todos.push({ key: `n${Date.now()}`, text: "", who: "", project: "", due: "", keep: true }); d.todos = todos; draw(); } }, "Add a todo"));
+    $("main").replaceChildren(...parts);
+  }
+
+  // Each change kept as it is made, in order: a draft closed half-reviewed is there as you left it.
+  function edit(patch) {
+    if (!d) return;
+    const id = d.id;
+    saving = saving.then(() => api("PATCH", `/listenings/${enc(id)}`, patch)).then((x) => {
+      if (d && d.id === id) {
+        const redraw = "event" in patch || "people" in patch;
+        d = x;
+        drafts = drafts.map((y) => (y.id === id ? x : y));
+        if (redraw) draw();
+      }
+      say("");
+    }).catch(failed);
+    return saving;
+  }
+
+  $("approve").addEventListener("click", async () => {
+    if (!d) return;
+    const id = d.id;
+    // Whatever was being typed in, kept first.
+    document.activeElement && document.activeElement.blur();
+    say("Approving…");
+    try {
+      await saving;
+      const r = await api("POST", `/listenings/${enc(id)}/approve`);
+      d = null;
+      say(`In the daily note for ${r.day}${r.tasks ? `, with ${r.tasks} task${r.tasks === 1 ? "" : "s"}` : ""}`);
+      await load();
+    } catch (e) { failed(e); }
+  });
+  $("discard").addEventListener("click", (e) => {
+    if (!d || !Kit.ask(e.currentTarget, { key: `discard:${d.id}`, ask: "Discard it? Nothing of it is kept." })) return;
+    api("DELETE", `/listenings/${enc(d.id)}`).then(() => { d = null; say("Discarded"); return load(); }).catch(failed);
+  });
+  $("back").addEventListener("click", () => { d = null; draw(); });
+
+  $("grow").addEventListener("click", () => bridge && bridge.grow());
+  $("close").addEventListener("click", () => bridge && bridge.closeWindow());
+  $("grow").innerHTML = Icons.grow();
+  $("grow").title = "Open as a window";
+  $("grow").hidden = WINDOW;
+  $("close").innerHTML = Icons.close();
+  $("close").title = "Close";
+  $("close").hidden = !WINDOW;
+  document.addEventListener("pointerdown", (e) => { if (!WINDOW && e.target === document.documentElement && bridge && surface.up) bridge.file(); });
+  window.pressedAt = (x, y) => { if (!WINDOW && bridge && surface.up && document.elementFromPoint(x, y) === document.documentElement) bridge.file(); };
+  for (const t of ["pointerdown", "keydown", "wheel"]) addEventListener(t, () => bridge && bridge.activity(), { capture: true, passive: true });
+
+  function how() {
+    const m = surface.motion || {};
+    return { kind: m.motion, speed: m.speed, edge: "top", flush: false, viewport: surface.viewport, shown: () => bridge && bridge.drawn() };
+  }
+  function onState(s) {
+    const was = surface;
+    surface = s;
+    if (WINDOW) return;
+    if (s.up && (!was.up || s.chosen !== was.chosen)) {
+      if (!was.up) Motion.arrive(document.body, how());
+      d = null;
+      if (bridge) load(s.chosen || "");
+    }
+  }
+  Surface.connect({ onState }).then((b) => {
+    bridge = b;
+    b.coreReply.connect((text) => asked.reply(JSON.parse(text)));
+    b.leave.connect(() => {
+      if (WINDOW) return;
+      surface = { ...surface, up: false };
+      clearTimeout(poll);
+      const going = Motion.leave(document.body, how());
+      if (going) going.onfinish = () => bridge.left(); else bridge.left();
+    });
+    if (WINDOW || surface.up) load(surface.chosen || "");
+  });
+})();

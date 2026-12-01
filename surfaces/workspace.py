@@ -45,7 +45,14 @@ class DrawerBridge(Bridge):
         r"|^/plugins/actions(\?|$)|^/plugins/links$|^/plugins/[a-z0-9-]+/actions/[a-z0-9-]+$"
         r"|^/files/[0-9a-f]{64}$|^/files/unbacked$|^/meaning(\?|$)"
         # Attach (attach.js): the Library read, and a file moved here or a shortcut made, as the picker asks.
-        r"|^/files(\?|$)|^/files/(move|shortcut)$")
+        r"|^/files(\?|$)|^/files/(move|shortcut)$"
+        # A daily page's badge: drafts from listening for that day, waiting for review (listen.py).
+        r"|^/listenings\?day=\d{4}-\d\d-\d\d$")
+
+    @Slot(str)
+    def openListening(self, ident: str) -> None:  # noqa: N802 — called from the page by this name
+        """The daily page's badge: listening's review, on that draft (or all of them)."""
+        self.owner.desktop.listen_panel.open_on(ident)
 
     @Slot(float, result=float)
     def typeSize(self, scale: float) -> float:  # noqa: N802 — called from the page by this name

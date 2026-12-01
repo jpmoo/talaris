@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+"""
+Listening to a meeting (DESIGN, *Listening to a meeting*; the core's listen.ts): only when you start it, until you
+stop it, and nothing of it kept but what you approve.
+
+**What is heard**: two sounds, each apart. Your microphone — Morgan's echo-cancelled one where Morgan made it, so the
+call coming out of the speakers is not heard twice — and the call: whatever plays to the output in use, headphones
+wired or Bluetooth, or the speakers (PipeWire's monitor of the default sink, followed if it changes). What plays is
+the other people on a call, so the two sounds also say who is in the room and who is not.
+
+**Cut into stretches of speech** (a plain loudness gate over the room's own noise) and each stretch, as it ends,
+handed to Morgan (heymorgan's `hear`, protocol 1.15): its words, and its voiceprint. The sound is let go as soon as
+it is sent; only the words and voiceprints are held, here, in memory.
+
+**Stopped**, the voices are told apart (alike voiceprints, on the same sound, are one speaker), and the words and
+speakers handed to the core, which matches the voices to people's cards, finds the meeting on the calendar, has
+Morgan distill it, and lets the words go. What comes back is a draft, unreviewed, for the review (ListenPanel).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import math
+import re
+import subprocess
+import threading
+import time
+from array import array
+from concurrent.futures import ThreadPoolExecutor
+
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
+from PySide6.QtWebEngineCore import QWebEngineProfile
+
+from core import Bridge, ask_json
+from morgan import command as morgan_command
+from overlay import Overlay
+from views import log
+
+RATE = 16000
+#: 20 ms frames, 16-bit mono.
+FRAME = RATE // 50 * 2
+#: Speech ends after this much quiet; a stretch is cut at most this long, and kept only if at least this long.
+QUIET_S = 0.7
+LONGEST_S = 25.0
+SHORTEST_S = 0.6
+#: Speech stands this far above the room's own noise, and above this at the least (RMS of 16-bit samples).
+OVER_NOISE = 3.2
+FLOOR = 180.0
+#: Voiceprints this alike, on the same sound, are one speaker.
+SAME_VOICE = 0.68
+#: What whisper says of silence and noise, not anybody's words.
+NOT_WORDS = re.compile(r"^\W*$|^\s*[\[(].*[\])]\s*$|^(thank you\.?|thanks for watching\.?|you)$", re.I)
+
+
+def _rms(frame: bytes) -> float:
+    a = array("h")
+    a.frombytes(frame[: len(frame) // 2 * 2])
+    return math.sqrt(sum(x * x for x in a) / len(a)) if a else 0.0
+
+
+def _node(which: str) -> str:
+    """The default sink's or source's node name, as WirePlumber has it now."""
+    try:
+        out = subprocess.run(["wpctl", "inspect", which], capture_output=True, text=True, timeout=3).stdout
+        m = re.search(r'node\.name = "([^"]+)"', out)
+        return m.group(1) if m else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _morgan_mic() -> str:
+    """Morgan's echo-cancelled microphone, where Morgan made one."""
+    try:
+        out = subprocess.run(["pw-cli", "ls", "Node"], capture_output=True, text=True, timeout=3).stdout
+        return "heymorgan.mic" if 'node.name = "heymorgan.mic"' in out else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+class _Ear:
+    """One sound — the microphone, or the call — read, gated into stretches of speech, each handed on as it ends."""
+
+    def __init__(self, channel: str, target: str, sink: bool, heard) -> None:
+        self.channel, self.target, self.sink, self.heard = channel, target, sink, heard
+        self.proc: subprocess.Popen | None = None
+        self.seconds = 0.0
+        self._stop = False
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop = True
+        if self.proc:
+            self.proc.terminate()
+
+    def _run(self) -> None:
+        args = ["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16"]
+        if self.target:
+            args += ["--target", self.target]
+        if self.sink:
+            args += ["-P", "{ stream.capture.sink = true }"]
+        try:
+            self.proc = subprocess.Popen([*args, "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError as error:
+            log(f"listen: {self.channel} could not be heard ({error})")
+            return
+        noise = 400.0
+        speech: list[bytes] = []
+        quiet = 0
+        began = 0.0
+        t = time.time()
+        while not self._stop and self.proc.stdout:
+            frame = self.proc.stdout.read(FRAME)
+            if not frame:
+                break
+            self.seconds += 0.02
+            level = _rms(frame)
+            loud = level > max(FLOOR, noise * OVER_NOISE)
+            if not speech:
+                # The room's noise, followed while nobody speaks: slowly up, quickly down.
+                noise = noise * 0.995 + level * 0.005 if level > noise else noise * 0.9 + level * 0.1
+            if loud:
+                if not speech:
+                    began = t + self.seconds
+                    speech.append(frame)
+                else:
+                    speech.append(frame)
+                quiet = 0
+            elif speech:
+                speech.append(frame)
+                quiet += 1
+                if quiet * 0.02 >= QUIET_S:
+                    self._hand(speech, began)
+                    speech, quiet = [], 0
+            if speech and len(speech) * 0.02 >= LONGEST_S:
+                self._hand(speech, began)
+                speech, quiet = [], 0
+        if speech:
+            self._hand(speech, began)
+
+    def _hand(self, frames: list[bytes], began: float) -> None:
+        pcm = b"".join(frames)
+        if len(pcm) / 2 / RATE >= SHORTEST_S:
+            self.heard(self.channel, began, pcm)
+
+
+class Listener(QObject):
+    """Listening: started and stopped by you only (the launcher, the bar's dot, Super+Shift+L)."""
+
+    #: Up, or not; and how long it has been, for the bar.
+    changed = Signal()
+    #: The draft the core made of it, when it is stopped.
+    done = Signal(str)
+
+    def __init__(self, desktop) -> None:
+        super().__init__(desktop)
+        self.desktop = desktop
+        self.up = False
+        self.began = 0.0
+        self.busy = False
+        self._ears: list[_Ear] = []
+        self._pool: ThreadPoolExecutor | None = None
+        self._said: list[dict] = []
+        self._lock = threading.Lock()
+        self._sink = ""
+        self._follow = QTimer(self)
+        self._follow.setInterval(5000)
+        self._follow.timeout.connect(self._follow_sink)
+        self.done.connect(self._finished)
+
+    # ------------------------------------------------------------ on and off
+
+    def toggle(self) -> None:
+        self.stop() if self.up else self.start()
+
+    def start(self) -> None:
+        if self.up or self.busy:
+            return
+        self.up, self.began = True, time.time()
+        self._said = []
+        self._pool = ThreadPoolExecutor(max_workers=3)
+        mic = _morgan_mic() or _node("@DEFAULT_AUDIO_SOURCE@")
+        self._sink = _node("@DEFAULT_AUDIO_SINK@")
+        self._ears = [_Ear("mic", mic, False, self._heard)]
+        if self._sink:
+            self._ears.append(_Ear("call", self._sink, True, self._heard))
+        for ear in self._ears:
+            ear.start()
+        self._follow.start()
+        log(f"listen: started (mic {mic or 'default'}, call {self._sink or 'none'})")
+        self.desktop.notifications.own("Listening", "Until you stop it. Nothing is recorded; the draft waits for your review.", [], None)
+        self.changed.emit()
+
+    def stop(self) -> None:
+        if not self.up:
+            return
+        self.up = False
+        self.busy = True
+        self._follow.stop()
+        for ear in self._ears:
+            ear.stop()
+        self.changed.emit()
+        threading.Thread(target=self._finish, daemon=True).start()
+
+    def _follow_sink(self) -> None:
+        """Headphones plugged in or out, Bluetooth come or gone: the call heard where it now plays."""
+        now = _node("@DEFAULT_AUDIO_SINK@")
+        if now and now != self._sink:
+            self._sink = now
+            for ear in [e for e in self._ears if e.channel == "call"]:
+                ear.stop()
+                self._ears.remove(ear)
+            ear = _Ear("call", now, True, self._heard)
+            self._ears.append(ear)
+            ear.start()
+            log(f"listen: the call now heard from {now}")
+
+    def elapsed(self) -> int:
+        return int(time.time() - self.began) if self.up else 0
+
+    # ------------------------------------------------------------ hearing
+
+    def _heard(self, channel: str, began: float, pcm: bytes) -> None:
+        if self._pool:
+            self._pool.submit(self._hear, channel, began, len(pcm) / 2 / RATE, pcm)
+
+    def _hear(self, channel: str, began: float, seconds: float, pcm: bytes) -> None:
+        line = "hear " + json.dumps({"pcm": base64.b64encode(pcm).decode()})
+        del pcm
+        try:
+            got = json.loads(morgan_command(line, timeout=90) or "{}")
+        except ValueError:
+            got = {}
+        text = str(got.get("text") or "").strip()
+        if not got.get("ok") or NOT_WORDS.match(text):
+            return
+        with self._lock:
+            self._said.append({"t": began, "channel": channel, "seconds": seconds, "text": text, "vector": got.get("vector")})
+
+    # ------------------------------------------------------------ stopped
+
+    def _finish(self) -> None:
+        try:
+            if self._pool:
+                self._pool.shutdown(wait=True)
+            with self._lock:
+                said = sorted(self._said, key=lambda x: x["t"])
+                self._said = []
+            if not said:
+                self.done.emit(json.dumps({"error": "Nothing was heard"}))
+                return
+            lines, speakers = self._speakers(said)
+            del said
+            got, why = ask_json("POST", "/listenings", json.dumps({"from": int(self.began * 1000), "to": int(time.time() * 1000),
+                                                               "lines": lines, "speakers": speakers}), timeout=30)
+            self.done.emit(json.dumps({"error": why} if why else got))
+        except Exception as error:  # noqa: BLE001 — whatever went wrong, said, and listening let go
+            self.done.emit(json.dumps({"error": str(error)}))
+
+    @staticmethod
+    def _speakers(said: list[dict]) -> tuple[list[dict], list[dict]]:
+        """Alike voices on the same sound as one speaker; a stretch too short to tell by, the one heard there just before."""
+        groups: list[dict] = []
+        last: dict[str, dict] = {}
+        lines = []
+
+        def unit(v: list) -> list[float]:
+            n = math.sqrt(sum(x * x for x in v)) or 1.0
+            return [x / n for x in v]
+        for s in said:
+            v = unit(s["vector"]) if isinstance(s.get("vector"), list) and s["vector"] else None
+            g = None
+            if v:
+                best, score = None, -1.0
+                for c in groups:
+                    if c["channel"] != s["channel"]:
+                        continue
+                    sim = sum(a * b for a, b in zip(unit(c["sum"]), v))
+                    if sim > score:
+                        best, score = c, sim
+                g = best if best and score >= SAME_VOICE else None
+                if g is None:
+                    g = {"channel": s["channel"], "sum": [0.0] * len(v), "seconds": 0.0, "lines": []}
+                    groups.append(g)
+                g["sum"] = [a + b * s["seconds"] for a, b in zip(g["sum"], v)]
+            else:
+                g = last.get(s["channel"])
+                if g is None:
+                    g = {"channel": s["channel"], "sum": [], "seconds": 0.0, "lines": []}
+                    groups.append(g)
+            g["seconds"] += s["seconds"]
+            g["lines"].append(s["text"])
+            last[s["channel"]] = g
+            lines.append((g, s["text"]))
+        groups.sort(key=lambda c: -c["seconds"])
+        for i, g in enumerate(groups):
+            g["label"] = f"Speaker {i + 1}"
+        speakers = [{"label": g["label"], "channel": g["channel"], "seconds": round(g["seconds"]),
+                     "sample": max(g["lines"], key=lambda x: min(len(x.split()), 14)),
+                     **({"vector": unit(g["sum"])} if g["sum"] else {})} for g in groups]
+        return [{"speaker": g["label"], "text": t} for g, t in lines], speakers
+
+    @Slot(str)
+    def _finished(self, text: str) -> None:
+        self.busy = False
+        self.changed.emit()
+        got = json.loads(text)
+        if got.get("error"):
+            log(f"listen: {got['error']}")
+            self.desktop.notifications.own("Listening stopped", str(got["error"]), [], None)
+            return
+        log("listen: stopped, draft made")
+        self.desktop.listen_panel.count()
+        self.desktop.listen_panel.open_on(str(got.get("id") or ""))
+
+
+# ---------------------------------------------------------------- the review
+
+#: What the review may ask of the core: the drafts, people and projects to choose from.
+ALLOWED = re.compile(r"^/listenings(/|$|\?)")
+
+
+class ListenBridge(Bridge):
+    @Slot(str, str, str, str)
+    def core(self, ident: str, method: str, path: str, body: str) -> None:
+        """Answered later, on `coreReply` (core.Bridge.answer_core)."""
+        self.answer_core(ident, method, path, body, ALLOWED, timeout=30, who="the listening review")
+
+
+class ListenPanel(Overlay):
+    """The review of what listening made: nothing of it appears anywhere until approved here."""
+
+    _counted = Signal(int)
+
+    NAME = "listen"
+    LAZY = True
+    UNLOAD_AFTER_MS = 60_000
+    TITLE = "Listening"
+    IDLE_MS = 30 * 60 * 1000
+
+    def __init__(self, profile: QWebEngineProfile, desktop) -> None:
+        super().__init__(profile, desktop, "talaris-ui://ui/listen.html", ListenBridge(None, None))
+        self._counted.connect(self._took_count)
+        self.bridge.owner = self
+        self.bridge.setParent(self)
+        self.chosen = ""
+        #: Drafts waiting for review: the bar's pill says how many.
+        self.waiting = 0
+        QTimer.singleShot(20_000, self.count)
+        self._count = QTimer(self)
+        self._count.setInterval(10 * 60 * 1000)
+        self._count.timeout.connect(self.count)
+        self._count.start()
+
+    def count(self) -> None:
+        """How many drafts wait, read off the screen's thread and told to the bar."""
+        def run() -> None:
+            got, why = ask_json("GET", "/listenings", None, timeout=10)
+            self._counted.emit(len(got) if not why and isinstance(got, list) else self.waiting)
+        threading.Thread(target=run, daemon=True).start()
+
+    @Slot(int)
+    def _took_count(self, n: int) -> None:
+        if n != self.waiting:
+            self.waiting = n
+            self.desktop.bar.changed()
+
+    def describe(self) -> dict:
+        return {**super().describe(), "chosen": self.chosen}
+
+    def open_on(self, ident: str) -> None:
+        self.chosen = ident
+        if self.up:
+            self.bridge.state.emit(json.dumps(self.describe()))
+        self.open()
+
+    def opened(self) -> None:
+        self.desktop.bar.changed()
+
+    def closed(self) -> None:
+        self.count()

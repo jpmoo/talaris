@@ -379,6 +379,15 @@ class BarBridge(Bridge):
         if w:
             w.toggle()
 
+    @Slot()
+    def listen(self) -> None:
+        """The listening pill: stops listening while it is on; otherwise opens what waits for review."""
+        d = self.owner.desktop
+        if d.listener.up:
+            d.listener.stop()
+        elif not d.listener.busy:
+            d.listen_panel.open_on("")
+
     @Slot(str)
     def popup(self, kind: str) -> None:
         self.owner.desktop.bar.toggle_popup(kind)
@@ -800,6 +809,11 @@ class Bar(QObject):
             "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.up),
             # A weekly review open and not done: its button's dot (review_panel.py).
             "reviewWaiting": bool(getattr(getattr(self.desktop, "review", None), "waiting", False)),
+            # Listening (listen.py): on, since when, being distilled; and drafts waiting for review.
+            "listening": {"up": bool(getattr(getattr(self.desktop, "listener", None), "up", False)),
+                          "since": int(getattr(getattr(self.desktop, "listener", None), "began", 0) * 1000),
+                          "busy": bool(getattr(getattr(self.desktop, "listener", None), "busy", False)),
+                          "waiting": int(getattr(getattr(self.desktop, "listen_panel", None), "waiting", 0))},
             "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.up),
             "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.up),
             "panelsOpen": {**{n: w.up for n, w in getattr(self.desktop, "workspaces", {}).items()},

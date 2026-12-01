@@ -48,6 +48,7 @@ function onState(s) {
   // The weekly review's button wears a dot while a review is open and not yet done (review_panel.py, `waiting`).
   $("review").classList.toggle("due", !!s.reviewWaiting);
   $("review").title = s.reviewWaiting ? "Weekly review — open now (Super+Shift+R)" : "Weekly review (Super+Shift+R)";
+  drawListening();
   markTray();
   // A display plugged in (displays.py): its button, while there is one; what it shows, in its tip.
   const shown = (s.displays || {}).external || [];
@@ -310,6 +311,25 @@ $("people").addEventListener("click", () => bridge && bridge.openPanel("people")
 $("files").addEventListener("click", () => bridge && bridge.openPanel("files"));
 $("canvas").innerHTML = Icons.canvas();
 $("writing").innerHTML = Icons.writing();
+// Listening (listen.py): on — a red dot and how long, pressed to stop; being distilled; or drafts waiting, pressed to review.
+let listenTick = null;
+function drawListening() {
+  const l = (state && state.listening) || {};
+  const b = $("listening");
+  b.classList.toggle("on", !!l.up);
+  b.hidden = !l.up && !l.busy && !l.waiting;
+  const show = () => {
+    const secs = Math.max(0, Math.floor((Date.now() - (l.since || Date.now())) / 1000));
+    const two = (n) => String(n).padStart(2, "0");
+    b.textContent = secs >= 3600 ? `${Math.floor(secs / 3600)}:${two(Math.floor(secs / 60) % 60)}:${two(secs % 60)}` : `${Math.floor(secs / 60)}:${two(secs % 60)}`;
+  };
+  clearInterval(listenTick);
+  listenTick = null;
+  if (l.up) { show(); listenTick = setInterval(show, 1000); b.title = "Listening — press to stop. Nothing is recorded."; }
+  else if (l.busy) { b.textContent = "Distilling…"; b.title = "What was heard is being distilled into a draft for your review"; }
+  else if (l.waiting) { b.textContent = `${l.waiting} to review`; b.title = "Drafts from listening, unreviewed — press to review"; }
+}
+$("listening").addEventListener("click", () => bridge && bridge.listen());
 $("review").innerHTML = Icons.review();
 $("review").addEventListener("click", () => bridge && bridge.openPanel("review"));
 $("canvas").addEventListener("click", () => bridge && bridge.openPanel("canvas"));
