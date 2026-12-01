@@ -332,7 +332,7 @@ function drawListening() {
   if (l.up) { const tick = () => { show(); if (held) b.textContent += held; }; tick(); listenTick = setInterval(tick, 1000); b.title = l.continues ? "Listening, continuing an earlier meeting — press for stop, discard or continue" : "Listening — press for stop, discard or continue. Nothing is recorded."; b.title += heldTip; }
   else if (l.busy && l.held) { b.textContent = `Waiting for Morgan${held}`; b.title = `What was said is held in memory until Morgan is in reach again (up to ten minutes), then distilled.`; }
   else if (l.busy) { b.textContent = "Distilling…"; b.title = "What was heard is being distilled into a draft for your review"; }
-  else if (l.waiting) { b.textContent = `${l.waiting} to review`; b.title = "Drafts from listening, unreviewed — press to review"; }
+  else if (l.waiting) { b.textContent = `${l.waiting} meeting${l.waiting === 1 ? "" : "s"} to review`; b.title = "Meetings from listening, unreviewed — press to review"; }
 }
 $("listening").addEventListener("click", (e) => {
   if (!bridge) return;
