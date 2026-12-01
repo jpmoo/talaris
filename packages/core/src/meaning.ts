@@ -37,6 +37,7 @@ import { Unavailable, aboutIsYours, editAbout, fileText, forgetText, keepOnly, k
 import { morganCommand, morganDescribe, morganDescribeText, morganInstalled } from "./morgan-describe.js";
 import { describeProjects, SUMMARY, summarizeProjects } from "./project-describe.js";
 import { linkedBytes } from "./links.js";
+import { onNetwork } from "./netmount.js";
 import { CONFIG_DIR, STATE_DIR } from "./paths.js";
 import { localDate } from "./localtime.js";
 import { listProjects } from "./projects.js";
@@ -390,6 +391,8 @@ function fileDocs(): Doc[] {
   const out: Doc[] = [];
   for (const r of listFiles().rows) {
     if (r.status.includes("page") || r.status.includes("missing") || !readable(r.name)) continue;
+    // A file on a network mount (a linked Drive folder's): found by its name, not downloaded to be read (netmount.ts).
+    if (r.abs && onNetwork(r.abs)) continue;
     out.push({ key: `file:${r.key}`, kind: "file", title: r.name, project: r.project, ...(r.path ? { path: r.path } : {}), ...(r.abs ? { abs: r.abs } : {}),
       ...(r.sha256 ? { sha256: r.sha256, holder: r.holder } : {}), on: r.on.map((o) => o.id),
       stamp: fileStamp(r) });

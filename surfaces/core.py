@@ -90,6 +90,9 @@ _projects: tuple[float, list] = (0.0, [])
 #: gesture (the dock naming each desktop, a change of project sliding in), not
 #: for minutes; and any change of a project through this process forgets it.
 PROJECTS_FOR_S = 5.0
+#: The core not answering: the list in hand used, and the core not asked again for this long.
+PROJECTS_SLOW_S = 30.0
+_projects_slow = 0.0
 
 
 def projects() -> list[dict]:
@@ -98,13 +101,22 @@ def projects() -> list[dict]:
     projects leave those out themselves. Each is a copy: one changed by a
     caller does not change the next caller's. [] when the core is away.
     """
-    global _projects
+    global _projects, _projects_slow
     at, held = _projects
-    if not held or time.monotonic() - at > PROJECTS_FOR_S:
-        got = get_json("/projects", [])
-        held = [p for p in got if isinstance(p, dict)] if isinstance(got, list) else []
-        if held:
-            _projects = (time.monotonic(), held)
+    now = time.monotonic()
+    if not held or (now - at > PROJECTS_FOR_S and now >= _projects_slow):
+        # Asked on the screen's thread, mostly (the dock, a change of project): with a list in hand, the core is given
+        # a moment only, and if it does not answer the list in hand stands, and the core is not asked again for a
+        # while — a core stuck (a file on a stalled network drive) froze the whole desktop, ten seconds a call, until
+        # a reboot (2026-12-01).
+        got = get_json("/projects", None, timeout=1.5 if held else 10)
+        fresh = [p for p in got if isinstance(p, dict)] if isinstance(got, list) else []
+        if fresh:
+            held = fresh
+            _projects = (now, held)
+            _projects_slow = 0.0
+        elif held:
+            _projects_slow = now + PROJECTS_SLOW_S
     return [dict(p) for p in held]
 
 

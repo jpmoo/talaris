@@ -2015,6 +2015,10 @@ daily page's badge say how many wait. In the review everything can be changed: t
 or none and one made on Talaris's calendar), who each voice was, the summary, where it stands, the decisions, and each
 todo — kept or not, its project, its date.
 
+**A todo may be a task already.** Each one distilled is set beside the open tasks by the words they share; up to
+three alike are offered under it in the review (*Might already be*), and one chosen is that task: linked in the daily
+note, not made again. Nothing is taken without your choosing.
+
 **Approved**, it becomes what it is: a section of that day's daily note, headed with an @ link to the event, naming
 the people by @ link, saying *From AI listening, reviewed*; each todo a real task, linked there (and linked back to
 the event); each voice you named saved to that person's card, so it is known next time. Discarded — or left

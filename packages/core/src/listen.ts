@@ -33,6 +33,7 @@ import { newId, writeAtomic } from "./store.js";
 import { Conflict, NotFound } from "./projects.js";
 import { bySource, createEntity, getEntity, listPeople, titleOf, updateEntity, type Entity } from "./entities.js";
 import { createTask, taskProjects } from "./tasks.js";
+import { findTasks } from "./lists.js";
 import { viewRange } from "./calendar-view.js";
 import { ownEvents } from "./own-calendar.js";
 import { readPage, writePage } from "./pages.js";
@@ -82,8 +83,12 @@ export interface Todo {
   project: string;
   due: string;
   keep: boolean;
-  /** A task already made of it (an approved earlier part's): kept as it is, not made again. */
+  /** A task already made of it (an approved earlier part's), or an open task you said it is: kept, not made again. */
   task?: string;
+  /** The task is one you chose of the matches, in this review (and so can be unchosen); not one made before. */
+  chosen?: boolean;
+  /** Open tasks it may be, by their words (`matchTasks`): offered in the review, taken only if you choose one. */
+  matches?: { id: string; title: string; due: string; score: number }[];
 }
 export interface EventRef {
   /** The event's entity, where it has one. */
@@ -443,6 +448,8 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null)
     const fresh = ((got.todos as Record<string, unknown>[]) ?? []).map((t, i) => ({
       key: `t${Date.now()}${i}`, text: String(t.text ?? ""), who: String(t.who ?? ""), project: byTitle.get(String(t.project ?? "")) ?? "", due: String(t.due ?? ""), keep: true,
     }));
+    // Each new one beside the open tasks it may already be.
+    matchTasks(fresh, new Set(d.todos.map((t) => t.task).filter((x): x is string => Boolean(x))));
     // A continuation: the earlier part's todos as they were (and as reviewed), the new ones after them.
     d.todos = before ? [...d.todos, ...fresh] : fresh;
   }
@@ -466,6 +473,34 @@ export async function retryListening(id: string) {
   return shown(d);
 }
 
+// ------------------------------------------------------------ todos that may be tasks already
+
+const STOP = new Set(("a an and the to of for on in at by with from about into over up out it its is be are was were this that these those "
+  + "i you we he she they me my our your their them us do does did get go make send set see check follow ask need needs will would should "
+  + "can could re re: up-to-date next new").split(" "));
+const wordsOf = (text: string) => new Set(text.toLowerCase().replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split(/[^a-z0-9]+/)
+  .filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(ing|ed|es|s)$/, "")));
+
+/**
+ * Each todo beside the open tasks it may be: by the words they share (stemmed a little, the common ones left out),
+ * as much of the shorter as the longer — at most three, the likeliest first. Only offered: taken if you choose.
+ */
+function matchTasks(todos: Todo[], skip: Set<string>): void {
+  let open: { id: string; title: string; due?: string }[] = [];
+  try { open = findTasks({ status: "open" }) as never; } catch { return; }
+  const bag = open.filter((t) => !skip.has(t.id)).map((t) => ({ ...t, words: wordsOf(String(t.title ?? "")) })).filter((t) => t.words.size);
+  for (const todo of todos) {
+    const mine = wordsOf(todo.text);
+    if (!mine.size) continue;
+    const scored = bag.map((t) => {
+      let shared = 0;
+      for (const w of mine) if (t.words.has(w)) shared += 1;
+      return { t, score: shared / Math.min(mine.size, t.words.size) * (shared >= 2 ? 1 : 0.6) * Math.sqrt(shared / Math.max(mine.size, t.words.size)) };
+    }).filter((x) => x.score >= 0.4).sort((a, b) => b.score - a.score).slice(0, 3);
+    if (scored.length) todo.matches = scored.map(({ t, score }) => ({ id: t.id, title: String(t.title ?? ""), due: String(t.due ?? ""), score: Number(score.toFixed(2)) }));
+  }
+}
+
 /** A draft's lines changed in review: what it says, who each voice is, which event, what to keep. */
 export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent">> & { people?: Record<string, string> }) {
   const d = read(id);
@@ -474,13 +509,19 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
   if (typeof p.outcome === "string") d.outcome = p.outcome;
   if (Array.isArray(p.decisions)) d.decisions = p.decisions.map(String).filter((x) => x.trim());
   if (Array.isArray(p.todos)) {
-    const made = new Map(d.todos.filter((t) => t.task).map((t) => [t.key, t]));
+    // Made before (an approved earlier part's): fixed. Chosen as an open task in this review: still yours to change.
+    const made = new Map(d.todos.filter((t) => t.task && !t.chosen).map((t) => [t.key, t]));
     d.todos = p.todos.map((t, i) => {
       const key = String(t.key || `n${i}`);
       // A task already made stays what it is: changed in Tasks, not here.
       const had = made.get(key);
-      return had ? had : { key, text: String(t.text ?? ""), who: String(t.who ?? ""), project: String(t.project ?? ""),
-        due: /^\d{4}-\d\d-\d\d$/.test(String(t.due ?? "")) ? String(t.due) : "", keep: t.keep !== false };
+      if (had) return had;
+      const was = d.todos.find((x) => x.key === key);
+      // One of the open tasks it was offered as, chosen: that task, not a new one.
+      const chosen = typeof t.task === "string" && was?.matches?.some((m) => m.id === t.task) ? t.task : undefined;
+      return { key, text: String(t.text ?? ""), who: String(t.who ?? ""), project: String(t.project ?? ""),
+        due: /^\d{4}-\d\d-\d\d$/.test(String(t.due ?? "")) ? String(t.due) : "", keep: t.keep !== false,
+        ...(was?.matches ? { matches: was.matches } : {}), ...(chosen ? { task: chosen, chosen: true } : {}) };
     });
     for (const t of made.values()) if (!d.todos.includes(t)) d.todos.unshift(t);
   }
@@ -585,6 +626,7 @@ export function approveListening(id: string) {
   const tasks: { id: string; title: string; who: string }[] = [];
   for (const t of d.todos) {
     if (t.task) {
+      if (t.chosen && !t.keep) continue;
       try { tasks.push({ id: t.task, title: titleOf(getEntity(t.task)), who: t.who }); } catch { /* deleted since */ }
       continue;
     }

@@ -191,3 +191,21 @@ test("Morgan out of reach: the draft fails, its words held in memory only, and t
   assert.equal(again.canRetry, false);
   listen.discardListening(made.id);
 });
+
+test("a todo like an open task is offered it; chosen, the open task is linked and no new one made", async () => {
+  const before = tasks.createTask({ title: "Send Dina the revised Follett quote" });
+  const count = () => entities.allRecords().filter((x) => x.object.type === entities.typeFor("task").id).length;
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Quote." }], speakers: [] });
+  const d = await settled(made.id);
+  const todo = d.todos.find((t) => t.text === "Send the Follett quote")!;
+  // Offered open tasks like it: this one, and those earlier tests here approved with the same words.
+  assert.ok(todo.matches && todo.matches.length, "offered open tasks");
+  const pick = todo.matches![0]!.id;
+  assert.ok(before.id);
+  listen.editListening(d.id, { todos: d.todos.map((t) => (t.key === todo.key ? { ...t, task: pick } : { ...t, keep: false })) });
+  const n = count();
+  const r = listen.approveListening(d.id);
+  assert.equal(count(), n, "no new task");
+  assert.equal(r.tasks, 1);
+  assert.match(pages.readPage(threads.homeId(), `Daily/${r.day}`), new RegExp(`\\(talaris:${pick}\\)`));
+});

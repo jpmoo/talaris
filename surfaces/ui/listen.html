@@ -61,6 +61,11 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .bad { color: var(--danger); }
 .hint { color: var(--muted); font-size: var(--t-sm); margin: 4px 0 0; }
 @media (max-width: 640px) { .voice { grid-template-columns: 1fr; } .todo { grid-template-columns: 22px 1fr; } .todo select, .todo input[type=date] { grid-column: 2; } }
+/* Open tasks a todo may already be: offered under it; one chosen, the todo is that task. */
+.todo .matches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.todo .matches .t-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo .match-on { font-size: var(--t-sm); color: var(--muted); }
+.todo .match-on b { color: var(--text); font-weight: 500; }
 </style>
 <link rel="stylesheet" href="kit.css">
 </head>

@@ -136,6 +136,18 @@
     const todos = d.todos.map((t) => ({ ...t }));
     const saveTodos = () => edit({ todos });
     todos.forEach((t) => {
+      const dueSaid = (iso) => (iso ? ` · due ${Kit.day(new Date(`${iso.slice(0, 10)}T12:00`), { weekday: false })}` : "");
+      // Said to be an open task already (chosen here): that task, linked rather than made; undone by Not this.
+      if (t.task && t.chosen) {
+        const m = (t.matches || []).find((x) => x.id === t.task) || { title: t.text, due: "" };
+        const row = el("div", { class: `todo${t.keep ? "" : " off"}` },
+          el("input", { type: "checkbox", checked: t.keep, title: "Link it in the daily note", onchange: (e) => { t.keep = e.target.checked; row.classList.toggle("off", !t.keep); saveTodos(); } }),
+          el("span", {}, `“${t.text}”`),
+          el("span", { class: "match-on", style: "grid-column: 3 / -1" }, "Is ", el("b", {}, m.title), dueSaid(m.due), " ",
+            el("button", { class: "t-btn small", onclick: () => { delete t.task; delete t.chosen; saveTodos().then(draw); } }, "Not this")));
+        parts.push(row);
+        return;
+      }
       // Made a task already (the approved earlier part): kept as it is, changed in Tasks.
       if (t.task) {
         parts.push(el("div", { class: "todo" }, el("input", { type: "checkbox", checked: true, disabled: true, title: "Already a task" }),
@@ -149,7 +161,11 @@
       const due = el("input", { type: "date", value: t.due || "", title: "Due", onchange: (e) => { t.due = e.target.value; saveTodos(); } });
       const row = el("div", { class: `todo${t.keep ? "" : " off"}` },
         el("input", { type: "checkbox", checked: t.keep, title: "Make it a task", onchange: (e) => { t.keep = e.target.checked; row.classList.toggle("off", !t.keep); saveTodos(); } }),
-        text, proj, due, t.who ? el("div", { class: "who" }, `For ${t.who}`) : null);
+        text, proj, due, t.who ? el("div", { class: "who" }, `For ${t.who}`) : null,
+        // Open tasks it may already be: one chosen is linked instead of a new task made.
+        t.matches && t.matches.length ? el("div", { class: "who matches" }, "Might already be: ",
+          ...t.matches.map((m) => el("button", { class: "t-btn small", title: "Use this open task instead of making a new one",
+            onclick: () => { t.task = m.id; t.chosen = true; t.keep = true; saveTodos().then(draw); } }, `${m.title}${dueSaid(m.due)}`))) : null);
       parts.push(row);
     });
     parts.push(el("button", { class: "t-btn small", onclick: () => { todos.push({ key: `n${Date.now()}`, text: "", who: "", project: "", due: "", keep: true }); d.todos = todos; draw(); } }, "Add a todo"));
