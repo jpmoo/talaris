@@ -81,6 +81,29 @@ const Surface = (() => {
    * change, and `onMachine` with each reading of the machine. Resolves to the
    * bridge.
    */
+  /**
+   * A web link right-clicked, on any page: which browser to open it in (core.py, `browsers`), the default first — and
+   * its address copied. A link is an <a> to http(s), or anything carrying one in `data-url` (a link in the editor).
+   */
+  function browserMenu(bridge) {
+    addEventListener("contextmenu", (e) => {
+      const on = e.target && e.target.closest ? e.target.closest('a[href^="http://"], a[href^="https://"], [data-url^="http://"], [data-url^="https://"]') : null;
+      if (!on || !window.Kit || !Kit.menu) return;
+      const url = on.getAttribute("data-url") || on.getAttribute("href");
+      e.preventDefault();
+      e.stopPropagation();
+      bridge.browsers((text) => {
+        let list = [];
+        try { list = JSON.parse(text || "[]"); } catch { /* none */ }
+        Kit.menu({ x: e.clientX, y: e.clientY }, [
+          ...list.map((b) => ({ label: `Open in ${b.name}`, sub: b.default ? "default" : "", act: () => bridge.openUrlWith(url, b.id) })),
+          ...(list.length ? ["sep"] : []),
+          { label: "Copy the address", act: () => { if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {}); } },
+        ]);
+      });
+    }, true);
+  }
+
   function connect({ onState, onMachine } = {}) {
     return new Promise((ok) => {
       new QWebChannel(qt.webChannelTransport, (channel) => {
@@ -100,6 +123,7 @@ const Surface = (() => {
           bridge.reading((text) => { try { onMachine(JSON.parse(text)); } catch { /* none yet */ } });
         }
         bridge.current(state);
+        if (bridge.browsers && bridge.openUrlWith) browserMenu(bridge);
         if (bridge.keyboard) keyboardButton(bridge);
         if (window.Peek && bridge.glanceAt) Peek.glanceThrough((key) => bridge.glanceAt(key));
         if (window.Peek && bridge.libraryAt) Peek.cardThrough((key) => bridge.libraryAt(key));

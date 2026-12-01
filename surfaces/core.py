@@ -14,6 +14,8 @@ games. The scheme only serves the pages' own files, which are all GETs.
 
 from __future__ import annotations
 
+import subprocess
+
 import spawn
 import http.client
 import json
@@ -218,6 +220,41 @@ def project_choices(rows: list, counts_text: str, entities_text: str) -> list:
         n = counts.get(entity_of.get(p["id"], ""), 0)
         out.append({"id": p["id"], "name": p.get("name", ""), "open": n if isinstance(n, int) else 0, "home": bool(p.get("home"))})
     return out
+
+
+def browsers() -> list[dict]:
+    """
+    The browsers there are: what says it opens web links (`gio mime x-scheme-handler/https`), each once by its name (a
+    browser installed twice, as a package and as a user's own entry, is one), the default first. Each with its
+    desktop file, which is what is launched.
+    """
+    try:
+        out = subprocess.run(["gio", "mime", "x-scheme-handler/https"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    default = (re.search(r"Default application[^:]*:\s*(\S+)", out) or [None, ""])[1]
+    ids = [line.strip() for line in out.split("Registered applications:")[-1].split("Recommended applications:")[0].splitlines() if line.strip().endswith(".desktop")]
+    dirs = [os.path.expanduser("~/.local/share/applications"), os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+            "/var/lib/flatpak/exports/share/applications", *[os.path.join(d, "applications") for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]]
+    found: list[dict] = []
+    for ident in ([default] if default else []) + [i for i in ids if i != default]:
+        path = next((os.path.join(d, ident) for d in dirs if os.path.isfile(os.path.join(d, ident))), "")
+        if not path:
+            continue
+        name = ident.removesuffix(".desktop")
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                entry = f.read().split("\n[", 1)[0]
+            m = re.search(r"^Name=(.+)$", entry, re.M)
+            name = m.group(1).strip() if m else name
+        except OSError:
+            continue
+        # "Firefox Web Browser" and a user's own "Firefox" are one: the first word, as said.
+        key = name.split()[0].lower() if name.split() else name.lower()
+        if any(b["key"] == key for b in found):
+            continue
+        found.append({"id": ident, "name": name, "path": path, "default": ident == default, "key": key})
+    return found
 
 
 class Bridge(QObject):
@@ -500,6 +537,20 @@ class Bridge(QObject):
     def openUrl(self, url: str) -> None:  # noqa: N802 — called from the page by this name
         """A web link from a page opens in the browser — never inside a drawer, never anything but http(s)."""
         if url.startswith(("http://", "https://")):
+            spawn.open_url(url)
+
+    @Slot(result=str)
+    def browsers(self) -> str:
+        """The browsers there are, the default first, for a link's right-click (surface.js): [{id, name, default}]."""
+        return json.dumps([{"id": b["id"], "name": b["name"], "default": b["default"]} for b in browsers()])
+
+    @Slot(str, str)
+    def openUrlWith(self, url: str, browser: str) -> None:  # noqa: N802 — called from the page by this name
+        """A web link opened in the browser chosen — one of `browsers()`, never anything else; never anything but http(s)."""
+        found = next((b for b in browsers() if b["id"] == browser), None)
+        if found and url.startswith(("http://", "https://")):
+            spawn.start("gio", "launch", found["path"], url)
+        elif url.startswith(("http://", "https://")):
             spawn.open_url(url)
 
     @Slot(str)
