@@ -145,7 +145,7 @@
       parts.push(el("div", { class: "voice" },
         el("span", { class: "lbl" }, s.label, el("small", {}, `${s.channel === "call" ? "on the call" : "in the room"} · ${Math.max(1, Math.round(s.seconds / 60))} min`)),
         el("span", { class: "said", title: s.sample || "" }, s.sample ? `“${s.sample}”` : ""),
-        el("span", {}, sel, name, isNew ? el("div", { class: "guess" }, "Made a person when you approve") : null,
+        el("span", {}, sel, name, isNew ? el("div", { class: "guess" }, "Added as a new person when you approve") : null,
           s.matched && s.person ? el("div", { class: "guess" }, `Guessed by voice${s.score ? ` (${s.score})` : ""}: check it`) : null)));
     }
     parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card (yours, to Talaris), so it is known next time."));
