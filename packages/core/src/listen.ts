@@ -148,6 +148,8 @@ interface Approved {
   outcome: string;
   decisions: string[];
   tasks: { id: string; title: string; who: string }[];
+  /** Todos for someone else: in the note, not made your tasks. */
+  theirs?: { title: string; who: string }[];
   speakers: Speaker[];
 }
 
@@ -499,7 +501,8 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
     d = {
       id: newId("lis"), state: "ready", made: Date.now(), from: a.from, to: a.to, parts: a.parts, title: a.title,
       summary: a.summary, outcome: a.outcome, decisions: a.decisions,
-      todos: a.tasks.map((t, i) => ({ key: `k${i}`, text: t.title, who: t.who, project: "", due: "", keep: true, task: t.id })),
+      todos: [...a.tasks.map((t, i) => ({ key: `k${i}`, text: t.title, who: t.who, project: "", due: "", keep: true, task: t.id })),
+        ...(a.theirs ?? []).map((t, i) => ({ key: `o${i}`, text: t.title, who: t.who, project: "", due: "", keep: true }))],
       speakers: a.speakers.map((s) => ({ ...s, matched: false })),
       candidates: a.event ? [{ entity: a.event, title: a.eventTitle, start: a.from, end: a.to }] : [], event: a.event ? 0 : -1, makeEvent: false,
       continues: a.id,
@@ -727,7 +730,7 @@ function markWaiting(a: Approved, on: boolean): void {
 }
 
 function sectionText(id: string, x: { title: string; eventId: string; eventTitle: string; parts: { from: number; to: number }[]; people: string[];
-  summary: string; outcome: string; decisions: string[]; tasks: { id: string; title: string }[] }): string {
+  summary: string; outcome: string; decisions: string[]; tasks: { id: string; title: string }[]; theirs: { title: string; who: string }[] }): string {
   const times = x.parts.map((p) => `${clock(p.from)}–${clock(p.to)}`).join(", ");
   const head = `### ${x.eventId ? link(`@${x.eventTitle}`, x.eventId) : x.title} · ${times}`;
   const withWhom = x.people.length ? `With ${x.people.map((p) => link(`@${personName(p)}`, p)).join(", ")}. ` : "";
@@ -735,7 +738,8 @@ function sectionText(id: string, x: { title: string; eventId: string; eventTitle
   if (x.summary.trim()) parts.push(x.summary.trim());
   if (x.outcome.trim()) parts.push(`**Where it stands:** ${x.outcome.trim()}`);
   if (x.decisions.length) parts.push(`**Decided**\n${x.decisions.map((d) => `- ${d}`).join("\n")}`);
-  if (x.tasks.length) parts.push(`**To do**\n${x.tasks.map((t) => `- ${link(t.title, t.id)}`).join("\n")}`);
+  const todo = [...x.tasks.map((t) => `- ${link(t.title, t.id)}`), ...x.theirs.map((t) => `- ${t.title}${t.who ? ` — ${t.who}` : ""}`)];
+  if (todo.length) parts.push(`**To do**\n${todo.join("\n")}`);
   parts.push(CLOSER);
   return parts.join("\n\n");
 }
@@ -781,8 +785,15 @@ export function approveListening(id: string) {
   }
   const nameFor = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
   const named = (text: string) => text.replace(/\b(Speaker \d+)\b/g, (m) => nameFor.get(m) ?? m);
-  // The tasks: those made already kept as they are; the new ones made.
+  // Whose a todo is: a voice (by its label, or by the name it was given), or whoever the meeting said.
+  const speakerFor = (who: string) => { const w = who.trim().toLowerCase();
+    return w ? d.speakers.find((s) => s.label.toLowerCase() === w || (s.person && personName(s.person).toLowerCase() === w)) : undefined; };
+  const isMine = (who: string) => !who.trim() || /^(you|me)$/i.test(who.trim()) || speakerFor(who)?.person === "me";
+  const whoSaid = (who: string) => { const s = speakerFor(who);
+    return s?.person && s.person !== "me" ? link(`@${personName(s.person)}`, s.person) : s ? s.label : who.trim(); };
+  // The tasks: those made already kept as they are; yours (or no one's) made, into your tasks; someone else's in the note only.
   const tasks: { id: string; title: string; who: string }[] = [];
+  const theirs: { title: string; who: string }[] = [];
   for (const t of d.todos) {
     if (t.task) {
       if (t.chosen && !t.keep) continue;
@@ -790,6 +801,7 @@ export function approveListening(id: string) {
       continue;
     }
     if (!t.keep || !t.text.trim()) continue;
+    if (!isMine(t.who)) { theirs.push({ title: named(t.text.trim()), who: t.who }); continue; }
     const made = createTask({ title: named(t.text.trim()), ...(t.due ? { due: t.due } : {}), ...(t.project ? { projects: [t.project] } : {}),
       ...(eventId ? { description: `From ${link(eventTitle, eventId)}.` } : {}) });
     tasks.push({ id: made.id, title: titleOf(made), who: t.who });
@@ -797,17 +809,17 @@ export function approveListening(id: string) {
   const parts = d.parts ?? [{ from: d.from, to: d.to }];
   const keepId = earlier?.id ?? newId("met");
   const section = sectionText(keepId, { title: d.title, eventId, eventTitle, parts, people, summary: named(d.summary), outcome: named(d.outcome),
-    decisions: d.decisions.map(named), tasks });
+    decisions: d.decisions.map(named), tasks, theirs: theirs.map((t) => ({ title: t.title, who: whoSaid(t.who) })) });
   const text = readDay(day).replace(/\s+$/, "");
   const at = earlier ? sectionAt(text, earlier.id) : null;
   writePage(homeId(), dayPath(day), `${at ? text.slice(0, at.start) + section + text.slice(at.end) : `${text ? `${text}\n\n` : ""}${section}`}\n`);
   // Remembered, to be continued after a break.
   const kept: Approved = { id: keepId, day, approved: Date.now(), from: d.from, to: d.to, parts, title: d.title, event: eventId, eventTitle,
-    summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
+    summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
   put(approvedFile(keepId), APPROVED(), kept);
   rmSync(file(id), { force: true });
   heldWords.delete(id);
-  return { ok: true, day, event: eventId || null, tasks: tasks.length, people: people.length, meeting: keepId };
+  return { ok: true, day, event: eventId || null, tasks: tasks.length, theirs: theirs.length, people: people.length, meeting: keepId };
 }
 
 /** For the review's pickers: people and projects. */

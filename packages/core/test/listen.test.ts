@@ -78,18 +78,21 @@ test("heard, matched by voice, distilled; approved into the daily note with its 
   const kept = readdirSync(join(sandbox, "data", "listenings"));
   assert.equal(kept.length, 1);
   assert.equal(readFileSync(join(sandbox, "data", "listenings", kept[0]!)).includes(Buffer.from("secret-ish")), false, "sealed, and without the words");
-  // Reviewed: the second todo not wanted, a new person named for a voice.
-  const edited = listen.editListening(d.id, { todos: d.todos.map((t) => ({ ...t, keep: t.text.startsWith("Send") })), makeEvent: true, event: -1 });
+  // Reviewed: both todos kept; Dina's (Speaker 2's) is hers, so in the note only; the one for no one in particular, yours.
+  const edited = listen.editListening(d.id, { todos: d.todos, makeEvent: true, event: -1 });
   assert.equal(edited.makeEvent, true);
   const r = listen.approveListening(d.id);
-  assert.equal(r.tasks, 1);
+  assert.equal(r.tasks, 1, "yours made a task");
+  assert.equal(r.theirs, 1, "Dina's not");
+  assert.equal(entities.allRecords().filter((x) => x.object.type === entities.typeFor("task").id && entities.titleOf(x.object) === "Send the Follett quote").length, 0);
   assert.ok(r.event, "an event made");
   const note = pages.readPage(threads.homeId(), `Daily/${day}`);
   assert.match(note, /\*From AI listening, reviewed\.\*/);
   assert.match(note, new RegExp(`\\[@Dina Madden\\]\\(talaris:${dina.id}\\)`));
   assert.match(note, /Dina Madden and You went over the budget/);
   assert.match(note, /\*\*Decided\*\*\n- Keep Sora flat/);
-  assert.match(note, /\*\*To do\*\*\n- \[Send the Follett quote\]\(talaris:e/);
+  assert.match(note, /\*\*To do\*\*\n- \[Look into something\]\(talaris:e/);
+  assert.match(note, new RegExp(`- Send the Follett quote — \\[@Dina Madden\\]\\(talaris:${dina.id}\\)`));
   assert.match(note, new RegExp(`### \\[@Meeting\\]\\(talaris:${r.event}\\)`));
   // The draft gone; Dina's voice still known.
   assert.equal(existsSync(join(sandbox, "data", "listenings", kept[0]!)), false);
@@ -155,7 +158,8 @@ test("continued after a break: onto an approved meeting, a draft again; approved
   assert.equal(d2.parts?.length, 2);
   assert.match(asked.at(-1)!, /"before":\{/);
   const madeEarlier = d2.todos.filter((t) => t.task);
-  assert.equal(madeEarlier.length, 2, "the earlier tasks carried, as tasks");
+  assert.equal(madeEarlier.length, 1, "the earlier task carried, as a task");
+  assert.ok(d2.todos.some((t) => !t.task && t.text === "Send the Follett quote" && t.who === "Speaker 2"), "someone else's carried, still theirs");
   const r2 = listen.approveListening(d2.id);
   assert.equal(r2.meeting, r1.meeting);
   const after = pages.readPage(threads.homeId(), `Daily/${r1.day}`);

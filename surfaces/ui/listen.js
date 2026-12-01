@@ -165,6 +165,24 @@
     parts.push(el("h3", {}, "To do"));
     const todos = d.todos.map((t) => ({ ...t }));
     const saveTodos = () => edit({ todos });
+    // Whose each todo is: one of the voices. Yours (or no one's) is made a task; someone else's is in the note only.
+    const voiceName = (sp) => {
+      if (!sp.person) return sp.label;
+      if (sp.person === "me") return "You";
+      if (sp.person.startsWith("new:")) return sp.person.slice(4);
+      return (choices.people.find((p) => p.id === sp.person) || {}).name || sp.label;
+    };
+    const whoPick = (t) => {
+      const w = (t.who || "").trim().toLowerCase();
+      const at = w ? d.speakers.find((sp) => sp.label.toLowerCase() === w || voiceName(sp).toLowerCase() === w) : null;
+      const mine = !w || w === "you" || w === "me" || (at && at.person === "me");
+      const sel = el("select", { class: "who-sel", onchange: (e) => { t.who = e.target.value; saveTodos().then(draw); } },
+        el("option", { value: "" }, "No one in particular"),
+        ...d.speakers.map((sp) => el("option", { value: sp.label }, sp.person ? `${voiceName(sp)} (${sp.label})` : sp.label)),
+        ...(w && !at && !mine ? [el("option", { value: t.who }, t.who)] : []));
+      sel.value = at ? at.label : mine ? (d.speakers.find((sp) => sp.person === "me") || { label: "" }).label : t.who;
+      return el("div", { class: "who" }, "For ", sel, el("span", { class: "whose" }, mine ? " · a task of yours" : " · in the note, not your tasks"));
+    };
     todos.forEach((t) => {
       const dueSaid = (iso) => (iso ? ` · due ${Kit.day(new Date(`${iso.slice(0, 10)}T12:00`), { weekday: false })}` : "");
       // Said to be an open task already (chosen here): that task, linked rather than made; undone by Not this.
@@ -191,7 +209,7 @@
       const due = el("input", { type: "date", value: t.due || "", title: "Due", onchange: (e) => { t.due = e.target.value; saveTodos(); } });
       const row = el("div", { class: `todo${t.keep ? "" : " off"}` },
         el("input", { type: "checkbox", checked: t.keep, title: "Make it a task", onchange: (e) => { t.keep = e.target.checked; row.classList.toggle("off", !t.keep); saveTodos(); } }),
-        text, proj, due, t.who ? el("div", { class: "who" }, `For ${t.who}`) : null,
+        text, proj, due, whoPick(t),
         // Open tasks it may already be: one chosen is linked instead of a new task made.
         t.matches && t.matches.length ? el("div", { class: "who matches" }, "Might already be: ",
           ...t.matches.map((m) => el("button", { class: "t-btn small", title: "Use this open task instead of making a new one",
