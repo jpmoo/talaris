@@ -621,7 +621,7 @@ class CalendarBridge(Bridge):
 
     @Slot()
     def listen(self) -> None:
-        """Listening started, or stopped: as the launcher, the bar's dot and Super+Shift+L do."""
+        """Listening started, or stopped: as the launcher and the bar's dot do."""
         self.owner.desktop.listener.toggle()
 
     @Slot(result=bool)
