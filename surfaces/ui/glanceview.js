@@ -327,7 +327,9 @@ window.GlanceView = (o) => {
   function row(n) {
     const ki = el("span", { class: "ki" });
     ki.innerHTML = KIND_ICON[groupOf(n)];
-    return el("button", { class: "grow-row" + (n.own ? " own" : "") + (n.key === marked ? " on" : ""), onclick: () => open(n) },
+    // A double-click opens it where it lives (the page's `opener.place`), where the page offers that; a click, its card.
+    return el("button", { class: "grow-row" + (n.own ? " own" : "") + (n.key === marked ? " on" : ""), onclick: () => open(n),
+      ondblclick: () => { if (opener.place) opener.place(n); } },
       ki, el("span", { class: "mine" }), el("span", { class: "t" }, n.title || "Untitled"), n.how ? el("span", { class: "how" }, n.how) : null);
   }
 

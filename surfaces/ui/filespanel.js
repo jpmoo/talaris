@@ -1414,11 +1414,51 @@
   }
 
   /** One member, as a Library row: its kind's dot, its name, what it is filed under and tagged, its kind, its date. */
+  /**
+   * A thing opened where it lives, as a double-click does: a page in Notes, a canvas on the canvas, a conversation
+   * with Morgan, a task in Tasks, a person in People, an event in the calendar, a file in its application. Anything
+   * with no place of its own (a note) has only its card, which a single click shows already.
+   */
+  /** A thing in a glance, opened where it lives: by its entity, or a project's file or page by its place. */
+  function openGlanced(n) {
+    if (n.id) { openEntity(n.id); return; }
+    if (n.place && bridge.openPlace) { bridge.openPlace(n.place.kind, n.place.project, n.place.where); return; }
+    if (n.kind === "project" && n.projectId) { setProject(n.projectId); return; }
+    if (n.path && n.fileProject) {
+      api("GET", `/files?project=${enc(n.fileProject)}`).then((got) => { const r = (got.rows || []).find((x) => x.path === n.path); if (r) open(r); }).catch(failed);
+    }
+  }
+
+  async function openEntity(id) {
+    try {
+      const place = await api("GET", `/entities/${enc(id)}/place`).catch(() => null);
+      if (place && place.kind && bridge.openPlace) { bridge.openPlace(place.kind, place.project, place.where); return; }
+      const got = await api("GET", `/entities/${enc(id)}`);
+      const kinds = got.kinds || [];
+      const o = got.entity || {};
+      if (kinds.includes("task") && bridge.openTask) { bridge.openTask(id); return; }
+      if ((kinds.includes("contact") || kinds.includes("organization")) && bridge.openPerson) { bridge.openPerson(id); return; }
+      if (kinds.includes("event") && bridge.openEvent) {
+        const on = (o["talaris:sources"] || []).find((x) => x.kind === "eds-event");
+        const start = String((got.when && got.when.start) || (o.properties && o.properties.start) || "");
+        if (on) { const cut = on.key.indexOf("/"); bridge.openEvent(on.key.slice(0, cut), on.key.slice(cut + 1), start); }
+        else bridge.openEvent("talaris", id, start);
+        return;
+      }
+      // A file kept as a thing (a shortcut, a file in a collection): its row, opened as the list opens files.
+      const files = await api("GET", "/files").catch(() => null);
+      const row = files && files.rows ? files.rows.find((x) => x.entity === id) : null;
+      if (row) { open(row); return; }
+      say("It has no place of its own to open: its card is all there is");
+    } catch (e) { failed(e); }
+  }
+
   function collRowEl(r, hand, orderable = false) {
     const k = kindOfRow(r);
     const when = r.due || r.start || "";
     const row = el("div", { class: `row crow${r.id === collOn ? " on" : ""}${r.complete ? " done" : ""}`, "data-id": r.id,
-      onclick: () => { collOn = r.id; markColl(); showCard(`e:${r.id}`, "said").catch(failed); } },
+      onclick: () => { collOn = r.id; markColl(); showCard(`e:${r.id}`, "said").catch(failed); },
+      ondblclick: () => openEntity(r.id) },
       el("span", { class: "kdot", style: `background: var(--k-${k === "journal" ? "page" : k})` }),
       el("span", { class: "nm", title: r.title || "Untitled" }, r.title || "Untitled",
         r.projects && r.projects.length ? el("span", { class: "where" }, r.projects.map((p) => p.title).join(", ")) : null),
@@ -1925,7 +1965,7 @@
     say,
     project: () => ({ id: project, name: projectName(project) }),
     still: () => (surface.motion || {}).motion === "none",
-    opener: { card: (key) => showCard(key, true).catch(failed) },
+    opener: { card: (key) => showCard(key, true).catch(failed), place: (n) => openGlanced(n) },
   });
   $("glance").append(el("div", { class: "g-bar" }, glance.view, glance.steps, glance.kinds, glance.refresh), glance.trail, glance.main);
 
