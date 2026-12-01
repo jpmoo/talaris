@@ -601,9 +601,13 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
           mousedown: (event, v) => {
             // A rendered link opens on a click, as in Obsidian. Once the cursor
             // is inside it (its address showing), a click edits it instead.
-            // The left button only: a right-click is the page's (a web link's browsers, surface.js), not an opening.
-            if (!live || event.button !== 0) return false;
+            if (!live) return false;
             const link = (event.target as HTMLElement).closest?.("[data-url]") as HTMLElement | null;
+            // A right press on a link leaves the cursor where it was: moved onto the link, the link would show as its
+            // text to edit, and the right-click that follows find no link there (the page's browsers menu, surface.js).
+            if (event.button === 2 && link && link.dataset.url) { event.preventDefault(); return true; }
+            // Otherwise the left button only opens it.
+            if (event.button !== 0) return false;
             if (!link) return false;
             const from = Number(link.dataset.from);
             const to = Number(link.dataset.to);
