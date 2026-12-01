@@ -34,6 +34,7 @@ import { Conflict, NotFound } from "./projects.js";
 import { bySource, createEntity, getEntity, listPeople, titleOf, updateEntity, type Entity } from "./entities.js";
 import { createTask, taskProjects } from "./tasks.js";
 import { findTasks } from "./lists.js";
+import { likeness } from "./meaning.js";
 import { viewRange } from "./calendar-view.js";
 import { ownEvents } from "./own-calendar.js";
 import { readPage, writePage } from "./pages.js";
@@ -127,6 +128,8 @@ export interface Draft {
   canRetry?: boolean;
   /** How many people you say were in the room: the microphone's voices gathered into that many (`regroup`). */
   room?: number;
+  /** Which way of matching todos to open tasks it was matched by (`MATCHING`); an older one, matched again. */
+  matched?: number;
   /** The voices as heard, before they were gathered: kept so the count can be changed again. */
   heard?: Speaker[];
 }
@@ -193,7 +196,7 @@ function allApproved(): Approved[] {
 
 /** What the review and the badge are shown: a draft without its voiceprints. */
 function shown(d: Draft) {
-  return { ...d, canRetry: d.state === "failed" && heldWords.has(d.id), heard: undefined, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
+  return { ...d, canRetry: d.state === "failed" && heldWords.has(d.id), heard: undefined, rematch: d.state === "ready" && (d.matched ?? 0) < MATCHING && d.todos.length > 0, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
     notice: "Unreviewed. Made by AI listening, and may not be accurate.",
     ...(d.continues ? { continuesApproved: true } : {}) };
 }
@@ -556,7 +559,8 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null)
       key: `t${Date.now()}${i}`, text: String(t.text ?? ""), who: String(t.who ?? ""), project: byTitle.get(String(t.project ?? "")) ?? "", due: String(t.due ?? ""), keep: true,
     }));
     // Each new one beside the open tasks it may already be.
-    matchTasks(fresh, new Set(d.todos.map((t) => t.task).filter((x): x is string => Boolean(x))));
+    await matchTasks(fresh, new Set(d.todos.map((t) => t.task).filter((x): x is string => Boolean(x))));
+    d.matched = MATCHING;
     // A continuation: the earlier part's todos as they were (and as reviewed), the new ones after them.
     d.todos = before ? [...d.todos, ...fresh] : fresh;
   }
@@ -588,24 +592,51 @@ const STOP = new Set(("a an and the to of for on in at by with from about into o
 const wordsOf = (text: string) => new Set(text.toLowerCase().replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split(/[^a-z0-9]+/)
   .filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(ing|ed|es|s)$/, "")));
 
+/** How alike in meaning (the meaning model's, `likeness`) a todo and a task must be to be offered: the same work said
+ * two ways came to 0.87 on real ones, an unrelated task of the same kind of work about 0.6–0.75. */
+const SAME_WORK = 0.82;
+/** How the matching is done now: a draft matched by an older way is matched again when it is reviewed. */
+export const MATCHING = 2;
+
 /**
- * Each todo beside the open tasks it may be: by the words they share (stemmed a little, the common ones left out),
- * as much of the shorter as the longer — at most three, the likeliest first. Only offered: taken if you choose.
+ * Each todo beside the open tasks it may be — all of them, not a page of them: by meaning where the meaning model is
+ * set and in reach, and by the words they share (stemmed a little, the common ones left out), as much of the shorter
+ * as the longer. At most three, the likeliest first. Only offered: taken if you choose.
  */
-function matchTasks(todos: Todo[], skip: Set<string>): void {
+async function matchTasks(todos: Todo[], skip: Set<string>): Promise<void> {
   let open: { id: string; title: string; due?: string }[] = [];
-  try { open = findTasks({ status: "open" }) as never; } catch { return; }
+  try { open = findTasks({ status: "open", limit: 100_000 }) as never; } catch { return; }
   const bag = open.filter((t) => !skip.has(t.id)).map((t) => ({ ...t, words: wordsOf(String(t.title ?? "")) })).filter((t) => t.words.size);
-  for (const todo of todos) {
+  const asked = todos.filter((t) => !t.task && t.text.trim());
+  const meant = asked.length && bag.length ? await likeness(asked.map((t) => t.text), bag.map((t) => String(t.title))) : null;
+  asked.forEach((todo, i) => {
     const mine = wordsOf(todo.text);
-    if (!mine.size) continue;
-    const scored = bag.map((t) => {
+    const scored = bag.map((t, j) => {
       let shared = 0;
       for (const w of mine) if (t.words.has(w)) shared += 1;
-      return { t, score: shared / Math.min(mine.size, t.words.size) * (shared >= 2 ? 1 : 0.6) * Math.sqrt(shared / Math.max(mine.size, t.words.size)) };
-    }).filter((x) => x.score >= 0.4).sort((a, b) => b.score - a.score).slice(0, 3);
-    if (scored.length) todo.matches = scored.map(({ t, score }) => ({ id: t.id, title: String(t.title ?? ""), due: String(t.due ?? ""), score: Number(score.toFixed(2)) }));
-  }
+      const words = mine.size ? shared / Math.min(mine.size, t.words.size) * (shared >= 2 ? 1 : 0.6) * Math.sqrt(shared / Math.max(mine.size, t.words.size)) : 0;
+      const sense = meant?.[i]?.[j] ?? 0;
+      // Either way, one scale: by meaning, how far past the line; by words, as it was.
+      return { t, score: Math.max(words >= 0.4 ? words : 0, sense >= SAME_WORK ? 0.4 + (sense - SAME_WORK) * 3 : 0) };
+    }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
+    delete todo.matches;
+    if (scored.length) todo.matches = scored.map(({ t, score }) => ({ id: t.id, title: String(t.title ?? ""), due: String(t.due ?? ""), score: Number(Math.min(1, score).toFixed(2)) }));
+  });
+}
+
+/** A draft's todos matched again to the open tasks (a draft matched before the matching was what it is now). */
+export async function rematchListening(id: string) {
+  const d = read(id);
+  if (d.state !== "ready") return shown(d);
+  const todos = d.todos.map((t) => ({ ...t }));
+  await matchTasks(todos, new Set(d.todos.map((t) => t.task).filter((x): x is string => Boolean(x))));
+  // Changed meanwhile in review: kept, with the matches set beside each todo still there.
+  const now = read(id);
+  const by = new Map(todos.map((t) => [t.key, t.matches]));
+  now.todos = now.todos.map((t) => { const m = by.get(t.key); const { matches: _m, ...rest } = t; return t.task && !t.chosen ? t : m ? { ...rest, matches: m } : rest; });
+  now.matched = MATCHING;
+  save(now);
+  return shown(now);
 }
 
 /** A draft's lines changed in review: what it says, who each voice is, which event, what to keep. */

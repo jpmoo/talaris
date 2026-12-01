@@ -226,6 +226,8 @@ class DockMenu(QObject):
                 "keptName": self.dock._project_name(item["keptIn"]) if item.get("keptIn") and not item.get("keptHere") else "",
                 # Pinned nowhere, and open: its window can be sent to another project (chosen in the carousel).
                 # One pinned anywhere already has a place, and goes by that.
+                # Open in another project and not here: its window brought here.
+                "canBring": bool(self._to_bring(item)),
                 "canSend": not self.desktop.one_desktop() and bool(item) and not item.get("doc") and bool(self.everywhere) and not self._placed(item)}
 
     #: The item's windows on every desktop, each with its project's name: the menu's list, to go to one.
@@ -257,6 +259,18 @@ class DockMenu(QObject):
         here = self.desktop.project.get("id", "")
         return (ident in cfg.get("pinned", []) or ident in cfg.get("pinnedIn", {}).get(here, [])
                 or ident in cfg.get("stays", {}))
+
+    def _to_bring(self, item: dict) -> str:
+        """
+        The window Bring here brings: its last used in another project, when it has none here (shown) and is not
+        pinned or kept somewhere — that place would only take it back. "" for none.
+        """
+        if self.desktop.one_desktop() or not item or item.get("doc") or self._placed(item):
+            return ""
+        if any(w["here"] and not w["hidden"] for w in self.everywhere):
+            return ""
+        away = [w for w in self.everywhere if not w["here"] and not w["hidden"]]
+        return away[0]["address"] if away else ""
 
     def _window_to_send(self) -> str:
         """The window a Send to moves: the last used here, else the last used anywhere."""
@@ -298,6 +312,7 @@ class DockMenu(QObject):
         places = {"hidden" if x["hidden"] else "here" if x["here"] else x["project"] for x in self.everywhere}
         rows = len(self.everywhere) + len(places) + 1 if len(self.everywhere) > 1 else 0
         rows += len(self._go_to(item))
+        rows += 1 if self._to_bring(item) else 0
         w, h = zoom(MENU[0] + (60 if rows else 0)), zoom(MENU[1] + 26 * min(rows, 16) + 120 + DOCK_PART + (52 if not item.get("doc") and self.everywhere and not self._placed(item) else 0))
         self._place(x, w, h)
 
@@ -345,7 +360,7 @@ class DockMenu(QObject):
                 self.desktop.settings.open("dock-page")
             return
         found = self.found
-        address = self._window_to_send() if verb.startswith("send") else ""
+        address = self._window_to_send() if verb.startswith("send") else self._to_bring(self.dock.items.get(key, {})) if verb == "fetch" else ""
         name = self.dock.items.get(key, {}).get("name", "it")
         self.close()
         if verb in ("send", "send-follow") and address:
@@ -360,6 +375,13 @@ class DockMenu(QObject):
                     hypr.focus(address)
 
             self.desktop.jump.pick(f"Send {name} and go with it to" if follow else f"Send {name} to", send)
+            return
+        if verb == "fetch" and address:
+            # Its window from the project it is in, to this one, and the keys with it.
+            here = self.desktop.project.get("id", "")
+            self.desktop.activity.record("window.send", app=key, to=here)
+            hypr.carry(address, self.desktop.workspace_for(here))
+            QTimer.singleShot(80, lambda: hypr.focus(address))
             return
         if verb.startswith("project:"):
             # One of the projects it is open or kept in, gone to.

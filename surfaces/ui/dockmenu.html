@@ -54,6 +54,7 @@ body.bare #menu > :not(.dock-part), body.bare #dock-sep { display: none !importa
   <div id="choose" hidden>
     <button class="menu-item" id="presses-open" data-verb="">When pressed…</button>
   </div>
+  <button class="menu-item" data-verb="fetch">Bring here</button>
   <button class="menu-item" data-verb="send">Send to…</button>
   <button class="menu-item" data-verb="send-follow">Send to… and follow</button>
   <div class="hint doc-name" id="doc-name" hidden></div>
@@ -181,6 +182,7 @@ function onState(s) {
   if (choose) drawPresses(s);
   else showPresses(false);
   // Not pinned: its window sent to another project's desktop (Home among them), chosen in the carousel — there, or with you following.
+  show("fetch", !!s.canBring);
   show("send", !!s.canSend);
   show("send-follow", !!s.canSend);
   show("close", wins.length === 1);

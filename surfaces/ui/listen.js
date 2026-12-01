@@ -48,6 +48,16 @@
       const want = id || (d && d.id) || (drafts.length === 1 ? drafts[0].id : "");
       d = want ? drafts.find((x) => x.id === want) || null : null;
       draw();
+      // Matched to the open tasks by an older way: matched again, and the todos drawn with what it finds.
+      if (d && d.rematch) {
+        const id = d.id;
+        say("Looking for open tasks these may be…");
+        api("POST", `/listenings/${enc(id)}/match`).then((x) => {
+          drafts = drafts.map((y) => (y.id === id ? x : y));
+          if (d && d.id === id) { d = x; draw(); }
+          say("");
+        }).catch(failed);
+      }
     } catch (e) { failed(e); }
   }
 

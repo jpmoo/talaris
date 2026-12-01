@@ -782,6 +782,25 @@ export function meaningStatus(): { on: boolean; model: string; url: string; via:
 
 // ------------------------------------------------------------ finding
 
+/**
+ * How alike in meaning each of `these` is to each of `those` (short texts: a todo, a task's title), as a row per one
+ * of `these`; null with no model server set or in reach. Asked as clustering, so it is the likeness of the two, not
+ * whether one answers the other.
+ */
+export async function likeness(these: string[], those: string[]): Promise<number[][] | null> {
+  const s = meaningSettings();
+  if (!ready(s) || !these.length || !those.length) return null;
+  const frame = (t: string[]) => (/nomic/i.test(s.model) ? t.map((x) => `clustering: ${x}`) : t);
+  try {
+    // Asked a batch at a time: Morgan embeds at most 64 at once.
+    const texts = frame([...these, ...those]);
+    const all: Float32Array[] = [];
+    for (let i = 0; i < texts.length; i += 48) all.push(...await embedder(s, texts.slice(i, i + 48)));
+    const a = all.slice(0, these.length), b = all.slice(these.length);
+    return a.map((x) => b.map((y) => { let dot = 0; for (let i = 0; i < x.length; i++) dot += x[i]! * (y[i] ?? 0); return dot; }));
+  } catch (e) { console.error(`likeness: ${String(e).slice(0, 200)}`); return null; }
+}
+
 export interface Found extends Doc { score: number; passage: string }
 
 /**

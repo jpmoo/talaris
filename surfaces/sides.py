@@ -30,6 +30,14 @@ from layershell import ANCHOR_BOTTOM, ANCHOR_LEFT, ANCHOR_RIGHT, ANCHOR_TOP, KEY
 LEAST = 12
 
 
+#: Talaris's surfaces that are always there, or never take the keys: not panels.
+_STANDING = ("talaris-bar", "talaris-dock", "talaris-edge-dock", "talaris-desk", "talaris-side-", "talaris-corner", "talaris-spacer", "talaris-dock-menu-catcher")
+
+
+def _panel(name: str) -> bool:
+    return name.startswith("talaris-") and not name.startswith(_STANDING)
+
+
 class _Strip(QWidget):
     def __init__(self, way: int, slide) -> None:
         super().__init__()
@@ -87,7 +95,31 @@ class Sides(QObject):
         for signal in (events.focus, events.opened, events.closed, events.workspace):
             signal.connect(lambda *_a: self._later.start())
         events.fullscreen.connect(lambda: self._later.start())
+        events.layer.connect(self._layer)
         QTimer.singleShot(2000, self.place)
+
+    def _layer(self, name: str, opened: bool) -> None:
+        """
+        A panel of Talaris's gone (the review, the dock's menu, the launcher): in the carousel, the keys given back to
+        the window in the middle. Focus there is by a click (follow_mouse 0), and Hyprland, counting that window as the
+        one with the keys all along, did not give them back on a click either: you could not type in it at all.
+        """
+        if opened or not _panel(name) or not self.wanted():
+            return
+        QTimer.singleShot(120, self._keys_back)
+
+    def _keys_back(self) -> None:
+        try:
+            if json.loads(hypr.ask("j/getoption general:layout") or "{}").get("str") != "scrolling":
+                return
+            w = json.loads(hypr.ask("j/activewindow") or "{}")
+            layers = json.loads(hypr.ask("j/layers") or "{}")
+        except ValueError:
+            return
+        # Another of Talaris's panels still up and holding the keys (one closed as the next opened): left to it.
+        if not w.get("address") or any(_panel(l.get("namespace", "")) for m in layers.values() for lv in m.get("levels", {}).values() for l in lv):
+            return
+        hypr.ask(f"/dispatch focuswindow address:{w['address']}")
 
     def soon(self) -> None:
         self._later.start()

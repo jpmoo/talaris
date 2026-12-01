@@ -32,7 +32,7 @@ header .spacer { flex: 1; }
 header .icon-btn[hidden] { display: none !important; }
 #msg { font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #msg.err { color: var(--danger); }
-main { flex: 1; min-height: 0; overflow: auto; padding: 14px 22px 28px; }
+main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 14px 22px 28px; }
 footer { display: flex; gap: 10px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line); flex: none; }
 footer[hidden] { display: none; }
 footer .spacer { flex: 1; }
@@ -60,7 +60,6 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .drafts .choice { justify-content: space-between; }
 .bad { color: var(--danger); }
 .hint { color: var(--muted); font-size: var(--t-sm); margin: 4px 0 0; }
-@media (max-width: 640px) { .voice { grid-template-columns: 1fr; } .todo { grid-template-columns: 22px 1fr; } .todo select, .todo input[type=date] { grid-column: 2; } }
 /* Open tasks a todo may already be: offered under it; one chosen, the todo is that task. */
 .todo .matches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
 .todo .matches .t-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -68,6 +67,13 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .room { display: flex; align-items: center; gap: 10px; font-size: var(--t-md); margin: 0 0 8px; flex-wrap: wrap; }
 .room .room-n { width: 64px; font: inherit; font-size: var(--t-md); }
 .room .hint { margin: 0; }
+/* Nothing wider than its column: a long name in a menu is cut short, not the page made to scroll sideways. */
+.voice > *, .todo > * { min-width: 0; }
+.voice select, .todo select, .todo input[type=date], .todo input[type=text] { width: 100%; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+.voice { grid-template-columns: 92px minmax(0, 1fr) minmax(0, 220px); }
+.todo { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 170px) minmax(0, 140px); }
+@media (max-width: 640px) { .voice { grid-template-columns: minmax(0, 1fr); } .todo { grid-template-columns: 22px minmax(0, 1fr); } .todo select, .todo input[type=date] { grid-column: 2; } }
+
 .todo .match-on b { color: var(--text); font-weight: 500; }
 </style>
 <link rel="stylesheet" href="kit.css">

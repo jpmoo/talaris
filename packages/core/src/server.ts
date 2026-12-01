@@ -786,6 +786,7 @@ route("GET", "/listenings/:id", (_r, [id]) => listening.getListening(id!));
 route("PATCH", "/listenings/:id", async (req, [id]) => listening.editListening(id!, await json<Parameters<typeof listening.editListening>[1]>(req)));
 route("POST", "/listenings/:id/approve", (_r, [id]) => listening.approveListening(id!));
 route("POST", "/listenings/:id/retry", (_r, [id]) => listening.retryListening(id!));
+route("POST", "/listenings/:id/match", (_r, [id]) => listening.rematchListening(id!));
 route("DELETE", "/listenings/:id", (_r, [id]) => { listening.discardListening(id!); return { ok: true }; });
 route("GET", "/people/:id/voice", (_r, [id]) => ({ voice: listening.hasVoice(id!) }));
 route("DELETE", "/people/:id/voice", (_r, [id]) => { listening.forgetVoice(id!); return { ok: true }; });
