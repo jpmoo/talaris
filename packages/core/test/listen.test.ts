@@ -115,3 +115,57 @@ test("a draft discarded is gone, and so is one left unreviewed too long", async 
   listen.discardListening(made.id);
   assert.equal(listen.listListenings().some((x) => x.id === made.id), false);
 });
+
+test("continued after a break: onto an approved meeting, a draft again; approved, its section rewritten, its tasks kept", async () => {
+  const lee = entities.createEntity({ role: "person", properties: { title: "Lee Park" } } as never);
+  const v = unit([0.2, 0.2, 0.2, 1]);
+  const first = listen.takeHeard({ from: Date.now() - 90 * 60_000, to: Date.now() - 60 * 60_000, lines: [{ speaker: "Speaker 1", text: "Part one." }],
+    speakers: [{ label: "Speaker 1", channel: "call", seconds: 120, person: "", vector: v }] });
+  const d1 = await settled(first.id);
+  listen.editListening(d1.id, { people: { "Speaker 1": lee.id }, title: "Budget day" });
+  const r1 = listen.approveListening(d1.id);
+  const before = pages.readPage(threads.homeId(), `Daily/${r1.day}`);
+  assert.match(before, /<!-- talaris:listening met_/);
+  assert.equal(listen.recentListenings().some((x) => x.id === r1.meeting && x.kind === "approved"), true);
+  // After the break: Lee's voice again, and someone new.
+  const second = listen.takeHeard({ continues: r1.meeting, from: Date.now() - 20 * 60_000, to: Date.now(),
+    lines: [{ speaker: "Speaker 1", text: "Back again." }, { speaker: "Speaker 2", text: "New here." }],
+    speakers: [{ label: "Speaker 1", channel: "call", seconds: 60, person: "", vector: v },
+      { label: "Speaker 2", channel: "call", seconds: 30, person: "", vector: unit([1, 1, 0, 0]) }] });
+  // The daily note says the rest waits; nothing else of it is there yet.
+  assert.match(pages.readPage(threads.homeId(), `Daily/${r1.day}`), /the rest waits for your review/);
+  const d2 = await settled(second.id);
+  assert.equal(d2.speakers.find((s) => s.person === lee.id)?.label, "Speaker 1", "the returning voice keeps its earlier label and person");
+  assert.ok(d2.speakers.some((s) => s.label === "Speaker 2" && s.person !== lee.id), "a new voice numbered on");
+  assert.equal(d2.parts?.length, 2);
+  assert.match(asked.at(-1)!, /"before":\{/);
+  const madeEarlier = d2.todos.filter((t) => t.task);
+  assert.equal(madeEarlier.length, 2, "the earlier tasks carried, as tasks");
+  const r2 = listen.approveListening(d2.id);
+  assert.equal(r2.meeting, r1.meeting);
+  const after = pages.readPage(threads.homeId(), `Daily/${r1.day}`);
+  assert.equal(after.split("<!-- talaris:listening").length - 1, 1 + (before.split("<!-- talaris:listening").length - 2), "the section rewritten in place, not added");
+  assert.doesNotMatch(after, /the rest waits for your review/);
+  assert.match(after, new RegExp(`\\[${madeEarlier[0]!.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]\\(talaris:${madeEarlier[0]!.task}\\)`));
+});
+
+test("a continuation discarded takes back its line from the approved section", async () => {
+  const first = listen.takeHeard({ from: Date.now() - 50 * 60_000, to: Date.now() - 40 * 60_000, lines: [{ speaker: "Speaker 1", text: "One." }], speakers: [] });
+  await settled(first.id);
+  const r1 = listen.approveListening(first.id);
+  const second = listen.takeHeard({ continues: r1.meeting, from: Date.now() - 5 * 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Two." }], speakers: [] });
+  await settled(second.id);
+  assert.match(pages.readPage(threads.homeId(), `Daily/${r1.day}`), /the rest waits/);
+  listen.discardListening(second.id);
+  assert.doesNotMatch(pages.readPage(threads.homeId(), `Daily/${r1.day}`), /the rest waits/);
+});
+
+test("continued onto a draft not yet reviewed: the same draft grows", async () => {
+  const first = listen.takeHeard({ from: Date.now() - 50 * 60_000, to: Date.now() - 40 * 60_000, lines: [{ speaker: "Speaker 1", text: "One." }], speakers: [] });
+  await settled(first.id);
+  const second = listen.takeHeard({ continues: first.id, from: Date.now() - 5 * 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Two." }], speakers: [] });
+  assert.equal(second.id, first.id);
+  const d = await settled(first.id);
+  assert.equal(d.parts?.length, 2);
+  listen.discardListening(d.id);
+});

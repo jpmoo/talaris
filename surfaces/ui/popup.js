@@ -236,6 +236,7 @@ function onState(s) {
   const opening = s.popup && s.popup !== document.body.dataset.popup;
   watchSys(s.popup === "power");
   if (s.popup === "display" && s.displays) drawDisplays(s.displays);
+  if (s.popup === "listen" && s.listening) drawListen(s.listening);
   if (s.popup === "power") {
     $("task-manager").hidden = !s.taskManager;
     $("task-manager").title = s.taskManager ? `Open ${s.taskManager.name}` : "";
@@ -288,6 +289,32 @@ for (const b of document.querySelectorAll("#power .menu-item")) {
     disarm();
     bridge.power(b.dataset.verb);
   });
+}
+
+// Listening's menu (listen.py): stop, discard, or say this is an earlier meeting continued after a break.
+for (const b of document.querySelectorAll("#listen .menu-item[data-listen]")) {
+  b.addEventListener("click", () => {
+    if (!bridge) return;
+    if (b.dataset.ask && !Kit.ask(b, { ask: b.dataset.ask })) return;
+    disarm();
+    bridge.listenDo(b.dataset.listen);
+  });
+}
+function drawListen(l) {
+  const at = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const row = (id, name, said) => {
+    const b = document.createElement("button");
+    b.className = "menu-item";
+    const tick = Object.assign(document.createElement("span"), { className: "tick", textContent: (l.continues || "") === id ? "✓" : "" });
+    const nm = Object.assign(document.createElement("span"), { className: "nm", textContent: name });
+    b.append(tick, nm);
+    if (said) b.append(Object.assign(document.createElement("small"), { textContent: said }));
+    b.addEventListener("click", () => bridge && bridge.listenDo(`continue:${id}`));
+    return b;
+  };
+  const recent = l.recent || [];
+  $("listen-recent").replaceChildren(row("", "No, a meeting of its own", ""),
+    ...recent.map((m) => row(m.id, m.title || "Meeting", `${at(m.from)}–${at(m.to)}${m.kind === "approved" ? " · approved" : " · unreviewed"}`)));
 }
 
 $("level").addEventListener("pointerdown", () => { dragging = true; });

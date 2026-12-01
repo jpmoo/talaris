@@ -64,7 +64,8 @@ BAR = 34
 #: Each popup's surface: the panel, and room round it for its shadow (popup.html .panel's inset).
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
           "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "notifications": (388, 464),
-          "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200)}
+          "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200),
+          "listen": (332, 330)}
 
 #: A popup nobody touches puts itself away — later for the ones where a
 #: password is typed or a scan is waited on.
@@ -379,14 +380,27 @@ class BarBridge(Bridge):
         if w:
             w.toggle()
 
-    @Slot()
-    def listen(self) -> None:
-        """The listening pill: stops listening while it is on; otherwise opens what waits for review."""
+    @Slot(float)
+    def listen(self, x: float = -1) -> None:
+        """The listening pill: its menu while listening is on; otherwise what waits for review."""
         d = self.owner.desktop
         if d.listener.up:
-            d.listener.stop()
+            d.bar.toggle_popup("listen", x if x >= 0 else None)
         elif not d.listener.busy:
             d.listen_panel.open_on("")
+
+    @Slot(str)
+    def listenDo(self, what: str) -> None:  # noqa: N802 — called from the page by this name
+        """Listening's menu: stop, discard and start again, discard, or which earlier meeting this continues."""
+        d = self.owner.desktop
+        d.bar.close_popup()
+        if what == "stop":
+            d.listener.stop()
+        elif what in ("restart", "discard"):
+            d.listener.cancel(restart=what == "restart")
+        elif what.startswith("continue:"):
+            d.listener.continues = what[len("continue:"):]
+            d.bar.changed()
 
     @Slot(str)
     def popup(self, kind: str) -> None:
@@ -502,7 +516,9 @@ class Popup(QObject):
                 # The power menu's "Task manager…", where one is installed.
                 "taskManager": task_manager() if self.kind == "power" else None,
                 # The display popup's: what is plugged in, and how it is shown (displays.py).
-                "displays": self.desktop.displays.describe() if self.kind == "display" and getattr(self.desktop, "displays", None) else None}
+                "displays": self.desktop.displays.describe() if self.kind == "display" and getattr(self.desktop, "displays", None) else None,
+                # Listening's menu: which earlier meeting this continues, and the recent ones it could (listen.py).
+                "listening": self.desktop.listener.menu() if self.kind == "listen" else None}
 
     def show(self, kind: str) -> None:
         self.kind = kind
@@ -813,6 +829,7 @@ class Bar(QObject):
             "listening": {"up": bool(getattr(getattr(self.desktop, "listener", None), "up", False)),
                           "since": int(getattr(getattr(self.desktop, "listener", None), "began", 0) * 1000),
                           "busy": bool(getattr(getattr(self.desktop, "listener", None), "busy", False)),
+                          "continues": str(getattr(getattr(self.desktop, "listener", None), "continues", "")),
                           "waiting": int(getattr(getattr(self.desktop, "listen_panel", None), "waiting", 0))},
             "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.up),
             "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.up),

@@ -67,7 +67,11 @@
     }
     const parts = [el("p", { class: "notice" }, el("b", {}, "Unreviewed."), " Made by AI listening, and may not be accurate. Nothing here is saved anywhere until you approve it; then it goes into the daily note for ",
       el("b", {}, dayOf(d.from)), ".")];
-    parts.push(el("div", { class: "when" }, `${clock(d.from)}–${clock(d.to)}`));
+    parts.push(el("div", { class: "when" }, (d.parts && d.parts.length ? d.parts : [d]).map((p) => `${clock(p.from)}–${clock(p.to)}`).join(", ")
+      + (d.parts && d.parts.length > 1 ? " · continued after a break" : "")));
+    if (d.continuesApproved) {
+      parts.push(el("p", { class: "hint" }, "This continues a meeting you approved already. Approving it rewrites that meeting's section in the daily note; the tasks made then are kept as they are."));
+    }
     if (d.state === "distilling") {
       parts.push(el("p", {}, "Distilling what was heard… this takes a minute or two for a long meeting."));
       poll = setTimeout(() => load(d.id), 3000);
@@ -127,6 +131,12 @@
     const todos = d.todos.map((t) => ({ ...t }));
     const saveTodos = () => edit({ todos });
     todos.forEach((t) => {
+      // Made a task already (the approved earlier part): kept as it is, changed in Tasks.
+      if (t.task) {
+        parts.push(el("div", { class: "todo" }, el("input", { type: "checkbox", checked: true, disabled: true, title: "Already a task" }),
+          el("span", {}, t.text), el("span", { class: "who", style: "grid-column: auto; margin: 0" }, "Already a task")));
+        return;
+      }
       const text = el("input", { type: "text", value: t.text, onchange: (e) => { t.text = e.target.value; saveTodos(); } });
       const proj = el("select", { onchange: (e) => { t.project = e.target.value; saveTodos(); } }, el("option", { value: "" }, "No project"),
         ...choices.projects.map((p) => el("option", { value: p.id }, p.title)));

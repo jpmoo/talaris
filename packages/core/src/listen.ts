@@ -15,6 +15,14 @@
  * listening, and may be wrong. Approved, it becomes what it is: a section of that day's daily note, with an @ link
  * to the event (found, or made) and to each person; each todo a real task, linked there; each voice you confirmed
  * saved to that person's card. Discarded, or left unreviewed for EXPIRE_DAYS, it is gone.
+ *
+ * **A meeting continued after a break** is listened to as a continuation of the earlier part (`continues`). The
+ * earlier part's words are long gone, so what carries over is what it came to: its draft (summary, decisions, todos)
+ * is the start the new words are distilled onto, and its voiceprints know the voices coming back. An earlier part
+ * still a draft simply grows. One already approved is remembered for a while (APPROVED_DAYS: what its daily-note
+ * section says, its tasks, its voices) so that it can be continued: the continuation is a draft again, unreviewed —
+ * its section in the daily note says the rest waits for review — and approved, it rewrites that section, the tasks
+ * already made kept as they are and only the new ones made.
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -33,14 +41,23 @@ import { localDate } from "./localtime.js";
 import { morganCommand } from "./morgan-describe.js";
 
 const DIR = () => join(DATA_DIR, "listenings");
+const APPROVED = () => join(DIR(), "approved");
 /** Unreviewed this long, a draft is gone. */
 export const EXPIRE_DAYS = 14;
+/** An approved meeting, remembered this long to be continued after a break. */
+export const APPROVED_DAYS = 3;
+/** Offered to continue: meetings this recent. */
+const RECENT_MS = 36 * 3_600_000;
 /** On a person's card: their voice, as voiceprints (TitaNet's, by Morgan's speech), the newest last. */
 export const VOICE = "talaris:voice";
 const KEEP_PRINTS = 8;
 /** How alike a voice must be to a card's to be taken as that person's without asking; and to be offered as a guess. */
 const SURE = 0.62;
 const GUESS = 0.45;
+/** A voice back after a break: this alike to one heard before it, the same speaker. */
+const SAME = 0.68;
+/** Said in the daily note while a continuation of an approved meeting waits for review. */
+const WAITING_LINE = "*Continued after a break; the rest waits for your review.*";
 
 export interface Speaker {
   label: string;
@@ -65,6 +82,8 @@ export interface Todo {
   project: string;
   due: string;
   keep: boolean;
+  /** A task already made of it (an approved earlier part's): kept as it is, not made again. */
+  task?: string;
 }
 export interface EventRef {
   /** The event's entity, where it has one. */
@@ -88,21 +107,49 @@ export interface Draft {
   decisions: string[];
   todos: Todo[];
   speakers: Speaker[];
-  /** The calendar's events that overlap the listening, nearest first; `event`, the one chosen ("" for none). */
+  /** The calendar's events that overlap the listening, nearest first; `event`, the one chosen (-1 for none). */
   candidates: EventRef[];
   event: number;
   /** No event chosen: make one on Talaris's calendar, at the listening's times, when approved. */
   makeEvent: boolean;
+  /** The times listened, each part of a meeting continued after a break. */
+  parts?: { from: number; to: number }[];
+  /** A continuation of an approved meeting: that meeting, whose daily-note section this rewrites when approved. */
+  continues?: string;
+}
+/** An approved meeting, as its daily-note section says it, remembered to be continued. */
+interface Approved {
+  id: string;
+  day: string;
+  approved: number;
+  from: number;
+  to: number;
+  parts: { from: number; to: number }[];
+  title: string;
+  event: string;
+  eventTitle: string;
+  summary: string;
+  outcome: string;
+  decisions: string[];
+  tasks: { id: string; title: string; who: string }[];
+  speakers: Speaker[];
 }
 
-const file = (id: string) => join(DIR(), `${id.replace(/[^A-Za-z0-9_-]/g, "")}.sealed`);
-function save(d: Draft): void {
-  mkdirSync(DIR(), { recursive: true, mode: 0o700 });
-  writeAtomic(file(d.id), seal(storeKey(), JSON.stringify(d)));
+const safe = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "");
+const file = (id: string) => join(DIR(), `${safe(id)}.sealed`);
+const approvedFile = (id: string) => join(APPROVED(), `${safe(id)}.sealed`);
+function put(path: string, dir: string, v: unknown): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeAtomic(path, seal(storeKey(), JSON.stringify(v)));
 }
+const take = <T>(path: string): T => JSON.parse(unseal(storeKey(), readFileSync(path)).toString("utf8")) as T;
+const save = (d: Draft) => put(file(d.id), DIR(), d);
 function read(id: string): Draft {
   if (!existsSync(file(id))) throw new NotFound("no such listening");
-  return JSON.parse(unseal(storeKey(), readFileSync(file(id))).toString("utf8")) as Draft;
+  return take<Draft>(file(id));
+}
+function readApproved(id: string): Approved | null {
+  try { return existsSync(approvedFile(id)) ? take<Approved>(approvedFile(id)) : null; } catch { return null; }
 }
 function all(): Draft[] {
   if (!existsSync(DIR())) return [];
@@ -112,17 +159,30 @@ function all(): Draft[] {
     if (!name.endsWith(".sealed")) continue;
     try {
       const d = read(name.slice(0, -7));
-      if (d.made < old) { rmSync(file(d.id), { force: true }); continue; }
+      if (d.made < old) { gone(d); continue; }
       out.push(d);
     } catch { /* unreadable: left for now */ }
   }
   return out.sort((a, b) => b.from - a.from);
 }
+function allApproved(): Approved[] {
+  if (!existsSync(APPROVED())) return [];
+  const old = Date.now() - APPROVED_DAYS * 86_400_000;
+  const out: Approved[] = [];
+  for (const name of readdirSync(APPROVED())) {
+    const a = name.endsWith(".sealed") ? readApproved(name.slice(0, -7)) : null;
+    if (!a) continue;
+    if (a.approved < old) { rmSync(approvedFile(a.id), { force: true }); continue; }
+    out.push(a);
+  }
+  return out;
+}
 
 /** What the review and the badge are shown: a draft without its voiceprints. */
 function shown(d: Draft) {
   return { ...d, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
-    notice: "Unreviewed. Made by AI listening, and may not be accurate." };
+    notice: "Unreviewed. Made by AI listening, and may not be accurate.",
+    ...(d.continues ? { continuesApproved: true } : {}) };
 }
 
 export function listListenings(day?: string) {
@@ -131,6 +191,17 @@ export function listListenings(day?: string) {
 }
 export function getListening(id: string) {
   return shown(read(id));
+}
+
+/** What a listening may be said to continue: the recent meetings, drafts and approved. */
+export function recentListenings() {
+  const since = Date.now() - RECENT_MS;
+  const drafts = all().filter((d) => d.to >= since && !d.continues).map((d) => ({ id: d.id, kind: "draft" as const, title: d.title, from: d.from, to: d.to }));
+  // An approved one with a continuation already waiting: that draft is the one to continue.
+  const waiting = new Set(all().map((d) => d.continues).filter(Boolean));
+  const cont = all().filter((d) => d.continues && d.to >= since).map((d) => ({ id: d.id, kind: "draft" as const, title: d.title, from: d.from, to: d.to }));
+  const approved = allApproved().filter((a) => a.to >= since && !waiting.has(a.id)).map((a) => ({ id: a.id, kind: "approved" as const, title: a.title, from: a.from, to: a.to }));
+  return [...drafts, ...cont, ...approved].sort((a, b) => b.to - a.to);
 }
 
 // ------------------------------------------------------------ voices
@@ -155,9 +226,8 @@ function knownVoices(): { id: string; prints: number[][] }[] {
 }
 
 /** Each speaker's best match among the cards' voices: taken where sure, offered where likely, else left unknown. */
-function matchVoices(speakers: Speaker[]): void {
+function matchVoices(speakers: Speaker[], taken = new Set<string>()): void {
   const known = knownVoices();
-  const taken = new Set<string>();
   const pairs: { s: Speaker; id: string; score: number }[] = [];
   for (const s of speakers) {
     if (!s.vector?.length || s.person) continue;
@@ -218,6 +288,49 @@ export interface Heard {
   to: number;
   lines: { speaker: string; text: string }[];
   speakers: Speaker[];
+  /** An earlier part this continues, after a break: a draft's id, or an approved meeting's. */
+  continues?: string;
+}
+
+const cleanSpeakers = (list: Speaker[] | undefined): Speaker[] => (list ?? []).map((s) => ({
+  label: String(s.label), channel: s.channel === "call" ? "call" : "mic", seconds: Math.round(Number(s.seconds) || 0),
+  person: "", sample: String(s.sample ?? "").split(/\s+/).slice(0, 14).join(" "), ...(Array.isArray(s.vector) ? { vector: s.vector.map(Number) } : {}),
+}));
+
+/**
+ * The new part's voices joined to the earlier part's: one back after the break takes its earlier label (and who it
+ * was); the rest numbered on from there and matched to the cards. Answers the new part's lines, relabelled.
+ */
+function joinVoices(earlier: Speaker[], fresh: Speaker[], lines: Heard["lines"]): { speakers: Speaker[]; lines: Heard["lines"] } {
+  const rename = new Map<string, string>();
+  const speakers = earlier.map((s) => ({ ...s }));
+  let n = Math.max(0, ...speakers.map((s) => Number(/^Speaker (\d+)$/.exec(s.label)?.[1] ?? 0)));
+  const added: Speaker[] = [];
+  for (const s of fresh) {
+    let best: Speaker | null = null, score = -1;
+    if (s.vector?.length) {
+      for (const e of speakers) {
+        if (!e.vector?.length) continue;
+        const sim = cos(unit(s.vector), unit(e.vector));
+        if (sim > score) { best = e; score = sim; }
+      }
+    }
+    if (best && score >= SAME) {
+      rename.set(s.label, best.label);
+      best.seconds += s.seconds;
+      if (!best.sample) best.sample = s.sample;
+      continue;
+    }
+    const label = `Speaker ${++n}`;
+    rename.set(s.label, label);
+    added.push({ ...s, label });
+  }
+  matchVoices(added, new Set(speakers.map((s) => s.person).filter(Boolean)));
+  if (!speakers.some((s) => s.person === "me")) {
+    const mine = added.filter((s) => s.channel === "mic" && !s.person).sort((a, b) => b.seconds - a.seconds)[0];
+    if (mine) mine.person = "me";
+  }
+  return { speakers: [...speakers, ...added], lines: lines.map((l) => ({ speaker: rename.get(l.speaker) ?? l.speaker, text: l.text })) };
 }
 
 /**
@@ -226,35 +339,65 @@ export interface Heard {
  */
 export function takeHeard(h: Heard) {
   if (!Array.isArray(h.lines) || !h.lines.length) throw new Conflict("nothing was heard");
-  const speakers: Speaker[] = (h.speakers ?? []).map((s) => ({
-    label: String(s.label), channel: s.channel === "call" ? "call" : "mic", seconds: Math.round(Number(s.seconds) || 0),
-    person: "", sample: String(s.sample ?? "").split(/\s+/).slice(0, 14).join(" "), ...(Array.isArray(s.vector) ? { vector: s.vector.map(Number) } : {}),
-  }));
-  matchVoices(speakers);
+  const fresh = cleanSpeakers(h.speakers);
+  if (h.continues) return continueWith(h.continues, h, fresh);
+  matchVoices(fresh);
   // You, on your microphone: the one who spoke most there and matched no one else.
-  const mine = speakers.filter((s) => s.channel === "mic" && !s.person).sort((a, b) => b.seconds - a.seconds)[0];
+  const mine = fresh.filter((s) => s.channel === "mic" && !s.person).sort((a, b) => b.seconds - a.seconds)[0];
   if (mine) mine.person = "me";
   const candidates = eventsAround(h.from, h.to);
   const d: Draft = {
-    id: newId("lis"), state: "distilling", made: Date.now(), from: h.from, to: h.to,
+    id: newId("lis"), state: "distilling", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }],
     title: candidates[0]?.title ?? "Meeting", summary: "", outcome: "", decisions: [], todos: [],
-    speakers, candidates, event: candidates.length ? 0 : -1, makeEvent: false,
+    speakers: fresh, candidates, event: candidates.length ? 0 : -1, makeEvent: false,
   };
   save(d);
-  void distill(d.id, h.lines, speakers);
+  void distill(d.id, h.lines, null);
   return shown(d);
 }
 
-async function distill(id: string, lines: Heard["lines"], speakers: Speaker[]): Promise<void> {
-  const nameOf = new Map(speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
-  const projects = taskProjects().filter((p) => !p.archived);
+/** A continuation after a break: onto a draft, which grows; or onto an approved meeting, made a draft again. */
+function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
+  let d: Draft;
+  if (existsSync(file(earlierId))) {
+    d = read(earlierId);
+    if (d.state === "distilling") throw new Conflict("the earlier part is still being distilled; try again in a moment");
+  } else {
+    const a = readApproved(earlierId);
+    if (!a) throw new NotFound("the earlier part is no longer remembered");
+    d = {
+      id: newId("lis"), state: "ready", made: Date.now(), from: a.from, to: a.to, parts: a.parts, title: a.title,
+      summary: a.summary, outcome: a.outcome, decisions: a.decisions,
+      todos: a.tasks.map((t, i) => ({ key: `k${i}`, text: t.title, who: t.who, project: "", due: "", keep: true, task: t.id })),
+      speakers: a.speakers.map((s) => ({ ...s, matched: false })),
+      candidates: a.event ? [{ entity: a.event, title: a.eventTitle, start: a.from, end: a.to }] : [], event: a.event ? 0 : -1, makeEvent: false,
+      continues: a.id,
+    };
+    markWaiting(a, true);
+  }
+  const joined = joinVoices(d.speakers, fresh, h.lines);
+  const before = { summary: d.summary, outcome: d.outcome, decisions: d.decisions, todos: d.todos.filter((t) => t.keep).map((t) => t.text) };
+  d.speakers = joined.speakers;
+  d.parts = [...(d.parts ?? [{ from: d.from, to: d.to }]), { from: h.from, to: h.to }];
+  d.to = Math.max(d.to, h.to);
+  d.state = "distilling";
+  d.error = undefined;
+  save(d);
+  void distill(d.id, joined.lines, before);
+  return shown(d);
+}
+
+async function distill(id: string, lines: Heard["lines"], before: { summary: string; outcome: string; decisions: string[]; todos: string[] } | null): Promise<void> {
   let d = read(id);
+  const nameOf = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
+  const projects = taskProjects().filter((p) => !p.archived);
   const asked = {
     lines: lines.map((l) => ({ who: nameOf.get(l.speaker) ?? l.speaker, text: String(l.text) })),
-    title: d.candidates[d.event]?.title ?? "",
+    title: d.candidates[d.event]?.title ?? (d.continues ? d.title : ""),
     people: listPeople().map((p) => p.title).filter(Boolean).slice(0, 80),
     projects: projects.map((p) => p.title),
     today: localDate(new Date(d.from)),
+    ...(before ? { before } : {}),
   };
   const got = await morganCommand(`distill ${JSON.stringify(asked)}`, 330_000);
   try { d = read(id); } catch { return; } // discarded meanwhile
@@ -267,9 +410,11 @@ async function distill(id: string, lines: Heard["lines"], speakers: Speaker[]): 
     d.summary = String(got.summary ?? "");
     d.outcome = String(got.outcome ?? "");
     d.decisions = (got.decisions as unknown[] ?? []).map(String);
-    d.todos = ((got.todos as Record<string, unknown>[]) ?? []).map((t, i) => ({
-      key: `t${i}`, text: String(t.text ?? ""), who: String(t.who ?? ""), project: byTitle.get(String(t.project ?? "")) ?? "", due: String(t.due ?? ""), keep: true,
+    const fresh = ((got.todos as Record<string, unknown>[]) ?? []).map((t, i) => ({
+      key: `t${Date.now()}${i}`, text: String(t.text ?? ""), who: String(t.who ?? ""), project: byTitle.get(String(t.project ?? "")) ?? "", due: String(t.due ?? ""), keep: true,
     }));
+    // A continuation: the earlier part's todos as they were (and as reviewed), the new ones after them.
+    d.todos = before ? [...d.todos, ...fresh] : fresh;
   }
   save(d);
 }
@@ -281,8 +426,17 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
   if (typeof p.summary === "string") d.summary = p.summary;
   if (typeof p.outcome === "string") d.outcome = p.outcome;
   if (Array.isArray(p.decisions)) d.decisions = p.decisions.map(String).filter((x) => x.trim());
-  if (Array.isArray(p.todos)) d.todos = p.todos.map((t, i) => ({ key: String(t.key || `n${i}`), text: String(t.text ?? ""), who: String(t.who ?? ""),
-    project: String(t.project ?? ""), due: /^\d{4}-\d\d-\d\d$/.test(String(t.due ?? "")) ? String(t.due) : "", keep: t.keep !== false }));
+  if (Array.isArray(p.todos)) {
+    const made = new Map(d.todos.filter((t) => t.task).map((t) => [t.key, t]));
+    d.todos = p.todos.map((t, i) => {
+      const key = String(t.key || `n${i}`);
+      // A task already made stays what it is: changed in Tasks, not here.
+      const had = made.get(key);
+      return had ? had : { key, text: String(t.text ?? ""), who: String(t.who ?? ""), project: String(t.project ?? ""),
+        due: /^\d{4}-\d\d-\d\d$/.test(String(t.due ?? "")) ? String(t.due) : "", keep: t.keep !== false };
+    });
+    for (const t of made.values()) if (!d.todos.includes(t)) d.todos.unshift(t);
+  }
   if (typeof p.event === "number") d.event = p.event >= 0 && p.event < d.candidates.length ? p.event : -1;
   if (typeof p.makeEvent === "boolean") d.makeEvent = p.makeEvent;
   for (const [label, person] of Object.entries(p.people ?? {})) {
@@ -293,22 +447,71 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
   return shown(d);
 }
 
-export function discardListening(id: string): void {
-  read(id);
-  rmSync(file(id), { force: true });
+function gone(d: Draft): void {
+  rmSync(file(d.id), { force: true });
+  // A continuation let go: the approved meeting's section no longer says the rest waits.
+  const a = d.continues ? readApproved(d.continues) : null;
+  if (a) markWaiting(a, false);
 }
+
+export function discardListening(id: string): void {
+  gone(read(id));
+}
+
+// ------------------------------------------------------------ the daily note
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const link = (label: string, id: string) => `[${label.replace(/[[\]]/g, "")}](talaris:${id})`;
+const opener = (id: string) => `<!-- talaris:listening ${safe(id)} -->`;
+const CLOSER = "<!-- /talaris:listening -->";
+const dayPath = (day: string) => `Daily/${day}`;
+function readDay(day: string): string {
+  try { return readPage(homeId(), dayPath(day)); } catch { return ""; }
+}
+/** A meeting's section in a daily note: where it begins and ends, or null where it is not (taken out by hand). */
+function sectionAt(text: string, id: string): { start: number; end: number } | null {
+  const start = text.indexOf(opener(id));
+  if (start < 0) return null;
+  const close = text.indexOf(CLOSER, start);
+  return { start, end: close < 0 ? text.length : close + CLOSER.length };
+}
+/** The approved section's line saying the rest waits for review: put in, or taken out. */
+function markWaiting(a: Approved, on: boolean): void {
+  const text = readDay(a.day);
+  const at = sectionAt(text, a.id);
+  if (!at) return;
+  let section = text.slice(at.start, at.end).split(`\n${WAITING_LINE}`).join("");
+  if (on) {
+    const head = section.indexOf("\n", section.indexOf("### "));
+    section = head < 0 ? section : `${section.slice(0, head)}\n${WAITING_LINE}${section.slice(head)}`;
+  }
+  writePage(homeId(), dayPath(a.day), text.slice(0, at.start) + section + text.slice(at.end));
+}
+
+function sectionText(id: string, x: { title: string; eventId: string; eventTitle: string; parts: { from: number; to: number }[]; people: string[];
+  summary: string; outcome: string; decisions: string[]; tasks: { id: string; title: string }[] }): string {
+  const times = x.parts.map((p) => `${clock(p.from)}–${clock(p.to)}`).join(", ");
+  const head = `### ${x.eventId ? link(`@${x.eventTitle}`, x.eventId) : x.title} · ${times}`;
+  const withWhom = x.people.length ? `With ${x.people.map((p) => link(`@${personName(p)}`, p)).join(", ")}. ` : "";
+  const parts = [opener(id), head, `${withWhom}*From AI listening, reviewed.*`];
+  if (x.summary.trim()) parts.push(x.summary.trim());
+  if (x.outcome.trim()) parts.push(`**Where it stands:** ${x.outcome.trim()}`);
+  if (x.decisions.length) parts.push(`**Decided**\n${x.decisions.map((d) => `- ${d}`).join("\n")}`);
+  if (x.tasks.length) parts.push(`**To do**\n${x.tasks.map((t) => `- ${link(t.title, t.id)}`).join("\n")}`);
+  parts.push(CLOSER);
+  return parts.join("\n\n");
+}
 
 /**
  * Approved: the event (found, or made), the tasks, the voices kept on their cards, and the section written into
- * that day's daily note. The draft is then gone.
+ * that day's daily note — or, for a continuation, the approved meeting's section rewritten. The draft is then gone,
+ * and what the section says remembered a while, to be continued after a break.
  */
 export function approveListening(id: string) {
   const d = read(id);
   if (d.state !== "ready") throw new Conflict(d.state === "distilling" ? "it is still being distilled" : "there is nothing to approve");
-  const day = localDate(new Date(d.from));
+  const earlier = d.continues ? readApproved(d.continues) : null;
+  const day = earlier?.day ?? localDate(new Date(d.from));
   // The event.
   let eventId = d.event >= 0 ? d.candidates[d.event]?.entity ?? "" : "";
   let eventTitle = d.event >= 0 ? d.candidates[d.event]?.title ?? d.title : d.title;
@@ -324,34 +527,35 @@ export function approveListening(id: string) {
   for (const s of d.speakers) {
     if (!s.person || s.person === "me") continue;
     if (!people.includes(s.person)) people.push(s.person);
-    if (s.vector?.length && !s.matched) keepVoice(s.person, s.vector);
-    else if (s.vector?.length && s.matched && (s.score ?? 0) >= SURE) keepVoice(s.person, s.vector);
+    if (s.vector?.length && (!s.matched || (s.score ?? 0) >= SURE)) keepVoice(s.person, s.vector);
   }
   const nameFor = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
   const named = (text: string) => text.replace(/\b(Speaker \d+)\b/g, (m) => nameFor.get(m) ?? m);
-  // The tasks.
-  const tasks: { id: string; title: string }[] = [];
+  // The tasks: those made already kept as they are; the new ones made.
+  const tasks: { id: string; title: string; who: string }[] = [];
   for (const t of d.todos) {
+    if (t.task) {
+      try { tasks.push({ id: t.task, title: titleOf(getEntity(t.task)), who: t.who }); } catch { /* deleted since */ }
+      continue;
+    }
     if (!t.keep || !t.text.trim()) continue;
     const made = createTask({ title: named(t.text.trim()), ...(t.due ? { due: t.due } : {}), ...(t.project ? { projects: [t.project] } : {}),
       ...(eventId ? { description: `From ${link(eventTitle, eventId)}.` } : {}) });
-    tasks.push({ id: made.id, title: titleOf(made) });
+    tasks.push({ id: made.id, title: titleOf(made), who: t.who });
   }
-  // The daily note.
-  const head = `### ${eventId ? link(`@${eventTitle}`, eventId) : eventTitle} · ${clock(d.from)}–${clock(d.to)}`;
-  const withWhom = people.length ? `With ${people.map((p) => link(`@${personName(p)}`, p)).join(", ")}. ` : "";
-  const parts = [head, `${withWhom}*From AI listening, reviewed.*`];
-  if (d.summary.trim()) parts.push(named(d.summary.trim()));
-  if (d.outcome.trim()) parts.push(`**Where it stands:** ${named(d.outcome.trim())}`);
-  if (d.decisions.length) parts.push(`**Decided**\n${d.decisions.map((x) => `- ${named(x)}`).join("\n")}`);
-  if (tasks.length) parts.push(`**To do**\n${tasks.map((t) => `- ${link(t.title, t.id)}`).join("\n")}`);
-  const home = homeId();
-  const path = `Daily/${day}`;
-  let before = "";
-  try { before = readPage(home, path).replace(/\s+$/, ""); } catch { /* no page yet */ }
-  writePage(home, path, `${before ? `${before}\n\n` : ""}${parts.join("\n\n")}\n`);
+  const parts = d.parts ?? [{ from: d.from, to: d.to }];
+  const keepId = earlier?.id ?? newId("met");
+  const section = sectionText(keepId, { title: d.title, eventId, eventTitle, parts, people, summary: named(d.summary), outcome: named(d.outcome),
+    decisions: d.decisions.map(named), tasks });
+  const text = readDay(day).replace(/\s+$/, "");
+  const at = earlier ? sectionAt(text, earlier.id) : null;
+  writePage(homeId(), dayPath(day), `${at ? text.slice(0, at.start) + section + text.slice(at.end) : `${text ? `${text}\n\n` : ""}${section}`}\n`);
+  // Remembered, to be continued after a break.
+  const kept: Approved = { id: keepId, day, approved: Date.now(), from: d.from, to: d.to, parts, title: d.title, event: eventId, eventTitle,
+    summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
+  put(approvedFile(keepId), APPROVED(), kept);
   rmSync(file(id), { force: true });
-  return { ok: true, day, event: eventId || null, tasks: tasks.length, people: people.length };
+  return { ok: true, day, event: eventId || null, tasks: tasks.length, people: people.length, meeting: keepId };
 }
 
 /** For the review's pickers: people and projects. */

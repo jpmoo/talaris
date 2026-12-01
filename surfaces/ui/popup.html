@@ -20,7 +20,7 @@ html, body { height: 100%; }
 .panel.menu { background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent) !important; }
 body[data-popup="power"] #power, body[data-popup="volume"] #volume,
 body[data-popup="network"] #network, body[data-popup="bluetooth"] #bluetooth,
-body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[data-popup="battery"] #battery, body[data-popup="projects"] #projects, body[data-popup="notifications"] #notifications, body[data-popup="clipboard"] #clipboard, body[data-popup="weather"] #weather, body[data-popup="display"] #display { display: flex; }
+body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[data-popup="battery"] #battery, body[data-popup="projects"] #projects, body[data-popup="notifications"] #notifications, body[data-popup="clipboard"] #clipboard, body[data-popup="weather"] #weather, body[data-popup="display"] #display, body[data-popup="listen"] #listen { display: flex; }
 .menu .hint { align-items: center; }
 
 /* Wi-Fi and Bluetooth: a list that scrolls, things you can do under it. */
@@ -196,6 +196,11 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 .timer .t-btn { flex: none; }
 #timers + .hint { margin-top: 6px; }
 #vol-n { width: 30px; text-align: right; font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Listening's menu (listen.py): stop, or discard, or say this continues an earlier meeting. */
+#listen-recent .menu-item { justify-content: flex-start; gap: 8px; }
+#listen-recent .menu-item .tick { width: 14px; flex: none; color: var(--accent-text); }
+#listen-recent .menu-item small { color: var(--muted); margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#listen-recent .menu-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 </style>
 <link rel="stylesheet" href="kit.css">
 </head>
@@ -224,6 +229,15 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
   <button class="menu-item" data-verb="logout" data-icon="logout" data-ask="Log out?">Log out</button>
   <button class="menu-item" data-verb="restart" data-icon="refresh" data-ask="Restart?">Restart</button>
   <button class="menu-item" data-verb="shutdown" data-icon="power" data-ask="Shut down?">Shut down</button>
+</div>
+<div class="panel menu" id="listen">
+  <div class="hint"><span>Listening</span></div>
+  <button class="menu-item" data-listen="stop">Stop and review</button>
+  <button class="menu-item" data-listen="restart" data-ask="Discard what was heard and start again?">Discard and start over</button>
+  <button class="menu-item" data-listen="discard" data-ask="Discard what was heard and stop?">Discard and stop</button>
+  <div class="menu-sep"></div>
+  <div class="hint"><span>Continues an earlier meeting</span></div>
+  <div id="listen-recent"></div>
 </div>
 <div class="panel menu" id="projects">
   <div id="talaris-panels" hidden>

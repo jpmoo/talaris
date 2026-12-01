@@ -1981,6 +1981,16 @@ noise, and each stretch, as it ends, goes to Morgan (heymorgan's `hear`, protoco
 voiceprint. The laptop does the listening and the gating; the hearing and the distilling are done where Morgan's
 speech and model are (home-ai), so nothing goes to any outside service.
 
+**While it is on, the pill is a menu**: *Stop and review*; *Discard and start over*; *Discard and stop* — what was
+heard so far let go, never sent on; and *Continues an earlier meeting*, the recent ones listed, for a meeting picked
+up after a break. A continuation has none of the earlier part's words (they were never kept), so what carries over
+is what it came to: its draft is the start the new words are distilled onto (`distill`'s `before`), and its
+voiceprints know the voices coming back, which keep their names. An earlier part still a draft simply grows. One
+already approved is remembered for three days — what its section says, its tasks, its voices — so that it can be:
+the continuation is a draft again, and the approved section in the daily note says the rest waits for review.
+Approved, it rewrites that section in place (found by markers round it, which Notes does not show); the tasks made
+the first time are kept as they are, and only the new ones made. Discarded, the section is as it was.
+
 **Stopped**, alike voiceprints on the same sound are taken as one speaker, and the words and speakers go to the core
 (listen.ts), which:
 - matches each voice against the voiceprints on people's cards (`talaris:voice`), taking a close match, offering a

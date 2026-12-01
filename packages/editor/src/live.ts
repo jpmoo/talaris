@@ -188,6 +188,13 @@ export function liveSpecs(state: EditorState, from = 0, to = state.doc.length): 
         return false;
       }
 
+      // Talaris's own markers round a section listening wrote (the core's listen.ts), which let it find that section
+      // again: not the writer's words, so not shown — unless the cursor is on one.
+      if ((name === "CommentBlock" || name === "HTMLBlock") && /^<!-- \/?talaris:listening[^>]*-->\s*$/.test(state.doc.sliceString(node.from, node.to))) {
+        if (!lineActive(node.from)) specs.push({ kind: "hide", from: node.from, to: node.to });
+        return false;
+      }
+
       if (name === "HorizontalRule") {
         if (!lineActive(node.from)) specs.push({ kind: "rule", from: node.from, to: node.to });
         return;

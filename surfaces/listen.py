@@ -167,6 +167,8 @@ class Listener(QObject):
         self._said: list[dict] = []
         self._lock = threading.Lock()
         self._sink = ""
+        #: The earlier meeting this continues after a break (a draft's id, or an approved meeting's), or "".
+        self.continues = ""
         self._follow = QTimer(self)
         self._follow.setInterval(5000)
         self._follow.timeout.connect(self._follow_sink)
@@ -182,6 +184,7 @@ class Listener(QObject):
             return
         self.up, self.began = True, time.time()
         self._said = []
+        self.continues = ""
         self._pool = ThreadPoolExecutor(max_workers=3)
         mic = _morgan_mic() or _node("@DEFAULT_AUDIO_SOURCE@")
         self._sink = _node("@DEFAULT_AUDIO_SINK@")
@@ -206,6 +209,30 @@ class Listener(QObject):
         self.changed.emit()
         threading.Thread(target=self._finish, daemon=True).start()
 
+    def cancel(self, restart: bool = False) -> None:
+        """Everything heard so far let go, unsent and unkept; and stopped, or started again afresh."""
+        if not self.up:
+            return
+        self.up = False
+        self._follow.stop()
+        for ear in self._ears:
+            ear.stop()
+        self._ears = []
+        if self._pool:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+            self._pool = None
+        with self._lock:
+            self._said = []
+        log("listen: discarded" + (", and started again" if restart else ""))
+        self.changed.emit()
+        if restart:
+            QTimer.singleShot(300, self.start)
+
+    def menu(self) -> dict:
+        """For the pill's menu: which earlier meeting this continues, and the recent ones it could."""
+        got, why = ask_json("GET", "/listenings/recent", None, timeout=5)
+        return {"continues": self.continues, "recent": [] if why or not isinstance(got, list) else got[:6]}
+
     def _follow_sink(self) -> None:
         """Headphones plugged in or out, Bluetooth come or gone: the call heard where it now plays."""
         now = _node("@DEFAULT_AUDIO_SINK@")
@@ -229,6 +256,7 @@ class Listener(QObject):
             self._pool.submit(self._hear, channel, began, len(pcm) / 2 / RATE, pcm)
 
     def _hear(self, channel: str, began: float, seconds: float, pcm: bytes) -> None:
+        pool = self._pool
         line = "hear " + json.dumps({"pcm": base64.b64encode(pcm).decode()})
         del pcm
         try:
@@ -239,6 +267,9 @@ class Listener(QObject):
         if not got.get("ok") or NOT_WORDS.match(text):
             return
         with self._lock:
+            # Discarded meanwhile (or started again): this belongs to nothing now.
+            if pool is not self._pool and not self.busy:
+                return
             self._said.append({"t": began, "channel": channel, "seconds": seconds, "text": text, "vector": got.get("vector")})
 
     # ------------------------------------------------------------ stopped
@@ -256,7 +287,8 @@ class Listener(QObject):
             lines, speakers = self._speakers(said)
             del said
             got, why = ask_json("POST", "/listenings", json.dumps({"from": int(self.began * 1000), "to": int(time.time() * 1000),
-                                                               "lines": lines, "speakers": speakers}), timeout=30)
+                                                               "lines": lines, "speakers": speakers,
+                                                               **({"continues": self.continues} if self.continues else {})}), timeout=30)
             self.done.emit(json.dumps({"error": why} if why else got))
         except Exception as error:  # noqa: BLE001 — whatever went wrong, said, and listening let go
             self.done.emit(json.dumps({"error": str(error)}))

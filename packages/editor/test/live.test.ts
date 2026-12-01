@@ -141,3 +141,11 @@ test("a heading, a list item or a quote colored keeps what it is: only its words
   assert.equal(colored("# not the start", "#e11d48", false), '<span style="color:#e11d48"># not the start</span>', "words mid-line are only words");
   assert.equal(colored('## <span style="color:#e11d48">Title</span>', null), "## Title", "and plain again");
 });
+
+test("listening's markers round its section are hidden, other HTML comments are not", () => {
+  const away = at("Notes|\n\n<!-- talaris:listening met_ab12 -->\n\n### Budget\n\nSaid things.\n\n<!-- /talaris:listening -->\n\n<!-- mine -->\n");
+  const gone = hidden(away, liveSpecs(away));
+  assert.ok(gone.includes("<!-- talaris:listening met_ab12 -->"));
+  assert.ok(gone.includes("<!-- /talaris:listening -->"));
+  assert.ok(!gone.includes("<!-- mine -->"));
+});

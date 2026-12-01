@@ -781,6 +781,7 @@ route("PUT", "/calendar/view", async (req) => publishView(await json<Parameters<
 route("POST", "/listenings", async (req) => listening.takeHeard(await json<listening.Heard>(req)));
 route("GET", "/listenings", (_r, _p, q) => listening.listListenings(q.get("day") || undefined));
 route("GET", "/listenings/choices", () => listening.listeningChoices());
+route("GET", "/listenings/recent", () => listening.recentListenings());
 route("GET", "/listenings/:id", (_r, [id]) => listening.getListening(id!));
 route("PATCH", "/listenings/:id", async (req, [id]) => listening.editListening(id!, await json<Parameters<typeof listening.editListening>[1]>(req)));
 route("POST", "/listenings/:id/approve", (_r, [id]) => listening.approveListening(id!));

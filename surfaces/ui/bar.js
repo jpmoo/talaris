@@ -325,11 +325,16 @@ function drawListening() {
   };
   clearInterval(listenTick);
   listenTick = null;
-  if (l.up) { show(); listenTick = setInterval(show, 1000); b.title = "Listening — press to stop. Nothing is recorded."; }
+  b.classList.toggle("continues", !!(l.up && l.continues));
+  if (l.up) { show(); listenTick = setInterval(show, 1000); b.title = l.continues ? "Listening, continuing an earlier meeting — press for stop, discard or continue" : "Listening — press for stop, discard or continue. Nothing is recorded."; }
   else if (l.busy) { b.textContent = "Distilling…"; b.title = "What was heard is being distilled into a draft for your review"; }
   else if (l.waiting) { b.textContent = `${l.waiting} to review`; b.title = "Drafts from listening, unreviewed — press to review"; }
 }
-$("listening").addEventListener("click", () => bridge && bridge.listen());
+$("listening").addEventListener("click", (e) => {
+  if (!bridge) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  bridge.listen(r.left + r.width / 2);
+});
 $("review").innerHTML = Icons.review();
 $("review").addEventListener("click", () => bridge && bridge.openPanel("review"));
 $("canvas").addEventListener("click", () => bridge && bridge.openPanel("canvas"));
