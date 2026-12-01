@@ -8,7 +8,7 @@ In the carousel a window takes the keys by a click (surfaces.py, follow_mouse 0)
 it to the window as well, so a press on a side window to bring it over also pressed whatever was under the pointer in
 it: a button, a link, a message. So each side that shows a window has a strip over it here, a layer surface on the
 top level (over the windows, under every panel, and clear of the bar and the dock, whose space it keeps out of):
-transparent, ignoring the pointer passing over, and a press on it slides the carousel one window that way
+transparent, ignoring the pointer passing over, and a click on it (on letting go) slides the carousel one window that way
 (tiling.slide). The window comes to the middle untouched; once there, it is pressed as any window is.
 
 Placed again a moment after anything moves: a window focused, opened or closed, a workspace gone to. None in Tiles,
@@ -46,8 +46,16 @@ class _Strip(QWidget):
         p.fillRect(self.rect(), QColor(0, 0, 0, 1))
 
     def mousePressEvent(self, e) -> None:  # noqa: N802 — Qt's name
+        # Taken, so nothing below has it; the slide is on letting go, as a button's press is.
         e.accept()
-        self.slide(self.way)
+        self._pressed = e.button() == Qt.MouseButton.LeftButton
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 — Qt's name
+        e.accept()
+        # Let go over the strip it was pressed on: brought over. Dragged off first: nothing, as a button does.
+        if getattr(self, "_pressed", False) and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.slide(self.way)
+        self._pressed = False
 
     def place(self, width: int) -> None:
         if width == self.width_now:
