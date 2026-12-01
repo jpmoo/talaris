@@ -42,9 +42,9 @@ class ReviewBridge(Bridge):
 
     @Slot(str)
     def openList(self, list_id: str) -> None:  # noqa: N802 — called from the page by this name
-        """A step's collection, in the Library (filespanel.js, `l:` keys), where a collection of any kind is shown."""
+        """A step's collection, in Tasks, where every collection is and is drawn as itself (a matrix as a matrix)."""
         self.owner.file_away()
-        self.owner.desktop.files_panel.open_on(f"l:{list_id}")
+        self.owner.desktop.show_list(list_id)
 
 
 class Review(Overlay):

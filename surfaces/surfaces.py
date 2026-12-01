@@ -1326,6 +1326,10 @@ class Desktop(QObject):
         """A task, open in Tasks' editor."""
         self._ask_page(self.tasks, f"window.Tasks && Tasks.openTask({json.dumps(entity)})")
 
+    def show_list(self, list_id: str) -> None:
+        """A collection, open in Tasks, where every collection is — a matrix or a table drawn as itself."""
+        self._ask_page(self.tasks, f"window.Tasks && Tasks.openList({json.dumps(list_id)})")
+
     def show_event(self, calendar: str, uid: str, start: str) -> None:
         """An event, open in the calendar: its day, and its editor."""
         self._ask_page(self.calendar, f"window.Calendar && Calendar.show({json.dumps({'calendar': calendar, 'uid': uid, 'start': start})})")

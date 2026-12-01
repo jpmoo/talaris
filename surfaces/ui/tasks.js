@@ -1138,8 +1138,14 @@
 
   // What the other two parts may call (TASKS-CONTRACT.md). The type and the
   // projects are read as they are now, not as they were when first asked.
+  /** A collection shown, asked from outside (the weekly review's step): once the lists are read, if it is one of them. */
+  async function openList(id) {
+    if (!lists.some((l) => l.id === id)) await refresh();
+    if (lists.some((l) => l.id === id)) showThing("list", id);
+  }
+
   window.Tasks = {
-    api, status, openTask, update, setStatus, refresh, newTask,
+    api, status, openTask, openList, update, setStatus, refresh, newTask,
     get taskType() { return type; },
     get projects() { return projects; },
   };
