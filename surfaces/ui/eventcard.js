@@ -149,7 +149,7 @@ window.EventCard = (() => {
     const openUrl = (u) => bridge && bridge.openUrl && bridge.openUrl(u);
     const whereLinks = el("div", { class: "ev-links" });
     const drawLinks = () => whereLinks.replaceChildren(...Kit.links(where.value).map((u) =>
-      el("button", { class: "t-btn small", title: u, onclick: (ev) => { ev.stopPropagation(); openUrl(u); } }, Kit.linkName(u))));
+      el("button", { class: "t-btn small", title: u, "data-url": u, onclick: (ev) => { ev.stopPropagation(); openUrl(u); } }, Kit.linkName(u))));
     where.addEventListener("input", drawLinks);
     drawLinks();
     const whereShown = editing.readOnly

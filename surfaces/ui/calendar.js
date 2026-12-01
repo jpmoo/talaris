@@ -852,7 +852,11 @@ Surface.connect({ onState }).then((b) => {
   if (b.weather) { b.weather.connect(gotWeather); readWeather(); }
   // Listen: on or off from here, as from the launcher; the button says which.
   const listenBtn = document.getElementById("listen");
-  const listening = (on) => { listenBtn.classList.toggle("on", on); listenBtn.textContent = on ? "Stop listening" : "Listen"; };
+  const listening = (on) => {
+    listenBtn.classList.toggle("on", on);
+    listenBtn.title = on ? "Stop listening (Super+Alt+L)" : "Listen to a meeting (Super+Alt+L): a summary, decisions and todos, for your review; nothing recorded";
+  };
+  listenBtn.innerHTML = Icons.mic(false);
   if (b.listen) {
     listenBtn.addEventListener("click", () => b.listen());
     b.listening.connect(listening);

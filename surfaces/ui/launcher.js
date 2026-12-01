@@ -451,6 +451,12 @@ function hintFor(x) {
 }
 
 $("show-windows").innerHTML = Icons.windows();
+// The microphone beside the box: listening to a meeting, on or off (as Super+Alt+L); the launcher put away after.
+$("listen").innerHTML = Icons.mic(false);
+$("listen").addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (bridge) bridge.act(JSON.stringify({ kind: "verb", name: "listen" }), (error) => { if (error) say(error, true); });
+});
 // The button beside the box: to Open windows, and back.
 $("show-windows").addEventListener("click", (e) => { e.stopPropagation(); showWindows(!viewing); $("q").focus(); });
 
@@ -649,6 +655,8 @@ function onState(s) {
   viewing = null;
   only = "";
   $("show-windows").classList.remove("on");
+  $("listen").classList.toggle("on", !!s.listening);
+  $("listen").title = s.listening ? "Stop listening (Super+Alt+L)" : "Listen to a meeting (Super+Alt+L)";
   $("hint").textContent = HINT;
   tagCache = new Map();
   at = 0;

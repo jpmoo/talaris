@@ -163,7 +163,7 @@ class _Ear:
 
 
 class Listener(QObject):
-    """Listening: started and stopped by you only (the launcher, the bar's dot, the calendar's Listen; or `talaris-surfaces --listen`)."""
+    """Listening: started and stopped by you only (the launcher, the bar's dot, the calendar's Listen, Super+Alt+L)."""
 
     #: Up, or not; and how long it has been, for the bar.
     changed = Signal()

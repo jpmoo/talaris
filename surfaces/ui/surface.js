@@ -86,10 +86,27 @@ const Surface = (() => {
    * its address copied. A link is an <a> to http(s), or anything carrying one in `data-url` (a link in the editor).
    */
   function browserMenu(bridge) {
+    const WEB = /\bhttps?:\/\/[^\s<>"')\]]+/gi;
+    const trim = (u) => u.replace(/[.,;:!?]+$/, "");
+    // An address in plain words, under the pointer: a link typed bare, that nothing made a link of.
+    const underPointer = (x, y) => {
+      const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+      const node = r && r.startContainer;
+      if (!node || node.nodeType !== 3) return "";
+      for (const m of node.textContent.matchAll(WEB)) if (r.startOffset >= m.index && r.startOffset <= m.index + m[0].length) return trim(m[0]);
+      return "";
+    };
+    // A box to type in holding one address (a place's meeting link): that one.
+    const inBox = (t) => {
+      if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName) || t.type === "password") return "";
+      const all = [...String(t.value || "").matchAll(WEB)].map((m) => trim(m[0]));
+      return all.length === 1 ? all[0] : "";
+    };
     addEventListener("contextmenu", (e) => {
+      if (!window.Kit || !Kit.menu) return;
       const on = e.target && e.target.closest ? e.target.closest('a[href^="http://"], a[href^="https://"], [data-url^="http://"], [data-url^="https://"]') : null;
-      if (!on || !window.Kit || !Kit.menu) return;
-      const url = on.getAttribute("data-url") || on.getAttribute("href");
+      const url = on ? on.getAttribute("data-url") || on.getAttribute("href") : inBox(e.target) || underPointer(e.clientX, e.clientY);
+      if (!url) return;
       e.preventDefault();
       e.stopPropagation();
       bridge.browsers((text) => {

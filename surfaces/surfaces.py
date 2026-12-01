@@ -148,6 +148,8 @@ CLIP_KEYS = "SUPER, V"
 DISPLAY_KEYS = "SUPER SHIFT, D"
 PANEL_KEYS = (("tasks", "SUPER SHIFT, T", "Tasks"), ("people", "SUPER SHIFT, P", "People"), ("files", "SUPER SHIFT, L", "The Library"),
               ("calendar", "SUPER SHIFT, K", "The calendar"), ("review", "SUPER SHIFT, R", "The weekly review"))
+#: Listening to a meeting, on or off.
+LISTEN_KEYS = "SUPER ALT, L"
 #: What Super+Alt was once bound to — the project jump, its letters, the old way
 #: to put everything away — unbound at start, so a crash's leftovers do not stay.
 RETIRED = (*(f"SUPER ALT, {chr(c)}" for c in range(ord("A"), ord("Z") + 1)),
@@ -853,6 +855,8 @@ class Desktop(QObject):
             hypr.bind("SUPER SHIFT, M", f"{LAUNCHER} --morgan")
         else:
             hypr.unbind("SUPER SHIFT, M")
+        # Listening to a meeting, on or off: after the retired Super+Alt keys are let go of, of which this is one.
+        hypr.bind(LISTEN_KEYS, f"{LAUNCHER} --listen")
         hypr.bind("SUPER SHIFT, N", f"{LAUNCHER} --new")
         hypr.bind("SUPER SHIFT, G", f"{LAUNCHER} --glance")
         hypr.bind(DISPLAY_KEYS, f"{LAUNCHER} --display")

@@ -164,8 +164,12 @@ body { position: relative; }
 #resync svg { width: 12px; height: 12px; }
 #listen[hidden] { display: none; }
 /* Listening on: said in the danger color, with a dot, as the bar's is. */
-#listen.on { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
-#listen.on::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); margin-right: 6px; vertical-align: 1px; }
+/* Listening on: the microphone in the danger color, its dot pulsing, as the bar's is. */
+#listen { position: relative; }
+#listen.on { color: var(--danger); }
+#listen.on::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); animation: listen-pulse 1.6s ease-in-out infinite; }
+@keyframes listen-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #listen.on::after { animation: none; } }
 #resync.turning svg { animation: resync-turn 0.9s linear infinite; }
 @keyframes resync-turn { to { transform: rotate(360deg); } }
 </style>
@@ -183,7 +187,7 @@ body { position: relative; }
   <span class="seg" id="mode"></span>
   <span id="msg"></span>
   <span class="spacer"></span>
-  <button class="t-btn" id="listen" title="Listen to a meeting: a summary, decisions and todos, for your review; nothing recorded">Listen</button>
+  <button class="icon-btn" id="listen" title="Listen to a meeting (Super+Alt+L): a summary, decisions and todos, for your review; nothing recorded"></button>
   <button class="icon-btn" id="resync" title="Sync again: accounts and feeds"></button>
   <button class="t-btn primary" id="new">New event</button>
   <button class="icon-btn" id="grow"></button>

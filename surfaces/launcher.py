@@ -279,7 +279,8 @@ class Launcher(Overlay):
         self.searches.setMaxThreadCount(1)
 
     def describe(self) -> dict:
-        return {**super().describe(), "mode": self.mode, "project": self.desktop.project}
+        listener = getattr(self.desktop, "listener", None)
+        return {**super().describe(), "mode": self.mode, "project": self.desktop.project, "listening": bool(listener and listener.up)}
 
     def open(self, mode: str = "") -> None:
         self.mode = mode
