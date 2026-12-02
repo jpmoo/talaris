@@ -239,6 +239,9 @@ class Files(QWebEngineUrlSchemeHandler):
             return
         with open(full, "rb") as f:
             data = f.read()
+        # Read again each time a page loads it. Every page shares one process (--process-per-site), which otherwise hands
+        # a new page the script another page already has: a window reopened after a change still ran the old one.
+        job.setAdditionalResponseHeaders({QByteArray(b"Cache-Control"): [QByteArray(b"no-store")]})
         self._reply(job, data, mimetypes.guess_type(full)[0] or "application/octet-stream")
 
     @staticmethod
