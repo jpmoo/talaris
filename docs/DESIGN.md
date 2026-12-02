@@ -2007,7 +2007,15 @@ minute for half an hour, or at Try again in the review; after a restart of the c
 (listen.ts), which:
 - matches each voice against the voiceprints on people's cards (`talaris:voice`), taking a close match, offering a
   likely one, and taking the most-heard voice on your microphone as you;
-- finds the meeting on the calendar: the events overlapping the time, the closest first;
+- finds the meeting on the calendar (meeting-about.ts): the meetings overlapping the time, the one it covers most first.
+  One meeting is often several events — Talaris's own copy, an account's, a feed's still at the time before it was
+  moved — and they are taken as one, by UID or by title, led by Talaris's, then the account's. The review says each
+  one's time and where it is from, the other copies' too;
+- gathers what is known of that meeting: your notes and files on Talaris's copy and the notes tied to it, the
+  invitation's words, who called it and who was invited, by their cards' names. Morgan is told it as what was planned
+  (`distill`'s `about`, protocol 1.17), for names spelled right and the summary by subject: the agenda's items in its
+  words and order, then what it did not name, then the items nothing was heard of. The review says what was used; another
+  event chosen there, the words can be read again with its details. The voices' menus list who was invited first;
 - has Morgan distill the words (`distill`): a project only if the meeting plainly concerned one, a due date only if
   one was said — never a guess;
 - and keeps the draft, sealed, on this machine only, never synced.

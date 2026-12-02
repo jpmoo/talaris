@@ -21,7 +21,7 @@ import { DATA_DIR } from "./vault.js";
 import { machine, write as writeRecord, type Rec } from "./records.js";
 import { getBlob, putBlob } from "./sync-files.js";
 
-export interface ViewCalendar { id: string; name: string; color?: string; account?: string; writable?: boolean; feed?: boolean }
+export interface ViewCalendar { id: string; name: string; color?: string; account?: string; email?: string; writable?: boolean; feed?: boolean }
 export interface ViewEvent { calendar: string; uid: string; rid?: string; title: string; start: number; end: number; allDay?: boolean; [k: string]: unknown }
 export interface View { by: string; at: string; from: number; to: number; calendars: ViewCalendar[]; items: ViewEvent[] }
 

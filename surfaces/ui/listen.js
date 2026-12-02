@@ -107,15 +107,25 @@
     parts.push(el("h3", {}, "Meeting"), title);
     // The calendar's events around it, or none — and then, if you like, one made.
     const pick = (i) => edit({ event: i });
+    // Each with its time and where it is from — and the same meeting's other copies, which may say another time.
+    const span = (c) => `${new Date(c.start).toDateString() === new Date(d.from).toDateString() ? "" : `${dayOf(c.start)}, `}${clock(c.start)}–${clock(c.end)}`;
     parts.push(el("h3", {}, "On the calendar"),
       ...d.candidates.map((c, i) => el("label", { class: "choice" }, el("input", { type: "radio", name: "ev", checked: d.event === i, onchange: () => pick(i) }),
-        el("span", {}, c.title), el("span", { class: "t" }, `${clock(c.start)}–${clock(c.end)}`))),
+        el("span", { class: "ev" }, el("span", {}, c.title),
+          el("span", { class: "t" }, `${span(c)}${c.source ? ` · ${c.source}` : ""}`),
+          ...(c.also || []).map((a) => el("span", { class: "t" }, `Also ${span(a)} · ${a.source}`))))),
       el("label", { class: "choice" }, el("input", { type: "radio", name: "ev", checked: d.event < 0, onchange: () => pick(-1) }),
         el("span", {}, d.candidates.length ? "None of these" : "Nothing on the calendar then")));
     if (d.event < 0) {
       parts.push(el("label", { class: "choice" }, el("input", { type: "checkbox", checked: d.makeEvent, onchange: (e) => edit({ makeEvent: e.target.checked }) }),
         el("span", {}, "Make an event on Talaris's calendar for it")));
     }
+    if (d.reread) {
+      parts.push(el("div", { class: "reread" }, el("button", { class: "t-btn small", onclick: (e) => {
+        if (!Kit.ask(e.currentTarget, { key: `reread:${d.id}`, ask: "Replace the summary, decisions and todos?" })) return;
+        saving.then(() => api("POST", `/listenings/${enc(d.id)}/reread`)).then((x) => { d = x; draw(); }).catch(failed);
+      } }, "Read again with this event's details")));
+    } else if (d.used && d.used.length && d.event >= 0) parts.push(el("p", { class: "hint" }, `Read with ${d.used.join(", ")}`));
     // Who each voice was.
     parts.push(el("h3", {}, "Voices"));
     // How many were in the room: one person's voice is often heard as several; told the count, they are gathered.
@@ -126,6 +136,12 @@
       parts.push(el("label", { class: "room" }, el("span", {}, "People in the room"), n,
         el("span", { class: "hint" }, d.room ? `${inRoom} voices, gathered from what was heard · empty for as heard` : `${inRoom} voices heard; say how many people there were`)));
     }
+    // Who was invited to it first, then everyone.
+    const known = new Map(choices.people.map((p) => [p.id, p]));
+    const named = (p) => ((known.get(p.id) || p).voice ? `${p.name} · voice known` : p.name);
+    const invited = ((d.candidates[d.event] || {}).people || []).filter((p) => p.id.startsWith("new:") || known.has(p.id)).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const invitedIds = new Set(invited.map((p) => p.id));
+    const others = choices.people.filter((p) => !invitedIds.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
     for (const s of d.speakers) {
       // Someone not in Talaris yet: named here, made a person when the meeting is approved.
       const isNew = (s.person || "").startsWith("new:");
@@ -141,7 +157,8 @@
         el("option", { value: "me" }, "You"),
         el("option", { value: "+new" }, "New person…"),
         ...(isNew ? [el("option", { value: s.person }, `${s.person.slice(4)} · new`)] : []),
-        ...choices.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => el("option", { value: p.id }, p.voice ? `${p.name} · voice known` : p.name)));
+        ...(invited.length ? [el("optgroup", { label: "Invited" }, ...invited.filter((p) => p.id !== s.person || !isNew).map((p) => el("option", { value: p.id }, p.id.startsWith("new:") ? `${p.name} · new` : named(p)))),
+          el("optgroup", { label: "Everyone" }, ...others.map((p) => el("option", { value: p.id }, named(p))))] : others.map((p) => el("option", { value: p.id }, named(p)))));
       sel.value = s.person || "";
       parts.push(el("div", { class: "voice" },
         el("span", { class: "lbl" }, s.label, el("small", {}, `${s.channel === "call" ? "on the call" : "in the room"} · ${Math.max(1, Math.round(s.seconds / 60))} min`)),
@@ -157,7 +174,7 @@
       t.addEventListener("change", () => edit({ [key]: t.value }));
       return [el("h3", {}, label), t];
     };
-    parts.push(...area("summary", "Summary", 5), ...area("outcome", "Where it stands", 2));
+    parts.push(...area("summary", "Summary", Math.min(22, Math.max(5, Math.ceil((d.summary || "").length / 95) + (d.summary || "").split("\n").length))), ...area("outcome", "Where it stands", 2));
     const dec = el("textarea", { rows: "3", placeholder: "One per line" });
     dec.value = d.decisions.join("\n");
     dec.addEventListener("change", () => edit({ decisions: dec.value.split("\n").map((x) => x.trim()).filter(Boolean) }));

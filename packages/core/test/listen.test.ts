@@ -30,6 +30,8 @@ const pages = await import("../src/pages.js");
 const threads = await import("../src/threads.js");
 
 const asked: string[] = [];
+/** The subjects the stand-in distills, set by a test (a Morgan of 1.17). */
+let subjects: Record<string, unknown> = {};
 /** What the stand-in answers `revise` with, set by a test. */
 let revised: Record<string, unknown> = {};
 const morgan: Server = createServer((c) => {
@@ -41,7 +43,7 @@ const morgan: Server = createServer((c) => {
     asked.push(line);
     if (line.startsWith("revise ")) { c.end(JSON.stringify({ ok: true, ...revised }) + "\n"); return; }
     const req = JSON.parse(line.slice(line.indexOf(" ") + 1)) as { projects: string[] };
-    c.end(JSON.stringify({ ok: true, summary: "Speaker 2 and You went over the budget.", outcome: "Open until the quotes come in.",
+    c.end(JSON.stringify({ ok: true, ...subjects, summary: "Speaker 2 and You went over the budget.", outcome: "Open until the quotes come in.",
       decisions: ["Keep Sora flat"], todos: [
         { text: "Send the Follett quote", who: "Speaker 2", project: req.projects.includes("Budget") ? "Budget" : "", due: "2026-12-04" },
         { text: "Look into something", who: "", project: "", due: "" }] }) + "\n");
@@ -315,4 +317,54 @@ test("told Morgan in review who was there and what to ignore: voices gathered an
   assert.equal(edited.todos[0]!.keep, false);
   listen.discardListening(d.id);
   assert.equal(existsSync(join(sandbox, "data", "listenings", "words", `${d.id}.sealed`)), false);
+});
+
+test("a meeting on the calendar: its copies taken as one, with times and sources; distilled knowing its agenda and who was invited", async () => {
+  const view = await import("../src/calendar-view.js");
+  const at = (h: number, m: number) => new Date(2026, 11, 2, h, m).getTime();
+  entities.createEntity({ role: "person", properties: { title: "Ponce, Tina", emails: ["tina@school.org"] } } as never);
+  const own = entities.createEntity({ role: "event", properties: { title: "Central Staff", allDay: false, start: "2026-12-02T08:45:00", end: "2026-12-02T10:30:00", notes: "Ask about the bus schedule" }, "talaris:calendar": "talaris" } as never);
+  view.publish({ from: at(0, 0), to: at(23, 0),
+    calendars: [{ id: "acc", name: "School", account: "me@school.org", email: "me@school.org" }, { id: "feed:1", name: "Outlook", account: "Feeds", feed: true }],
+    items: [
+      { calendar: "feed:1", uid: "X", title: "Central Staff", start: at(8, 15), end: at(10, 0), notes: "" },
+      { calendar: "feed:1", uid: "Y", title: "Central Staff", start: at(8, 15), end: at(10, 0), notes: "" },
+      { calendar: "acc", uid: "X", title: "8:45- Central Staff", start: at(8, 45), end: at(10, 30), location: "Room 1", organizer: "chuck@school.org",
+        notes: "Agenda:\nPT Council\nBudget\n\n________________\nMicrosoft Teams meeting\nJoin: https://teams.example/secret",
+        attendees: [{ email: "me@school.org", name: "Me", answer: "accepted" }, { email: "tina@school.org", name: "T. Ponce", answer: "waiting" }, { email: "new@school.org", name: "Cruz, Melissa", answer: "waiting" }] },
+      { calendar: "acc", uid: "Z", title: "Another thing", start: at(10, 0), end: at(11, 0), notes: "Not this" }] });
+  subjects = { topics: [{ title: "PT Council", said: "Central hosts in February." }, { title: "Buses", said: "Late." }], notReached: ["Budget"] };
+  const made = listen.takeHeard({ from: at(8, 40), to: at(9, 50), lines: [{ speaker: "Speaker 1", text: "PT council first." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 60, person: "", vector: unit([0.5, 0.5, 0, 1]) }] });
+  // One meeting, though it is four events; Talaris's copy leads, and the others are said with their times and sources.
+  assert.deepEqual(made.candidates.map((c) => c.title), ["Central Staff", "Another thing"]);
+  const c = made.candidates[0]!;
+  assert.equal(c.entity, own.id);
+  assert.equal(c.source, "Talaris");
+  assert.deepEqual(c.also!.map((a) => [a.source, new Date(a.start).getHours(), new Date(a.start).getMinutes()]), [["School (me@school.org)", 8, 45], ["Outlook (feed)", 8, 15]]);
+  assert.deepEqual(c.people!.map((p) => p.name), ["Tina Ponce", "Melissa Cruz"], "by their cards, as they are said; you left out");
+  const d = await settled(made.id);
+  const about = (JSON.parse(asked.at(-1)!.slice("distill ".length)) as { about: { text: string; invited: string[]; when: string; where: string } }).about;
+  assert.match(about.text, /own notes on it:\nAsk about the bus schedule/);
+  assert.match(about.text, /from School \(me@school\.org\):\nAgenda:\nPT Council\nBudget/);
+  assert.doesNotMatch(about.text, /teams\.example|Not this/, "no joining instructions, and no other meeting's");
+  assert.deepEqual(about.invited, ["Tina Ponce", "Melissa Cruz"]);
+  assert.equal(about.where, "Room 1");
+  assert.match(d.summary, /\n\n\*\*PT Council:\*\* Central hosts in February\.\n\n\*\*Buses:\*\* Late\.\n\n\*\*On the agenda, not heard:\*\* Budget$/);
+  assert.equal(d.reread, false);
+  // Taken to be none, then this again: nothing to read anew. Linked when approved, being Talaris's own.
+  assert.equal(listen.editListening(d.id, { event: -1 }).reread, false);
+  assert.equal(listen.editListening(d.id, { event: 0 }).reread, false);
+  assert.equal(listen.approveListening(d.id).event, own.id);
+  // Two meetings side by side: the other chosen can be read again with its own details.
+  const two = listen.takeHeard({ from: at(9, 55), to: at(10, 45), lines: [{ speaker: "Speaker 1", text: "The other thing." }], speakers: [] });
+  const t = await settled(two.id);
+  assert.equal(t.candidates.length, 2);
+  const other = t.candidates.findIndex((x) => x.title === "Central Staff");
+  assert.equal(listen.editListening(t.id, { event: other }).reread, true);
+  listen.rereadListening(t.id);
+  assert.equal((await settled(t.id)).reread, false);
+  assert.match(asked.at(-1)!, /bus schedule/);
+  listen.discardListening(t.id);
+  subjects = {};
 });
