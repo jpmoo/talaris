@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
+import threading
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 import hypr
 from core import get_json
@@ -38,19 +38,32 @@ def app_key(a: dict) -> str:
 
 
 class WebApps(QObject):
+    #: The plugins' windows as the core lists them, from the thread that asked.
+    _listed = Signal(object)
+
     def __init__(self, desktop, launcher: str) -> None:
         super().__init__(desktop)
         self.desktop = desktop
         self.launcher = launcher
         self.apps: dict[str, dict] = {}
         self.bound: dict[str, str] = {}  # keys -> app key
+        self._asking = False
+        self._listed.connect(self._took)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(60_000)
         QTimer.singleShot(3000, self.refresh)
 
     def refresh(self) -> None:
-        listed = get_json("/plugins/apps")
+        """Asked off the screen's thread: each minute, so a core busy or stuck would hold the whole desktop each time."""
+        if self._asking:
+            return
+        self._asking = True
+        threading.Thread(target=lambda: self._listed.emit(get_json("/plugins/apps", timeout=30)), daemon=True).start()
+
+    @Slot(object)
+    def _took(self, listed: object) -> None:
+        self._asking = False
         if not isinstance(listed, list):
             return
         apps = {app_key(a): a for a in listed}
@@ -110,7 +123,8 @@ class WebApps(QObject):
         """Its window brought here or gone to if it is open; else started."""
         a = self.apps.get(k)
         if not a:
-            self.refresh()
+            # Just enabled, say: asked for now, being called for by name.
+            self._took(get_json("/plugins/apps", timeout=3))
             a = self.apps.get(k)
         if not a:
             return
