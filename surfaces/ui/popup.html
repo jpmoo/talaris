@@ -232,9 +232,13 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 </div>
 <div class="panel menu" id="listen">
   <div class="hint"><span>Listening</span></div>
+  <button class="menu-item" data-listen="page">Notes and voices</button>
+  <button class="menu-item" data-listen="pause" id="listen-pause">Pause</button>
   <button class="menu-item" data-listen="stop">Stop and review</button>
+  <div class="menu-sep"></div>
   <button class="menu-item" data-listen="restart" data-ask="Discard what was heard and start again?">Discard and start over</button>
-  <button class="menu-item" data-listen="discard" data-ask="Discard what was heard and stop?">Discard and stop</button>
+  <button class="menu-item" data-listen="discard-keep" id="listen-keep" data-ask="Discard what was heard and keep your notes?">Discard, but keep my notes</button>
+  <button class="menu-item" data-listen="discard" id="listen-discard" data-ask="Discard what was heard and stop?">Discard and stop</button>
   <div class="menu-sep"></div>
   <div class="hint"><span>Continues an earlier meeting</span></div>
   <div id="listen-recent"></div>

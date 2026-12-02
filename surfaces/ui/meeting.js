@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+//
+// The meeting page (meeting.html; the core's live.ts): asked every few seconds how the meeting stands, and drawn again
+// where it changed. The notes are the editor's, saved a moment after each change; they go into the daily note as they
+// are when the meeting is approved.
+
+"use strict";
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = Kit.el;
+  let bridge = null;
+  let l = { up: false };       // the listener's: up, paused, busy, since (ms), held (s)
+  let m = null;                // the meeting, as the core last told it
+  const asked = Kit.core((id, method, path, body) => !!bridge && (bridge.core(id, method, path, body), true));
+  const api = (method, path, body) => asked.call(method, path, body);
+  const say = (text, error = false) => Kit.say($("msg"), text, error, 0);
+  const failed = (e) => say(e.message, true);
+  const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  // ---------------------------------------------------------------- the notes
+
+  let ed = null, edFor = "", saved = "", timer = 0, saving = Promise.resolve();
+  const editor = import("./editor.js");
+  async function openNotes() {
+    const id = m.id;
+    if (edFor === id) return;
+    edFor = id;
+    const mod = await editor;
+    if (edFor !== id || !m || m.id !== id) return;
+    if (ed) ed.destroy();
+    $("notes").replaceChildren();
+    saved = m.notes;
+    ed = mod.createEditor($("notes"), m.notes, { live: true, compact: true, outline: true, times: m.times || [], placeholder: "Notes",
+      mentions: TalarisMentions(api, null), onOpenUrl: (u) => bridge && bridge.openUrl && bridge.openUrl(u),
+      onChange: () => { clearTimeout(timer); timer = setTimeout(save, 500); drawAgenda(); } });
+    ed.focus();
+  }
+  function save() {
+    clearTimeout(timer);
+    if (!ed || ed.text === saved || !edFor) return saving;
+    const notes = ed.text, times = ed.times, id = edFor;
+    saving = saving.then(() => api("PATCH", "/live", { id, notes, times })).then(() => { saved = notes; if ($("msg").classList.contains("err")) say(""); })
+      // Not kept: said, and tried again.
+      .catch((e) => { failed(new Error(`Your notes are not saved yet: ${e.message}`)); timer = setTimeout(save, 4000); });
+    return saving;
+  }
+  window.talarisFlush = save;
+  window.talarisBusy = () => true;
+  for (const t of ["blur", "pagehide"]) addEventListener(t, save);
+  document.addEventListener("visibilitychange", save);
+
+  // ---------------------------------------------------------------- how it stands
+
+  let polling = 0, asking = false;
+  async function look() {
+    clearTimeout(polling);
+    if (asking) return;
+    asking = true;
+    try {
+      const got = await api("GET", "/live");
+      const was = m;
+      m = got.on ? got : null;
+      if (m) await openNotes();
+      else if (was) { await save(); edFor = ""; }
+      draw();
+    } catch (e) { failed(e); }
+    asking = false;
+    polling = setTimeout(look, l.up || !m ? 3000 : 15000);
+  }
+  const change = (patch) => api("PATCH", "/live", { id: m.id, ...patch }).then(look).catch(failed);
+
+  // Who may be chosen: whoever is here or was invited first, then everyone.
+  let everyone = [];
+  const readPeople = () => api("GET", "/listenings/choices").then((c) => { everyone = c.people.slice().sort((a, b) => a.name.localeCompare(b.name)); }).catch(() => {});
+  function pickPerson(at, chosen, { voice = false, current = "" } = {}) {
+    if (Kit.openedBy() === at) { Kit.popAway(); return; }
+    const spoken = new Set(m.voices.filter((v) => v.settled && v.person).map((v) => v.person));
+    const near = m.people.filter((p) => p.here !== false && (voice ? p.id === current || !spoken.has(p.id) : p.here !== true));
+    const ids = new Set(m.people.map((p) => p.id));
+    const item = (p) => ({ label: p.name, on: p.id === current, act: () => chosen(p.id) });
+    Kit.menu(at, [...near.map(item), ...(voice ? [{ label: "You", on: current === "me", act: () => chosen("me") }] : []),
+      { label: "Someone new…", act: () => newName(at, chosen) },
+      ...(voice ? [{ label: "Someone else", title: "No one to name", act: () => chosen("") }] : []), "sep",
+      ...(voice ? m.people.filter((p) => !near.includes(p)).map(item) : []), ...everyone.filter((p) => !ids.has(p.id)).map(item)]);
+  }
+  function newName(at, chosen) {
+    const input = el("input", { type: "text", placeholder: "Their name", spellcheck: "false" });
+    const go = () => { const v = input.value.trim(); Kit.popAway(); if (v) chosen(`new:${v}`); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+    Kit.pop(at, el("div", { class: "newname" }, input, el("button", { class: "t-btn primary", onclick: go }, "Add")));
+    input.focus();
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  /** Drawn only where it changed, and not under a menu open from it. */
+  const drawn = new Map();
+  function put(id, key, make) {
+    const k = JSON.stringify(key);
+    if (drawn.get(id) === k || (Kit.openedBy() && $(id).contains(Kit.openedBy()))) return;
+    drawn.set(id, k);
+    $(id).replaceChildren(...make());
+  }
+  // Heard and told a few seconds after it is said: "speaking now" is the last moments.
+  const NOW_MS = 12_000;
+  function drawVoices() {
+    const rows = m.voices.slice().sort((a, b) => a.n - b.n).map((v) => ({ ...v, now: l.up && !l.paused && Date.now() - v.last < NOW_MS,
+      mins: v.seconds < 60 ? `${Math.round(v.seconds / 10) * 10 || 10} s` : `${Math.round(v.seconds / 60)} min` }));
+    put("voices", rows.map((v) => [v.n, v.person, v.name, v.settled, v.now, v.mins, v.now ? 0 : clock(v.last), v.channel]), () => {
+      if (!rows.length) return [el("p", { class: "quiet" }, l.paused ? "Paused" : "No one yet")];
+      return rows.map((v) => {
+        const told = `${v.mins}${v.channel === "call" ? " · on the call" : ""}${v.now ? " · speaking now" : ` · last at ${clock(v.last)}`}`;
+        const set = (person) => change({ voice: { n: v.n, person } });
+        const cls = `voice${v.now ? " now" : ""}`;
+        if (v.settled) {
+          const row = el("div", { class: `${cls} known`, title: "Press if it is someone else", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true, current: v.person }) },
+            el("span", { class: "lamp" }), el("div", { class: "who" }, el("div", { class: "name" }, v.name || `Voice ${v.n}`), el("small", {}, told)));
+          return row;
+        }
+        const sure = v.person
+          ? [el("button", { class: "t-btn small", onclick: () => set(v.person) }, "Yes"), el("button", { class: "t-btn small", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true }) }, "No…")]
+          : [el("button", { class: "t-btn small", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true }) }, "Who?")];
+        return el("div", { class: `${cls} ask` }, el("span", { class: "lamp" }),
+          el("div", { class: "who" }, el("div", { class: "name" }, v.person ? (v.person === "me" ? "You?" : `${v.name}?`) : `Voice ${v.n}`), el("small", {}, told)), el("div", { class: "acts" }, ...sure));
+      });
+    });
+  }
+  function drawPeople() {
+    $("count").textContent = m.expected ? `${m.expected} with you` : "";
+    const list = m.people.filter((p) => p.name);
+    put("people", list, () => (list.length ? list.map((p) => el("button", { class: `person ${p.here === true ? "yes" : p.here === false ? "no" : "maybe"}`,
+      title: p.here === true ? "Here. Press if not" : p.here === false ? "Not here. Press if so" : "Invited. Press if here, again if not",
+      onclick: () => change({ here: { [p.id]: p.here !== true } }) },
+      el("span", { class: "tick" }, p.here === true ? "✓" : p.here === false ? "×" : "·"), el("span", { class: "nm" }, p.name)))
+      : [el("p", { class: "quiet" }, "No one invited")]));
+  }
+  // A line of the agenda, pressed: a heading in the notes for what comes next; gray once it is there.
+  function drawAgenda() {
+    if (!m) return;
+    const lines = m.agenda || [], text = ed ? ed.text : "";
+    $("agenda-part").hidden = !lines.length;
+    put("agenda", lines.map((x) => [x, text.includes(`## ${x}`)]), () => lines.map((x) => el("button", { class: `item${text.includes(`## ${x}`) ? " used" : ""}`,
+      title: "Make it a heading in your notes", onclick: () => { if (ed) ed.append(`## ${x}\n`); } }, x)));
+  }
+  function drawTitle() {
+    const c = m && m.event >= 0 ? m.candidates[m.event] : null;
+    $("title").textContent = m ? (c ? c.title : "Meeting") : "Meeting";
+    $("title").disabled = !m || !m.candidates.length;
+    $("title").title = m && m.candidates.length ? `${c ? `${clock(c.start)}–${clock(c.end)} · ${c.source}. ` : ""}Press to choose another` : "";
+  }
+  $("title").addEventListener("click", (e) => {
+    if (Kit.openedBy() === e.currentTarget) { Kit.popAway(); return; }
+    Kit.menu(e.currentTarget, [...m.candidates.map((c, i) => ({ label: c.title, sub: `${clock(c.start)}–${clock(c.end)} · ${c.source}`, on: i === m.event, act: () => change({ event: i }) })),
+      "sep", { label: "None of these", on: m.event < 0, act: () => change({ event: -1 }) }]);
+  });
+  function drawClock() {
+    const s = Math.max(0, Math.floor((Date.now() - l.since) / 1000)), two = (n) => String(n).padStart(2, "0");
+    $("clock").classList.toggle("on", l.up && !l.paused);
+    $("clock").hidden = !l.up;
+    $("clock").textContent = !l.up ? "" : `${l.paused ? "Paused" : s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`}${l.held ? ` · holding ${Math.max(1, Math.round(l.held / 60))} min for Morgan` : ""}`;
+  }
+  setInterval(() => { drawClock(); if (m) drawVoices(); }, 1000);
+  function draw() {
+    drawClock();
+    drawTitle();
+    $("main").hidden = !m;
+    $("off").hidden = !!m;
+    $("why").textContent = l.busy ? "Stopped. The draft is being made" : l.up ? "Beginning…" : "No meeting is being listened to";
+    $("start").hidden = l.up || l.busy;
+    $("pause").hidden = $("stop").hidden = !l.up;
+    $("pause").textContent = l.paused ? "Go on" : "Pause";
+    if (!m) return;
+    drawVoices();
+    drawPeople();
+    drawAgenda();
+  }
+
+  $("add").innerHTML = Icons.plus();
+  $("add").addEventListener("click", (e) => pickPerson(e.currentTarget, (id) => change({ here: { [id]: true } })));
+  $("pause").addEventListener("click", () => bridge && bridge.listen(l.paused ? "on" : "pause"));
+  $("stop").addEventListener("click", () => save().then(() => bridge && bridge.listen("stop")));
+  $("start").addEventListener("click", () => bridge && bridge.listen("start"));
+  $("close").innerHTML = Icons.close();
+  $("close").addEventListener("click", () => save().then(() => bridge && bridge.closeWindow()));
+
+  Surface.connect({ onState: (s) => { l = s.listening || l; draw(); if (bridge) look(); } }).then((b) => {
+    bridge = b;
+    b.coreReply.connect((text) => asked.reply(JSON.parse(text)));
+    readPeople();
+    look();
+  });
+})();

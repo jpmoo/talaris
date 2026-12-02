@@ -1,0 +1,100 @@
+<!doctype html>
+<!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (c) 2026 Jeff Moore
+
+The meeting page (meeting_panel.py; the core's live.ts), a window beside a meeting while it is listened to: your notes
+on the left, each line with the time it was begun; down the side, whose voice is whose, who is there, and the agenda.
+None of what was said is ever here: a voice is told by how long and when it spoke.
+-->
+<html data-window="1">
+<head>
+<meta charset="utf-8">
+<title>Talaris meeting</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="controls.css">
+<style>
+html, body { height: 100%; margin: 0; }
+html { background: var(--surface); }
+body { display: flex; flex-direction: column; color: var(--text); overflow: hidden; }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex: none; }
+#title { font-size: var(--t-xl); font-weight: 500; letter-spacing: .3px; border: 0 !important; background: none !important; color: var(--text) !important; padding: 2px 4px !important;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border-radius: var(--radius-row) !important; }
+#title:enabled { cursor: pointer; }
+#title:enabled:hover { background: var(--accent-hover) !important; }
+#clock { color: var(--muted); font-size: var(--t-md); font-variant-numeric: tabular-nums; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; flex: none; }
+#clock::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+#clock.on::before { background: var(--danger); }
+header .spacer { flex: 1; }
+#msg { font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#msg.err { color: var(--danger); }
+header button { flex: none; }
+[hidden] { display: none !important; }
+#off { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted); font-size: var(--t-md); }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 32%, 330px); }
+#notes { min-width: 0; min-height: 0; overflow: hidden; padding: 14px 18px 0 6px; }
+#notes .cm-editor { height: 100%; }
+#notes .cm-content { padding-bottom: 40vh; }
+.cm-in-1 { --in: 1; } .cm-in-2 { --in: 2; } .cm-in-3 { --in: 3; } .cm-in-4 { --in: 4; } .cm-in-5 { --in: 5; }
+#notes .cm-editor :is(.cm-in-1, .cm-in-2, .cm-in-3, .cm-in-4, .cm-in-5) { margin-left: calc(var(--in) * 16px); }
+aside { border-left: 1px solid var(--line); overflow-y: auto; overflow-x: hidden; padding: 4px 14px 20px; min-width: 0; }
+@media (max-width: 620px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 42%); }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+}
+h3 { font-size: var(--t-xs); letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 18px 0 6px; display: flex; align-items: center; gap: 6px; }
+h3 .n { letter-spacing: 0; text-transform: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+h3 .icon-btn { margin: -4px 0; }
+.voice { display: flex; align-items: center; gap: 9px; padding: 6px 8px; font-size: var(--t-md); border-radius: var(--radius-row); }
+.voice .lamp { width: 8px; height: 8px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.voice.now .lamp { background: var(--ok, var(--accent)); }
+.voice .who { flex: 1; min-width: 0; }
+.voice .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice small { color: var(--muted); font-size: var(--t-xs); display: block; font-variant-numeric: tabular-nums; }
+.voice.ask { background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 8px; margin: 3px 0; }
+.voice.known { cursor: pointer; }
+.voice.known:hover, .person:hover, .item:hover { background: var(--accent-hover); }
+.voice .acts { display: flex; gap: 5px; flex: none; }
+.person { display: flex; align-items: center; gap: 9px; width: 100%; padding: 4px; font: inherit; font-size: var(--t-md); color: var(--text); background: none; border: 0; border-radius: var(--radius-row); cursor: pointer; text-align: left; }
+.person .tick { width: 14px; flex: none; text-align: center; color: var(--accent-text); }
+.person .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person.maybe .nm { color: var(--muted); }
+.person.no .nm { color: var(--muted); text-decoration: line-through; }
+.item { display: block; width: 100%; text-align: left; font: inherit; font-size: var(--t-md); color: var(--text); background: none; border: 0; border-radius: var(--radius-row); padding: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.item.used { color: var(--muted); }
+.quiet { color: var(--muted); font-size: var(--t-sm); margin: 2px 4px; }
+.newname { display: flex; gap: 6px; padding: 6px; }
+.newname input { min-width: 180px; }
+</style>
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<header>
+  <button id="title" disabled></button>
+  <span id="clock"></span>
+  <span id="msg"></span>
+  <span class="spacer"></span>
+  <button class="t-btn" id="pause" hidden>Pause</button>
+  <button class="t-btn primary" id="stop" hidden>Stop and review</button>
+  <button class="icon-btn" id="close" title="Close"></button>
+</header>
+<div id="off" hidden><span id="why">No meeting is being listened to</span><button class="t-btn primary" id="start">Listen</button></div>
+<main id="main" hidden>
+  <div id="notes"></div>
+  <aside>
+    <h3>Voices</h3>
+    <div id="voices"></div>
+    <h3>Here <span class="n" id="count"></span><button class="icon-btn" id="add" title="Someone else is here"></button></h3>
+    <div id="people"></div>
+    <div id="agenda-part" hidden><h3>Agenda</h3><div id="agenda"></div></div>
+  </aside>
+</main>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="icons.js"></script>
+<script src="surface.js"></script>
+<script src="kit.js"></script>
+<script src="mentions.js"></script>
+<script src="meeting.js"></script>
+</body>
+</html>

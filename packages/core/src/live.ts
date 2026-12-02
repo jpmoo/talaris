@@ -118,7 +118,8 @@ export function pauseLive(b: { id?: string; on: boolean; at?: number }) {
 function parts(l: Live, to: number): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = [];
   let from = l.from;
-  for (const p of l.pauses) { if (p.from > from) out.push({ from, to: p.from }); from = p.to ?? to; }
+  // A moment's pause is not a break in it.
+  for (const p of l.pauses.filter((x) => (x.to ?? to) - x.from >= 60_000)) { if (p.from > from) out.push({ from, to: p.from }); from = p.to ?? to; }
   if (to > from || !out.length) out.push({ from, to: Math.max(to, from) });
   return out;
 }
@@ -252,7 +253,7 @@ export async function getLive() {
 /** Whether one is being listened to, or was when Talaris went down: no more than that. */
 export function liveBrief() {
   const l = current();
-  return l ? { on: true, id: l.id, from: l.from, turns: said.length, seconds: Math.round(said.reduce((s, t) => s + t.seconds, 0)), notes: Boolean(l.notes.trim()),
+  return l ? { on: true, id: l.id, from: l.from, turns: said.length, seconds: Math.round(said.reduce((s, t) => s + t.seconds, 0)), notes: Boolean(l.notes.trim()), last: Math.round(said.reduce((m, t) => Math.max(m, (t.t + t.seconds) * 1000), 0)),
     paused: Boolean(l.pauses.at(-1) && l.pauses.at(-1)!.to === undefined) } : { on: false };
 }
 

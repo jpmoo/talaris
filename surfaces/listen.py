@@ -11,10 +11,13 @@ the other people on a call, so the two sounds also say who is in the room and wh
 
 **Cut into stretches of speech** (a plain loudness gate over the room's own noise) and each stretch, as it ends,
 handed to Morgan (heymorgan's `hear`, protocol 1.18), which cuts it where the speaker changes and answers each turn's
-words and voiceprint. The sound is let go as soon as it is sent; only the words and voiceprints are held, here, in
-memory.
+words and voiceprint. The sound is let go as soon as it is sent; the words and voiceprints
+go on to the core as they come, which keeps them sealed (live.ts): Talaris restarted, or the machine, none of it is
+lost, and going on with it is offered.
 
-**Stopped**, the turns are handed to the core, which tells the voices apart (voices.ts), matches them to people's
+**Paused**, nothing is heard at all: the microphone is let go until you go on.
+
+**Stopped**, the core tells the voices apart (voices.ts), matches them to people's
 cards, finds the meeting on the calendar, has Morgan distill it, and lets the words go. What comes back is a draft,
 unreviewed, for the review (ListenPanel).
 """
@@ -254,13 +257,21 @@ class Listener(QObject):
     done = Signal(str)
     #: What is held for Morgan changed (from the hearing threads): the bar told.
     held_changed = Signal()
+    #: Started over: the meeting as the core has it now.
+    _again = Signal(object)
+    #: A meeting left unfinished, as the core has it (live.ts, `liveBrief`).
+    _unfinished = Signal(object)
 
     def __init__(self, desktop) -> None:
         super().__init__(desktop)
         self.desktop = desktop
         self.up = False
+        self.paused = False
         self.began = 0.0
         self.busy = False
+        #: The core's name for this meeting (live.ts), "" until it has answered; and what it has yet to be sent.
+        self.live = ""
+        self._sending = threading.Lock()
         self._ears: list[_Ear] = []
         self._pool: ThreadPoolExecutor | None = None
         self._said: list[dict] = []
@@ -279,21 +290,46 @@ class Listener(QObject):
         self._follow.timeout.connect(self._follow_sink)
         self.done.connect(self._finished)
         self.held_changed.connect(self.changed.emit)
+        self._unfinished.connect(self._offer)
+        self._again.connect(lambda m: self.start(m if m["id"] else None))
+        # One being listened to when Talaris went down: going on with it offered, never done by itself.
+        QTimer.singleShot(15_000, lambda: threading.Thread(target=self._left, daemon=True).start())
 
     # ------------------------------------------------------------ on and off
 
     def toggle(self) -> None:
         self.stop() if self.up else self.start()
 
-    def start(self) -> None:
+    def start(self, again: dict | None = None) -> None:
+        """Begun; `again`, going on with one already begun: {"id", "from" (ms)}, as the core has it."""
         if self.up or self.busy:
             return
-        self.up, self.began = True, time.time()
+        self.up, self.paused, self.began = True, False, again["from"] / 1000 if again else time.time()
+        self.live = str(again["id"]) if again else ""
         self._said = []
-        self.continues = ""
+        if not again:
+            self.continues = ""
         self.held_s = self.lost_s = 0.0
         self._quiet_morgan(True)
         self._pool = ThreadPoolExecutor(max_workers=3)
+        self._listen()
+        # Kept awake while it listens: the desktop display may come, nothing else (power.py).
+        self.desktop.power.keep_awake("Listening to a meeting")
+        if again and again.get("last"):
+            # Not listened to since it was cut off.
+            def gap() -> None:
+                for body in ({"on": True, "at": int(again["last"])}, {"on": False, "at": int(went_on * 1000)}):
+                    ask_json("POST", "/live/pause", json.dumps(body), timeout=20)
+            went_on = time.time()
+            threading.Thread(target=gap, daemon=True).start()
+        threading.Thread(target=self._begin, daemon=True).start()
+        if not again:
+            self.desktop.notifications.own("Listening", "Until you stop it. Nothing is recorded; the draft waits for your review.",
+                                           [("page", "Take notes")], lambda key: self.desktop.meeting.open() if key == "page" else None)
+        self.changed.emit()
+
+    def _listen(self) -> None:
+        """The microphone and the call heard, from now."""
         mic = _morgan_mic() or _node("@DEFAULT_AUDIO_SOURCE@")
         self._sink = _node("@DEFAULT_AUDIO_SINK@")
         self._ears = [_Ear("mic", mic, False, self._heard)]
@@ -302,18 +338,90 @@ class Listener(QObject):
         for ear in self._ears:
             ear.start()
         self._follow.start()
-        # Kept awake while it listens: the desktop display may come, nothing else (power.py).
-        self.desktop.power.keep_awake("Listening to a meeting")
         log(f"listen: started (mic {mic or 'default'}, call {self._sink or 'none'})")
-        self.desktop.notifications.own("Listening", "Until you stop it. Nothing is recorded; the draft waits for your review.", [], None)
+
+    def pause(self, on: bool) -> None:
+        """The microphone and the call let go of, the meeting still this one; and heard again."""
+        if not self.up or on == self.paused:
+            return
+        self.paused = on
+        if on:
+            self._follow.stop()
+            for ear in self._ears:
+                ear.stop()
+            self._ears = []
+            log("listen: paused")
+        else:
+            self._listen()
+        at = int(time.time() * 1000)
+        threading.Thread(target=lambda: ask_json("POST", "/live/pause", json.dumps({"on": on, "at": at}), timeout=20), daemon=True).start()
         self.changed.emit()
+
+    # ------------------------------------------------------------ the core's keeping of it
+
+    def _begin(self) -> bool:
+        """The core told one has begun, and what it calls it; again as the first of it is sent, if it did not answer."""
+        with self._sending:
+            if self.live:
+                return True
+            began = self.began
+            got, why = ask_json("POST", "/live", json.dumps({"from": int(began * 1000)}), timeout=20)
+            if why or began != self.began:
+                return False
+            self.live = str(got.get("id") or "")
+            return bool(self.live)
+
+    def _send(self) -> bool:
+        """What was heard and not yet kept, to the core. False: kept here still, to go with the next."""
+        if not self._begin():
+            return False
+        with self._sending:
+            with self._lock:
+                turns, live = list(self._said), self.live
+            if not turns:
+                return True
+            _got, why = ask_json("POST", "/live/heard", json.dumps({"id": live, "turns": turns}), timeout=20)
+            if why:
+                log(f"listen: the core did not take what was heard ({why[:80]}); kept to be sent again")
+                return False
+            with self._lock:
+                self._said = [x for x in self._said if x not in turns]
+            return True
+
+    def _left(self) -> None:
+        got, why = ask_json("GET", "/live?brief", None, timeout=30)
+        if not why and isinstance(got, dict) and got.get("on") and not self.up:
+            self._unfinished.emit(got)
+
+    @Slot(object)
+    def _offer(self, left: dict) -> None:
+        if self.up or self.busy:
+            return
+        if not left.get("turns") and not left.get("notes"):
+            threading.Thread(target=lambda: ask_json("DELETE", f"/live?id={left['id']}", None), daemon=True).start()
+            return
+        minutes = max(1, round(left.get("seconds", 0) / 60))
+
+        def answer(key: str) -> None:
+            if key == "on" and not self.up and not self.busy:
+                self.start(left)
+            elif key == "draft" and not self.up and not self.busy:
+                self.live, self.began, self.busy = str(left["id"]), left["from"] / 1000, True
+                self.stopped_at = 0.0
+                self.changed.emit()
+                threading.Thread(target=self._finish, args=(True,), daemon=True).start()
+        at = time.strftime("%-I:%M %p", time.localtime(left["from"] / 1000))
+        self.desktop.notifications.own("Listening was cut off", f"Talaris restarted during the meeting begun at {at}. What was heard until then ({minutes} min of talk) is kept.",
+                                       [("on", "Go on listening"), ("draft", "Make the draft")], answer, prominent=True)
 
     def stop(self) -> None:
         if not self.up:
             return
-        self.up = False
+        self.up = self.paused = False
         self.busy = True
         self.stopped_at = time.time()
+        # The last of the notes, typed a moment ago: saved now.
+        self.desktop.meeting.flush()
         self._follow.stop()
         self.desktop.power.let_sleep()
         self._quiet_morgan(False)
@@ -340,11 +448,13 @@ class Listener(QObject):
                 morgan_command("mute off", timeout=5)
         threading.Thread(target=run, daemon=True).start()
 
-    def cancel(self, restart: bool = False) -> None:
-        """Everything heard so far let go, unsent and unkept; and stopped, or started again afresh."""
+    def cancel(self, restart: bool = False, keep_notes: bool = False) -> None:
+        """Everything heard so far let go, unkept; and stopped, or started again afresh (with your notes)."""
         if not self.up:
             return
-        self.up = False
+        self.desktop.meeting.flush()
+        self.up = self.paused = False
+        live, self.live = self.live, ""
         self._follow.stop()
         if not restart:
             self.desktop.power.let_sleep()
@@ -360,13 +470,23 @@ class Listener(QObject):
             self._said = []
         log("listen: discarded" + (", and started again" if restart else ""))
         self.changed.emit()
-        if restart:
-            QTimer.singleShot(300, self.start)
+
+        def let_go() -> None:
+            # After the last of the notes has landed.
+            time.sleep(0.5)
+            got, _why = ask_json("DELETE", f"/live?id={live}{'&again' if restart else ''}{'&notes=keep' if keep_notes else ''}", None, timeout=30) if live else (None, None)
+            if restart:
+                self._again.emit({"id": str((got or {}).get("id") or ""), "from": int(time.time() * 1000)})
+        threading.Thread(target=let_go, daemon=True).start()
+        if not restart:
+            self.desktop.meeting.over()
 
     def menu(self) -> dict:
         """For the pill's menu: which earlier meeting this continues, and the recent ones it could."""
         got, why = ask_json("GET", "/listenings/recent", None, timeout=5)
-        return {"continues": self.continues, "recent": [] if why or not isinstance(got, list) else got[:6]}
+        now, _ = ask_json("GET", "/live?brief", None, timeout=5)
+        return {"continues": self.continues, "paused": self.paused, "notes": bool(isinstance(now, dict) and now.get("notes")),
+                "recent": [] if why or not isinstance(got, list) else got[:6]}
 
     def _follow_sink(self) -> None:
         """Headphones plugged in or out, Bluetooth come or gone: the call heard where it now plays."""
@@ -432,6 +552,7 @@ class Listener(QObject):
             if pool is not self._pool and not self.busy:
                 return
             self._said.extend(said)
+        self._send()
 
     def _hold(self, seconds: float, change: int, lost: bool = False) -> bool:
         """What is held, waiting for Morgan (`change`: +1 held, -1 no longer), for the pill; what was given up on, for the draft."""
@@ -446,19 +567,20 @@ class Listener(QObject):
 
     # ------------------------------------------------------------ stopped
 
-    def _finish(self) -> None:
+    def _finish(self, left: bool = False) -> None:
+        """Stopped: the last of it heard and sent, and the draft made. `left`: one cut off before, which ended when last heard."""
         try:
-            if self._pool:
+            if self._pool and not left:
                 self._pool.shutdown(wait=True)
-            with self._lock:
-                said = sorted(self._said, key=lambda x: x["t"])
-                self._said = []
-            if not said:
-                self.done.emit(json.dumps({"error": "Nothing was heard"}))
-                return
-            got, why = ask_json("POST", "/listenings", json.dumps({"from": int(self.began * 1000), "to": int(time.time() * 1000),
-                                                               "said": said, "lost": round(self.lost_s),
-                                                               **({"continues": self.continues} if self.continues else {})}), timeout=30)
+            # The core away (starting again, say): waited for, rather than any of it lost. What it has, it keeps.
+            until = time.time() + 5 * 60
+            while not self._send() and time.time() < until:
+                time.sleep(5)
+            got, why = ask_json("POST", "/live/stop", json.dumps({"id": self.live, "lost": round(self.lost_s), **({} if left else {"to": int(self.stopped_at * 1000)}),
+                                                              **({"continues": self.continues} if self.continues else {})}), timeout=60)
+            self.live = ""
+            if why and "nothing was heard" in why:
+                why = "Nothing was heard"
             self.done.emit(json.dumps({"error": why} if why else got))
         except Exception as error:  # noqa: BLE001 — whatever went wrong, said, and listening let go
             self.done.emit(json.dumps({"error": str(error)}))
@@ -467,6 +589,7 @@ class Listener(QObject):
     def _finished(self, text: str) -> None:
         self.busy = False
         self.changed.emit()
+        self.desktop.meeting.over()
         got = json.loads(text)
         if got.get("error"):
             log(f"listen: {got['error']}")

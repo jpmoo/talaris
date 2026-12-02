@@ -32,6 +32,7 @@ import type { Range, StateCommand } from "@codemirror/state";
 import { findInText, openFind } from "./find.ts";
 import { inList, listItemAt, moveListItem, toggleList } from "./lists.ts";
 import { outlineDepths } from "./outline.ts";
+import { lineTimes, setTimes, timesMargin } from "./times.ts";
 import { inCode, quoteLevel, quoted, toggleCodeBlock } from "./quote.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { COLOR_SPAN, colored, liveSpecs, type Spec } from "./live.ts";
@@ -494,6 +495,8 @@ export interface EditorOptions {
   mentions?: Mentions;
   /** Each line marked with how far in its headings put it, for the page to draw as an outline. */
   outline?: boolean;
+  /** When each line was begun, kept beside the text and shown in the margin (`Editor.times`). */
+  times?: number[];
   /** One line: Enter does not break it (a title). `onEnter` hears it instead. */
   singleLine?: boolean;
   onEnter?: () => void;
@@ -543,6 +546,8 @@ export interface MentionFound {
 
 export interface Editor {
   readonly text: string;
+  /** When each line was begun (ms; 0, blank), where `times` was asked for. */
+  readonly times: number[];
   set(text: string): void;
   setLive(live: boolean): void;
   /**
@@ -556,6 +561,8 @@ export interface Editor {
   focus(): void;
   /** Words put in at the cursor, replacing what is selected (files chosen elsewhere, linked). */
   insert(text: string): void;
+  /** Put at the end, a blank line before it, and the cursor after: a heading for what comes next. */
+  append(text: string): void;
   /** The find box out (find.ts), for a page asked with the focus elsewhere. */
   find(): void;
   /** A quote level in (1) or out (-1) on the lines chosen (quote.ts). */
@@ -629,6 +636,7 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
         hangingIndent,
         paragraphMarks,
         options.outline ? outlineMarks : [],
+        options.times ? timesMargin() : [],
         codeFolding({ placeholderText: "…" }),
         options.compact ? [] : [foldGutter({ markerDOM: chevron }), listDrag],
         options.compact ? compactLook : [],
@@ -679,9 +687,11 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
     }),
   });
   view.dom.classList.toggle("raw", !live);
+  if (options.times) view.dispatch({ effects: setTimes.of(options.times) });
 
   return {
     get text() { return view.state.doc.toString(); },
+    get times() { return view.state.field(lineTimes, false) ?? []; },
     set(next: string) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next }, selection: EditorSelection.cursor(0) });
     },
@@ -717,6 +727,12 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
     insert(text: string) {
       const r = view.state.selection.main;
       view.dispatch({ changes: { from: r.from, to: r.to, insert: text }, selection: EditorSelection.cursor(r.from + text.length) });
+      view.focus();
+    },
+    append(text: string) {
+      const doc = view.state.doc, last = doc.line(doc.lines).text;
+      const lead = !doc.length ? "" : last.trim() ? "\n\n" : doc.lines > 1 && doc.line(doc.lines - 1).text.trim() ? "\n" : "";
+      view.dispatch({ changes: { from: doc.length, insert: lead + text }, selection: EditorSelection.cursor(doc.length + lead.length + text.length), scrollIntoView: true });
       view.focus();
     },
     find() { if (!options.singleLine) openFind(view); },

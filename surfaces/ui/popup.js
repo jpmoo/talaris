@@ -312,6 +312,11 @@ function drawListen(l) {
     b.addEventListener("click", () => bridge && bridge.listenDo(`continue:${id}`));
     return b;
   };
+  $("listen-pause").textContent = l.paused ? "Go on listening" : "Pause";
+  // Notes taken: kept or not as you say, when what was heard is let go.
+  $("listen-keep").hidden = !l.notes;
+  $("listen-discard").textContent = l.notes ? "Discard, my notes too" : "Discard and stop";
+  $("listen-discard").dataset.ask = l.notes ? "Discard it all, your notes too?" : "Discard what was heard and stop?";
   const recent = l.recent || [];
   $("listen-recent").replaceChildren(row("", "No, a meeting of its own", ""),
     ...recent.map((m) => row(m.id, m.title || "Meeting", `${at(m.from)}–${at(m.to)}${m.kind === "approved" ? " · approved" : " · unreviewed"}`)));

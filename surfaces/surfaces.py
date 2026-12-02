@@ -70,6 +70,7 @@ from glance_panel import Glance
 from archive_panel import Archive
 from review_panel import Review
 from listen import Listener, ListenPanel, ZoomWatch
+from meeting_panel import Meeting
 from webapps import WebApps
 from desk import Desk
 from deskclock import DeskClock
@@ -346,6 +347,9 @@ class Desktop(QObject):
         # The calendar's Listen button, kept saying whether it is on.
         self.listener.changed.connect(lambda: self.calendar.bridge.listening.emit(self.listener.up))
         self.listen_panel = ListenPanel(profile, self)
+        # The meeting page (meeting_panel.py): notes while it is listened to, and whose voice is whose.
+        self.meeting = Meeting(profile, self)
+        self.listener.changed.connect(self.meeting.tell)
         # A Zoom meeting begun: listening offered (never started by itself); ended, stopping it offered.
         self.zoom_watch = ZoomWatch(self, self.listener)
         # The project carousel: Super+Tab.
@@ -520,7 +524,7 @@ class Desktop(QObject):
 
     def overlays(self) -> list:
         """What opens from the bar, as a panel or a window: Morgan, the calendar, the canvas, the writing surface."""
-        return [p for p in (getattr(self, "morgan", None), getattr(self, "calendar", None), getattr(self, "tasks", None), getattr(self, "people", None), getattr(self, "files_panel", None), getattr(self, "glance", None), getattr(self, "archive", None), getattr(self, "review", None), getattr(self, "listen_panel", None), getattr(self, "new", None), getattr(self, "jump", None),
+        return [p for p in (getattr(self, "morgan", None), getattr(self, "calendar", None), getattr(self, "tasks", None), getattr(self, "people", None), getattr(self, "files_panel", None), getattr(self, "glance", None), getattr(self, "archive", None), getattr(self, "review", None), getattr(self, "listen_panel", None), getattr(self, "meeting", None), getattr(self, "new", None), getattr(self, "jump", None),
                             getattr(self, "shot", None), *getattr(self, "workspaces", {}).values()) if p]
 
     #: How far the dock's panel stops short of the space it reserves (dock.html:
@@ -1394,6 +1398,8 @@ class Desktop(QObject):
             self.review.open()
         elif name == "listen":
             self.listener.toggle()
+        elif name == "meeting":
+            self.meeting.open()
         elif name == "listen-review":
             self.listen_panel.open_on("")
         else:
@@ -1490,7 +1496,7 @@ class Desktop(QObject):
                 self.new.toggle()
             elif verb == "listen":
                 # On or off; "review": the drafts waiting (the daily note's badge, the bar's dot).
-                self.listen_panel.open_on("") if arg == "review" else self.listener.toggle()
+                {"review": lambda: self.listen_panel.open_on(""), "page": self.meeting.open}.get(arg, self.listener.toggle)()
             elif verb == "screenshot":
                 # Print: the panel. "done" or "cancel": Enter or Escape while it scrolls a region.
                 if arg in ("done", "cancel"):

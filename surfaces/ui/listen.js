@@ -79,7 +79,7 @@
     const parts = [el("p", { class: "notice" }, el("b", {}, "Unreviewed."), " Made by AI listening, and may not be accurate. Nothing here is saved anywhere until you approve it; then it goes into the daily note for ",
       el("b", {}, dayOf(d.from)), ".")];
     parts.push(el("div", { class: "when" }, (d.parts && d.parts.length ? d.parts : [d]).map((p) => `${clock(p.from)}–${clock(p.to)}`).join(", ")
-      + (d.parts && d.parts.length > 1 ? " · continued after a break" : "")));
+      + (d.parts && d.parts.length > 1 ? " · with a break" : "")));
     if (d.continuesApproved) {
       parts.push(el("p", { class: "hint" }, "This continues a meeting you approved already. Approving it rewrites that meeting's section in the daily note; the tasks made then are kept as they are."));
     }
@@ -127,7 +127,7 @@
       } }, "Read again with this event's details")));
     } else if (d.used && d.used.length && d.event >= 0) parts.push(el("p", { class: "hint" }, `Read with ${d.used.join(", ")}`));
     // Who each voice was.
-    parts.push(el("h3", {}, "Voices"));
+    if (d.speakers.length) parts.push(el("h3", {}, "Voices"));
     // How many were in the room: one person's voice is often heard as several; told the count, they are gathered.
     const inRoom = d.speakers.filter((s) => s.channel !== "call").length;
     if (d.room || inRoom > 1) {
@@ -174,7 +174,7 @@
         saving.then(() => api("POST", `/listenings/${enc(d.id)}/reread`)).then((x) => { d = x; draw(); }).catch(failed);
       } }, "Read again with these names")));
     }
-    parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card (yours, to Talaris), so it is known next time."));
+    if (d.speakers.length) parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card (yours, to Talaris), so it is known next time."));
     // What it came to.
     const area = (key, label, rows = 4) => {
       const t = el("textarea", { rows: String(rows) });
@@ -247,6 +247,13 @@
       parts.push(row);
     });
     parts.push(el("button", { class: "t-btn small", onclick: () => { todos.push({ key: `n${Date.now()}`, text: "", who: "", project: "", due: "", keep: true }); d.todos = todos; draw(); } }, "Add a todo"));
+    // Yours, from the meeting page: into the daily note as they are, after what listening made of it.
+    if (typeof d.notes === "string" && d.notes.trim()) {
+      const t = el("textarea", { rows: String(Math.min(18, d.notes.split("\n").length + 2)) });
+      t.value = d.notes;
+      t.addEventListener("change", () => edit({ notes: t.value }));
+      parts.push(el("h3", {}, "Your notes"), t, el("p", { class: "hint" }, "In the daily note as written, under a heading of their own"));
+    }
     $("main").replaceChildren(...parts);
   }
 
@@ -319,6 +326,13 @@
     } catch (e) { failed(e); }
   });
   $("discard").addEventListener("click", (e) => {
+    // Notes of yours in it: kept, or not, as you say.
+    if (d && d.notes && d.notes.trim()) {
+      if (Kit.openedBy() === e.currentTarget) { Kit.popAway(); return; }
+      const go = (keep) => api("DELETE", `/listenings/${enc(d.id)}${keep ? "?notes=keep" : ""}`).then(() => { d = null; say(keep ? "Discarded; your notes are in the daily note" : "Discarded"); return load(); }).catch(failed);
+      Kit.menu(e.currentTarget, [{ label: "Discard, but keep my notes", act: () => go(true) }, { label: "Discard it all, my notes too", act: () => go(false) }]);
+      return;
+    }
     if (!d || !Kit.ask(e.currentTarget, { key: `discard:${d.id}`, ask: "Discard it? Nothing of it is kept." })) return;
     api("DELETE", `/listenings/${enc(d.id)}`).then(() => { d = null; say("Discarded"); return load(); }).catch(failed);
   });

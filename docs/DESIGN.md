@@ -2004,6 +2004,23 @@ much is held; after stopping, for ten minutes more, then given up and the review
 distilling that fails for want of Morgan keeps the words in the core's memory (never on disk) and tries again every
 minute for half an hour, or at Try again in the review; after a restart of the core, the sealed words are tried.
 
+**The meeting page** (surfaces/meeting_panel.py, ui/meeting.html; the core's live.ts) is a window beside the meeting:
+opened from the notification as listening begins, the red dot's menu, or the launcher; never by itself, and never a
+panel, which would dim the meeting behind it. On the left, *your notes*, in the Notes editor, each line with the time it
+was begun in the margin (kept beside the text, not in it). Down the side, *Voices* — each by a number that stays its own,
+how long it has spoken and whether it is speaking now, to be told who it is; *Here* — who was invited, marked here or
+not, and whoever else came, which puts the count expected right; and the *Agenda*, a line pressed becoming a heading in
+the notes. What was said is never on it. Approved, the notes go into the daily note as they were written, under a heading
+of their own after what listening made of it, outside its markers, so nothing rewrites them; Morgan reads them too
+(`distill`'s `notes`, 1.19), for what mattered and how names are spelled. Discarded, they are kept or not as you say.
+
+*Paused*, the microphone is let go of, and the meeting is the same one when you go on. *What is heard is kept as it is
+heard*, by the core, sealed, turn by turn: Talaris restarted mid-meeting loses none of it, and offers to go on listening
+or to make the draft. It is never gone on with by itself.
+
+Planned for the page (2026-12-02), Morgan down the side of it: running notes by section, asked questions and answering
+them in its own words (never quotes), and speaking up only for a new voice, a change of subject, or something left open.
+
 **Stopped**, the turns go to the core (listen.ts), which:
 - gathers them into voices (voices.ts), the likeliest first, until no two are alike enough; how many the event says
   were expected steers where to stop, and is never forced. (Grouped as they were heard, whole stretch by whole stretch,

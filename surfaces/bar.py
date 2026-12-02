@@ -65,7 +65,7 @@ BAR = 34
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
           "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "notifications": (388, 464),
           "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200),
-          "listen": (332, 330)}
+          "listen": (332, 420)}
 
 #: A popup nobody touches puts itself away — later for the ones where a
 #: password is typed or a scan is waited on.
@@ -396,8 +396,12 @@ class BarBridge(Bridge):
         d.bar.close_popup()
         if what == "stop":
             d.listener.stop()
-        elif what in ("restart", "discard"):
-            d.listener.cancel(restart=what == "restart")
+        elif what == "page":
+            d.meeting.open()
+        elif what == "pause":
+            d.listener.pause(not d.listener.paused)
+        elif what in ("restart", "discard", "discard-keep"):
+            d.listener.cancel(restart=what == "restart", keep_notes=what == "discard-keep")
         elif what.startswith("continue:"):
             d.listener.continues = what[len("continue:"):]
             d.bar.changed()
@@ -828,6 +832,7 @@ class Bar(QObject):
             # Listening (listen.py): on, since when, being distilled; and drafts waiting for review.
             "listening": {"up": bool(getattr(getattr(self.desktop, "listener", None), "up", False)),
                           "since": int(getattr(getattr(self.desktop, "listener", None), "began", 0) * 1000),
+                          "paused": bool(getattr(getattr(self.desktop, "listener", None), "paused", False)),
                           "busy": bool(getattr(getattr(self.desktop, "listener", None), "busy", False)),
                           "continues": str(getattr(getattr(self.desktop, "listener", None), "continues", "")),
                           "held": int(getattr(getattr(self.desktop, "listener", None), "held_s", 0)),

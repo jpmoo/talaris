@@ -42,6 +42,7 @@ const VERBS = [
   { name: "windows", title: "Open windows", sub: "Every one, by project: go to one, or close one, an app's, a project's or all" },
   { name: "archive", title: "Archive", sub: "Archived projects: browse them, search them, bring one back" },
   { name: "listen", title: "Listen to a meeting", sub: "Start or stop: a summary, decisions and todos, for your review; nothing recorded" },
+  { name: "meeting", title: "Meeting notes and voices", sub: "The page for the meeting being listened to: your notes, who is there, whose voice is whose" },
   { name: "listen-review", title: "Review what listening heard", sub: "Drafts from listening, unreviewed" },
   { name: "review", title: "Weekly review", sub: "This week's steps, ticked one by one; when it comes, and its steps for every week" },
   { name: "settings", title: "Talaris Settings", sub: "Look, bar, dock, keys, connections, data" },

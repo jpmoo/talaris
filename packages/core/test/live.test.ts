@@ -103,6 +103,8 @@ test("named as it goes: the voice holds to who you said, one not there is not ex
   live.editLive({ id, voice: { n: third.n, person: "" } });
   assert.equal((await told()).voices.find((v) => v.n === third.n)!.settled, true);
   live.editLive({ id, notes: "## Buses\n- Ask @Tina\n", times: [1, 2, 0] });
+  live.pauseLive({ id, on: true, at: from + 90_000 });
+  live.pauseLive({ id, on: false, at: from + 95_000 });
   live.pauseLive({ id, on: true, at: from + 120_000 });
   assert.equal((await told()).paused, true);
   live.pauseLive({ id, on: false, at: from + 180_000 });
