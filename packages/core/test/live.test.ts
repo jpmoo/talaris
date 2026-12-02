@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+//
+// live.ts: a meeting kept as it is listened to — sealed, through a restart, its words never told — its voices named as
+// it goes, its notes into the daily note.
+
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+
+const sandbox = mkdtempSync(join(tmpdir(), "talaris-live-"));
+process.env.TALARIS_DATA_DIR = join(sandbox, "data");
+process.env.TALARIS_PROJECTS = join(sandbox, "Projects");
+process.env.TALARIS_CONFIG_DIR = join(sandbox, "config");
+process.env.TALARIS_STATE_DIR = join(sandbox, "state");
+process.env.TALARIS_KEY = randomBytes(32).toString("base64");
+process.env.TALARIS_NO_NOTIFY = "1";
+const sock = join(sandbox, "morgan.sock");
+process.env.HEYMORGAN_SOCKET = sock;
+
+const entities = await import("../src/entities.js");
+const listen = await import("../src/listen.js");
+const live = await import("../src/live.js");
+const pages = await import("../src/pages.js");
+const threads = await import("../src/threads.js");
+const view = await import("../src/calendar-view.js");
+
+const asked: { notes?: string; lines: { who: string; text: string }[]; about?: { invited: string[] } }[] = [];
+const morgan: Server = createServer((c) => {
+  let got = "";
+  c.on("data", (d) => {
+    got += d;
+    if (!got.includes("\n")) return;
+    asked.push(JSON.parse(got.slice(got.indexOf(" ") + 1)));
+    c.end(JSON.stringify({ ok: true, summary: "Buses.", outcome: "", decisions: [], todos: [], topics: [], notReached: [] }) + "\n");
+  });
+});
+await new Promise<void>((ok) => morgan.listen(sock, ok));
+after(() => { morgan.close(); rmSync(sandbox, { recursive: true, force: true }); });
+
+let seed = 3;
+const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 - 0.5; };
+const person = () => Array.from({ length: 128 }, rand);
+const from = new Date(2027, 2, 3, 8, 45).getTime(), s = from / 1000;
+const say = (p: number[], at: number, seconds: number, text = `secret words at ${at}`) => ({ t: s + at, channel: "mic", seconds, text, vector: p.map((x) => x + rand() * 0.5) });
+type Told = { on: true; id: string; expected: number; agenda: string[]; people: { id: string; name: string; here: boolean | null }[]; voices: { n: number; person: string; name: string; seconds: number; last: number; settled: boolean }[]; notes: string; paused: boolean };
+const told = async () => (await live.getLive()) as unknown as Told;
+const settled = async (id: string) => { for (let i = 0; i < 100; i++) { const d = listen.getListening(id); if (d.state !== "distilling") return d; await new Promise((r) => setTimeout(r, 20)); } throw new Error("never distilled"); };
+
+const tina = entities.createEntity({ role: "person", properties: { title: "Ponce, Tina", emails: ["tina@school.org"] } } as never);
+const matt = entities.createEntity({ role: "person", properties: { title: "Matt Sams", emails: ["matt@school.org"] } } as never);
+view.publish({ from: from - 3_600_000, to: from + 7_200_000, calendars: [{ id: "acc", name: "School", account: "me@school.org", email: "me@school.org" }],
+  items: [{ calendar: "acc", uid: "X", title: "Central Staff", start: from, end: from + 3_600_000, notes: "Agenda:\n1. PT Council\n2. Budget",
+    attendees: [{ email: "me@school.org", name: "Me", answer: "accepted" }, { email: "tina@school.org", name: "T", answer: "waiting" }, { email: "matt@school.org", name: "M", answer: "waiting" }] }] } as never);
+
+test("heard and kept sealed, through a restart; the voices told by number and time, never the words", async () => {
+  const [a, b] = [person(), person()];
+  const { id } = live.startLive({ from });
+  live.heardLive({ id, turns: [say(a!, 0, 12), say(b!, 12, 8), say(a!, 20, 9)] });
+  const again = say(a!, 40, 6);
+  live.heardLive({ id, turns: [again] });
+  assert.equal(live.heardLive({ id, turns: [again] }).turns, 4, "sent twice, kept once");
+  const on = await told();
+  assert.deepEqual(on.voices.map((v) => [v.n, v.seconds]), [[1, 27], [2, 8]]);
+  assert.equal(on.voices[0]!.last, Math.round((s + 46) * 1000));
+  assert.deepEqual(on.agenda, ["PT Council", "Budget"]);
+  assert.equal(on.expected, 3);
+  assert.equal(JSON.stringify(on).includes("secret words"), false, "never told");
+  const file = join(sandbox, "data", "listenings", "live", "said");
+  assert.equal(readFileSync(file).includes(Buffer.from("secret words")), false, "sealed");
+  // As after a restart, the last line cut short: a fresh reading of the same files.
+  writeFileSync(file, `${readFileSync(file, "utf8")}AAAA`);
+  const fresh = await import(`../src/live.js?again=${Date.now()}`) as typeof live;
+  assert.equal((fresh.liveBrief() as { turns: number }).turns, 4);
+  live.discardLive({ id });
+  assert.equal(existsSync(file), false);
+  assert.deepEqual(await live.getLive(), { on: false });
+});
+
+test("named as it goes: the voice holds to who you said, one not there is not expected, and the notes reach the daily note as written", async () => {
+  const [a, b, c] = [person(), person(), person()];
+  const { id } = live.startLive({ from });
+  live.heardLive({ id, turns: [say(a!, 0, 12), say(b!, 12, 8), say(a!, 20, 9)] });
+  let on = await told();
+  const two = on.voices.find((v) => v.seconds === 8)!;
+  live.editLive({ id, voice: { n: two.n, person: tina.id }, here: { [matt.id]: false, "new:Soraya Vale": true } });
+  on = await told();
+  assert.equal(on.voices.find((v) => v.n === two.n)!.name, "Tina Ponce");
+  assert.deepEqual(on.people.map((p) => [p.name, p.here]), [["Tina Ponce", true], ["Matt Sams", false], ["Soraya Vale", true]]);
+  assert.equal(on.expected, 3, "one fewer and one more");
+  // More is heard: the voice keeps its name and number, and a new one has its own.
+  live.heardLive({ id, turns: [say(b!, 60, 20), say(c!, 80, 15), say(b!, 95, 11)] });
+  for (let i = 0; i < 50 && (on = await told()).voices.length < 3; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(on.voices.find((v) => v.name === "Tina Ponce")!.n, two.n);
+  assert.equal(on.voices.find((v) => v.name === "Tina Ponce")!.seconds, 39);
+  assert.equal(on.voices.length, 3);
+  // Taken back, and said to be no one known.
+  const third = on.voices.find((v) => v.seconds === 15)!;
+  live.editLive({ id, voice: { n: third.n, person: "" } });
+  assert.equal((await told()).voices.find((v) => v.n === third.n)!.settled, true);
+  live.editLive({ id, notes: "## Buses\n- Ask @Tina\n", times: [1, 2, 0] });
+  live.pauseLive({ id, on: true, at: from + 120_000 });
+  assert.equal((await told()).paused, true);
+  live.pauseLive({ id, on: false, at: from + 180_000 });
+  const made = live.stopLive({ id, to: from + 300_000 });
+  assert.deepEqual(await live.getLive(), { on: false });
+  // The last of the notes, saved as it stopped.
+  live.editLive({ id, notes: "## Buses\n- Ask @Tina about March\n" });
+  const d = await settled(made.id);
+  assert.deepEqual(d.parts, [{ from, to: from + 120_000 }, { from: from + 180_000, to: from + 300_000 }]);
+  assert.equal(d.speakers.find((x) => x.person === tina.id)!.seconds, 39);
+  assert.equal(d.speakers.find((x) => x.seconds === 15)!.person, "");
+  assert.match(asked.at(-1)!.notes!, /Ask @Tina/);
+  assert.deepEqual(asked.at(-1)!.about!.invited.sort(), ["Soraya Vale", "Tina Ponce"]);
+  assert.equal(asked.at(-1)!.lines.filter((l) => l.who === "Tina Ponce").length, 3);
+  const r = listen.approveListening(d.id);
+  const note = pages.readPage(threads.homeId(), `Daily/${r.day}`);
+  assert.match(note, /With .*\[@Soraya Vale\]/, "there, though not heard by name");
+  assert.ok(note.trimEnd().endsWith("### My notes · Central Staff · 8:45 AM\n\n## Buses\n- Ask @Tina about March"), note);
+});
+
+test("two people named in what was heard as one voice: shared out between them", async () => {
+  const p = person(), q = person().map((x, i) => x + p[i]!), near = (v: number[], at: number) => ({ ...say(v, at, 10), vector: v.map((x) => x + rand() * 0.1) });
+  const { id } = live.startLive({ from });
+  live.heardLive({ id, turns: [near(p, 0), near(q, 10), near(p, 20), near(q, 30)] });
+  const on = await told();
+  assert.equal(on.voices.length, 1, "alike enough to be one");
+  {
+    const { gather, turnId } = await import("../src/voices.js");
+    const turns = [near(p, 0), near(q, 10), near(p, 20), near(q, 30)];
+    const got = gather(turns, 0, [{ person: "P", turns: [turnId(turns[0]!)] }, { person: "Q", turns: [turnId(turns[1]!)] }]);
+    assert.deepEqual(got.speakers.map((v) => [v.person, v.seconds]).sort(), [["P", 20], ["Q", 20]]);
+  }
+  live.discardLive({ id });
+});
+
+test("only notes: a draft of them alone; discarded, kept or not as you say; one left unfinished is not lost", async () => {
+  const { id } = live.startLive({ from });
+  live.editLive({ id, notes: "Only this." });
+  const d = live.stopLive({ id, to: from + 60_000 });
+  assert.equal(d.state, "ready");
+  const { day } = listen.discardListening(d.id, true);
+  assert.match(pages.readPage(threads.homeId(), `Daily/${day}`), /Only this\.\s*$/);
+  // Started over: the notes stay, what was heard does not.
+  live.startLive({ from });
+  live.editLive({ notes: "Still here." });
+  live.heardLive({ turns: [say(person(), 0, 10)] });
+  live.discardLive({ again: true });
+  assert.equal((await told()).notes, "Still here.");
+  assert.equal((await told()).voices.length, 0);
+  live.heardLive({ turns: [say(person(), 0, 10)] });
+  // Begun again without stopping: the first is made its draft.
+  live.startLive({ from: from + 1000 });
+  assert.equal(listen.listListenings().filter((x) => x.notes === "Still here.").length, 1);
+  live.discardLive({});
+  assert.throws(() => live.stopLive({}), /no meeting/);
+});

@@ -40,7 +40,7 @@ import { findTasks } from "./lists.js";
 import { likeness } from "./meaning.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
 import { spokenName } from "./names.js";
-import { gather, type Turn } from "./voices.js";
+import { gather, type Named, type Turn, type Voice } from "./voices.js";
 import { readPage, writePage } from "./pages.js";
 import { homeId } from "./threads.js";
 import { localDate } from "./localtime.js";
@@ -129,6 +129,13 @@ export interface Draft {
   roomFrom?: string;
   /** Who each voice was taken to be when the words were last read: changed since, they may be read again. */
   readAs?: string;
+  /** Your own notes, taken on the meeting page: into the daily note as they are, beside what listening made of it. */
+  notes?: string;
+  /** The meeting as it was listened to (live.ts): the last of its notes may come after it is stopped. */
+  live?: string;
+  /** Who you said was there, whether heard or not; and who was not. */
+  here?: string[];
+  away?: string[];
   /** You said the count (0, as heard, too): not guessed again when another event is chosen. */
   roomSaid?: boolean;
   /** Which way of matching todos to open tasks it was matched by (`MATCHING`); an older one, matched again. */
@@ -309,7 +316,7 @@ function printsOf(o: Entity): number[][] {
 }
 
 /** A voice named as someone not yet in Talaris: "new:" and their name, made a person only when the draft is approved. */
-const NEW = "new:";
+export const NEW = "new:";
 
 /** The people whose voices are known, for matching. */
 /** Your own voice: you have no card for it, so it is kept here (sealed, as the drafts are), and matched as "me". */
@@ -339,7 +346,7 @@ function matchVoices(speakers: Speaker[], taken = new Set<string>()): void {
   const known = knownVoices();
   const pairs: { s: Speaker; id: string; score: number }[] = [];
   for (const s of speakers) {
-    if (!s.vector?.length || s.person) continue;
+    if (!s.vector?.length || s.person || (s as { settled?: boolean }).settled) continue;
     const v = unit(s.vector);
     for (const k of known) pairs.push({ s, id: k.id, score: Math.max(...k.prints.map((p) => cos(v, p))) });
   }
@@ -351,6 +358,13 @@ function matchVoices(speakers: Speaker[], taken = new Set<string>()): void {
   }
 }
 
+/** Voices heard so far (live.ts), each not yet named guessed at from the cards: a guess, until you say. */
+export function guessVoices<T extends Voice>(voices: T[]): (T & { matched?: boolean; score?: number })[] {
+  const out = voices.map((v) => ({ ...v }));
+  matchVoices(out as unknown as Speaker[], new Set(out.map((v) => v.person).filter(Boolean)));
+  return out;
+}
+
 /**
  * You, on your microphone, where your voice did not say so: the only one there; or, your voice not known yet, the one
  * who spoke most and is no one else. Your voice known, and several in the room: not guessed, or whoever led the
@@ -359,7 +373,7 @@ function matchVoices(speakers: Speaker[], taken = new Set<string>()): void {
 function takeMe(speakers: Speaker[]): void {
   if (speakers.some((s) => s.person === "me")) return;
   const mic = speakers.filter((s) => s.channel === "mic");
-  const mine = mic.filter((s) => !s.person).sort((a, b) => b.seconds - a.seconds)[0];
+  const mine = mic.filter((s) => !s.person && !(s as { settled?: boolean }).settled).sort((a, b) => b.seconds - a.seconds)[0];
   if (mine && (mic.length === 1 || !myPrints().length)) mine.person = "me";
 }
 
@@ -490,13 +504,24 @@ export function hasVoice(personId: string): boolean {
 /** Which meeting a draft is taken to be, "" for none on the calendar. */
 const meetingKey = (d: Draft): string => { const e = d.event >= 0 ? d.candidates[d.event] : undefined; return e ? `${e.entity ?? `${e.calendar}/${e.uid}`}@${e.start}` : ""; };
 
-const personName = (id: string) => { if (id === "me") return "You"; if (id.startsWith(NEW)) return id.slice(NEW.length); try { return spokenName(titleOf(getEntity(id))); } catch { return ""; } };
+export const personName = (id: string) => { if (id === "me") return "You"; if (id.startsWith(NEW)) return id.slice(NEW.length); try { return spokenName(titleOf(getEntity(id))); } catch { return ""; } };
 
 export interface Heard {
   from: number;
   to: number;
   /** What was said, turn by turn, each with its voiceprint: gathered into voices here (voices.ts). */
   said?: Turn[];
+  /** Voices you named as it went, and how many were expected, as you put it right: told with `said`. */
+  named?: Named[];
+  expected?: number;
+  /** The times listened to, where it was paused. */
+  parts?: { from: number; to: number }[];
+  notes?: string;
+  live?: string;
+  here?: string[];
+  away?: string[];
+  /** The meeting you said it was: `<its id>@<start>`, "none" for none of them. */
+  event?: string;
   /** Or gathered already: the lines by voice, and the voices. */
   lines: { speaker: string; text: string }[];
   speakers: Speaker[];
@@ -520,7 +545,7 @@ type Before = { summary: string; outcome: string; decisions: string[]; todos: st
 
 const cleanSpeakers = (list: Speaker[] | undefined): Speaker[] => (list ?? []).map((s) => ({
   label: String(s.label), channel: s.channel === "call" ? "call" : "mic", seconds: Math.round(Number(s.seconds) || 0),
-  person: "", sample: String(s.sample ?? "").split(/\s+/).slice(0, 14).join(" "), ...(Array.isArray(s.vector) ? { vector: s.vector.map(Number) } : {}),
+  person: String(s.person ?? ""), ...((s as { settled?: boolean }).settled ? { settled: true } : {}), sample: String(s.sample ?? "").split(/\s+/).slice(0, 14).join(" "), ...(Array.isArray(s.vector) ? { vector: s.vector.map(Number) } : {}),
 }));
 
 /**
@@ -544,6 +569,8 @@ function joinVoices(earlier: Speaker[], fresh: Speaker[], lines: Heard["lines"])
     if (best && score >= SAME) {
       rename.set(s.label, best.label);
       best.seconds += s.seconds;
+      // Named in the new part: them, if the earlier part did not say.
+      if (s.person && (!best.person || best.matched)) { best.person = s.person; best.matched = false; }
       if (!best.sample) best.sample = s.sample;
       continue;
     }
@@ -551,7 +578,7 @@ function joinVoices(earlier: Speaker[], fresh: Speaker[], lines: Heard["lines"])
     rename.set(s.label, label);
     added.push({ ...s, label });
   }
-  matchVoices(added, new Set(speakers.map((s) => s.person).filter(Boolean)));
+  matchVoices(added, new Set([...speakers, ...added].map((s) => s.person).filter(Boolean)));
   if (!speakers.some((s) => s.person === "me")) takeMe(added);
   return { speakers: [...speakers, ...added], lines: lines.map((l) => ({ speaker: rename.get(l.speaker) ?? l.speaker, text: l.text })) };
 }
@@ -564,27 +591,47 @@ export function takeHeard(h: Heard) {
   if (Array.isArray(h.said) && h.said.length) {
     const said = h.said.map((t) => ({ t: Number(t.t) || 0, channel: t.channel === "call" ? "call" : "mic", seconds: Number(t.seconds) || 0, text: String(t.text ?? ""),
       vector: Array.isArray(t.vector) ? t.vector.map(Number) : null }));
-    h = { ...h, ...gather(said, Number(h.room) || expectedInRoom(h.from, h.to, said)) };
+    h = { ...h, ...gather(said, Number(h.room) || (h.expected ?? expectedInRoom(h.from, h.to, said)), h.named) };
   }
   if (!Array.isArray(h.lines) || !h.lines.length) throw new Conflict("nothing was heard");
   const fresh = cleanSpeakers(h.speakers);
   if (h.continues) return continueWith(h.continues, h, fresh);
-  matchVoices(fresh);
+  matchVoices(fresh, new Set(fresh.map((s) => s.person).filter(Boolean)));
   takeMe(fresh);
-  const candidates = meetingsAround(h.from, h.to);
+  const candidates = meetingsAround(h.from, h.to), at = whichEvent(candidates, h.event);
   const d: Draft = {
-    id: newId("lis"), state: "distilling", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }],
-    title: candidates[0]?.title ?? "Meeting", summary: "", outcome: "", decisions: [], todos: [],
-    speakers: fresh, candidates, event: candidates.length ? 0 : -1, makeEvent: false, ...(h.lost ? { lost: Math.round(h.lost) } : {}),
+    id: newId("lis"), state: "distilling", made: Date.now(), from: h.from, to: h.to, parts: h.parts?.length ? h.parts : [{ from: h.from, to: h.to }],
+    title: candidates[at]?.title ?? "Meeting", summary: "", outcome: "", decisions: [], todos: [],
+    speakers: fresh.map(({ settled: _s, ...s }: Speaker & { settled?: boolean }) => s), candidates, event: at, makeEvent: false, ...ofPage(h), ...(h.lost ? { lost: Math.round(h.lost) } : {}),
   };
   // Said up front how many were in the room: gathered now, before the words are distilled, so they name the groups.
   // Not said: guessed from who was invited.
   if (h.room) d.roomSaid = true;
-  const into = h.room ? regroup(d, Math.max(0, Math.min(40, Math.round(Number(h.room) || 0)))) : guessRoom(d);
+  // Gathered with the count in mind already: not forced to it.
+  const into = h.expected !== undefined ? null : h.room ? regroup(d, Math.max(0, Math.min(40, Math.round(Number(h.room) || 0)))) : guessRoom(d);
   save(d);
   saveWords(d.id, { lines: h.lines.map((l) => ({ speaker: String(l.speaker), text: String(l.text) })), before: null, keep: [], left: [] });
   void distill(d.id, into ? h.lines.map((l) => ({ speaker: into.get(l.speaker) ?? l.speaker, text: l.text })) : h.lines, null);
   return shown(d);
+}
+
+const whichEvent = (all: Meeting[], said?: string) => (said === undefined ? (all.length ? 0 : -1) : all.findIndex((e) => `${e.entity ?? `${e.calendar}/${e.uid}`}@${e.start}` === said));
+/** What the meeting page brought: your notes, and who you said was there. */
+const ofPage = (h: Pick<Heard, "notes" | "live" | "here" | "away">) => ({ ...(h.live ? { live: h.live } : {}), ...(h.notes?.trim() ? { notes: h.notes } : {}),
+  ...(h.here?.length ? { here: h.here } : {}), ...(h.away?.length ? { away: h.away } : {}) });
+
+/** Nothing was heard, but notes were taken: a draft of them alone. */
+export function takeNotes(h: Pick<Heard, "from" | "to" | "notes" | "live" | "here" | "away" | "event">) {
+  const candidates = meetingsAround(h.from, h.to), at = whichEvent(candidates, h.event);
+  const d: Draft = { id: newId("lis"), state: "ready", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }], title: candidates[at]?.title ?? "Meeting",
+    summary: "", outcome: "", decisions: [], todos: [], speakers: [], candidates, event: at, makeEvent: false, ...ofPage(h) };
+  save(d);
+  return shown(d);
+}
+/** The last of a meeting page's notes, saved as it was stopped: its draft's, if it is there still. */
+export function draftNotes(live: string, notes: string): void {
+  const d = all().find((x) => x.live === live);
+  if (d) { d.notes = notes; save(d); }
 }
 
 /** A continuation after a break: onto a draft, which grows; or onto an approved meeting, made a draft again. */
@@ -622,6 +669,8 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   d.parts = [...(d.parts ?? [{ from: d.from, to: d.to }]), { from: h.from, to: h.to }];
   d.to = Math.max(d.to, h.to);
   if (h.lost) d.lost = Math.round((d.lost ?? 0) + h.lost);
+  const page = ofPage(h);
+  Object.assign(d, page, { ...(d.notes && page.notes ? { notes: `${d.notes.trimEnd()}\n\n${page.notes}` } : {}), here: [...new Set([...(d.here ?? []), ...(h.here ?? [])])] });
   d.state = "distilling";
   d.error = undefined;
   save(d);
@@ -653,7 +702,10 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
     today: localDate(new Date(d.from)),
     ...(before ? { before } : {}),
     ...(again?.guidance ? { guidance: again.guidance } : {}),
-    ...(about ? { about: { when: about.when, where: about.where, organizer: about.organizer, invited: about.invited, text: about.text } } : {}),
+    ...(about ? { about: { when: about.when, where: about.where, organizer: about.organizer,
+      // Not there, as you said: left out of who was invited, and who came besides put in.
+      invited: [...new Set([...about.invited.filter((n) => !(d.away ?? []).some((id) => personName(id) === n)), ...(d.here ?? []).map(personName)])].filter(Boolean), text: about.text } } : {}),
+    ...(d.notes?.trim() ? { notes: d.notes.slice(0, 20_000) } : {}),
   };
   const got = await morganCommand(`distill ${JSON.stringify(asked)}`, 330_000);
   try { d = read(id); } catch { return; } // discarded meanwhile
@@ -890,9 +942,10 @@ export async function rematchListening(id: string) {
 }
 
 /** A draft's lines changed in review: what it says, who each voice is, which event, what to keep. */
-export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent">> & { people?: Record<string, string>; room?: number }) {
+export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent" | "notes">> & { people?: Record<string, string>; room?: number }) {
   const d = read(id);
   if (typeof p.title === "string") d.title = p.title.slice(0, 200);
+  if (typeof p.notes === "string") d.notes = p.notes;
   if (typeof p.summary === "string") d.summary = p.summary;
   if (typeof p.outcome === "string") d.outcome = p.outcome;
   if (Array.isArray(p.decisions)) d.decisions = p.decisions.map(String).filter((x) => x.trim());
@@ -945,8 +998,13 @@ function gone(d: Draft): void {
   if (a) markWaiting(a, false);
 }
 
-export function discardListening(id: string): void {
-  gone(read(id));
+/** Let go of; `keep`, your own notes put in the daily note all the same. */
+export function discardListening(id: string, keep = false): { day: string } {
+  const d = read(id);
+  const e = d.event >= 0 ? d.candidates[d.event] : undefined;
+  const day = keep && d.notes?.trim() ? keepNotes({ from: d.from, notes: d.notes, eventId: e?.entity ?? "", title: e?.title ?? d.title }) : "";
+  gone(d);
+  return { day };
 }
 
 // ------------------------------------------------------------ the daily note
@@ -994,6 +1052,21 @@ function sectionText(id: string, x: { title: string; eventId: string; eventTitle
   return parts.join("\n\n");
 }
 
+/** Someone named who had no card: one made, or the one of that exact name, if made since. */
+function makePerson(name: string): string {
+  const there = listPeople().find((p) => p.title.trim().toLowerCase() === name.toLowerCase());
+  return there?.id ?? createEntity({ role: "person", properties: { title: name } } as never).id;
+}
+
+/** Your notes from a meeting, put in that day's daily note as you wrote them, under a heading of their own. Answers the day. */
+export function keepNotes(x: { from: number; notes: string; eventId: string; title: string; day?: string }): string {
+  const day = x.day ?? localDate(new Date(x.from));
+  const text = readDay(day).replace(/\s+$/, "");
+  const block = `### My notes · ${x.eventId ? link(`@${x.title}`, x.eventId) : x.title} · ${clock(x.from)}\n\n${x.notes.trim()}`;
+  writePage(homeId(), dayPath(day), `${text ? `${text}\n\n` : ""}${block}\n`);
+  return day;
+}
+
 /**
  * Approved: the event (found, or made), the tasks, the voices kept on their cards, and the section written into
  * that day's daily note — or, for a continuation, the approved meeting's section rewritten. The draft is then gone,
@@ -1020,10 +1093,7 @@ export function approveListening(id: string) {
     if (!s.person.startsWith(NEW)) continue;
     const name = s.person.slice(NEW.length);
     const key = name.toLowerCase();
-    if (!made.has(key)) {
-      const there = listPeople().find((p) => p.title.trim().toLowerCase() === key);
-      made.set(key, there?.id ?? createEntity({ role: "person", properties: { title: name } } as never).id);
-    }
+    if (!made.has(key)) made.set(key, makePerson(name));
     s.person = made.get(key)!;
   }
   // Who: everyone named, by card; their voices kept.
@@ -1032,6 +1102,11 @@ export function approveListening(id: string) {
     if (!s.person) continue;
     if (s.person !== "me" && !people.includes(s.person)) people.push(s.person);
     if (s.vector?.length && (!s.matched || (s.score ?? 0) >= SURE)) keepVoice(s.person, s.vector);
+  }
+  // There, as you said on the meeting page, though not heard by name.
+  for (const who of d.here ?? []) {
+    const id = who.startsWith(NEW) ? made.get(who.slice(NEW.length).toLowerCase()) ?? makePerson(who.slice(NEW.length)) : who;
+    if (id !== "me" && personName(id) && !people.includes(id)) people.push(id);
   }
   const nameFor = voiceNames(d.speakers);
   const named = (text: string) => asNames(text, nameFor);
@@ -1060,12 +1135,19 @@ export function approveListening(id: string) {
     tasks.push({ id: made.id, title: titleOf(made), who: t.who });
   }
   const parts = d.parts ?? [{ from: d.from, to: d.to }];
+  // Nothing was heard: your notes, and nothing said to be from listening.
+  if (!d.speakers.length && !earlier && ![d.summary, d.outcome, ...d.decisions].some((x) => x.trim()) && !tasks.length && !theirs.length) {
+    if (d.notes?.trim()) keepNotes({ from: d.from, notes: d.notes, eventId, title: eventId ? eventTitle : d.title, day });
+    gone(d);
+    return { ok: true, day, event: eventId || null, tasks: 0, theirs: 0, people: people.length, meeting: "" };
+  }
   const keepId = earlier?.id ?? newId("met");
   const section = sectionText(keepId, { title: d.title, eventId, eventTitle, parts, people, summary: named(d.summary), outcome: named(d.outcome),
     decisions: d.decisions.map(named), tasks, theirs: theirs.map((t) => ({ title: t.title, who: whoSaid(t.who) })) });
   const text = readDay(day).replace(/\s+$/, "");
   const at = earlier ? sectionAt(text, earlier.id) : null;
   writePage(homeId(), dayPath(day), `${at ? text.slice(0, at.start) + section + text.slice(at.end) : `${text ? `${text}\n\n` : ""}${section}`}\n`);
+  if (d.notes?.trim()) keepNotes({ from: ((earlier && parts.find((p) => p.from >= earlier.to)) || parts[0]!).from, notes: d.notes, eventId, title: eventId ? eventTitle : d.title, day });
   // Remembered, to be continued after a break.
   const kept: Approved = { id: keepId, day, approved: Date.now(), from: d.from, to: d.to, parts, title: d.title, event: eventId, eventTitle,
     summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };

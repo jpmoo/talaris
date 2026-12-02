@@ -18,6 +18,7 @@ import { FILES, projectsRoot } from "./paths.js";
 import { filedUnder, filingPatch, folderProjectOf, projectIdOf, resolveProject } from "./filing.js";
 import { glance, nearProject } from "./glance.js";
 import * as listening from "./listen.js";
+import * as live from "./live.js";
 import { archiveProject, archivedContents, listArchive, restoreProject, searchArchive, type Restore } from "./archive.js";
 import { setStarredOrder, starredOrder } from "./starred.js";
 import { findMentionables, placeEntity, placeOf } from "./mentionables.js";
@@ -798,7 +799,15 @@ route("POST", "/listenings/:id/revise", async (req, [id]) => listening.reviseLis
 route("POST", "/listenings/:id/reread", (_r, [id]) => listening.rereadListening(id!));
 route("POST", "/listenings/:id/retry", (_r, [id]) => listening.retryListening(id!));
 route("POST", "/listenings/:id/match", (_r, [id]) => listening.rematchListening(id!));
-route("DELETE", "/listenings/:id", (_r, [id]) => { listening.discardListening(id!); return { ok: true }; });
+route("DELETE", "/listenings/:id", (_r, [id], q) => ({ ok: true, ...listening.discardListening(id!, q.get("notes") === "keep") }));
+// A meeting while it is listened to (live.ts): never its words.
+route("GET", "/live", (_r, _p, q) => (q.has("brief") ? live.liveBrief() : live.getLive()));
+route("POST", "/live", async (req) => live.startLive(await json<Parameters<typeof live.startLive>[0]>(req)));
+route("PATCH", "/live", async (req) => live.editLive(await json<Parameters<typeof live.editLive>[0]>(req)));
+route("POST", "/live/heard", async (req) => live.heardLive(await json<Parameters<typeof live.heardLive>[0]>(req)));
+route("POST", "/live/pause", async (req) => live.pauseLive(await json<Parameters<typeof live.pauseLive>[0]>(req)));
+route("POST", "/live/stop", async (req) => live.stopLive(await json<Parameters<typeof live.stopLive>[0]>(req)));
+route("DELETE", "/live", (_r, _p, q) => live.discardLive({ ...(q.get("id") ? { id: q.get("id")! } : {}), keep: q.get("notes") === "keep", again: q.has("again") }));
 route("GET", "/people/:id/voice", (_r, [id]) => ({ voice: listening.hasVoice(id!) }));
 route("DELETE", "/people/:id/voice", (_r, [id]) => { listening.forgetVoice(id!); return { ok: true }; });
 route("GET", "/calendar/feeds", () => calendarFeeds.feeds());

@@ -8,12 +8,22 @@
  * How many people were expected steers where to stop: with more voices than that, two less alike are still joined;
  * with that many or fewer, only two surely the same. It is never forced: fewer who spoke are fewer voices.
  *
+ * Voices you have named (in the meeting, as it goes) hold: a turn said to be someone's is theirs, and so is the voice it
+ * falls in; two people named in one voice, it is shared out between them by which each turn is more like.
+ *
  * Measured on made-up meetings (Kokoro's voices in a room, 2 to 11 people), speech put with the right person: 95–99%,
  * and about 70% with eleven in a very echoing room, where some voices are truly alike.
  */
 
 export interface Turn { t: number; channel: string; seconds: number; text: string; vector?: number[] | null }
-export interface Voice { label: string; channel: "mic" | "call"; seconds: number; person: string; sample: string; vector?: number[] }
+export interface Voice { label: string; channel: "mic" | "call"; seconds: number; person: string; sample: string; vector?: number[];
+  /** You said who it is, or that it is no one known (`person` empty): not guessed at. */
+  settled?: boolean;
+  /** Its turns, by `turnId`. */
+  turns: string[] }
+/** A voice said to be someone (a card's id, "me", "new:Name"; "" for no one known): by its turns when it was said. */
+export interface Named { person: string; turns: string[] }
+export const turnId = (t: Pick<Turn, "t" | "channel">) => `${t.channel === "call" ? "call" : "mic"}:${t.t.toFixed(2)}`;
 
 /** Two groups this alike are one voice; fewer voices than expected, only this surely; more, this much is enough. */
 const ONE = 0.54;
@@ -22,6 +32,8 @@ const ENOUGH = 0.42;
 /** A turn this long (s) has a print sure enough to be gathered by; a voice heard for less than this in all is no one's. */
 const SURE_S = 2;
 const TINY_S = 5;
+/** Gathered by at most this many turns, the longest: a long meeting's others go to the voices those make. */
+const MOST = 700;
 
 const unit = (v: number[]) => { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
 const dot = (a: number[], b: number[]) => { let s = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) s += a[i]! * b[i]!; return s; };
@@ -38,7 +50,7 @@ function group(turns: Turn[], expected: number): number[] {
   const of = turns.map(() => -1);
   if (!printed.length) return of;
   const sure = printed.filter((p) => p.seconds >= SURE_S);
-  const seeds = sure.length ? sure : printed;
+  const seeds = (sure.length ? sure : printed).sort((a, b) => b.seconds - a.seconds).slice(0, MOST);
   const n = seeds.length;
   const members = seeds.map((p) => [p]);
   const secs = seeds.map((p) => p.seconds);
@@ -94,8 +106,38 @@ function group(turns: Turn[], expected: number): number[] {
   return of;
 }
 
+/** The voices as you named them: `whose`, each turn's voice, changed to say who ("mic=<person>"). */
+function hold(said: Turn[], whose: string[], named: Named[]): void {
+  const by = new Map<string, number>();
+  named.forEach((n, k) => n.turns.forEach((id) => by.set(id, k)));
+  if (!by.size) return;
+  const ids = said.map(turnId);
+  const prints = said.map((t) => (t.vector?.length ? unit(t.vector.map(Number)) : null));
+  // Each of no one known stays apart from the others.
+  const keyOf = (voice: string, k: number) => `${voice.slice(0, voice.startsWith("call") ? 4 : 3)}=${named[k]!.person}${named[k]!.person ? "" : `#${k}`}`;
+  for (const voice of new Set(whose)) {
+    const mine = said.map((_, i) => i).filter((i) => whose[i] === voice);
+    const people = [...new Set(mine.map((i) => by.get(ids[i]!)).filter((k): k is number => k !== undefined))];
+    if (!people.length) continue;
+    const like = people.map((k) => {
+      const of = mine.filter((i) => by.get(ids[i]!) === k && prints[i]).map((i) => ({ i, seconds: said[i]!.seconds, v: prints[i]! }));
+      return of.length ? center(of) : null;
+    });
+    let last = people[0]!;
+    for (const i of mine) {
+      const told = by.get(ids[i]!);
+      if (told !== undefined) last = told;
+      else if (prints[i] && people.length > 1) {
+        let top = -Infinity;
+        people.forEach((k, j) => { const x = like[j] ? dot(like[j]!, prints[i]!) : -1; if (x > top) { top = x; last = k; } });
+      }
+      whose[i] = keyOf(voice, last);
+    }
+  }
+}
+
 /** A meeting's turns as lines by voice, and the voices, the one heard longest first. `expected`: how many in the room. */
-export function gather(turns: Turn[], expected = 0): { lines: { speaker: string; text: string }[]; speakers: Voice[] } {
+export function gather(turns: Turn[], expected = 0, named: Named[] = []): { lines: { speaker: string; text: string }[]; speakers: Voice[] } {
   const said = [...turns].sort((a, b) => a.t - b.t);
   const whose = new Array<string>(said.length).fill("");
   for (const channel of ["mic", "call"]) {
@@ -105,14 +147,17 @@ export function gather(turns: Turn[], expected = 0): { lines: { speaker: string;
     let last = of.find((k) => k >= 0) ?? 0;
     here.forEach(({ i }, j) => { if (of[j]! >= 0) last = of[j]!; whose[i] = `${channel}${last}`; });
   }
+  hold(said, whose, named);
   const voices = [...new Set(whose)].map((key) => {
     const mine = said.filter((_, i) => whose[i] === key);
     const printed = mine.map((t, i) => ({ i, seconds: t.seconds, v: t.vector?.length ? unit(t.vector.map(Number)) : [] })).filter((p) => p.v.length);
     const words = (t: Turn) => Math.min(t.text.split(/\s+/).length, 14);
-    return { key, channel: (key.startsWith("call") ? "call" : "mic") as "mic" | "call", seconds: mine.reduce((s, t) => s + t.seconds, 0),
+    const who = key.indexOf("=");
+    return { key, channel: (key.startsWith("call") ? "call" : "mic") as "mic" | "call", person: who < 0 ? "" : key.slice(who + 1).replace(/#\d+$/, ""),
+      ...(who < 0 ? {} : { settled: true }), turns: mine.map(turnId), seconds: mine.reduce((s, t) => s + t.seconds, 0),
       sample: mine.reduce((best, t) => (words(t) > words(best) ? t : best)).text, ...(printed.length ? { vector: center(printed) } : {}) };
   }).sort((a, b) => b.seconds - a.seconds);
   const label = new Map(voices.map((v, i) => [v.key, `Speaker ${i + 1}`]));
   return { lines: said.map((t, i) => ({ speaker: label.get(whose[i]!)!, text: t.text })),
-    speakers: voices.map(({ key, ...v }) => ({ label: label.get(key)!, person: "", ...v, seconds: Math.round(v.seconds) })) };
+    speakers: voices.map(({ key, ...v }) => ({ label: label.get(key)!, ...v, seconds: Math.round(v.seconds) })) };
 }
