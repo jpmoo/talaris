@@ -1980,8 +1980,9 @@ distilled": Jeff's call, keeping the words until review and no further.)
 **What is heard** (surfaces/listen.py): your microphone — Morgan's echo-cancelled one where Morgan made it — and the
 call, whatever plays to the output in use, wired or Bluetooth headphones or the speakers (PipeWire's monitor of the
 default sink, followed when it changes). Each is cut into stretches of speech by a loudness gate over the room's own
-noise, and each stretch, as it ends, goes to Morgan (heymorgan's `hear`, protocol 1.15) for its words and its
-voiceprint. The laptop does the listening and the gating; the hearing and the distilling are done where Morgan's
+noise, and each stretch, as it ends, goes to Morgan (heymorgan's `hear`, protocol 1.18), which cuts it where the
+speaker changes — people in a meeting answer each other with no pause — and gives each turn's words and voiceprint.
+The laptop does the listening and the gating; the hearing and the distilling are done where Morgan's
 speech and model are (home-ai), so nothing goes to any outside service.
 
 **While it is on, the pill is a menu**: *Stop and review*; *Discard and start over*; *Discard and stop* — what was
@@ -2003,10 +2004,14 @@ much is held; after stopping, for ten minutes more, then given up and the review
 distilling that fails for want of Morgan keeps the words in the core's memory (never on disk) and tries again every
 minute for half an hour, or at Try again in the review; after a restart of the core, the sealed words are tried.
 
-**Stopped**, alike voiceprints on the same sound are taken as one speaker, and the words and speakers go to the core
-(listen.ts), which:
+**Stopped**, the turns go to the core (listen.ts), which:
+- gathers them into voices (voices.ts), the likeliest first, until no two are alike enough; how many the event says
+  were expected steers where to stop, and is never forced. (Grouped as they were heard, whole stretch by whole stretch,
+  eleven people around one microphone came out as four voices, 2026-12-02. On made-up meetings of Kokoro's voices the
+  speech put with the right person went from about three quarters to 95–99%; in a very echoing room with eleven, from
+  a half to 70%.)
 - matches each voice against the voiceprints on people's cards (`talaris:voice`), taking a close match, offering a
-  likely one, and taking the most-heard voice on your microphone as you;
+  likely one, and, until your own voice is known, taking the most-heard voice on your microphone as you;
 - finds the meeting on the calendar (meeting-about.ts): the meetings overlapping the time, the one it covers most first.
   One meeting is often several events — Talaris's own copy, an account's, a feed's still at the time before it was
   moved — and they are taken as one, by UID or by title, led by Talaris's, then the account's. The review says each

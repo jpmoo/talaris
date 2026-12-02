@@ -5,8 +5,8 @@
  * Listening (DESIGN, *Listening to a meeting*): a meeting you were in, distilled into what it came to — a summary,
  * where it was left, what was decided, and the todos — and nothing else kept.
  *
- * **What arrives** (from the surfaces' listener, listen.py, when you stop it): the words as said, each by a speaker
- * label, and each speaker's voiceprint. Here the voices are matched against the voiceprints on people's cards, the
+ * **What arrives** (from the surfaces' listener, listen.py, when you stop it): what was said, turn by
+ * turn, each with its voiceprint. Here the turns are gathered into voices (voices.ts), the voices matched against the voiceprints on people's cards, the
  * meeting against the calendar, and the words handed to Morgan to distill (heymorgan's `distill`, protocol 1.15).
  * **The words are kept only while the draft is**, sealed beside it, so that Morgan can revise it at your word in
  * review ("I was interrupted partway through; ignore that": heymorgan's `revise`, 1.16) — and **never shown**: no
@@ -40,6 +40,7 @@ import { findTasks } from "./lists.js";
 import { likeness } from "./meaning.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
 import { spokenName } from "./names.js";
+import { gather, type Turn } from "./voices.js";
 import { readPage, writePage } from "./pages.js";
 import { homeId } from "./threads.js";
 import { localDate } from "./localtime.js";
@@ -350,6 +351,18 @@ function matchVoices(speakers: Speaker[], taken = new Set<string>()): void {
   }
 }
 
+/**
+ * You, on your microphone, where your voice did not say so: the only one there; or, your voice not known yet, the one
+ * who spoke most and is no one else. Your voice known, and several in the room: not guessed, or whoever led the
+ * meeting would be you.
+ */
+function takeMe(speakers: Speaker[]): void {
+  if (speakers.some((s) => s.person === "me")) return;
+  const mic = speakers.filter((s) => s.channel === "mic");
+  const mine = mic.filter((s) => !s.person).sort((a, b) => b.seconds - a.seconds)[0];
+  if (mine && (mic.length === 1 || !myPrints().length)) mine.person = "me";
+}
+
 /** A voice confirmed on a card: its print added there, the oldest let go past KEEP_PRINTS. */
 function keepVoice(personId: string, vector: number[]): void {
   if (personId === "me") {
@@ -429,10 +442,7 @@ function regroup(d: Draft, n: number): Map<string, string> {
   });
   for (const s of d.speakers) if (s.person && s.channel === "call") taken.add(s.person);
   matchVoices(merged, taken);
-  if (!merged.some((s) => s.person === "me") && !d.speakers.some((s) => s.channel === "call" && s.person === "me")) {
-    const mine = merged.find((s) => !s.person);
-    if (mine) mine.person = "me";
-  }
+  if (!d.speakers.some((s) => s.channel === "call" && s.person === "me")) takeMe(merged);
   const call = heard.filter((s) => s.channel === "call").map((s) => ({ ...s, ...(was.get(s.label) ? { person: was.get(s.label)!.person } : {}) }));
   d.speakers = [...merged, ...call];
   // The words name a voice now gathered: they name its group.
@@ -447,6 +457,11 @@ function regroup(d: Draft, n: number): Map<string, string> {
 
 /** A call heard for longer than this: who was invited was on it, and says nothing of how many were in the room. */
 const ON_CALL_S = 60;
+/** How many the event then says were expected in the room, 0 for not known, before the voices are told apart. */
+function expectedInRoom(from: number, to: number, said: Turn[]): number {
+  if (said.filter((t) => t.channel === "call").reduce((s, t) => s + t.seconds, 0) >= ON_CALL_S) return 0;
+  return meetingsAround(from, to)[0]?.expect?.n ?? 0;
+}
 /**
  * The room's count guessed from the event, unless you have said it: as many as were expected. It only ever gathers —
  * fewer voices heard than were expected are left as they are.
@@ -480,6 +495,9 @@ const personName = (id: string) => { if (id === "me") return "You"; if (id.start
 export interface Heard {
   from: number;
   to: number;
+  /** What was said, turn by turn, each with its voiceprint: gathered into voices here (voices.ts). */
+  said?: Turn[];
+  /** Or gathered already: the lines by voice, and the voices. */
   lines: { speaker: string; text: string }[];
   speakers: Speaker[];
   /** An earlier part this continues, after a break: a draft's id, or an approved meeting's. */
@@ -534,10 +552,7 @@ function joinVoices(earlier: Speaker[], fresh: Speaker[], lines: Heard["lines"])
     added.push({ ...s, label });
   }
   matchVoices(added, new Set(speakers.map((s) => s.person).filter(Boolean)));
-  if (![...speakers, ...added].some((s) => s.person === "me")) {
-    const mine = added.filter((s) => s.channel === "mic" && !s.person).sort((a, b) => b.seconds - a.seconds)[0];
-    if (mine) mine.person = "me";
-  }
+  if (!speakers.some((s) => s.person === "me")) takeMe(added);
   return { speakers: [...speakers, ...added], lines: lines.map((l) => ({ speaker: rename.get(l.speaker) ?? l.speaker, text: l.text })) };
 }
 
@@ -546,13 +561,16 @@ function joinVoices(earlier: Speaker[], fresh: Speaker[], lines: Heard["lines"])
  * distilled; the words are held only until Morgan has answered, then let go.
  */
 export function takeHeard(h: Heard) {
+  if (Array.isArray(h.said) && h.said.length) {
+    const said = h.said.map((t) => ({ t: Number(t.t) || 0, channel: t.channel === "call" ? "call" : "mic", seconds: Number(t.seconds) || 0, text: String(t.text ?? ""),
+      vector: Array.isArray(t.vector) ? t.vector.map(Number) : null }));
+    h = { ...h, ...gather(said, Number(h.room) || expectedInRoom(h.from, h.to, said)) };
+  }
   if (!Array.isArray(h.lines) || !h.lines.length) throw new Conflict("nothing was heard");
   const fresh = cleanSpeakers(h.speakers);
   if (h.continues) return continueWith(h.continues, h, fresh);
   matchVoices(fresh);
-  // You, on your microphone: the one who spoke most there and matched no one else.
-  const mine = fresh.filter((s) => s.channel === "mic" && !s.person).sort((a, b) => b.seconds - a.seconds)[0];
-  if (mine && !fresh.some((s) => s.person === "me")) mine.person = "me";
+  takeMe(fresh);
   const candidates = meetingsAround(h.from, h.to);
   const d: Draft = {
     id: newId("lis"), state: "distilling", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }],

@@ -396,6 +396,18 @@ test("who a voice is, changed in review: changed in the summary, the decisions a
   listen.discardListening(d.id);
 });
 
+test("heard turn by turn: gathered into voices here; with your voice known and several in the room, whoever spoke most is not taken for you", async () => {
+  const a = unit([-1, -1, 0, 0.2]), b = unit([-0.2, 0.3, -1, -0.5]);
+  const turn = (t: number, v: number[] | null, seconds: number, text: string) => ({ t, channel: "mic", seconds, text, vector: v });
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(),
+    said: [turn(3, b, 6, "Second."), turn(1, a, 20, "First thing said."), turn(2, null, 0.6, "Yes."), turn(4, a, 9, "And last.")] } as never);
+  assert.deepEqual(made.speakers.map((s) => [s.label, s.seconds]), [["Speaker 1", 30], ["Speaker 2", 6]]);
+  const d = await settled(made.id);
+  assert.match(asked.at(-1)!, /First thing said\."\},\{"who":"Speaker 1","text":"Yes\."\},\{"who":"Speaker 2","text":"Second\./, "in order, by voice");
+  assert.deepEqual(d.speakers.map((s) => s.person), ["", ""]);
+  listen.discardListening(d.id);
+});
+
 test("the number of people guessed from the event: who was invited, or the title — and left alone where that would mislead", async () => {
   const view = await import("../src/calendar-view.js");
   const about = await import("../src/meeting-about.js");

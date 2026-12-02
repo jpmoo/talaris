@@ -10,12 +10,13 @@ wired or Bluetooth, or the speakers (PipeWire's monitor of the default sink, fol
 the other people on a call, so the two sounds also say who is in the room and who is not.
 
 **Cut into stretches of speech** (a plain loudness gate over the room's own noise) and each stretch, as it ends,
-handed to Morgan (heymorgan's `hear`, protocol 1.15): its words, and its voiceprint. The sound is let go as soon as
-it is sent; only the words and voiceprints are held, here, in memory.
+handed to Morgan (heymorgan's `hear`, protocol 1.18), which cuts it where the speaker changes and answers each turn's
+words and voiceprint. The sound is let go as soon as it is sent; only the words and voiceprints are held, here, in
+memory.
 
-**Stopped**, the voices are told apart (alike voiceprints, on the same sound, are one speaker), and the words and
-speakers handed to the core, which matches the voices to people's cards, finds the meeting on the calendar, has
-Morgan distill it, and lets the words go. What comes back is a draft, unreviewed, for the review (ListenPanel).
+**Stopped**, the turns are handed to the core, which tells the voices apart (voices.ts), matches them to people's
+cards, finds the meeting on the calendar, has Morgan distill it, and lets the words go. What comes back is a draft,
+unreviewed, for the review (ListenPanel).
 """
 
 from __future__ import annotations
@@ -56,14 +57,6 @@ RETRY_AFTER_STOP_S = 10 * 60
 HOLD_MOST_S = 60 * 60
 #: Morgan's answers that say the stretch itself was wrong, not that Morgan was out of reach: not tried again.
 NOT_AGAIN = re.compile(r"^hear (takes|wants)")
-#: Voiceprints this alike, on the same sound, are one speaker.
-SAME_VOICE = 0.68
-#: Shorter than this, a stretch's voiceprint is too unsure to be someone new: it joins the likeliest voice already heard.
-UNSURE_S = 2.5
-#: Once all is heard, voices whose whole prints are this alike are one (a whole voice's print is surer than a stretch's).
-MERGE_VOICE = 0.6
-#: A voice heard for less than this in all is folded into the likeliest other: a cough, a laugh, a voice that drifted.
-TINY_S = 8.0
 #: What whisper says of silence and noise, not anybody's words.
 NOT_WORDS = re.compile(r"^\W*$|^\s*[\[(].*[\])]\s*$|^(thank you\.?|thanks for watching\.?|you)$", re.I)
 
@@ -399,7 +392,7 @@ class Listener(QObject):
 
     def _hear(self, channel: str, began: float, seconds: float, pcm: bytes) -> None:
         pool = self._pool
-        line = "hear " + json.dumps({"pcm": base64.b64encode(pcm).decode()})
+        line = "hear " + json.dumps({"pcm": base64.b64encode(pcm).decode(), "turns": True})
         del pcm
         wait, held = 3.0, False
         while True:
@@ -425,14 +418,20 @@ class Listener(QObject):
             wait = min(RETRY_MOST_S, wait * 2)
         if held:
             self._hold(seconds, -1)
-        text = str(got.get("text") or "").strip()
-        if not got.get("ok") or NOT_WORDS.match(text):
+        if not got.get("ok"):
+            return
+        # A Morgan before 1.18 answers the stretch whole: one turn.
+        turns = got.get("turns") if isinstance(got.get("turns"), list) else [{"at": 0, "seconds": seconds, "text": got.get("text"), "vector": got.get("vector")}]
+        said = [{"t": began + float(x.get("at") or 0), "channel": channel, "seconds": round(float(x.get("seconds") or 0), 2), "text": str(x.get("text") or "").strip(),
+                 "vector": [round(n, 5) for n in x.get("vector") or []] or None} for x in turns]
+        said = [x for x in said if not NOT_WORDS.match(x["text"])]
+        if not said:
             return
         with self._lock:
             # Discarded meanwhile (or started again): this belongs to nothing now.
             if pool is not self._pool and not self.busy:
                 return
-            self._said.append({"t": began, "channel": channel, "seconds": seconds, "text": text, "vector": got.get("vector")})
+            self._said.extend(said)
 
     def _hold(self, seconds: float, change: int, lost: bool = False) -> bool:
         """What is held, waiting for Morgan (`change`: +1 held, -1 no longer), for the pill; what was given up on, for the draft."""
@@ -457,95 +456,12 @@ class Listener(QObject):
             if not said:
                 self.done.emit(json.dumps({"error": "Nothing was heard"}))
                 return
-            lines, speakers = self._speakers(said)
-            del said
             got, why = ask_json("POST", "/listenings", json.dumps({"from": int(self.began * 1000), "to": int(time.time() * 1000),
-                                                               "lines": lines, "speakers": speakers, "lost": round(self.lost_s),
+                                                               "said": said, "lost": round(self.lost_s),
                                                                **({"continues": self.continues} if self.continues else {})}), timeout=30)
             self.done.emit(json.dumps({"error": why} if why else got))
         except Exception as error:  # noqa: BLE001 — whatever went wrong, said, and listening let go
             self.done.emit(json.dumps({"error": str(error)}))
-
-    @staticmethod
-    def _speakers(said: list[dict]) -> tuple[list[dict], list[dict]]:
-        """
-        Alike voices on the same sound as one speaker. Heard as it went, one voice comes out as many (a short stretch's
-        print is unsure; a voice drifts over a meeting), so: a short stretch never starts someone new; then, all heard,
-        voices whose whole prints are alike are merged, likeliest first; then the barely-heard folded into the likeliest
-        other. A stretch with no print at all is the one heard there just before.
-        """
-        groups: list[dict] = []
-        last: dict[str, dict] = {}
-        lines = []
-
-        def unit(v: list) -> list[float]:
-            n = math.sqrt(sum(x * x for x in v)) or 1.0
-            return [x / n for x in v]
-
-        def like(a: dict, b: dict) -> float:
-            return sum(x * y for x, y in zip(unit(a["sum"]), unit(b["sum"]))) if a["sum"] and b["sum"] else -1.0
-
-        def new(channel: str, n: int) -> dict:
-            g = {"channel": channel, "sum": [0.0] * n, "seconds": 0.0, "lines": [], "into": None}
-            groups.append(g)
-            return g
-        for s in said:
-            v = unit(s["vector"]) if isinstance(s.get("vector"), list) and s["vector"] else None
-            g = None
-            if v:
-                best, score = None, -1.0
-                for c in groups:
-                    if c["channel"] != s["channel"] or not c["sum"]:
-                        continue
-                    sim = sum(a * b for a, b in zip(unit(c["sum"]), v))
-                    if sim > score:
-                        best, score = c, sim
-                g = best if best and (score >= SAME_VOICE or s["seconds"] < UNSURE_S) else None
-                if g is None:
-                    g = new(s["channel"], len(v))
-                g["sum"] = [a + b * s["seconds"] for a, b in zip(g["sum"], v)] if g["sum"] else [b * s["seconds"] for b in v]
-            else:
-                g = last.get(s["channel"]) or new(s["channel"], 0)
-                if not g["sum"]:
-                    g["sum"] = []
-            g["seconds"] += s["seconds"]
-            g["lines"].append(s["text"])
-            last[s["channel"]] = g
-            lines.append((g, s["text"]))
-
-        def merge(a: dict, b: dict) -> None:
-            a["sum"] = [x + y for x, y in zip(a["sum"], b["sum"])] if a["sum"] and b["sum"] else a["sum"] or b["sum"]
-            a["seconds"] += b["seconds"]
-            a["lines"] += b["lines"]
-            b["into"] = a
-            groups.remove(b)
-        # The alike merged, the likeliest pair first, until no two are alike enough.
-        while True:
-            pairs = [(like(a, b), a, b) for i, a in enumerate(groups) for b in groups[i + 1:] if a["channel"] == b["channel"]]
-            best = max(pairs, key=lambda p: p[0], default=None)
-            if not best or best[0] < MERGE_VOICE:
-                break
-            _, a, b = best
-            merge(a, b) if a["seconds"] >= b["seconds"] else merge(b, a)
-        # The barely heard folded into the likeliest voice heard longer, on the same sound.
-        for g in sorted(groups, key=lambda c: c["seconds"]):
-            if g["seconds"] >= TINY_S:
-                continue
-            others = [c for c in groups if c is not g and c["channel"] == g["channel"] and c["seconds"] >= TINY_S]
-            if others:
-                merge(max(others, key=lambda c: like(g, c)), g)
-
-        def final(g: dict) -> dict:
-            while g["into"] is not None:
-                g = g["into"]
-            return g
-        groups.sort(key=lambda c: -c["seconds"])
-        for i, g in enumerate(groups):
-            g["label"] = f"Speaker {i + 1}"
-        speakers = [{"label": g["label"], "channel": g["channel"], "seconds": round(g["seconds"]),
-                     "sample": max(g["lines"], key=lambda x: min(len(x.split()), 14)),
-                     **({"vector": unit(g["sum"])} if g["sum"] else {})} for g in groups]
-        return [{"speaker": final(g)["label"], "text": t} for g, t in lines], speakers
 
     @Slot(str)
     def _finished(self, text: str) -> None:
