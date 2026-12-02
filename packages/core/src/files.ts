@@ -31,10 +31,11 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { allRecords, bySource, createEntity, deleteEntity, getEntity, getFile, titleOf, trusted, typeFor, updateEntity, profilesOf, type Entity } from "./entities.js";
-import { LINK, elsewhere, homeHolds, linkFile, linkFileAsync, real, refreshLinks, toLink } from "./links.js";
+import { LINK, elsewhere, homeHolds, linkFile, linkFileAsync, linkedPaths, real, refreshLinks, toLink } from "./links.js";
 import { seal, unseal } from "./seal.js";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { FILES, MACHINERY, WRITING } from "./paths.js";
+import { filesReached, folderReached } from "./reach.js";
 import { Conflict, NotFound, ensureHome, findProject, listProjects, withProjectsKept } from "./projects.js";
 import { folderProjectOf } from "./filing.js";
 import { isSealedFile, readBytes, writeAtomic } from "./store.js";
@@ -189,10 +190,9 @@ export function startWatching(): void {
     // Linked folders: watched as they change (watchFolder); files linked on their own are looked at when search reads files.
   }, 60_000);
   started.unref();
-  try { watchFolders(); } catch { /* the list of linked folders unreadable for now */ }
+  void watchFolders().catch(() => undefined);
   foldersTimer = setInterval(() => {
-    try { watchFolders(); } catch { /* unreadable for now */ }
-    for (const { project, folder, exists } of foldersLinked()) if (exists) syncFolder(project, folder).catch(() => undefined);
+    void watchFolders().then(async (there) => { for (const { project, folder } of there) await syncFolder(project, folder).catch(() => undefined); }).catch(() => undefined);
   }, FOLDERS_EVERY_MS);
   foldersTimer.unref();
 }
@@ -784,6 +784,8 @@ const under = (folder: string, path: string) => path.startsWith(folder.endsWith(
  * many changed.
  */
 export async function syncFolder(projectId: string, folder: string): Promise<number> {
+  // On a drive that does not answer now: next time.
+  if (!await reached(folder)) return 0;
   if (!existsSync(folder) || !listProjects().some((p) => p.id === projectId)) return 0;
   const out = new Set(skipped()[projectId] ?? []);
   let changed = (await linkPaths(projectId, folderFiles(folder).paths.filter((p) => !out.has(p)))).made;
@@ -842,15 +844,25 @@ function unwatchFolder(projectId: string, folder: string): void {
   folderWatches.delete(key);
 }
 
-/** Every linked folder watched, and each one no longer linked let go. */
-function watchFolders(): void {
-  const now = new Set<string>();
-  for (const { project, folder, exists } of foldersLinked()) {
-    if (!exists) continue;
-    now.add(watchKey(project, folder));
-    watchFolder(project, folder);
+/** A linked folder looked at off the core's thread first (reach.ts). */
+const reached = (folder: string) => folderReached(folder, (n) => n.startsWith(".") || SKIP_DIRS.has(n), MOST_FROM_A_FOLDER);
+
+/** Every linked folder watched, and each one no longer linked let go; answers those there. One whose drive does not answer is left as it was. */
+async function watchFolders(): Promise<{ project: string; folder: string }[]> {
+  const now = new Set<string>(), there: { project: string; folder: string }[] = [];
+  for (const [project, folders] of Object.entries(linkedFolders())) {
+    for (const folder of folders) {
+      if (!await reached(folder)) { now.add(watchKey(project, folder)); continue; }
+      // Unlinked, or watching stopped, while it was looked at.
+      if (!started || !(linkedFolders()[project] ?? []).includes(folder) || !existsSync(folder)) continue;
+      now.add(watchKey(project, folder));
+      there.push({ project, folder });
+      watchFolder(project, folder);
+    }
   }
-  for (const [key, w] of [...folderWatches]) if (!now.has(key)) unwatchFolder(w.project, w.folder);
+  const linked = linkedFolders();
+  for (const [key, w] of [...folderWatches]) if (!now.has(key) && (!(linked[w.project] ?? []).includes(w.folder) || !existsSync(w.folder))) unwatchFolder(w.project, w.folder);
+  return there;
 }
 
 /** A folder linked into a project: what is in it linked now, and it watched from now on. */
@@ -922,10 +934,15 @@ export function foldersLinked(projectId?: string): { project: string; folder: st
  * it: linked). Answers how many things changed.
  */
 export async function watchLinked(): Promise<number> {
-  let changed = refreshLinks();
-  for (const { project, folder, exists } of foldersLinked()) {
-    if (!exists) continue;
-    try { changed += await syncFolder(project, folder); } catch { /* unreadable for now */ }
+  const links = linkedPaths();
+  // One outside the home folder is never looked at; the pass takes it as missing.
+  const home = `${homedir()}/`;
+  const answered = await filesReached([...new Set(links.map((l) => l.path))].filter((p) => p.startsWith(home)));
+  let changed = refreshLinks([...new Set(links.filter((l) => answered.has(l.path) || !l.path.startsWith(home)).map((l) => l.id))]);
+  for (const [project, folders] of Object.entries(linkedFolders())) {
+    for (const folder of folders) {
+      try { changed += await syncFolder(project, folder); } catch { /* unreadable for now */ }
+    }
   }
   if (changed) version++;
   return changed;

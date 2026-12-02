@@ -176,6 +176,18 @@ export function linkFile(entityId: string, path: string): Value {
   return linked(entityId, full, hashOf(readFileSync(full)), st.size, st.mtimeMs);
 }
 
+/** Every linked file of this machine's, with the thing it is on: what a pass over them will look at. */
+export function linkedPaths(): { id: string; path: string }[] {
+  const out: { id: string; path: string }[] = [];
+  for (const { object: o } of allRecords()) {
+    for (const v of Object.values(o.properties ?? {})) for (const a of valuesIn(v)) {
+      const link = a[LINK];
+      if (link && mine(link)) out.push({ id: o.id, path: link.path });
+    }
+  }
+  return out;
+}
+
 /**
  * Linked files looked at again (every thing's, or only those named): changed
  * since last seen, a new hash; gone, marked missing and its hash kept; back,
