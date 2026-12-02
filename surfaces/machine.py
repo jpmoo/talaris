@@ -28,7 +28,7 @@ import signal
 import subprocess
 import threading
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal
 
 from power import charging, on_mains
 import spawn
@@ -39,6 +39,8 @@ POLL_MS = 3000
 PLUG_MS = 1500
 #: …and while none is: each reading starts several small programs, and the bar's icons can be a few seconds behind.
 IDLE_S = 15
+#: After NetworkManager says something changed: read once its burst of changes settles, and again when the signal is known.
+NET_SOON_MS, NET_AFTER_MS = 300, 3000
 #: Played when power is plugged in.
 PLUG_SOUND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds", "plug.wav")
 #: …and when it is taken away: the same notes, coming down.
@@ -658,6 +660,19 @@ class Machine(QObject):
         #: Whether something is showing the readings closely (a bar popup): set by the desktop.
         self.watched = lambda: False
         self._read_at = 0.0
+        #: Asked for while a reading was under way: read again after it, or what changed meanwhile waits for the poll.
+        self._again = False
+        # A network joined or lost by itself (on waking, say), shown as it happens rather than at the next poll.
+        self._net: QProcess | None = None
+        self._net_soon = QTimer(self)
+        self._net_soon.setSingleShot(True)
+        self._net_soon.setInterval(NET_SOON_MS)
+        self._net_soon.timeout.connect(self.refresh)
+        self._net_after = QTimer(self)
+        self._net_after.setSingleShot(True)
+        self._net_after.setInterval(NET_AFTER_MS)
+        self._net_after.timeout.connect(self.refresh)
+        self._watch_net()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(POLL_MS)
@@ -699,11 +714,44 @@ class Machine(QObject):
         # silent if that is muted. Plugged in, up; on the battery again, down.
         threading.Thread(target=_run, args=("pw-play", "--volume", "0.4", str(PLUG_SOUND if now else UNPLUG_SOUND)), kwargs={"timeout": 5.0}, daemon=True).start()
 
+    def _watch_net(self) -> None:
+        """NetworkManager's own word of each change (`nmcli monitor`): nothing runs but a process asleep until there is one."""
+        if not shutil.which("nmcli"):
+            return
+        self._net = QProcess(self)
+        self._net.readyReadStandardOutput.connect(self._net_changed)
+        self._net.finished.connect(self._net_ended)
+        self._net.start("nmcli", ["monitor"])
+
+    def _net_changed(self) -> None:
+        if self._net is not None:
+            self._net.readAllStandardOutput()
+        self._net_soon.start()
+        self._net_after.start()
+
+    def _net_ended(self, *_args) -> None:
+        """Gone: started again a while later. The poll goes on meanwhile."""
+        if self._net is not None:
+            self._net.deleteLater()
+            self._net = None
+        QTimer.singleShot(10_000, self._watch_net)
+
+    def stop(self) -> None:
+        """Talaris ending: its watch on NetworkManager with it."""
+        if self._net is not None:
+            self._net.finished.disconnect(self._net_ended)
+            self._net.kill()
+            self._net.waitForFinished(500)
+            self._net = None
+
     def _tick(self) -> None:
         if self.watched() or time.monotonic() - self._read_at >= IDLE_S:
             self.refresh()
 
     def _keep(self, text: str) -> None:
+        if self._again:
+            self._again = False
+            QTimer.singleShot(50, self.refresh)
         if text == self.last:
             return
         self.last = text
@@ -714,6 +762,8 @@ class Machine(QObject):
         if self._pool.activeThreadCount() == 0:
             self._read_at = time.monotonic()
             self._pool.start(_Read(self))
+        else:
+            self._again = True
 
     def volume(self, change: str) -> None:
         """`+5`, `-5`, a level like `40`, or `mute` to flip it."""

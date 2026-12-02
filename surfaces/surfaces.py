@@ -909,6 +909,7 @@ class Desktop(QObject):
         self.tray.stop()
         self.notifications.stop()
         self.clipboard.stop()
+        self.machine.stop()
         self.calendar_service.stop()
 
     # ---------------------------------------------------------------- settings
