@@ -11,12 +11,14 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, StateCommand } from "@codemirror/state";
 
-/** The lines the selection touches, each once, in order. */
-function chosenLines(state: EditorState): Array<{ from: number; to: number; text: string; number: number }> {
+/** The lines the selection touches, each once, in order — not one it only reaches the start of (a line chosen whole ends there). */
+export function chosenLines(state: EditorState): Array<{ from: number; to: number; text: string; number: number }> {
   const out: Array<{ from: number; to: number; text: string; number: number }> = [];
   const seen = new Set<number>();
   for (const r of state.selection.ranges) {
-    for (let n = state.doc.lineAt(r.from).number; n <= state.doc.lineAt(r.to).number; n++) {
+    const end = state.doc.lineAt(r.to);
+    const last = !r.empty && r.to === end.from ? end.number - 1 : end.number;
+    for (let n = state.doc.lineAt(r.from).number; n <= last; n++) {
       if (seen.has(n)) continue;
       seen.add(n);
       const l = state.doc.line(n);
@@ -65,8 +67,8 @@ export function quoteLevel(dir: 1 | -1): StateCommand {
   };
 }
 
-/** Whether the cursor's line is quoted: what Unquote would take a level from. */
-export const quoted = (state: EditorState): boolean => /^\s*>/.test(state.doc.lineAt(state.selection.main.head).text);
+/** Whether any line chosen is quoted: what Unquote would take a level from. */
+export const quoted = (state: EditorState): boolean => chosenLines(state).some((l) => /^\s*>/.test(l.text));
 
 /**
  * A code block: the lines chosen fenced (```), or — the cursor in one already —

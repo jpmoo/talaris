@@ -30,7 +30,8 @@ import { codeFolding, foldGutter, foldKeymap, foldService, syntaxTree } from "@c
 import type { SyntaxNode } from "@lezer/common";
 import type { Range, StateCommand } from "@codemirror/state";
 import { findInText, openFind } from "./find.ts";
-import { listItemAt, moveListItem } from "./lists.ts";
+import { inList, listItemAt, moveListItem, toggleList } from "./lists.ts";
+import { outlineDepths } from "./outline.ts";
 import { inCode, quoteLevel, quoted, toggleCodeBlock } from "./quote.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { COLOR_SPAN, colored, liveSpecs, type Spec } from "./live.ts";
@@ -367,6 +368,34 @@ const paragraphMarks = ViewPlugin.fromClass(
 );
 
 /*
+ * The outline a page's headings make (outline.ts): each line marked with how many steps in it is (`cm-in-1`…), for the
+ * page to set in. Worked out for the whole page when it changes; drawn for what is on screen.
+ */
+const outlineMarks = ViewPlugin.fromClass(
+  class {
+    depths: number[];
+    decorations: DecorationSet;
+    constructor(view: EditorView) { this.depths = outlineDepths(view.state.doc.iterLines()); this.decorations = this.build(view); }
+    update(u: ViewUpdate): void {
+      if (u.docChanged) this.depths = outlineDepths(u.state.doc.iterLines());
+      if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view);
+    }
+    build(view: EditorView): DecorationSet {
+      const ranges: Range<Decoration>[] = [];
+      for (const { from, to } of view.visibleRanges) {
+        for (let pos = from; pos <= to;) {
+          const line = view.state.doc.lineAt(pos), depth = this.depths[line.number - 1];
+          if (depth) ranges.push(Decoration.line({ class: `cm-in-${depth}` }).range(line.from));
+          pos = line.to + 1;
+        }
+      }
+      return Decoration.set(ranges, true);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
+/*
  * The look, from the theme's own variables — so the editor follows the
  * accent, the typeface and light or dark without being told.
  */
@@ -463,6 +492,8 @@ export interface EditorOptions {
    * `@` is only a character.
    */
   mentions?: Mentions;
+  /** Each line marked with how far in its headings put it, for the page to draw as an outline. */
+  outline?: boolean;
   /** One line: Enter does not break it (a title). `onEnter` hears it instead. */
   singleLine?: boolean;
   onEnter?: () => void;
@@ -529,6 +560,8 @@ export interface Editor {
   find(): void;
   /** A quote level in (1) or out (-1) on the lines chosen (quote.ts). */
   quote(dir: 1 | -1): void;
+  /** The lines chosen made a bulleted or numbered list, or their markers taken away (lists.ts). */
+  list(kind: "bullet" | "number"): void;
   /** A list item nested a step in or out, as Tab and Shift+Tab; code indented. Answers whether there was one to. */
   indent(dir: 1 | -1): boolean;
   /** The lines chosen fenced as code, or the block the cursor is in unfenced. */
@@ -578,6 +611,11 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
           { key: "Mod-Shift-.", run: quoteLevel(1) },
           { key: "Mod-<", run: quoteLevel(-1) },
           { key: "Mod-Shift-,", run: quoteLevel(-1) },
+          // A numbered list (Ctrl+Shift+7) and a bulleted one (Ctrl+Shift+8), on and off: as word processors have them.
+          { key: "Mod-&", run: toggleList("number") },
+          { key: "Mod-Shift-7", run: toggleList("number") },
+          { key: "Mod-*", run: toggleList("bullet") },
+          { key: "Mod-Shift-8", run: toggleList("bullet") },
           { key: "Mod-~", run: toggleCodeBlock },
           { key: "Mod-Shift-`", run: toggleCodeBlock },
           ...foldKeymap,
@@ -590,6 +628,7 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
         listFolding,
         hangingIndent,
         paragraphMarks,
+        options.outline ? outlineMarks : [],
         codeFolding({ placeholderText: "…" }),
         options.compact ? [] : [foldGutter({ markerDOM: chevron }), listDrag],
         options.compact ? compactLook : [],
@@ -687,11 +726,9 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
       view.focus();
       return did;
     },
+    list(kind: "bullet" | "number") { toggleList(kind)(view); view.focus(); },
     codeBlock() { toggleCodeBlock(view); view.focus(); },
-    get at() {
-      const text = view.state.doc.lineAt(view.state.selection.main.head).text;
-      return { list: /^\s*(?:>\s?)*(?:[-*+]|\d+[.)])\s/.test(text), quote: quoted(view.state) };
-    },
+    get at() { return { list: inList(view.state), quote: quoted(view.state) }; },
     destroy() { view.destroy(); },
   };
 }

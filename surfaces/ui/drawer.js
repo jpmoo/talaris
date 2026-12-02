@@ -26,6 +26,8 @@ const $ = (id) => document.getElementById(id);
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
+    // Null is no attribute at all: `disabled: null`, written as "null", was disabled all the same.
+    if (v == null) continue;
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k === "class") e.className = v;
     else e.setAttribute(k, v);
@@ -719,6 +721,14 @@ async function drawEditor() {
     if (editor) { editor.destroy(); editor = null; }
     const view = el("div", { class: "preview" });
     view.append(text.trim() ? render(text) : Kit.empty("Nothing written yet"));
+    // Each set in under its heading, as the editor draws it (packages/editor, outline.ts).
+    const over = [];
+    for (const part of view.children) {
+      const level = Number(/^H([1-6])$/.exec(part.tagName)?.[1] || 0);
+      if (level) while (over.length && over[over.length - 1] >= level) over.pop();
+      if (over.length) part.classList.add(`in-${Math.min(5, over.length)}`);
+      if (level) over.push(level);
+    }
     // Ticking a box in Preview writes `[ ]` ↔ `[x]` on its line and nothing else.
     for (const box of view.querySelectorAll('input[type="checkbox"]')) {
       box.disabled = false;
@@ -742,6 +752,7 @@ async function drawEditor() {
     host.replaceChildren();
     editor = createEditor(host, text, {
       live: mode === "live",
+      outline: true,
       onChange: changed,
       onOpenUrl: (url) => bridge && bridge.openUrl(url),
       // @ names anything; a mention clicked opens it, or peeks at it (mentions.js, peek.js).
@@ -1558,6 +1569,8 @@ addEventListener("contextmenu", (e) => {
     item("Cut", "cut", picked), item("Copy", "copy", picked), item("Paste", "paste"),
     el("div", { class: "menu-sep" }), item("Select all", "selectAll"),
     el("div", { class: "menu-sep" }),
+    shape("Bulleted list", "Ctrl+Shift+8", (ed) => ed.list("bullet")),
+    shape("Numbered list", "Ctrl+Shift+7", (ed) => ed.list("number")),
     shape("Indent", "Tab", (ed) => ed.indent(1), at.list),
     shape("Outdent", "Shift+Tab", (ed) => ed.indent(-1), at.list),
     shape("Quote", "Ctrl+Shift+.", (ed) => ed.quote(1)),

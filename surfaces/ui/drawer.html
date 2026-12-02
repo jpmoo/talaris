@@ -130,6 +130,13 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; }
 .editor pre code { background: none; padding: 0; }
 .editor table { border-collapse: collapse; } .editor td, .editor th { border: 1px solid var(--line); padding: 3px 8px; }
 
+/* What is under a heading set in from it, a step for each heading over it (the editor says how many: cm-in-1…). Not in
+   Raw, which is the file as it is; nor in zen, set as a book is. */
+.editor { --step: calc(18px * var(--type-scale, 1)); }
+body:not([data-zen]) .editor .cm-editor:not(.raw) :is(.cm-in-1, .cm-in-2, .cm-in-3, .cm-in-4, .cm-in-5) { margin-left: calc(var(--in) * var(--step)); }
+body:not([data-zen]) .editor .preview > :is(.in-1, .in-2, .in-3, .in-4, .in-5) { margin-left: calc(var(--in) * var(--step)); }
+.cm-in-1, .in-1 { --in: 1; } .cm-in-2, .in-2 { --in: 2; } .cm-in-3, .in-3 { --in: 3; } .cm-in-4, .in-4 { --in: 4; } .cm-in-5, .in-5 { --in: 5; }
+
 li.task { list-style: none; margin-left: -1.2em; display: flex; gap: 7px; align-items: baseline; }
 /* Preview's boxes look like the editor's: drawn, never the engine's white square. */
 li.task input { margin: 0; flex: none; appearance: none; -webkit-appearance: none; width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: var(--radius-row); background: transparent; cursor: pointer; display: inline-grid; place-content: center; vertical-align: -2px; }
