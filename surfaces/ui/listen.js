@@ -167,6 +167,13 @@
         el("span", {}, sel, name, isNew ? el("div", { class: "guess" }, "Added as a new person when you approve") : null,
           s.matched && s.person ? el("div", { class: "guess" }, `Guessed by voice${s.score ? ` (${s.score})` : ""}: check it`) : null)));
     }
+    // Who said it is changed in the words below already; read again, they are weighed anew by who each was.
+    if (d.rereadNames && !d.reread) {
+      parts.push(el("div", { class: "reread" }, el("button", { class: "t-btn small", onclick: (e) => {
+        if (!Kit.ask(e.currentTarget, { key: `names:${d.id}`, ask: "Replace the summary, decisions and todos?" })) return;
+        saving.then(() => api("POST", `/listenings/${enc(d.id)}/reread`)).then((x) => { d = x; draw(); }).catch(failed);
+      } }, "Read again with these names")));
+    }
     parts.push(el("p", { class: "hint" }, "A voice you name is saved to that person's card (yours, to Talaris), so it is known next time."));
     // What it came to.
     const area = (key, label, rows = 4) => {

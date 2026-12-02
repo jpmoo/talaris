@@ -126,6 +126,8 @@ export interface Draft {
   room?: number;
   /** The count is a guess, and this says from what (the event's `expect`); gone once you say it yourself. */
   roomFrom?: string;
+  /** Who each voice was taken to be when the words were last read: changed since, they may be read again. */
+  readAs?: string;
   /** You said the count (0, as heard, too): not guessed again when another event is chosen. */
   roomSaid?: boolean;
   /** Which way of matching todos to open tasks it was matched by (`MATCHING`); an older one, matched again. */
@@ -224,9 +226,54 @@ function allApproved(): Approved[] {
   return out;
 }
 
+/**
+ * A draft's words name its voices by their labels ("Speaker 2"), whoever they are taken to be: so a voice named, or
+ * named otherwise, or let go as someone else, is so in the summary too, at once, and back again. Morgan and the review
+ * read and write names: `asNames` puts them in, `toLabels` takes them out (as `who` had them, for what came back).
+ */
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const voiceNames = (speakers: Speaker[]) => new Map(speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
+const ONE: Record<string, string> = { are: "is", were: "was", have: "has", do: "does" };
+const YOU: Record<string, string> = { is: "are", was: "were", has: "have", does: "do" };
+function asNames(text: string, who: Map<string, string>): string {
+  return text.replace(/(\band |, )?\b(Speaker \d+)\b(?: (are|were|have|do|is|was|has|does)\b)?/g, (all, lead: string | undefined, label: string, verb: string | undefined) => {
+    const name = who.get(label);
+    if (!name) return all;
+    // "You were" of a voice that is now someone else: "Tina was"; and the other way. Not after "and": that is several.
+    const said = !verb || lead ? verb : name === "You" ? YOU[verb] ?? verb : ONE[verb] ?? verb;
+    return `${lead ?? ""}${name}${said ? ` ${said}` : ""}`;
+  });
+}
+function toLabels(text: string, who: Map<string, string>): string {
+  let out = text;
+  // Two voices the same person: the first's (the one heard longest). The longest names first, one within another.
+  const label = new Map<string, string>();
+  for (const [l, name] of who) if (name !== l && !label.has(name)) label.set(name, l);
+  for (const [name, l] of [...label].sort((a, b) => b[0].length - a[0].length)) {
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}@])${esc(name)}(?![\\p{L}\\p{N}]|['’](?!s\\b))`, "gu"), l);
+  }
+  return out;
+}
+function retext(d: Draft, f: (text: string) => string): void {
+  d.summary = f(d.summary);
+  d.outcome = f(d.outcome);
+  d.decisions = d.decisions.map(f);
+  // A task already made says what it says.
+  d.todos = d.todos.map((t) => (t.task ? t : { ...t, text: f(t.text) }));
+}
+const labelled = (d: Draft, who = voiceNames(d.speakers)) => retext(d, (t) => toLabels(t, who));
+/** The draft's text as it is read: by name. A copy. */
+function byName(d: Draft): Draft {
+  const x = { ...d }, who = voiceNames(d.speakers);
+  retext(x, (t) => asNames(t, who));
+  return x;
+}
+const voicesKey = (d: Draft) => JSON.stringify(d.speakers.map((s) => [s.label, s.person]).sort());
+
 /** What the review and the badge are shown: a draft without its voiceprints. */
 function shown(d: Draft) {
-  return { ...d, canRetry: d.state === "failed" && (heldWords.has(d.id) || existsSync(wordsFile(d.id))), heard: undefined, grouped: undefined,
+  const renamed = d.readAs !== undefined && d.readAs !== voicesKey(d);
+  return { ...byName(d), readAs: undefined, rereadNames: d.state === "ready" && renamed && existsSync(wordsFile(d.id)), canRetry: d.state === "failed" && (heldWords.has(d.id) || existsSync(wordsFile(d.id))), heard: undefined, grouped: undefined,
     reread: d.state === "ready" && meetingKey(d) !== "" && meetingKey(d) !== (d.readWith ?? "") && existsSync(wordsFile(d.id)), revisable: existsSync(wordsFile(d.id)), rematch: d.state === "ready" && (d.matched ?? 0) < MATCHING && d.todos.length > 0, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
     notice: "Unreviewed. Made by AI listening, and may not be accurate.",
     ...(d.continues ? { continuesApproved: true } : {}) };
@@ -543,7 +590,8 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
     markWaiting(a, true);
   }
   const joined = joinVoices(d.speakers, fresh, h.lines);
-  const before = { summary: d.summary, outcome: d.outcome, decisions: d.decisions, todos: d.todos.filter((t) => t.keep).map((t) => t.text) };
+  const told = byName(d);
+  const before = { summary: told.summary, outcome: told.outcome, decisions: told.decisions, todos: told.todos.filter((t) => t.keep).map((t) => t.text) };
   // The words: a draft's earlier ones, by its voices as they are now, and the new; an approved part's are long gone.
   const had = existsSync(file(earlierId)) ? readWords(earlierId) : null;
   const earlierLines = had ? wordsNow(d, had).map(({ speaker, text }) => ({ speaker, text })) : [];
@@ -574,7 +622,7 @@ function bySubject(got: Record<string, unknown>): string {
 
 async function distill(id: string, lines: Heard["lines"], before: Before | null, again?: { guidance: string; keep: string[] }): Promise<void> {
   let d = read(id);
-  const nameOf = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
+  const nameOf = voiceNames(d.speakers), readAs = voicesKey(d);
   // What the calendar and Talaris know of the meeting: what it was to be about, and who was to be there.
   const event = d.candidates[d.event], key = meetingKey(d);
   const about = event ? await aboutMeeting({ ...event, source: event.source ?? "" }).catch(() => null) : null;
@@ -625,6 +673,11 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
     // A continuation: the earlier part's todos as they were (and as reviewed), the new ones after them.
     // Distilled again: the todos carried from an approved earlier part kept, the rest made anew.
     d.todos = again ? [...d.todos.filter((t) => again.keep.includes(t.key) || (t.task && !t.chosen)), ...fresh] : before ? [...d.todos, ...fresh] : fresh;
+    d.readAs = readAs;
+    // Whose a todo is: the voice, so it follows who the voice is said to be.
+    const voiceOf = new Map([...nameOf].reverse().map(([l, name]) => [name.toLowerCase(), l]));
+    for (const t of fresh) t.who = voiceOf.get(t.who.toLowerCase()) ?? t.who;
+    labelled(d, nameOf);
   }
   save(d);
 }
@@ -689,10 +742,11 @@ export async function reviseListening(id: string, said: string) {
   let d = read(id);
   if (d.state !== "ready") throw new Conflict(d.state === "distilling" ? "it is still being distilled" : "there is nothing to change yet");
   const words = readWords(id);
+  const read0 = byName(d), asked0 = voiceNames(d.speakers);
   const got = await morganCommand(`revise ${JSON.stringify({
     instruction: asked,
-    draft: { title: d.title, summary: d.summary, outcome: d.outcome, decisions: d.decisions, room: d.room ?? 0,
-      todos: d.todos.map((t) => ({ key: t.key, text: t.text, who: t.who, keep: t.keep })),
+    draft: { title: d.title, summary: read0.summary, outcome: read0.outcome, decisions: read0.decisions, room: d.room ?? 0,
+      todos: read0.todos.map((t) => ({ key: t.key, text: t.text, who: t.who, keep: t.keep })),
       speakers: d.speakers.map((s) => ({ label: s.label, channel: s.channel, seconds: s.seconds, is: s.person ? personName(s.person) : "", sample: s.sample ?? "" })) },
     lines: words ? wordsNow(d, words).map((l) => ({ n: l.n, who: l.speaker, text: l.text })) : [],
     people: listPeople().map((p) => p.title).filter(Boolean).slice(0, 200),
@@ -704,8 +758,8 @@ export async function reviseListening(id: string, said: string) {
   const title = String(got.title ?? "").trim();
   if (title) d.title = title.slice(0, 200);
   if (got.content === "edit") {
-    d.summary = String(got.summary ?? d.summary);
-    d.outcome = String(got.outcome ?? d.outcome);
+    d.summary = String(got.summary ?? read0.summary);
+    d.outcome = String(got.outcome ?? read0.outcome);
     if (Array.isArray(got.decisions)) d.decisions = (got.decisions as unknown[]).map(String).filter((x) => x.trim());
     const fresh: Todo[] = [];
     for (const [i, t] of ((got.todos as Record<string, unknown>[] | undefined) ?? []).entries()) {
@@ -717,6 +771,7 @@ export async function reviseListening(id: string, said: string) {
     }
     if (fresh.length) await matchTasks(fresh, new Set(d.todos.map((t) => t.task).filter((x): x is string => Boolean(x))));
     d.todos.push(...fresh);
+    labelled(d, asked0);
   }
   // How many were in the room, then who each voice is: a voice named that was gathered names its group, if no one has.
   const room = Math.round(Number(got.room) || 0);
@@ -746,6 +801,8 @@ export async function reviseListening(id: string, said: string) {
     words.left = [...leave].sort((a, b) => a - b);
     saveWords(id, words);
   }
+  // Named in the text as they are now said to be: by their voices too.
+  labelled(d);
   const redo = got.content === "redo" || (words && words.left.length && Array.isArray(got.leaveOut) && (got.leaveOut as unknown[]).length);
   if (redo && !words) reply = `${reply} The words are gone, so it could not be read again.`.trim();
   d.chat = [...(d.chat ?? []), { said: asked, reply: reply || "Done.", at: Date.now() }].slice(-30);
@@ -838,6 +895,8 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
     });
     for (const t of made.values()) if (!d.todos.includes(t)) d.todos.unshift(t);
   }
+  // What was written by name, kept by voice: before who each voice is changes, and what was written with it.
+  labelled(d);
   const was = d.event;
   if (typeof p.event === "number") d.event = p.event >= 0 && p.event < d.candidates.length ? p.event : -1;
   if (typeof p.makeEvent === "boolean") d.makeEvent = p.makeEvent;
@@ -956,8 +1015,8 @@ export function approveListening(id: string) {
     if (s.person !== "me" && !people.includes(s.person)) people.push(s.person);
     if (s.vector?.length && (!s.matched || (s.score ?? 0) >= SURE)) keepVoice(s.person, s.vector);
   }
-  const nameFor = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
-  const named = (text: string) => text.replace(/\b(Speaker \d+)\b/g, (m) => nameFor.get(m) ?? m);
+  const nameFor = voiceNames(d.speakers);
+  const named = (text: string) => asNames(text, nameFor);
   // Whose a todo is: a voice (by its label, or by the name it was given), or whoever the meeting said.
   const speakerFor = (who: string) => { const w = spokenName(who).toLowerCase();
     return w ? d.speakers.find((s) => s.label.toLowerCase() === w || (s.person && personName(s.person).toLowerCase() === w)) : undefined; };

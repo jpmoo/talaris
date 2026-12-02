@@ -369,6 +369,33 @@ test("a meeting on the calendar: its copies taken as one, with times and sources
   subjects = {};
 });
 
+test("who a voice is, changed in review: changed in the summary, the decisions and the todos too, and back again", async () => {
+  const kim = entities.createEntity({ role: "person", properties: { title: "Kim Rue" } } as never);
+  const tina = entities.createEntity({ role: "person", properties: { title: "Tina Vale" } } as never);
+  const k = unit([0.3, 0, 1, 0.4]);
+  entities.updateEntity(kim.id, { [listen.VOICE]: { vectors: [k], t: 1 } } as never);
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Hi." }, { speaker: "Speaker 2", text: "Yes." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 60, person: "", vector: unit([1, 0, 0, -1]) }, { label: "Speaker 2", channel: "call", seconds: 50, person: "", vector: k }] });
+  const d = await settled(made.id);
+  assert.equal(d.summary, "Kim Rue and You went over the budget.");
+  assert.equal(d.rereadNames, false);
+  // Written by you, by name: kept by voice.
+  listen.editListening(d.id, { summary: "Kim Rue's plan. You were against it; Kim Rue was for it.", decisions: ["Kim Rue leads"] });
+  const other = listen.editListening(d.id, { people: { "Speaker 2": "", "Speaker 1": tina.id } });
+  assert.equal(other.summary, "Speaker 2's plan. Tina Vale was against it; Speaker 2 was for it.");
+  assert.deepEqual(other.decisions, ["Speaker 2 leads"]);
+  assert.equal(other.rereadNames, true);
+  // Swapped, one at a time: each stays its own.
+  listen.editListening(d.id, { people: { "Speaker 2": tina.id } });
+  const swapped = listen.editListening(d.id, { people: { "Speaker 1": kim.id } });
+  assert.equal(swapped.summary, "Tina Vale's plan. Kim Rue was against it; Tina Vale was for it.");
+  const back = listen.editListening(d.id, { people: { "Speaker 1": "me", "Speaker 2": kim.id } });
+  assert.equal(back.summary, "Kim Rue's plan. You were against it; Kim Rue was for it.");
+  assert.equal(back.rereadNames, false);
+  assert.equal(back.todos[0]!.who, "Speaker 2");
+  listen.discardListening(d.id);
+});
+
 test("the number of people guessed from the event: who was invited, or the title — and left alone where that would mislead", async () => {
   const view = await import("../src/calendar-view.js");
   const about = await import("../src/meeting-about.js");
