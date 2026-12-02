@@ -1030,3 +1030,9 @@ test("@ names people first name first, and lists the most often cited first", as
   for (let i = 0; i < 100; i++) person(`Aaa ${i} Qualls`);
   assert.equal(m.findMentionables("qualls", "", 3)[1]!.id, often.id);
 });
+
+test("someone an invitation names is made first name first", () => {
+  assert.equal(entities.titleOf(entities.personFor("ida.north@x.org", "North, Ida")), "Ida North");
+  entities.personFor("jo.south@x.org");
+  assert.equal(entities.titleOf(entities.personFor("jo.south@x.org", "South, Jo")), "Jo South", "and once a name is known for an address");
+});

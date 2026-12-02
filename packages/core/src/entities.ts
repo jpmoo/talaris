@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { spokenName } from "./names.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1033,7 +1034,7 @@ export function personFor(email: string, name?: string, extra: { sources?: Sourc
     const type = typeFor("person");
     const titleKey = String(type.profiles?.contact?.title ?? "title");
     // Known by name once a name is known: an address stands in only until then.
-    const real = name && !/@/.test(name) ? name.trim() : "";
+    const real = name && !/@/.test(name) ? spokenName(name) : "";
     if (real && onlyAddress(known.properties[titleKey]) && known.type === type.id) return updateEntity(known.id, { properties: { [titleKey]: real } });
     return known;
   }
@@ -1041,7 +1042,7 @@ export function personFor(email: string, name?: string, extra: { sources?: Sourc
   const contact = type.profiles?.contact ?? {};
   return createEntity({
     type: type.id,
-    properties: { [String(contact.title ?? "title")]: name || email, [String(contact.email ?? "emails")]: [email.trim()] },
+    properties: { [String(contact.title ?? "title")]: name ? spokenName(name) : email, [String(contact.email ?? "emails")]: [email.trim()] },
     sources: extra.sources,
   });
 }

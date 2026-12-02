@@ -728,7 +728,10 @@ route("PATCH", "/entities/:id", async (req, [id]) => {
   }
   // A person changed by hand here (People, a card, Morgan): edited in Talaris, whatever came from an address book.
   const person = entities.kindOfEntity(entities.getEntity(id!)) === "person";
-  return entities.updateEntity(id!, person ? { ...patch, "talaris:edited": new Date().toISOString() } as entities.Patch : patch);
+  // Their name only turned round ("Cruz, Melissa" made Melissa Cruz) is how it is written, nothing said of them.
+  const keys = Object.keys(patch), props = (patch as { properties?: Record<string, unknown> }).properties ?? {};
+  const turned = person && keys.length === 1 && Object.keys(props).length === 1 && Object.values(props)[0] === spokenName(entities.titleOf(entities.getEntity(id!)));
+  return entities.updateEntity(id!, person && !turned ? { ...patch, "talaris:edited": new Date().toISOString() } as entities.Patch : patch);
 });
 route("DELETE", "/entities/:id", (_r, [id]) => {
   // A person who came from a contact card is not made again from it.
