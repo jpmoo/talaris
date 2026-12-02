@@ -180,3 +180,9 @@ html.page-morgan :is(#attach, #settings, #grow, #close) { display: none !importa
 html.page-morgan.no-voice #mic { display: none !important; }
 /* Held down to talk: no text picked, no callout, no zoom on a double tap. */
 html.page-morgan #mic { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* A finger is wider than the circle that finishes a task: it is taken a little outside it too. */
+@media (hover: none) {
+  html.web :is(.check, .tv-check, .tv-sdot) { position: relative; }
+  html.web :is(.check, .tv-check, .tv-sdot)::after { content: ""; position: absolute; inset: -11px -8px; }
+}

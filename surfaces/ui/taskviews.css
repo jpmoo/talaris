@@ -61,12 +61,19 @@ Everything is under .tv- so nothing reaches into the panel's other parts.
 th.tv-num { padding: 7px 10px !important; }
 .tv-c-title { position: relative; }
 .tv-c-title .tv-title { display: inline-block; max-width: calc(100% - 22px); vertical-align: middle; }
+.tv-c-title.checked .tv-check { margin-right: 8px; vertical-align: middle; }
+.tv-c-title.checked .tv-title { max-width: calc(100% - 46px); }
 .tv-pen { display: none; border: 0 !important; padding: 2px !important; margin-left: 4px; color: var(--muted) !important; vertical-align: middle; }
 .tv-row:hover .tv-pen { display: inline-flex; }
 .tv-pen:hover { color: var(--accent-text) !important; }
 .tv-c-tags, .tv-c-text, .tv-c-number, .tv-c-ref { cursor: text; }
 .tv-status { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid transparent !important; padding: 1px 8px !important;
              font-size: var(--t-sm); border-radius: var(--radius-pill) !important; background: color-mix(in srgb, var(--c) 16%, transparent) !important; }
+.tv-stat { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.tv-check { position: relative; width: 16px; height: 16px; flex: none; padding: 0 !important; border-radius: 50% !important; border: 1.5px solid var(--c) !important; background: transparent;
+            color: transparent; font-size: var(--t-xs); line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.tv-check:hover { background: color-mix(in srgb, var(--c) 25%, transparent); }
+.tv-check.on { background: var(--c); color: var(--surface); }
 .tv-status:hover, .tv-status.on { border-color: var(--c) !important; color: var(--text) !important; }
 .tv-date { border: 0 !important; padding: 2px 4px !important; border-radius: var(--radius-row) !important; font-size: var(--t-md); min-width: 40px; min-height: 20px; text-align: left; }
 .tv-date:hover { background: var(--accent-wash) !important; }

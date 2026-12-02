@@ -601,7 +601,7 @@
 
   function checkEl(r) {
     const c = status(r.status).color;
-    return el("button", { class: "check" + (r.complete ? " on" : ""), style: `--c:${r.complete ? c : "var(--muted)"}`, title: status(r.status).label,
+    return el("button", { class: "check" + (r.complete ? " on" : ""), style: `--c:${r.complete ? c : "var(--muted)"}`, title: r.complete ? `${status(r.status).label}: press to reopen` : `Press for ${status(doneValue()).label}`,
       onclick: (e) => { e.stopPropagation(); setStatus(r.id, r.complete ? reopenValue() : doneValue()).catch(failed); } }, "✓");
   }
   function chipEl(r) {
@@ -627,7 +627,7 @@
   /** A row; `plain` (a search's): not arranged by dragging, and its menu only its status. */
   function rowEl(r, fmt, n, plain = false) {
     const task = isTask(r);
-    const control = !task ? el("span", { class: "nostat" }) : fmt === "checklist" ? checkEl(r) : chipEl(r);
+    const control = !task ? el("span", { class: "nostat" }) : fmt === "checklist" ? checkEl(r) : options().length > 2 ? [checkEl(r), chipEl(r)] : chipEl(r);
     const row = el("div", { class: "row" + (r.complete ? " done" : "") + (editing === r.id ? " on" : ""), "data-id": r.id,
       // Anything else a collection holds (a person, a page…) is not Tasks' to open: its card, in the Library.
       onclick: () => { if (task) openTask(r.id); else if (window.Peek) Peek.openCard(`e:${r.id}`); },
@@ -721,8 +721,9 @@
     else if (current && current.kind === "list") t.list = current.id;
     try {
       const made = await newTask(t);
-      openTask(made.id);
+      dropPlaceholder(made.id);
       placeholder = { id: made.id, title: t.title };
+      openTask(made.id);
       const wait = setInterval(() => {
         const box = editing === made.id ? $("sheet").querySelector(".t-title .cm-content") : null;
         if (!box) return;
@@ -774,6 +775,25 @@
         await refresh();
       }
     } catch { /* gone already, or named: kept */ }
+  }
+
+  function saveNew() {
+    placeholder = null;
+    if (document.activeElement) document.activeElement.blur();
+    closeSheet();
+  }
+  /** Not wanted after all: taken away again, whatever was typed in it. */
+  async function cancelNew() {
+    const p = placeholder;
+    placeholder = null;
+    closeSheet();
+    if (!p) return;
+    const row = document.querySelector(`.row[data-id="${CSS.escape(p.id)}"]`);
+    if (row) row.remove();
+    // Long enough for what is still being saved (the card saves as you type, a moment after) to have landed.
+    await new Promise((ok) => setTimeout(ok, 1500));
+    try { await api("DELETE", `/entities/${enc(p.id)}`); } catch { /* gone already */ }
+    await refresh().catch(failed);
   }
 
   function openTask(id) {
@@ -967,6 +987,12 @@
     if (!part) { closeSheet(); return; }
     cardDrawn = id;
     host.replaceChildren(...part);
+    // One just made ("New task"): kept or not, said plainly. What is typed is saved as it is typed either way.
+    if (placeholder && placeholder.id === id) {
+      host.append(el("div", { class: "new-foot" },
+        el("button", { class: "t-btn", onclick: () => cancelNew() }, "Cancel"),
+        el("button", { class: "t-btn primary", onclick: () => saveNew() }, "Save")));
+    }
     host.scrollTop = same ? top : 0;
   }
   async function loadEditing() {

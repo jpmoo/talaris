@@ -96,6 +96,7 @@ main { flex: 1; min-height: 0; display: flex; position: relative; }
 /* The task's sheet: beside the list, not over everything. */
 #sheet, #psheet { width: 340px; flex: none; border-left: 1px solid var(--line); overflow: auto; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: var(--t-md);
          background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent); }
+.new-foot { display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: -16px; margin: 0 -14px -16px; padding: 10px 14px; background: var(--surface); border-top: 1px solid var(--line); }
 #sheet[hidden], #psheet[hidden], #psheet [hidden] { display: none !important; }
 .s-head { display: flex; align-items: center; gap: 8px; }
 .s-head input { flex: 1; font-size: var(--t-md); padding: 5px 8px; }

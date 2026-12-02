@@ -184,16 +184,32 @@ const TaskViews = (() => {
   }
   /** A press on a status: the next in its type's order, after the last the first again (two statuses, a toggle). */
   const nextStatus = (sh, v) => sh.options[(sh.options.indexOf(v) + 1) % sh.options.length];
-  // A task's status, changed in place: a dot in its color. A press moves it to the next status in its type's
-  // order (after the last, the first again: two statuses, a toggle); a right-click chooses one from the menu.
+  /** What one press of a circle makes it: done, or, done already, open again. */
+  const otherEnd = (sh, row) => (row.complete ? (sh.complete.includes(sh.defaultStatus) ? null : sh.defaultStatus) || sh.options.find((v) => !sh.complete.includes(v))
+    : sh.options.find((v) => sh.complete.includes(v)));
+  const endSaid = (ctx, sh, row) => { const to = otherEnd(sh, row); return row.complete ? "press to reopen" : `press for ${(ctx.status(to) || {}).label || to}`; };
+  /** The circle that finishes a task in one press, whatever statuses lie between. */
+  function doneCheck(ctx, sh, row) {
+    const s = ctx.status(row.status) || {};
+    const b = el("button", { class: "tv-check tv-nodrag" + (row.complete ? " on" : ""), style: `--c:${row.complete ? s.color || "var(--accent)" : "var(--muted)"}`,
+      title: `${s.label || row.status}: ${endSaid(ctx, sh, row)}` }, "✓");
+    b.addEventListener("click", (e) => { e.stopPropagation(); const to = otherEnd(sh, row); if (to) setStatus(ctx, row.id, to); });
+    return b;
+  }
+  // A task's status, changed in place: a dot in its color. A press finishes it (or opens it again); a right-click, or
+  // a finger held on it, chooses any status from the menu. A status said in words (a chip) steps to the next instead.
   function statusDot(ctx, sh, row) {
     if (row.status == null || !sh.options.length) return "";
     const s = ctx.status(row.status) || {};
-    const next = nextStatus(sh, row.status);
     const b = el("button", { class: "tv-sdot tv-nodrag", style: `--c:${s.color || "var(--muted)"}`,
-      title: `${s.label || row.status} — press for ${(ctx.status(next) || {}).label || next}, right-click to choose` });
-    b.addEventListener("click", (e) => { e.stopPropagation(); setStatus(ctx, row.id, next); });
-    b.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openPop(b, ...statusItems(ctx, sh, row)); });
+      title: `${s.label || row.status}: ${endSaid(ctx, sh, row)}, right-click to choose` });
+    // Held by a finger: the menu, and the press that ends it is not a press.
+    let hold = 0, held = false;
+    const choose = () => openPop(b, ...statusItems(ctx, sh, row));
+    b.addEventListener("pointerdown", (e) => { held = false; if (e.pointerType === "touch") hold = setTimeout(() => { held = true; choose(); }, 450); });
+    for (const t of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(t, () => clearTimeout(hold));
+    b.addEventListener("click", (e) => { e.stopPropagation(); if (held) { held = false; return; } const to = otherEnd(sh, row); if (to) setStatus(ctx, row.id, to); });
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); clearTimeout(hold); if (!held) choose(); });
     return b;
   }
 
@@ -380,6 +396,8 @@ const TaskViews = (() => {
     table.append(colgroup, el("thead", {}, head));
 
     const body = el("tbody");
+    // No status column: a task is finished by a circle before its title.
+    const bare = !cols.some((c) => c.kind === "status");
     const span = cols.length + 1 + (numbered ? 1 : 0);
     let n = 0;
     const addRow = (row) => {
@@ -390,7 +408,7 @@ const TaskViews = (() => {
       // double-click on it, the title by its pen.
       tr.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, .tv-in, .menu-list")) ctx.openTask(row.id); });
       if (numbered) tr.append(el("td", { class: "tv-num" }, String(n)));
-      for (const c of cols) tr.append(cell(ctx, sh, c, row));
+      for (const c of cols) tr.append(cell(ctx, sh, c, row, bare));
       tr.append(el("td"));
       body.append(tr);
     };
@@ -435,7 +453,7 @@ const TaskViews = (() => {
     input.addEventListener("blur", () => finish(true));
   }
 
-  function cell(ctx, sh, c, row) {
+  function cell(ctx, sh, c, row, bare = false) {
     // Its column's name, for where the table is drawn as stacked rows (the web app on a phone: web.css).
     const td = el("td", { class: `tv-c-${c.kind}`, "data-label": c.label || "" });
     const props = (fk, v) => act(ctx.update(row.id, { properties: { [fk]: v } }));
@@ -446,6 +464,7 @@ const TaskViews = (() => {
         const pen = el("button", { class: "tv-pen", title: "Rename" }, ICON.pen());
         const edit = () => editInPlace(td, row.title || "", (v) => v.trim() && props(c.fk, v.trim()));
         pen.addEventListener("click", (e) => { e.stopPropagation(); edit(); });
+        if (bare && row.status != null && sh.options.length) { td.classList.add("checked"); td.append(doneCheck(ctx, sh, row)); }
         td.append(titled(row, "tv-title", { onclick: (e) => { e.stopPropagation(); ctx.openTask(row.id); },
           ondblclick: (e) => { e.stopPropagation(); if (window.Peek) Peek.openCard(`e:${row.id}`); } }), pen);
         break;
@@ -457,7 +476,10 @@ const TaskViews = (() => {
         const chip = el("button", { class: "tv-status", style: `--c:${s.color || "var(--muted)"}`, title: `Press for ${(ctx.status(next) || {}).label || next}, right-click to choose` }, dot(s.color), s.label || row.status);
         chip.addEventListener("click", (e) => { e.stopPropagation(); setStatus(ctx, row.id, next); });
         chip.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openPop(chip, ...statusItems(ctx, sh, row)); });
-        td.append(chip);
+        // Done in one press, whatever statuses lie between (with two, the chip itself does it).
+        if (sh.options.length > 2) {
+          td.append(el("span", { class: "tv-stat" }, doneCheck(ctx, sh, row), chip));
+        } else td.append(chip);
         break;
       }
       case "date": {
