@@ -27,17 +27,19 @@
 window.TalarisMentions = (api, open, opts) => {
   const o = () => opts || window.talarisMentionDefaults || {};
   const project = () => (o().project ? o().project() || "" : "");
+  // First name first, however the address book has it ("Cruz, Melissa"), as the core names those it knows (names.ts).
+  const said = (name) => { const m = /^([^,]+),\s*([^,]+)$/.exec(name.trim()); return m && !/^(jr|sr|i{2,3}|iv|ph\.?d|ed\.?d|m\.?d|esq)\.?$/i.test(m[2].trim()) ? `${m[2].trim()} ${m[1].trim()}` : name.trim(); };
   const WORD = { page: "page", canvas: "canvas", thread: "conversation" };
   return {
     async search(query) {
       let [found, people] = await Promise.all([
-        api("GET", `/mentionables?q=${encodeURIComponent(query)}&project=${encodeURIComponent(project())}&limit=10`).catch(() => []),
+        api("GET", `/mentionables?q=${encodeURIComponent(query)}&project=${encodeURIComponent(project())}&limit=20`).catch(() => []),
         query.trim().length >= 2 ? api("GET", `/people/find?q=${encodeURIComponent(query.trim())}`).catch(() => []) : [],
       ]);
       const out = (found || []).map((f) => {
         const detail = f.kind === "thread" ? "conversation with Morgan"
           : WORD[f.kind] ? (f.here ? WORD[f.kind] : `${WORD[f.kind]} · ${f.projectName || "another project"}`) : undefined;
-        if (f.id) return { id: f.id, title: f.title, kind: f.kind, detail };
+        if (f.id) return { id: f.id, title: f.title, kind: f.kind, detail, cited: f.cited || 0 };
         return {
           id: "", title: f.title, kind: f.kind, detail,
           make: async () => { const made = await api("POST", "/entities/place", { kind: f.kind, project: f.project, where: f.where, title: f.title }); return { id: made.id, title: f.title }; },
@@ -46,7 +48,7 @@ window.TalarisMentions = (api, open, opts) => {
       // By name, or the address before its @: "sch" is Schutt, not everyone at a school district.
       const q = query.trim().toLowerCase();
       // An address book's "name" is sometimes just another address: then there is none.
-      people = (people || []).map((p) => ({ email: p.email, name: p.name && !p.name.includes("@") ? p.name : "" }))
+      people = (people || []).map((p) => ({ email: p.email, name: p.name && !p.name.includes("@") ? said(p.name) : "" }))
         .filter((p) => Kit.matches(q, p.name, p.email.split("@")[0]));
       if (!people.length) return out;
       const known = await api("POST", "/entities/people/known", { emails: people.map((p) => p.email) }).catch(() => ({}));
@@ -57,7 +59,7 @@ window.TalarisMentions = (api, open, opts) => {
       for (const p of people) {
         const k = known[p.email.toLowerCase()];
         if (k) {
-          if (!have.has(k.id)) { have.add(k.id); extra.push({ id: k.id, title: k.title, kind: "contact" }); }
+          if (!have.has(k.id)) { have.add(k.id); extra.push({ id: k.id, title: k.title, kind: "contact", cited: k.cited || 0 }); }
           continue;
         }
         extra.push({
@@ -65,7 +67,14 @@ window.TalarisMentions = (api, open, opts) => {
           make: async () => { const made = await api("POST", "/entities/person", { email: p.email, name: p.name || undefined }); return { id: made.id, title: p.name || p.email }; },
         });
       }
-      return [...out.slice(0, 4), ...extra, ...out.slice(4)].slice(0, 10);
+      // In the core's order (what is called just this, then the most often cited); one found here and cited, among them by
+      // its count; those never cited after the cited and the closest matches.
+      for (const e of extra.filter((x) => x.cited)) {
+        const at = out.findIndex((x) => (x.cited || 0) < e.cited && x.title.toLowerCase() !== q);
+        out.splice(at < 0 ? out.length : at, 0, e);
+      }
+      const first = Math.max(4, out.filter((x) => x.cited).length);
+      return [...out.slice(0, first), ...extra.filter((x) => !x.cited), ...out.slice(first)].slice(0, 10);
     },
     // The tags there are, most used first (`/tags`): what `#` offers as it is typed (editor.js) — only where a
     // `#word` becomes a tag when saved, a writing page (`opts.tags`); elsewhere `#` is only typed.

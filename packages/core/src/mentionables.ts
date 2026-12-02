@@ -3,7 +3,8 @@
 
 import { canvasTree } from "./canvases.js";
 import { homeId, threads } from "./threads.js";
-import { bySource, createEntity, findEntities, getEntity, typeFor, updateEntity, type Entity } from "./entities.js";
+import { bySource, citations, createEntity, findEntities, getEntity, typeFor, updateEntity, type Entity } from "./entities.js";
+import { spokenName } from "./names.js";
 import { pageTree } from "./pages.js";
 import { listProjects } from "./projects.js";
 import { filedUnder, projectEntity } from "./filing.js";
@@ -12,9 +13,11 @@ import type { CanvasNode, PageNode } from "@talaris/model";
 /**
  * What an @ can link: the store's entities, and every project's writing pages
  * and canvases, which live as files and are entities only once something
- * points at them. The current project's come first — its pages and canvases,
- * and the entities filed under it — then everything else, each by how well
- * its title matches.
+ * points at them. What is called exactly what was typed first; then whatever
+ * has it in its name, the most often cited first (`citations`); then what has
+ * it only in its other words. Cited alike, the current project's come first,
+ * then the closer match. A person is named as they are said, first name first,
+ * however their address book has them.
  */
 export interface Mentionable {
   /** The entity, where there is one already; a page or canvas without one is made one when chosen (`placeEntity`). */
@@ -27,6 +30,8 @@ export interface Mentionable {
   /** A page's path, or a canvas's id. */
   where?: string;
   here: boolean;
+  /** How many things cite it already. */
+  cited?: number;
 }
 
 /** A page, a canvas, or one of Morgan's threads (threads.ts, in Home): what an entity can stand for, by where it is. */
@@ -67,18 +72,26 @@ function score(title: string, words: string[]): number {
 /** `near`: the entities tied to the project (glance.ts, nearProject), put ahead of the rest. */
 export function findMentionables(q: string, here: string, limit = 12, near?: Set<string>): Mentionable[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const found: { m: Mentionable; s: number }[] = [];
+  const found: { m: Mentionable; s: number; cited: number; tier: number }[] = [];
+  const typed = words.join(" ");
+  const put = (m: Mentionable, s: number) => {
+    const cited = m.id ? citations(m.id) : 0;
+    found.push({ m: cited ? { ...m, cited } : m, s, cited, tier: typed && m.title.trim().toLowerCase() === typed ? 2 : score(m.title, words) ? 1 : 0 });
+  };
   const projects = listProjects();
   // Anything filed under this project (a task's project, a note's) points at its entity.
   const hereEntity = here ? projectEntity(here)?.id : undefined;
-  for (const s of findEntities({ q, limit: 60, prefer: "contact", near })) {
+  // Every match, not the first of them by name: the one cited most may be far down it.
+  const matches = findEntities({ q, limit: Number.MAX_SAFE_INTEGER, prefer: "contact", near }).map((s, i) => ({ s, i, cited: citations(s.id), named: score(s.title, words) ? 1 : 0 }))
+    .sort((a, b) => b.named - a.named || b.cited - a.cited || a.i - b.i).slice(0, 80);
+  for (const { s } of matches) {
     if (s.stub) continue;
     const o = getEntity(s.id);
     // A page's or a canvas's entity is listed as the page or canvas, below.
     if (placeOf(o)) continue;
     const mine = Boolean(hereEntity && filedUnder(o).includes(hereEntity)) || Boolean(near?.has(o.id));
     const sc = Math.max(score(s.title, words), 1) * 2 + (s.kinds.includes("contact") ? 1 : 0) + (mine ? 3 : 0);
-    found.push({ m: { id: s.id, title: s.title, kind: s.kinds[0] ?? "thing", here: mine }, s: sc });
+    put({ id: s.id, title: s.kinds.includes("contact") ? spokenName(s.title) : s.title, kind: s.kinds[0] ?? "thing", here: mine }, sc);
   }
   for (const p of projects) {
     const mine = p.id === here;
@@ -86,7 +99,7 @@ export function findMentionables(q: string, here: string, limit = 12, near?: Set
       const sc = score(title, words);
       if (!sc) return;
       const e = bySource(placeSource(kind, p.id, where));
-      found.push({ m: { id: e?.id ?? "", title, kind, project: p.id, projectName: p.name, where, here: mine }, s: sc * 2 + (mine ? 3 : 0) });
+      put({ id: e?.id ?? "", title, kind, project: p.id, projectName: p.name, where, here: mine }, sc * 2 + (mine ? 3 : 0));
     };
     try {
       const walk = (nodes: PageNode[]) => { for (const n of nodes) { add("page", n.path, n.title); walk(n.children); } };
@@ -104,9 +117,9 @@ export function findMentionables(q: string, here: string, limit = 12, near?: Set
       const sc = score(t.title, words);
       if (!sc) continue;
       const e = bySource(placeSource("thread", home, t.id));
-      found.push({ m: { id: e?.id ?? "", title: t.title, kind: "thread", project: home, projectName: "Morgan", where: t.id, here: false }, s: sc * 2 });
+      put({ id: e?.id ?? "", title: t.title, kind: "thread", project: home, projectName: "Morgan", where: t.id, here: false }, sc * 2);
     }
   }
-  found.sort((a, b) => b.s - a.s || a.m.title.localeCompare(b.m.title));
+  found.sort((a, b) => b.tier - a.tier || b.cited - a.cited || b.s - a.s || a.m.title.localeCompare(b.m.title));
   return found.slice(0, limit).map((f) => f.m);
 }

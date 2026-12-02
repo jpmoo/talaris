@@ -648,6 +648,17 @@ export function findEntities(options: { q?: string; kind?: string; limit?: numbe
   return found.slice(0, options.limit ?? 50).map((f) => f.s);
 }
 
+/** How many things cite it with an @: each page, note, task or event once, however often it does. */
+export function citations(id: string): number {
+  const ix = load();
+  let n = 0;
+  for (const from of ix.incoming.get(id) ?? []) {
+    const f = ix.records.get(from);
+    if (f && !f.object.archived && f.relations.some((r) => r.to === id && r.type === "mentions")) n++;
+  }
+  return n;
+}
+
 export interface Connection {
   /** `field` for a declared reference (its key), `relation` for an edge (its type). */
   by: "field" | "relation";

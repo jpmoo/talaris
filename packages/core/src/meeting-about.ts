@@ -21,6 +21,7 @@ import { linkedBytes } from "./links.js";
 import { textOfBytes } from "./filetext.js";
 import { placeOf } from "./mentionables.js";
 import { readPage } from "./pages.js";
+import { spokenName } from "./names.js";
 
 /** One event a meeting is: where it is from, as it is named to you, and its time there. */
 export interface Version { entity?: string; calendar?: string; uid?: string; title: string; start: number; end: number; source: string }
@@ -32,11 +33,6 @@ export interface Expected { n: number; from: string }
 interface Found extends Version { rank: number; notes: string; location: string; organizer: string; attendees: { email?: string; name?: string; answer?: string }[]; mine: string }
 
 const HOUR = 3_600_000;
-/** "Sampson, Charles" as it is said. */
-export const spoken = (name: string): string => {
-  const m = /^([^,]+),\s*([^,]+)$/.exec(name.trim());
-  return m ? `${m[2]!.trim()} ${m[1]!.trim()}` : name.trim();
-};
 /** A title without a time written before it ("8:45- Staff") or what a calendar puts there, for telling one meeting by. */
 const plainTitle = (t: string): string => t.toLowerCase()
   .replace(/^\s*(updated|canceled|cancelled|fw|fwd|re)\s*:\s*/, "").replace(/^\s*\d{1,2}([:.]\d\d)?\s*([ap]\.?m\.?)?\s*[-–—:]\s*/, "")
@@ -113,7 +109,7 @@ function invited(list: Found[]): { id: string; name: string }[] {
       const email = String(a.email ?? "").trim().toLowerCase();
       if (email && email === e.mine) continue;
       const card = email ? byEmail(email) : null;
-      const name = card ? spoken(titleOf(card)) : spoken(String(a.name ?? ""));
+      const name = card ? spokenName(titleOf(card)) : spokenName(String(a.name ?? ""));
       if (!name || (!card && /@/.test(name))) continue;
       const id = card?.id ?? `new:${name}`;
       if (!out.has(id)) out.set(id, { id, name });
@@ -130,7 +126,7 @@ function invited(list: Found[]): { id: string; name: string }[] {
         for (const key of [p?.organizer, p?.attendees]) {
           for (const id of typeof key === "string" ? [o.properties[key]].flat() : []) {
             if (typeof id !== "string" || out.has(id) || you.has(id)) continue;
-            try { out.set(id, { id, name: spoken(titleOf(getEntity(id))) }); } catch { /* not a card */ }
+            try { out.set(id, { id, name: spokenName(titleOf(getEntity(id))) }); } catch { /* not a card */ }
           }
         }
       } catch { /* gone */ }
@@ -160,7 +156,7 @@ function expected(list: Found[]): Expected | null {
   const title = list[0]!.title.replace(/^\s*\d{1,2}([:.]\d\d)?\s*([ap]\.?m\.?)?\s*[-–—]\s*/i, "");
   if (/(^|\s)1\s?(:|-|on|-on-)\s?1(\s|$)|\bone[- ]on[- ]one\b/i.test(title)) return { n: 2, from: "the title" };
   // Names, each a card's: whole, or a first name said alone. Anything else there, and it is not a list of people.
-  const cards = listPeople().map((p) => spoken(p.title).toLowerCase());
+  const cards = listPeople().map((p) => spokenName(p.title).toLowerCase());
   const person = (x: string) => {
     const w = x.trim().toLowerCase(), formal = /^(?:dr|mr|mrs|ms|mx)\.?\s+(\S+)$/.exec(w)?.[1];
     return w !== "" && cards.some((c) => c === w || c.split(" ")[0] === w || (formal !== undefined && c.split(" ").at(-1) === formal));
@@ -170,7 +166,7 @@ function expected(list: Found[]): Expected | null {
   if (withWhom && split(withWhom).every(person)) return { n: split(withWhom).length + 1, from: "the title" };
   const names = split(title);
   if (names.length < 2 || !names.every(person)) return null;
-  const you = viewRange(0, 0).calendars.map((c) => byEmail(String(c.email || c.account || ""))).filter((o): o is Entity => o !== null).map((o) => spoken(titleOf(o)).toLowerCase());
+  const you = viewRange(0, 0).calendars.map((c) => byEmail(String(c.email || c.account || ""))).filter((o): o is Entity => o !== null).map((o) => spokenName(titleOf(o)).toLowerCase());
   const named = names.some((x) => you.some((y) => y === x.trim().toLowerCase() || y.split(" ")[0] === x.trim().toLowerCase()));
   return { n: names.length + (named ? 0 : 1), from: "the title" };
 }
@@ -270,5 +266,5 @@ export async function aboutMeeting(ref: Version): Promise<About | null> {
   const called = list.find((e) => e.organizer)?.organizer.replace(/^mailto:/i, "") ?? "";
   const by = called ? byEmail(called) : null;
   return { title: list[0]!.title, when: `${time(at.start)}–${time(at.end)}`, where: list.find((e) => e.location.trim())?.location.trim() ?? "",
-    organizer: by ? spoken(titleOf(by)) : "", invited: people.map((p) => p.name), text: said.join("\n\n").slice(0, ABOUT_MOST), used };
+    organizer: by ? spokenName(titleOf(by)) : "", invited: people.map((p) => p.name), text: said.join("\n\n").slice(0, ABOUT_MOST), used };
 }

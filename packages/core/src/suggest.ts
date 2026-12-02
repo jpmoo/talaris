@@ -45,6 +45,7 @@ import { nameFamilies } from "./nicknames.js";
 import { indexed, nearTo } from "./meaning.js";
 import { nearProject, profileOf, projectsNear } from "./project-profile.js";
 import { mentionsIn } from "./mentions.js";
+import { spokenName } from "./names.js";
 import { placeEntity, placeOf, placeSource } from "./mentionables.js";
 import { canvasName, canvasWords, projectCanvases } from "./canvases.js";
 import { threadById, threadEntity, threadWordsForNames } from "./threads.js";
@@ -213,16 +214,6 @@ interface Name { key: string; id: string; title: string; kind: "person" | "proje
 let names: { at: number; list: Name[] } | null = null;
 // A person or project made, renamed or gone: the names read again (deletions run no hook, so they age out too).
 onChange((_b, after) => { if (names && profilesOf(after).some((k) => k === "contact" || k === "project" || k === "organization")) names = null; });
-/**
- * A person's name as it is said: "Groninger, Margaret" — as an address book
- * files it — is Margaret Groninger. Only a name of two parts with one comma
- * is turned round; anything else is as written.
- */
-export function spokenName(title: string): string {
-  const m = /^([^,]+),\s*([^,]+)$/.exec(title.trim());
-  return m ? `${m[2]!.trim()} ${m[1]!.trim()}` : title.trim();
-}
-
 function nameList(): Name[] {
   if (names && Date.now() - names.at < 20_000) return names.list;
   const list: Name[] = [];

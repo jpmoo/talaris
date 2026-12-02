@@ -21,6 +21,7 @@ import * as listening from "./listen.js";
 import { archiveProject, archivedContents, listArchive, restoreProject, searchArchive, type Restore } from "./archive.js";
 import { setStarredOrder, starredOrder } from "./starred.js";
 import { findMentionables, placeEntity, placeOf } from "./mentionables.js";
+import { spokenName } from "./names.js";
 import { Conflict, NotFound, adoptFolder, createProject, ensureHome, findProject, listProjects, withProjectsKept, attachedFile, putProjectFile, readProject, renameProject, readProjectFile, writeExport } from "./projects.js";
 import {
   backlinks,
@@ -632,8 +633,11 @@ route("GET", "/people/:id/same-card", (_r, [id]) => entities.sharingCards(id!));
 // Which of these addresses are people already: an @ picker's address-book finds, told apart from the new.
 route("POST", "/entities/people/known", async (req) => {
   const b = await json<{ emails?: string[] }>(req);
-  const out: Record<string, entities.Summary> = {};
-  for (const e of b.emails ?? []) { const p = entities.byEmail(e); if (p) out[e.toLowerCase()] = entities.summary(p); }
+  const out: Record<string, entities.Summary & { cited: number }> = {};
+  for (const e of b.emails ?? []) {
+    const p = entities.byEmail(e);
+    if (p) { const s = entities.summary(p); out[e.toLowerCase()] = { ...s, title: spokenName(s.title), cited: entities.citations(p.id) }; }
+  }
   return out;
 });
 route("GET", "/entities/:id", (_r, [asked], q) => {

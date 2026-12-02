@@ -1009,3 +1009,22 @@ test("a card already tied on another machine (another book id, the same card id)
   const again = entities.personFromCard({ key: "book-on-mini/abc123", name: "No Email Person", emails: [], phones: ["555-0100"] } as never)!;
   assert.equal(again.id, first.id);
 });
+
+test("@ names people first name first, and lists the most often cited first", async () => {
+  const m = await import("../src/mentionables.js");
+  const { spokenName } = await import("../src/names.js");
+  assert.deepEqual(["Cruz, Melissa", "Melissa Cruz", "John Smith, Jr.", "Smith, John, Dr"].map(spokenName), ["Melissa Cruz", "Melissa Cruz", "John Smith, Jr.", "Smith, John, Dr"]);
+  const person = (title: string) => entities.createEntity({ role: "person", properties: { title } } as never);
+  const [never, often, once] = [person("Qualls, Ann"), person("Qualls, Zed"), person("Bo Qualls")];
+  const cite = (id: string) => entities.createEntity({ role: "note", properties: { body: `[@x](talaris:${id}) and [@x](talaris:${id})` } } as never);
+  await import("../src/mentions.js");
+  cite(often.id); cite(often.id); cite(once.id);
+  const got = m.findMentionables("qualls", "").filter((x) => x.kind === "contact");
+  assert.deepEqual(got.map((x) => [x.title, x.cited ?? 0]), [["Zed Qualls", 2], ["Bo Qualls", 1], ["Ann Qualls", 0]], "each thing citing them once, however often");
+  assert.equal(m.findMentionables("ann qualls", "")[0]!.id, never.id, "found by the name as it is said");
+  const just = entities.createEntity({ role: "note", properties: { title: "Qualls" } } as never);
+  assert.equal(m.findMentionables("qualls", "")[0]!.id, just.id, "called just that: first, cited or not");
+  // Far down the alphabet, among very many: still first.
+  for (let i = 0; i < 100; i++) person(`Aaa ${i} Qualls`);
+  assert.equal(m.findMentionables("qualls", "", 3)[1]!.id, often.id);
+});

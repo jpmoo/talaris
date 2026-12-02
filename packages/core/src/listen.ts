@@ -38,7 +38,8 @@ import { bySource, createEntity, getEntity, listPeople, titleOf, updateEntity, t
 import { createTask, taskProjects } from "./tasks.js";
 import { findTasks } from "./lists.js";
 import { likeness } from "./meaning.js";
-import { aboutMeeting, meetingsAround, spoken, type Meeting } from "./meeting-about.js";
+import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
+import { spokenName } from "./names.js";
 import { readPage, writePage } from "./pages.js";
 import { homeId } from "./threads.js";
 import { localDate } from "./localtime.js";
@@ -427,7 +428,7 @@ export function hasVoice(personId: string): boolean {
 /** Which meeting a draft is taken to be, "" for none on the calendar. */
 const meetingKey = (d: Draft): string => { const e = d.event >= 0 ? d.candidates[d.event] : undefined; return e ? `${e.entity ?? `${e.calendar}/${e.uid}`}@${e.start}` : ""; };
 
-const personName = (id: string) => { if (id === "me") return "You"; if (id.startsWith(NEW)) return id.slice(NEW.length); try { return titleOf(getEntity(id)); } catch { return ""; } };
+const personName = (id: string) => { if (id === "me") return "You"; if (id.startsWith(NEW)) return id.slice(NEW.length); try { return spokenName(titleOf(getEntity(id))); } catch { return ""; } };
 
 export interface Heard {
   from: number;
@@ -573,7 +574,7 @@ function bySubject(got: Record<string, unknown>): string {
 
 async function distill(id: string, lines: Heard["lines"], before: Before | null, again?: { guidance: string; keep: string[] }): Promise<void> {
   let d = read(id);
-  const nameOf = new Map(d.speakers.map((s) => [s.label, s.person ? spoken(personName(s.person)) || s.label : s.label]));
+  const nameOf = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
   // What the calendar and Talaris know of the meeting: what it was to be about, and who was to be there.
   const event = d.candidates[d.event], key = meetingKey(d);
   const about = event ? await aboutMeeting({ ...event, source: event.source ?? "" }).catch(() => null) : null;
@@ -581,7 +582,7 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
   const asked = {
     lines: lines.map((l) => ({ who: nameOf.get(l.speaker) ?? l.speaker, text: String(l.text) })),
     title: d.candidates[d.event]?.title ?? (d.continues ? d.title : ""),
-    people: [...new Set([...(about?.invited ?? []), ...listPeople().map((p) => spoken(p.title))])].filter(Boolean).slice(0, 80),
+    people: [...new Set([...(about?.invited ?? []), ...listPeople().map((p) => spokenName(p.title))])].filter(Boolean).slice(0, 80),
     projects: projects.map((p) => p.title),
     today: localDate(new Date(d.from)),
     ...(before ? { before } : {}),
@@ -672,7 +673,7 @@ function personSaid(said: string): string {
   const name = said.trim();
   if (!name) return "";
   if (/^(you|me|myself)$/i.test(name)) return "me";
-  const there = listPeople().find((p) => spoken(p.title).toLowerCase() === spoken(name).toLowerCase());
+  const there = listPeople().find((p) => spokenName(p.title).toLowerCase() === spokenName(name).toLowerCase());
   return there?.id ?? NEW + name.slice(0, 120);
 }
 
@@ -958,14 +959,14 @@ export function approveListening(id: string) {
   const nameFor = new Map(d.speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
   const named = (text: string) => text.replace(/\b(Speaker \d+)\b/g, (m) => nameFor.get(m) ?? m);
   // Whose a todo is: a voice (by its label, or by the name it was given), or whoever the meeting said.
-  const speakerFor = (who: string) => { const w = spoken(who).toLowerCase();
-    return w ? d.speakers.find((s) => s.label.toLowerCase() === w || (s.person && spoken(personName(s.person)).toLowerCase() === w)) : undefined; };
+  const speakerFor = (who: string) => { const w = spokenName(who).toLowerCase();
+    return w ? d.speakers.find((s) => s.label.toLowerCase() === w || (s.person && personName(s.person).toLowerCase() === w)) : undefined; };
   const isMine = (who: string) => !who.trim() || /^(you|me)$/i.test(who.trim()) || speakerFor(who)?.person === "me";
   const whoSaid = (who: string) => { const s = speakerFor(who);
     if (s) return s.person && s.person !== "me" ? link(`@${personName(s.person)}`, s.person) : s.label;
     // Someone not heard, or not known by voice: their card, by that exact name.
-    const card = who.trim() ? listPeople().filter((p) => spoken(p.title).toLowerCase() === spoken(who).toLowerCase()) : [];
-    return card.length === 1 ? link(`@${card[0]!.title}`, card[0]!.id) : who.trim(); };
+    const card = who.trim() ? listPeople().filter((p) => spokenName(p.title).toLowerCase() === spokenName(who).toLowerCase()) : [];
+    return card.length === 1 ? link(`@${spokenName(card[0]!.title)}`, card[0]!.id) : who.trim(); };
   // The tasks: those made already kept as they are; yours (or no one's) made, into your tasks; someone else's in the note only.
   const tasks: { id: string; title: string; who: string }[] = [];
   const theirs: { title: string; who: string }[] = [];
@@ -1001,7 +1002,7 @@ export function approveListening(id: string) {
 /** For the review's pickers: people and projects. */
 export function listeningChoices() {
   return {
-    people: listPeople().map((p) => ({ id: p.id, name: p.title, voice: hasVoice(p.id) })),
+    people: listPeople().map((p) => ({ id: p.id, name: spokenName(p.title), voice: hasVoice(p.id) })),
     projects: taskProjects().filter((p) => !p.archived).map((p) => ({ id: p.id, title: p.title })),
   };
 }
