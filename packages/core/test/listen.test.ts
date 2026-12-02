@@ -321,9 +321,9 @@ test("told Morgan in review who was there and what to ignore: voices gathered an
 
 test("a meeting on the calendar: its copies taken as one, with times and sources; distilled knowing its agenda and who was invited", async () => {
   const view = await import("../src/calendar-view.js");
-  const at = (h: number, m: number) => new Date(2026, 11, 2, h, m).getTime();
+  const at = (h: number, m: number) => new Date(2027, 2, 3, h, m).getTime();
   entities.createEntity({ role: "person", properties: { title: "Ponce, Tina", emails: ["tina@school.org"] } } as never);
-  const own = entities.createEntity({ role: "event", properties: { title: "Central Staff", allDay: false, start: "2026-12-02T08:45:00", end: "2026-12-02T10:30:00", notes: "Ask about the bus schedule" }, "talaris:calendar": "talaris" } as never);
+  const own = entities.createEntity({ role: "event", properties: { title: "Central Staff", allDay: false, start: "2027-03-03T08:45:00", end: "2027-03-03T10:30:00", notes: "Ask about the bus schedule" }, "talaris:calendar": "talaris" } as never);
   view.publish({ from: at(0, 0), to: at(23, 0),
     calendars: [{ id: "acc", name: "School", account: "me@school.org", email: "me@school.org" }, { id: "feed:1", name: "Outlook", account: "Feeds", feed: true }],
     items: [
@@ -367,4 +367,42 @@ test("a meeting on the calendar: its copies taken as one, with times and sources
   assert.match(asked.at(-1)!, /bus schedule/);
   listen.discardListening(t.id);
   subjects = {};
+});
+
+test("the number of people guessed from the event: who was invited, or the title — and left alone where that would mislead", async () => {
+  const view = await import("../src/calendar-view.js");
+  const about = await import("../src/meeting-about.js");
+  const at = (day: number, h: number) => new Date(2027, 3, day, h).getTime();
+  for (const title of ["Robert Hohn", "Walker, Tamar"]) entities.createEntity({ role: "person", properties: { title } } as never);
+  const who = (...names: string[]) => names.map((name) => ({ name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@x.org`, answer: "waiting" }));
+  const cases: [string, unknown[], number | undefined][] = [
+    ["Staff", who("Ann One", "Bo Two", "Cy Three"), 4],
+    ["Staff", [...who("Ann One", "Bo Two"), { name: "Di Four", email: "di@x.org", answer: "declined" }, { name: "Supt Conf Room", email: "room@x.org", answer: "accepted" }], 3],
+    ["Staff", who("Ann One", "HMX Teachers"), undefined],
+    ["Formal Observation - Ann", who("Ann One"), undefined],
+    ["Formal Obs HMX - Ann", who("Ann One"), undefined], ["Post Observation Meeting w/Robert Hohn", [], 2], ["Check in w/ Tamar re 12/8 BOE", [], 2], ["Lunch with Dr. Walker", [], 2],
+    ["1:1", [], 2], ["9:00- Budget with Robert Hohn and Tamar", [], 3], ["Jeff / Robert", [], undefined], ["Robert & Tamar", [], 3], ["Meeting with the architects", [], undefined], ["Lunch", [], undefined]];
+  view.publish({ from: at(1, 0), to: at(28, 0), calendars: [{ id: "acc", name: "School", account: "me@school.org", email: "me@school.org" }],
+    items: cases.map(([title, attendees], i) => ({ calendar: "acc", uid: `G${i}`, title, start: at(10 + i, 9), end: at(10 + i, 10), notes: "", attendees })) });
+  cases.forEach(([title, , n], i) => assert.equal(about.meetingsAround(at(10 + i, 9), at(10 + i, 10))[0]!.expect?.n, n, title));
+  // Seven voices on the microphone, four expected: gathered, and said to be a guess; your word instead, or none of it.
+  const voices = (channel: "mic" | "call") => Array.from({ length: 7 }, (_, i) => ({ label: `Speaker ${i + 1}`, channel, seconds: 90 - i, person: "", vector: unit([Math.sin(i * 2), Math.cos(i * 3), Math.sin(i * 5 + 1), Math.cos(i * 7)]) }));
+  const lines = Array.from({ length: 7 }, (_, i) => ({ speaker: `Speaker ${i + 1}`, text: `Word ${i}` }));
+  const d = listen.takeHeard({ from: at(10, 9), to: at(10, 10), lines, speakers: voices("mic") });
+  assert.equal(d.room, 4);
+  assert.equal(d.roomFrom, "3 invited and you");
+  assert.equal(d.speakers.length, 4);
+  await settled(d.id);
+  assert.equal(listen.editListening(d.id, { event: -1 }).speakers.length, 7, "no event, no guess: as heard");
+  assert.equal(listen.editListening(d.id, { event: 0 }).room, 4);
+  const said = listen.editListening(d.id, { room: 2 });
+  assert.equal(said.room, 2);
+  assert.equal(said.roomFrom, undefined);
+  assert.equal(listen.editListening(d.id, { event: -1 }).room, 2, "said by you: kept");
+  listen.discardListening(d.id);
+  // On a call, who was invited was not in the room.
+  const c = listen.takeHeard({ from: at(10, 9), to: at(10, 10), lines, speakers: [...voices("call").slice(0, 2), ...voices("mic").slice(2)] });
+  assert.equal(c.room, undefined);
+  await settled(c.id);
+  listen.discardListening(c.id);
 });

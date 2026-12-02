@@ -134,7 +134,8 @@
       const n = el("input", { type: "number", min: "0", max: "40", value: d.room ? String(d.room) : "", placeholder: String(inRoom), class: "room-n",
         onchange: (e) => { say("Gathering voices…"); edit({ room: Math.max(0, parseInt(e.target.value, 10) || 0) }); } });
       parts.push(el("label", { class: "room" }, el("span", {}, "People in the room"), n,
-        el("span", { class: "hint" }, d.room ? `${inRoom} voices, gathered from what was heard · empty for as heard` : `${inRoom} voices heard; say how many people there were`)));
+        el("span", { class: "hint" }, d.room ? `${d.roomFrom ? `Guessed from ${d.roomFrom} · ` : ""}voices gathered to this many · empty for as heard`
+          : `${inRoom} voices heard${(d.candidates[d.event] || {}).expect ? `, ${d.candidates[d.event].expect.n} people expected` : ""}; say how many people there were`)));
     }
     // Who was invited to it first, then everyone.
     const known = new Map(choices.people.map((p) => [p.id, p]));

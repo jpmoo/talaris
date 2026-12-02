@@ -123,6 +123,10 @@ export interface Draft {
   canRetry?: boolean;
   /** How many people you say were in the room: the microphone's voices gathered into that many (`regroup`). */
   room?: number;
+  /** The count is a guess, and this says from what (the event's `expect`); gone once you say it yourself. */
+  roomFrom?: string;
+  /** You said the count (0, as heard, too): not guessed again when another event is chosen. */
+  roomSaid?: boolean;
   /** Which way of matching todos to open tasks it was matched by (`MATCHING`); an older one, matched again. */
   matched?: number;
   /** The voices as heard, before they were gathered: kept so the count can be changed again. */
@@ -393,6 +397,24 @@ function regroup(d: Draft, n: number): Map<string, string> {
   return into;
 }
 
+/** A call heard for longer than this: who was invited was on it, and says nothing of how many were in the room. */
+const ON_CALL_S = 60;
+/**
+ * The room's count guessed from the event, unless you have said it: as many as were expected. It only ever gathers —
+ * fewer voices heard than were expected are left as they are.
+ */
+function guessRoom(d: Draft): Map<string, string> | null {
+  if (d.roomSaid) return null;
+  const expect = d.event >= 0 ? d.candidates[d.event]?.expect : undefined;
+  const call = d.speakers.filter((s) => s.channel === "call").reduce((t, s) => t + s.seconds, 0);
+  const n = expect && call < ON_CALL_S ? expect.n : 0;
+  d.roomFrom = undefined;
+  if (!n && !d.room) return null;
+  const into = regroup(d, n);
+  if (d.room) d.roomFrom = expect!.from;
+  return into;
+}
+
 export function forgetVoice(personId: string): void {
   updateEntity(personId, { [VOICE]: null });
 }
@@ -490,7 +512,9 @@ export function takeHeard(h: Heard) {
     speakers: fresh, candidates, event: candidates.length ? 0 : -1, makeEvent: false, ...(h.lost ? { lost: Math.round(h.lost) } : {}),
   };
   // Said up front how many were in the room: gathered now, before the words are distilled, so they name the groups.
-  const into = h.room ? regroup(d, Math.max(0, Math.min(40, Math.round(Number(h.room) || 0)))) : null;
+  // Not said: guessed from who was invited.
+  if (h.room) d.roomSaid = true;
+  const into = h.room ? regroup(d, Math.max(0, Math.min(40, Math.round(Number(h.room) || 0)))) : guessRoom(d);
   save(d);
   saveWords(d.id, { lines: h.lines.map((l) => ({ speaker: String(l.speaker), text: String(l.text) })), before: null, keep: [], left: [] });
   void distill(d.id, into ? h.lines.map((l) => ({ speaker: into.get(l.speaker) ?? l.speaker, text: l.text })) : h.lines, null);
@@ -527,14 +551,14 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   // Gathered to a count before the break: the new part's voices too (from here, as heard is this joining).
   d.heard = undefined;
   d.grouped = undefined;
-  if (d.room) { const n = d.room; d.room = undefined; regroup(d, n); }
+  if (d.room) { const n = d.room; d.room = undefined; regroup(d, n); } else guessRoom(d);
   d.parts = [...(d.parts ?? [{ from: d.from, to: d.to }]), { from: h.from, to: h.to }];
   d.to = Math.max(d.to, h.to);
   if (h.lost) d.lost = Math.round((d.lost ?? 0) + h.lost);
   d.state = "distilling";
   d.error = undefined;
   save(d);
-  void distill(d.id, joined.lines, before);
+  void distill(d.id, joined.lines.map((l) => ({ speaker: d.grouped?.[l.speaker] ?? l.speaker, text: l.text })), before);
   return shown(d);
 }
 
@@ -695,6 +719,7 @@ export async function reviseListening(id: string, said: string) {
   }
   // How many were in the room, then who each voice is: a voice named that was gathered names its group, if no one has.
   const room = Math.round(Number(got.room) || 0);
+  if (room > 0) { d.roomSaid = true; d.roomFrom = undefined; }
   if (room > 0 && room !== (d.room ?? 0)) regroup(d, Math.min(40, room));
   const named: string[] = [];
   for (const { label, person } of (got.speakers as { label: string; person: string }[] | undefined) ?? []) {
@@ -812,6 +837,7 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
     });
     for (const t of made.values()) if (!d.todos.includes(t)) d.todos.unshift(t);
   }
+  const was = d.event;
   if (typeof p.event === "number") d.event = p.event >= 0 && p.event < d.candidates.length ? p.event : -1;
   if (typeof p.makeEvent === "boolean") d.makeEvent = p.makeEvent;
   for (const [label, person] of Object.entries(p.people ?? {})) {
@@ -823,6 +849,8 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
     s.matched = false;
   }
   // How many were in the room: after who each voice is, so a voice just named carries into its group.
+  if (typeof p.room === "number") { d.roomSaid = true; d.roomFrom = undefined; }
+  else if (d.event !== was) guessRoom(d);
   if (typeof p.room === "number" && p.room !== (d.room ?? 0)) regroup(d, Math.max(0, Math.min(40, Math.round(p.room))));
   save(d);
   return shown(d);

@@ -16,7 +16,7 @@
 
 import { viewRange, type ViewCalendar } from "./calendar-view.js";
 import { ownEvents, OWN_ID } from "./own-calendar.js";
-import { byEmail, bySource, connections, getEntity, getFile, kindOfEntity, titleOf, typeFor, types, type Entity } from "./entities.js";
+import { byEmail, listPeople, bySource, connections, getEntity, getFile, kindOfEntity, titleOf, typeFor, types, type Entity } from "./entities.js";
 import { linkedBytes } from "./links.js";
 import { textOfBytes } from "./filetext.js";
 import { placeOf } from "./mentionables.js";
@@ -25,7 +25,9 @@ import { readPage } from "./pages.js";
 /** One event a meeting is: where it is from, as it is named to you, and its time there. */
 export interface Version { entity?: string; calendar?: string; uid?: string; title: string; start: number; end: number; source: string }
 /** A meeting proposed: the event that leads, the others it also is, and who was invited (a card's id, or "new:Name"). */
-export interface Meeting extends Version { also?: Version[]; people?: { id: string; name: string }[] }
+export interface Meeting extends Version { also?: Version[]; people?: { id: string; name: string }[]; expect?: Expected }
+/** How many people it is likely to be, you among them, and what says so. */
+export interface Expected { n: number; from: string }
 
 interface Found extends Version { rank: number; notes: string; location: string; organizer: string; attendees: { email?: string; name?: string; answer?: string }[]; mine: string }
 
@@ -137,6 +139,42 @@ function invited(list: Found[]): { id: string; name: string }[] {
   return [...out.values()].slice(0, 80);
 }
 
+/** More are there than are invited: the count says nothing. */
+const OPEN = /(?<!\b(?:pre|post)[- ]?)\b(observation|obs?(?= |$)|class(room)?|lesson|assembly|concert|performance|workshop|training|webinar|open house|town hall|presentation|conference|board of ed\w*|boe (meeting|session|curriculum)|faculty|parent night|back to school)\b/i;
+const A_ROOM = /\b(room|rm|conf|conference|auditorium|library|cafeteria|gym|projector|calendar)\b/i;
+const A_GROUP = /\b(all|everyone|staff|team|teachers?|faculty|council|committee|group|dept|department|office|principals|administrators|admins?|parents|board|list|distribution|school)\b/i;
+
+/**
+ * How many to expect, where the event says: you and whoever was invited and has not declined; or, with no one invited,
+ * whoever the title names ("1:1", "Budget with Robert Hohn", "Jeff / Robert"). Null where it would mislead — a mailing
+ * list invited, a class observed, a public meeting.
+ */
+function expected(list: Found[]): Expected | null {
+  if (list.some((e) => OPEN.test(e.title))) return null;
+  const declined = new Set(list.flatMap((e) => e.attendees).filter((a) => a.answer === "declined").map((a) => String(a.email ?? "").toLowerCase()));
+  const raw = list.flatMap((e) => e.attendees);
+  if (raw.some((a) => A_GROUP.test(`${a.name ?? ""} ${String(a.email ?? "").split("@")[0]!.replace(/[._-]+/g, " ")}`) && !A_ROOM.test(String(a.name ?? "")))) return null;
+  const there = invited(list.map((e) => ({ ...e, attendees: e.attendees.filter((a) => !declined.has(String(a.email ?? "").toLowerCase())) })))
+    .filter((p) => !A_ROOM.test(p.name));
+  if (there.length) return there.length < 40 ? { n: there.length + 1, from: `${there.length} invited and you` } : null;
+  const title = list[0]!.title.replace(/^\s*\d{1,2}([:.]\d\d)?\s*([ap]\.?m\.?)?\s*[-–—]\s*/i, "");
+  if (/(^|\s)1\s?(:|-|on|-on-)\s?1(\s|$)|\bone[- ]on[- ]one\b/i.test(title)) return { n: 2, from: "the title" };
+  // Names, each a card's: whole, or a first name said alone. Anything else there, and it is not a list of people.
+  const cards = listPeople().map((p) => spoken(p.title).toLowerCase());
+  const person = (x: string) => {
+    const w = x.trim().toLowerCase(), formal = /^(?:dr|mr|mrs|ms|mx)\.?\s+(\S+)$/.exec(w)?.[1];
+    return w !== "" && cards.some((c) => c === w || c.split(" ")[0] === w || (formal !== undefined && c.split(" ").at(-1) === formal));
+  };
+  const split = (x: string) => x.split(/\s*(?:,|\/|&|\+|<>|\band\b)\s*/i).filter(Boolean);
+  const withWhom = /(?:\bwith\b|\bw[/.])\s*(.+?)(?:\s+(?:re|about|regarding|for|on|in|at|to)\b.*|\s+[-–—(].*)?$/i.exec(title)?.[1];
+  if (withWhom && split(withWhom).every(person)) return { n: split(withWhom).length + 1, from: "the title" };
+  const names = split(title);
+  if (names.length < 2 || !names.every(person)) return null;
+  const you = viewRange(0, 0).calendars.map((c) => byEmail(String(c.email || c.account || ""))).filter((o): o is Entity => o !== null).map((o) => spoken(titleOf(o)).toLowerCase());
+  const named = names.some((x) => you.some((y) => y === x.trim().toLowerCase() || y.split(" ")[0] === x.trim().toLowerCase()));
+  return { n: names.length + (named ? 0 : 1), from: "the title" };
+}
+
 /** The meetings a listening may be of, the one it covers most first. */
 export function meetingsAround(from: number, to: number): Meeting[] {
   return gathered(from - 12 * HOUR, to + 12 * HOUR)
@@ -147,7 +185,8 @@ export function meetingsAround(from: number, to: number): Meeting[] {
       const also = list.slice(1).map(versionOf).filter((v, i, all) => !(v.source === lead.source && v.start === lead.start && v.end === lead.end)
         && all.findIndex((x) => x.source === v.source && x.start === v.start && x.end === v.end) === i);
       const people = invited(list);
-      return { m: { ...versionOf(lead), ...(entity ? { entity } : {}), ...(also.length ? { also } : {}), ...(people.length ? { people } : {}) } as Meeting,
+      const expect = expected(list);
+      return { m: { ...versionOf(lead), ...(entity ? { entity } : {}), ...(also.length ? { also } : {}), ...(people.length ? { people } : {}), ...(expect ? { expect } : {}) } as Meeting,
         // A copy still at an old time says nothing of when it was: an account's time, where there is one, is the meeting's.
         at: list.find((e) => e.rank === 1) ?? lead };
     })

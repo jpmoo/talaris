@@ -2016,6 +2016,10 @@ minute for half an hour, or at Try again in the review; after a restart of the c
   (`distill`'s `about`, protocol 1.17), for names spelled right and the summary by subject: the agenda's items in its
   words and order, then what it did not name, then the items nothing was heard of. The review says what was used; another
   event chosen there, the words can be read again with its details. The voices' menus list who was invited first;
+- guesses how many were in the room, where the event says: you and who was invited and has not declined, or whom the
+  title names ("1:1", "Budget with Robert Hohn"). The microphone's voices are gathered to that many, the review saying
+  it is a guess and from what; your own count replaces it. No guess where it would mislead: a mailing list invited, a
+  class observed, a public meeting, or a call heard (who was invited was on it);
 - has Morgan distill the words (`distill`): a project only if the meeting plainly concerned one, a due date only if
   one was said — never a guess;
 - and keeps the draft, sealed, on this machine only, never synced.
