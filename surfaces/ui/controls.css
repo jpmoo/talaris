@@ -72,9 +72,11 @@ without editing four thousand lines of fork.
 /* Sized, not left to the browser: Chromium fills the button with an svg that has only a viewBox, Safari draws it
    nothing wide (the phone's date arrows were empty boxes). The size Chromium gave them, now said. */
 .icon-btn svg, .shape-pick svg, .tools .tool svg { display: block; flex: none; }
-/* Only an icon with no size of its own fills the button (the 16-grid bar icons); the frame's grow, shrink and close
-   say 13 and keep it. Weakest of all (:where), so a page's own size wins: Morgan's 16px icons were drawn button-wide. */
-:where(.icon-btn, .shape-pick, .tools .tool) :where(svg:not([width])) { width: 100%; height: 100%; }
+/* Icons say their own size (icons.js: 16; the frame's grow, shrink and close, 13). One that does not is 16 in an icon
+   button, never the button's whole width, as it was — every new icon came out too big until its page shrank it. Weakest
+   of all (:where), so a page's own size wins. The canvas's shapes and tools do fill theirs. */
+:where(.icon-btn) :where(svg:not([width])) { width: 16px; height: 16px; }
+:where(.shape-pick, .tools .tool) :where(svg:not([width])) { width: 100%; height: 100%; }
 
 /* ---- bar items --------------------------------------------------------- */
 

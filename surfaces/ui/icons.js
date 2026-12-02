@@ -9,8 +9,10 @@
 "use strict";
 
 const Icons = (() => {
+  // Each says its own size, one unit to a pixel: an svg with only a viewBox is as large as whatever holds it, and came
+  // out button-wide wherever a page had not thought to size it. Any CSS size still wins over these.
   const svg = (body, extra = "") =>
-    `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ${extra}>${body}</svg>`;
+    `<svg class="ic" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ${extra}>${body}</svg>`;
 
   // The system's icons (Wi-Fi, Bluetooth, volume) were drawn inside about ten
   // of the sixteen units, and stood smaller beside the rest; drawn larger about
@@ -142,11 +144,8 @@ const Icons = (() => {
   // A book (Library's books, read or waiting).
   const book = () => svg('<path d="M2.5 3.2c2-.9 3.8-.9 5.5.3v9.8c-1.7-1.2-3.5-1.2-5.5-.3z"/><path d="M13.5 3.2c-2-.9-3.8-.9-5.5.3v9.8c1.7-1.2 3.5-1.2 5.5-.3z"/>');
   // Before and after (a month, a week): chevrons. A lock (a network with a password).
-  // Smaller than their button, as a chevron is beside a date: drawn full size they filled it, and read as heavy
-  // beside the date they step (Calendar's header, Notes' days and months).
-  const smaller = (body) => `<g transform="translate(8 8) scale(.68) translate(-8 -8)" stroke-width="1.9">${body}</g>`;
-  const prev = () => svg(smaller('<path d="M10 3.5 5.5 8l4.5 4.5"/>'));
-  const next = () => svg(smaller('<path d="M6 3.5 10.5 8 6 12.5"/>'));
+  const prev = () => svg('<path d="M10 3.5 5.5 8l4.5 4.5"/>');
+  const next = () => svg('<path d="M6 3.5 10.5 8 6 12.5"/>');
   const lock = () => svg('<rect x="4" y="7.5" width="8" height="6" rx="1"/><path d="M5.8 7.5V5.5a2.2 2.2 0 0 1 4.4 0v2"/>');
   // The launcher's kinds: a sum (=), something to do (an arrow), something said, an event.
   const sum = () => svg('<path d="M3.5 6h9M3.5 10h9"/>');
@@ -175,6 +174,6 @@ const Icons = (() => {
   const timer = () => svg('<circle cx="8" cy="9" r="5"/><path d="M8 9V6.5M6.5 2.5h3M8 2.5V4"/>');
   const clock = () => svg('<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>');
   // Talaris's mark, the feather wing (talaria.svg), in the color of what it is on: the Talaris menu's button.
-  const talaris = () => '<svg class="ic" viewBox="0 0 32 32" fill="currentColor" stroke="none"><path d="M28.665 25.537c-1.966-1.094-3.116-2.962-3.232-4.673-0.619-9.164-15.889-10.357-23.662-19.509l-0 0c0.403 11.661 13.204 11.604 20.744 17.449-4.879-2.113-12.876-1.649-18.664-5.404 2.7 8.775 12.332 5.886 19.406 8.271-4.212-0.411-9.768 1.968-15.020 0.086 4.638 7.31 10.654 2.427 16.483 2.47-2.94 0.749-5.977 4.025-10.036 3.718 4.946 4.76 7.536 0.139 11.079-1.633-0.357 0.425-0.583 0.967-0.61 1.565-0.064 1.443 1.054 2.665 2.497 2.73s2.665-1.054 2.73-2.497c0.052-1.169-0.672-2.193-1.716-2.574z"/></svg>';
+  const talaris = () => '<svg class="ic" width="16" height="16" viewBox="0 0 32 32" fill="currentColor" stroke="none"><path d="M28.665 25.537c-1.966-1.094-3.116-2.962-3.232-4.673-0.619-9.164-15.889-10.357-23.662-19.509l-0 0c0.403 11.661 13.204 11.604 20.744 17.449-4.879-2.113-12.876-1.649-18.664-5.404 2.7 8.775 12.332 5.886 19.406 8.271-4.212-0.411-9.768 1.968-15.020 0.086 4.638 7.31 10.654 2.427 16.483 2.47-2.94 0.749-5.977 4.025-10.036 3.718 4.946 4.76 7.536 0.139 11.079-1.633-0.357 0.425-0.583 0.967-0.61 1.565-0.064 1.443 1.054 2.665 2.497 2.73s2.665-1.054 2.73-2.497c0.052-1.169-0.672-2.193-1.716-2.574z"/></svg>';
   return { review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, canvas, writing, grow, shrink, close, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display };
 })();
