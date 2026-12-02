@@ -724,7 +724,7 @@ async function drawEditor() {
     // Each set in under its heading, as the editor draws it (packages/editor, outline.ts).
     const over = [];
     for (const part of view.children) {
-      const level = Number(/^H([1-6])$/.exec(part.tagName)?.[1] || 0);
+      const level = Number(part.dataset.level || 0);
       if (level) while (over.length && over[over.length - 1] >= level) over.pop();
       if (over.length) part.classList.add(`in-${Math.min(5, over.length)}`);
       if (level) over.push(level);

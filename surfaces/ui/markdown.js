@@ -219,6 +219,8 @@ export function render(text) {
     if ((m = /^(#{1,6})\s*(.*)$/.exec(t))) {
       closeList();
       block(m[1].length <= 1 ? "h2" : "h3", m[2]);
+      // Two sizes are drawn, whatever its level: which is said, for a page that sets in what is under it.
+      if (out.lastChild && out.lastChild.dataset) out.lastChild.dataset.level = String(m[1].length);
     } else if ((m = /^[-*]\s+\[([ xX])\]\s*(.*)$/.exec(t))) {
       /*
        * A task line, which is most of what a daily note is.
