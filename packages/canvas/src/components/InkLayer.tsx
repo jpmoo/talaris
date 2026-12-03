@@ -42,10 +42,13 @@ export function InkLayer({ span }: { span: number }) {
       const touch = e instanceof PointerEvent ? e.pointerType === "touch" : true;
       if (touch && near()) { e.preventDefault(); e.stopPropagation(); }
     };
+    // The last pressure the pen gave: a pen lifting says none for its last samples, and taken as the middle they ended
+    // a light stroke in a blob. One that never says any is drawn at the middle throughout.
+    let pressed = 0.5;
     const point = (e: PointerEvent) => {
       const c = toCanvas(wrap, e.clientX, e.clientY);
       // A mouse says no pressure (0, or 0.5 while pressed): drawn at the middle.
-      const pr = e.pointerType === "pen" ? (e.pressure || 0.5) : 0.5;
+      const pr = e.pointerType === "pen" ? (pressed = e.pressure || pressed) : 0.5;
       return { p: [c.x, c.y, pr] as [number, number, number], z: c.z };
     };
     const down = (e: PointerEvent) => {
@@ -60,6 +63,7 @@ export function InkLayer({ span }: { span: number }) {
       e.stopPropagation();
       drawing = e.pointerId;
       try { wrap.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+      pressed = 0.5;
       const { p, z } = point(e);
       begin(p, z);
     };

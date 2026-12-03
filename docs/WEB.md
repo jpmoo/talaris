@@ -36,6 +36,9 @@ does (the plugin filled it), merges between machines by its own rules
   — most by asking the core, as the surfaces do now.
 - **Caddy** terminates HTTPS and passes `/talaris*` to it. Nothing else of the
   core is reachable from outside.
+  One thing at the site's top is passed to it too, `handle /apple-touch-icon*`:
+  an iPad's Safari asks there for the icon as a page is added to the Home
+  Screen, and unanswered it showed none.
 
 **The key is on home-server.** A full machine reads what it holds: anyone who
 got into home-server as you could read your Talaris, where today they would

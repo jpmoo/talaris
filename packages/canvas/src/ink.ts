@@ -183,14 +183,29 @@ export function begin(p: Pt, zoom: number) {
   const tool: "pen" | "highlighter" = pressTool === "highlighter" ? "highlighter" : "pen";
   // "text" kept as itself, not as this machine's text color now: drawn in each machine's own, light or dark, theme
   // (the laptop's light gray was all but invisible on a light canvas elsewhere, 2026-11-15).
+  lately = [p];
   state.live = { points: [p], color: state.color, width: INK_SIZES[tool][state.size]!, tool };
   changed();
 }
+/**
+ * The pen's last samples as they came, kept or not. Safari on an iPad gives each batch of an Apple Pencil's samples
+ * twice, in two moves one after the other (A B, A B, C D, C D): drawn as they came, the line went back over itself at
+ * every batch and looked braided (2026-12-03). One just given, the same in place and pressure, is not taken again.
+ */
+let lately: Pt[] = [];
+const LATELY = 24;
+function again(p: Pt): boolean {
+  if (lately.some((q) => q[0] === p[0] && q[1] === p[1] && q[2] === p[2])) return true;
+  lately.push(p);
+  if (lately.length > LATELY) lately.shift();
+  return false;
+}
+
 /** The pen moved: the stroke goes on (points closer than a screen pixel left out), or the eraser sweeps on. */
 export function extend(p: Pt, zoom: number) {
   if (pressTool === "eraser") { erase(p, zoom); return; }
   const live = state.live;
-  if (!live) return;
+  if (!live || again(p)) return;
   const last = live.points[live.points.length - 1]!;
   if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 1 / zoom) return;
   live.points.push(p);
@@ -288,9 +303,9 @@ export function outline(points: Pt[], width: number): string {
   const rEnd = rad(end), rStart = rad(start);
   const back = [...right].reverse();
   return `M${left[0]![0].toFixed(1)},${left[0]![1].toFixed(1)}` + smooth(left)
-    + `A${rEnd.toFixed(1)},${rEnd.toFixed(1)} 0 0,1 ${back[0]![0].toFixed(1)},${back[0]![1].toFixed(1)}`
+    + `A${rEnd.toFixed(2)},${rEnd.toFixed(2)} 0 0,0 ${back[0]![0].toFixed(1)},${back[0]![1].toFixed(1)}`
     + smooth(back)
-    + `A${rStart.toFixed(1)},${rStart.toFixed(1)} 0 0,1 ${left[0]![0].toFixed(1)},${left[0]![1].toFixed(1)}Z`;
+    + `A${rStart.toFixed(2)},${rStart.toFixed(2)} 0 0,0 ${left[0]![0].toFixed(1)},${left[0]![1].toFixed(1)}Z`;
 }
 
 /** A highlighter's stroke: one even line through the points, smoothed. */

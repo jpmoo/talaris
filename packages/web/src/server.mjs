@@ -262,7 +262,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
   ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".ico": "image/x-icon" };
 
 /** What makes the pages one home-screen app on a phone: the manifest, the icon, its standalone look. */
-const APP_HEAD = `<link rel="manifest" href="${PREFIX}/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="${PREFIX}/web/icon-180.png"><link rel="icon" type="image/png" sizes="192x192" href="${PREFIX}/web/icon-192.png">` +
+const APP_HEAD = `<link rel="manifest" href="${PREFIX}/manifest.webmanifest"><link rel="apple-touch-icon" href="${PREFIX}/web/icon-180.png"><link rel="icon" type="image/png" sizes="192x192" href="${PREFIX}/web/icon-192.png">` +
   `<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">` +
   `<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Talaris">` +
   `<meta name="theme-color" content="#1c1f22">`;
@@ -304,8 +304,9 @@ function pageHtml(name) {
     `history.replaceState(null, "", location.pathname + "?" + q); }</script>` +
     `<script src="${PREFIX}/web/bridge.js"></script><link rel="stylesheet" href="${PREFIX}/web/web.css">`;
   html = html.replace(/<script src="qrc:\/\/\/qtwebchannel\/qwebchannel\.js"><\/script>/, "");
-  html = html.replace(/<head>/i, `<head>${ours.replace(/<link[^>]*>/, "")}`);
-  html = html.replace(/<\/head>/i, `<link rel="stylesheet" href="${PREFIX}/web/web.css">${APP_HEAD}</head>`);
+  // The icon first in the head, before the page's own styles: an iPad asked for the site's own instead (below).
+  html = html.replace(/<head>/i, `<head>${APP_HEAD}${ours.replace(/<link[^>]*>/, "")}`);
+  html = html.replace(/<\/head>/i, `<link rel="stylesheet" href="${PREFIX}/web/web.css"></head>`);
   // A phone's width, not a desktop's shrunk (without it the iPhone lays the page out 980 wide and scales it down).
   if (!/name="viewport"/.test(html)) html = html.replace(/<head>/i, `<head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`);
   // Morgan's page: its microphone, and Morgan's voice, in the browser (public/voice.js).
@@ -386,6 +387,9 @@ async function handle(req, res) {
   const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "");
   const gatedDoc = /^\/\.well-known\/oauth-protected-resource\/([a-z]+)\/?$/.exec(path);
   if (gatedDoc && oauth.GATED[gatedDoc[1]]) return send(res, 200, oauth.gatedResource(gatedDoc[1], host, PREFIX));
+  // The icon at the site's top, where an iPad's Safari looks as a page is added to the Home Screen, whatever the page
+  // says (docs/WEB.md: Caddy sends it here). Unanswered, the icon was blank.
+  if (/^\/apple-touch-icon(-\d+x\d+)?(-precomposed)?\.png$/.test(path)) return send(res, 200, readFileSync(join(PUBLIC, "icon-180.png")), "image/png", { "cache-control": "max-age=86400" });
   if (path === PREFIX) return send(res, 302, "", "text/plain", { location: `${PREFIX}/` });
   if (!path.startsWith(PREFIX + "/")) return send(res, 404, { error: "not here" });
   path = path.slice(PREFIX.length);
