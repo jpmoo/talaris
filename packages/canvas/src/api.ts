@@ -217,6 +217,19 @@ export async function keep(bytes: Blob, called = ""): Promise<string> {
   return path;
 }
 
+/** A picture already in the project's files: its size as it is drawn on the canvas. */
+export async function pictureKept(path: string): Promise<{ name: string; w: number; h: number }> {
+  await loadPictures([path]);
+  const img = new Image();
+  img.src = pictureUrls.get(path) ?? "";
+  await img.decode().catch(() => { throw new Error("That file is not a picture that can be shown here"); });
+  return { name: path, ...drawnAt(img.naturalWidth || 480, img.naturalHeight || 360) };
+}
+const drawnAt = (W: number, H: number) => {
+  const k = Math.min(1, DRAWN.w / W, DRAWN.h / H);
+  return { w: Math.max(24, Math.round(W * k)), h: Math.max(24, Math.round(H * k)) };
+};
+
 /** No larger than this on its longer side: sharp at any zoom worth having, and a phone's photograph a tenth its size. */
 const LARGEST = 2560;
 const MOST_BYTES = 6 * 1024 * 1024;
@@ -245,8 +258,7 @@ export async function keepResized(file: Blob & { name?: string }): Promise<{ nam
       if (!made) throw new Error("That picture could not be read here");
       bytes = made;
     }
-    const drawn = Math.min(1, DRAWN.w / W, DRAWN.h / H);
-    return { name: await keep(bytes, file.name), w: Math.max(24, Math.round(W * drawn)), h: Math.max(24, Math.round(H * drawn)) };
+    return { name: await keep(bytes, file.name), ...drawnAt(W, H) };
   } finally {
     URL.revokeObjectURL(url);
   }

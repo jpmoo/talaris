@@ -53,18 +53,23 @@ def choose_folder(overlay, title: str, chosen) -> None:
     chooser.start()
 
 
-def choose_files(overlay, title: str, chosen) -> None:
+#: What a picture's chooser shows: the kinds every page can draw.
+PICTURES = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.PNG", "*.JPG", "*.JPEG")
+
+
+def choose_files(overlay, title: str, chosen, kinds: tuple[str, ...] = ()) -> None:
     """
     Files chosen in the desktop's chooser, for `overlay`, which steps aside for
     it (a layer surface over everything would sit on the chooser); `chosen`
-    hears the paths, or none.
+    hears the paths, or none. `kinds`: only files named so (`PICTURES`).
     """
     if getattr(overlay, "_chooser", None):
         log(f"{getattr(overlay, 'NAME', '?')}: a chooser is open already")
         return
     chooser = QProcess(overlay)
     chooser.setProgram("zenity")
-    chooser.setArguments(["--file-selection", "--multiple", "--separator=\n", f"--title={title}"])
+    chooser.setArguments(["--file-selection", "--multiple", "--separator=\n", f"--title={title}",
+                          *([f"--file-filter={title} | {' '.join(kinds)}"] if kinds else [])])
 
     def done(code: int, _status) -> None:
         overlay._chooser = None

@@ -452,6 +452,16 @@ window.talarisMentionDefaults = {
   openEvent: (calendar, uid, start) => bridge && bridge.openEvent(calendar, uid, start),
   openUrl: (url) => bridge && bridge.openUrl(url),
 };
+/*
+ * Pictures for the canvas from the desktop's file chooser, asked for by its frame. They wait here for the canvas that
+ * asked: it takes them as they come, or, drawn again while the chooser was out, as it opens.
+ */
+const picked = { canvas: "", paths: [] };
+window.talarisPickPictures = (project, canvas) => {
+  Object.assign(picked, { canvas, paths: [] });
+  if (bridge) bridge.attachToProject(project, `picture:${PAGE_ID}`);
+};
+window.talarisTakePictures = (canvas) => (picked.canvas === canvas ? picked.paths.splice(0) : []);
 window.talarisStatus = (text) => status(text);
 
 function pathTo(tree, id, trail = []) {
@@ -1642,6 +1652,13 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
   bridge.projectFiles.connect((json) => {
     const r = JSON.parse(json);
     // The panel and its window share the bridge: only the page that asked links them (the other may show another page).
+    if (r.asker === `picture:${PAGE_ID}`) {
+      if (r.error) status(r.error, true);
+      picked.paths.push(...(r.files || []).map((f) => f.path));
+      const frame = document.querySelector(".canvas-frame");
+      if (frame && frame.contentWindow) frame.contentWindow.postMessage({ talarisPictures: true }, "*");
+      return;
+    }
     if (r.asker && r.asker !== PAGE_ID) return;
     if (r.error) status(r.error, true);
     if (!(r.files && r.files.length)) return;

@@ -515,7 +515,7 @@ class Bridge(QObject):
     @Slot(str, str)
     def attachToProject(self, project: str, asker: str = "") -> None:  # noqa: N802 — called from the page by this name
         """Files chosen in the desktop's chooser and kept in the project's `Files/`; the page hears where."""
-        from files import choose_files, send_project_files
+        from files import PICTURES, choose_files, send_project_files
         from views import log
         if not hasattr(self.owner, "step_aside"):
             log(f"attach: {getattr(self.owner, 'NAME', '?')} cannot step aside for the chooser")
@@ -531,7 +531,9 @@ class Bridge(QObject):
             if paths:
                 threading.Thread(target=lambda: kept(paths), daemon=True).start()
         log(f"attach: asked, for {project}")
-        choose_files(self.owner, "Attach files", chosen)
+        # A canvas asks for pictures (drawer.js, talarisPickPictures).
+        pictures = asker.startswith("picture:")
+        choose_files(self.owner, "Pictures" if pictures else "Attach files", chosen, PICTURES if pictures else ())
 
     @Slot(str)
     def openUrl(self, url: str) -> None:  # noqa: N802 — called from the page by this name

@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
 import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, undo } from "../ink.ts";
 import { CustomColor } from "./CustomColor.tsx";
-import { ask, document_, keep, keepResized, pictureAt } from "../api.ts";
+import { ask, document_, keep, keepResized, pictureAt, pictureKept, where } from "../api.ts";
 import { exportCanvas } from "../export.ts";
 import { putDocument, type CanvasItem } from "../document.ts";
 import { newMap } from "../mindmap.ts";
@@ -285,9 +285,9 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
    * than failing at the last moment on a picture somebody has already chosen.
    */
   /** The tool's own way in; the same road a paste takes. */
-  async function addPicture(file: Blob & { name?: string }, at?: { x: number; y: number }) {
+  async function addPicture(file: (Blob & { name?: string }) | string, at?: { x: number; y: number }) {
     let kept: { name: string; w: number; h: number };
-    try { kept = await keepResized(file); } catch (err) { say(String((err as Error).message || err)); return; }
+    try { kept = await (typeof file === "string" ? pictureKept(file) : keepResized(file)); } catch (err) { say(String((err as Error).message || err)); return; }
     const box = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
     const c = at ?? { x: (box?.left ?? 0) + (box?.width ?? 900) / 2, y: (box?.top ?? 0) + (box?.height ?? 600) / 2 };
     const mid = atPoint(c.x, c.y);
@@ -307,7 +307,6 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
   const say = (text: string) => window.parent.postMessage({ talaris: "status", text }, "*");
   const isLocked = () => !!window.document.querySelector(".cv-wrap.locked");
   const [pictureOpen, setPictureOpen] = useState(false);
-  // In a browser a picture can be chosen as well: the tablet's photographs, its camera. A desktop's is dropped in, or pasted.
   const onWeb = !!(window.parent as unknown as { TALARIS_WEB?: unknown }).TALARIS_WEB;
 
   /*
@@ -330,6 +329,25 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
     };
     window.document.addEventListener("paste", pasted);
     return () => window.document.removeEventListener("paste", pasted);
+  }, []);
+
+  /** From a file: a browser's own chooser (a tablet's photographs, its camera); on the desktop, the drawer's (ui/drawer.js). */
+  const drawer = window.parent as unknown as {
+    talarisPickPictures?: (project: string, canvas: string) => void;
+    talarisTakePictures?: (canvas: string) => string[];
+  };
+  function choosePicture() {
+    setPictureOpen(false);
+    if (isLocked()) return;
+    if (onWeb || !drawer.talarisPickPictures) picture.current?.click();
+    else drawer.talarisPickPictures(where.project, where.canvas);
+  }
+  useEffect(() => {
+    const take = async () => { for (const path of drawer.talarisTakePictures?.(where.canvas) ?? []) await add.current(path); };
+    const came = (e: MessageEvent) => { if ((e.data as { talarisPictures?: boolean } | null)?.talarisPictures) void take(); };
+    addEventListener("message", came);
+    void take();
+    return () => removeEventListener("message", came);
   }, []);
 
   /** Pasted by a press, with no keyboard: the page asks for the clipboard itself (an iPad asks you first, with its own Paste). */
@@ -727,12 +745,11 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
         </div>
       )}
 
-      {tool("image", onWeb ? "A picture: pasted, or chosen" : "Paste the picture on the clipboard (Ctrl+V)", <ImageIcon size={15} />,
-        () => (onWeb ? setPictureOpen((o) => !o) : void pastePicture()))}
+      {tool("image", "A picture, from the clipboard or a file", <ImageIcon size={15} />, () => { setFileOpen(false); setPictureOpen((o) => !o); })}
       {pictureOpen && (
         <div className="tool-menu export-menu">
-          <button className="menu-item" onClick={() => void pastePicture()}>Paste picture</button>
-          <button className="menu-item" onClick={() => { setPictureOpen(false); picture.current?.click(); }}>Choose picture…</button>
+          <button className="menu-item" onClick={() => void pastePicture()}>From clipboard</button>
+          <button className="menu-item" onClick={choosePicture}>From file…</button>
         </div>
       )}
 
