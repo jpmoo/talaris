@@ -12,7 +12,7 @@ import { Component, StrictMode, useCallback, useEffect, useState, type ReactNode
 import { createRoot } from "react-dom/client";
 import { CanvasView } from "./components/CanvasView.tsx";
 import { CanvasTools } from "./components/CanvasTools.tsx";
-import { api, document_, flush, hold, where, type BlockType, type Collection, type Member } from "./api.ts";
+import { api, document_, flush, hold, loadPictures, where, type BlockType, type Collection, type Member } from "./api.ts";
 import { getDocument, getLinked, toCollection, toMembers } from "./document.ts";
 import "./canvas-forked.css";
 import "./canvas.css";
@@ -53,7 +53,10 @@ function Canvas() {
       // Entity cards ask the core again — once per reading, never on a timer.
       refreshCards();
       const types = await api.get<BlockType[]>("/types").catch(() => [] as BlockType[]);
-      setState({ collection: toCollection(doc), members: toMembers(doc, linked), types });
+      const draw = () => setState({ collection: toCollection(document_()), members: toMembers(document_(), linked), types });
+      draw();
+      // Its pictures after, drawn in as they come: a canvas of many is not kept waiting for them.
+      void loadPictures(doc.items.flatMap((i) => [i.image ?? "", ...(i.images ?? [])])).then((came) => { if (came) draw(); });
     } catch (err) {
       setFailure(String((err as Error).message || err));
     }

@@ -2197,8 +2197,9 @@ of it and comes out at the end.
    Super+Escape, Escape, or 45 idle seconds. Writing pages are real, and
    the canvas has come across (`packages/canvas`): notes, shapes, connections,
    regions, panning and zooming, child canvases as cards that open on a
-   double-click, a trail in the header. Pictures, library blocks and export
-   wait for their own steps.
+   double-click, a trail in the header. Pictures are pasted or dropped in
+   (2026-12-03), each a file in the project's `Files/`, named by its path.
+   Library blocks wait for their own step.
 4. The bar and the dock. **The bar's first pass is done** (`surfaces/bar.py`,
    `machine.py`): along the top with its height reserved — under Noctalia's
    while Noctalia runs, since Hyprland stacks reserved space. The launcher's box

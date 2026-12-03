@@ -285,19 +285,83 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
    * than failing at the last moment on a picture somebody has already chosen.
    */
   /** The tool's own way in; the same road a paste takes. */
-  async function addPicture(file: File) {
-    const kept = await keepResized(file);
-    const middle = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
-    const at = atPoint((middle?.width ?? 900) / 2, (middle?.height ?? 600) / 2);
+  async function addPicture(file: Blob & { name?: string }, at?: { x: number; y: number }) {
+    let kept: { name: string; w: number; h: number };
+    try { kept = await keepResized(file); } catch (err) { say(String((err as Error).message || err)); return; }
+    const box = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
+    const c = at ?? { x: (box?.left ?? 0) + (box?.width ?? 900) / 2, y: (box?.top ?? 0) + (box?.height ?? 600) / 2 };
+    const mid = atPoint(c.x, c.y);
+    // Several pasted one after another: each a little further on, not hidden exactly behind the next.
+    const onto = () => document_().items.some((i) => Math.abs(i.x + i.w / 2 - mid.x) < 12 && Math.abs(i.y + i.h / 2 - mid.y) < 12);
+    while (onto()) { mid.x += 32; mid.y += 32; }
     await place({
       id: id(),
-      x: at.x - Math.round(kept.w / 2), y: at.y - Math.round(kept.h / 2), w: kept.w, h: kept.h,
+      x: mid.x - Math.round(kept.w / 2), y: mid.y - Math.round(kept.h / 2), w: kept.w, h: kept.h,
       image: kept.name, images: [kept.name], showImage: true,
       // A picture is the node. No paper behind it and no line around it — the
       // photograph has its own edges.
       shape: "plain", fill: null, strokeWidth: 0,
     });
   }
+
+  const say = (text: string) => window.parent.postMessage({ talaris: "status", text }, "*");
+  const isLocked = () => !!window.document.querySelector(".cv-wrap.locked");
+  const [pictureOpen, setPictureOpen] = useState(false);
+  // In a browser a picture can be chosen as well: the tablet's photographs, its camera. A desktop's is dropped in, or pasted.
+  const onWeb = !!(window.parent as unknown as { TALARIS_WEB?: unknown }).TALARIS_WEB;
+
+  /*
+   * A picture pasted (Ctrl+V), wherever the keys are on the canvas: in the middle of what shows, or where "Paste
+   * picture" was asked for. Not into words being written — a note's editor takes its own.
+   */
+  const pasteAt = useRef<{ x: number; y: number } | undefined>(undefined);
+  const heard = useRef(false);
+  const add = useRef(addPicture);
+  add.current = addPicture;
+  useEffect(() => {
+    const pasted = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.defaultPrevented || isLocked() || t?.closest?.("input, textarea, [contenteditable=true], .cm-editor")) return;
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      if (!file) return;
+      e.preventDefault();
+      heard.current = true;
+      void add.current(file, pasteAt.current);
+    };
+    window.document.addEventListener("paste", pasted);
+    return () => window.document.removeEventListener("paste", pasted);
+  }, []);
+
+  /** Pasted by a press, with no keyboard: the page asks for the clipboard itself (an iPad asks you first, with its own Paste). */
+  async function pastePicture(at?: { x: number; y: number }) {
+    setPictureOpen(false);
+    if (isLocked()) return;
+    // On the desktop the page may paste for itself, and hears it as Ctrl+V's.
+    heard.current = false;
+    pasteAt.current = at;
+    if (!onWeb) {
+      (window.document.activeElement as HTMLElement | null)?.blur?.();
+      window.document.execCommand("paste");
+    }
+    pasteAt.current = undefined;
+    if (heard.current) return;
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((x) => x.startsWith("image/"));
+        if (type) { await addPicture(await item.getType(type), at); return; }
+      }
+      say("No picture on the clipboard");
+    } catch {
+      say(onWeb ? "The browser did not let the clipboard be read" : "No picture on the clipboard");
+    }
+  }
+  const paste = useRef(pastePicture);
+  paste.current = pastePicture;
+  useEffect(() => {
+    const asked = (e: Event) => void paste.current((e as CustomEvent<{ x: number; y: number }>).detail);
+    window.document.addEventListener("talaris-paste-picture", asked);
+    return () => window.document.removeEventListener("talaris-paste-picture", asked);
+  }, []);
 
   /** Ask the shell for a picture of this canvas. */
   async function exportAs(kind: "png" | "pdf") {
@@ -663,7 +727,14 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
         </div>
       )}
 
-      {LATER && tool("image", "A picture on the canvas", <ImageIcon size={15} />, () => picture.current?.click())}
+      {tool("image", onWeb ? "A picture: pasted, or chosen" : "Paste the picture on the clipboard (Ctrl+V)", <ImageIcon size={15} />,
+        () => (onWeb ? setPictureOpen((o) => !o) : void pastePicture()))}
+      {pictureOpen && (
+        <div className="tool-menu export-menu">
+          <button className="menu-item" onClick={() => void pastePicture()}>Paste picture</button>
+          <button className="menu-item" onClick={() => { setPictureOpen(false); picture.current?.click(); }}>Choose picture…</button>
+        </div>
+      )}
 
       {tool("file", "Export this canvas", <FileText size={15} />, () => {
         setFileOpen((o) => !o);

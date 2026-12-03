@@ -3488,19 +3488,8 @@ export function CanvasView({
     <div
       ref={wrapRef}
       className={`cv-wrap${locked ? " locked" : ""} paper-${paper}`}
-      // A picture arrives the way one arrives anywhere: pasted, or dropped. A
-      // drop lands where it was let go, because somebody dropping a photograph
-      // onto a canvas has chosen a place; a paste has no position and lands in
-      // the middle of the view, which is where they are looking.
-      onPaste={(e) => {
-        if (locked) return;
-        const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
-        if (!file) return;
-        e.preventDefault();
-        // A paste has no position of its own, so it lands in the middle of
-        // what is on screen — which is where somebody pasting is looking.
-        void addImageNote(file);
-      }}
+      // A picture dropped lands where it was let go: somebody dropping one onto a canvas has chosen a place. One pasted
+      // is the tool strip's (CanvasTools, `pasted`), which hears a paste wherever the keys are.
       onDragOver={(e) => {
         if (!locked && Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault();
       }}
@@ -4513,6 +4502,17 @@ export function CanvasView({
                 }}
               >
                 Bring in…
+              </button>
+            )}
+            {!locked && (
+              <button
+                className="menu-item"
+                onClick={() => {
+                  setPaneMenu(null);
+                  document.dispatchEvent(new CustomEvent("talaris-paste-picture", { detail: { x: paneMenu.x, y: paneMenu.y } }));
+                }}
+              >
+                Paste picture
               </button>
             )}
             <div className="cv-menu-hint">Background</div>

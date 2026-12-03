@@ -164,17 +164,93 @@ export function ask<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 /*
- * Pictures on a canvas need a place in the project to keep them, which the
- * core does not have yet. Until it does, a picture is refused by name rather
- * than kept somewhere it would be lost.
+ * Pictures: each a file of the project's, in its `Files/` — so it travels between machines with the rest, is sealed
+ * with the project, and is there in the Library — and the item names it by its path.
+ *
+ * Shown from memory: asked of the core once (`loadPictures`), and drawn from a URL made here, since the frame has no
+ * address of its own to fetch a project's file from.
  */
-export async function keep(_bytes: Blob): Promise<string> {
-  throw new Error("Pictures on a canvas aren't kept yet — they come with a later step.");
+const pictureUrls = new Map<string, string>();
+/** A picture not here yet (its file still coming from another machine), or gone: said in its place. */
+const NO_PICTURE = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect x="1" y="1" width="238" height="118" rx="6" fill="none" stroke="#888" stroke-dasharray="5 5"/>'
+  + '<text x="120" y="65" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">Picture not here yet</text></svg>');
+const CLEAR = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+const missing = new Set<string>();
+export const pictureAt = (name: string) => pictureUrls.get(name) ?? (missing.has(name) ? NO_PICTURE : CLEAR);
+
+const typeOf = (name: string) => ({ jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" } as Record<string, string>)[
+  name.slice(name.lastIndexOf(".") + 1).toLowerCase()] ?? "image/png";
+
+/** The pictures a canvas names and this page has not got, asked for. Whether any came, or is now known to be missing. */
+export async function loadPictures(names: string[]): Promise<boolean> {
+  let changed = false;
+  await Promise.all([...new Set(names)].filter((n) => n && !pictureUrls.has(n)).map(async (name) => {
+    try {
+      const { data } = await ask<{ data: string }>("GET", `/projects/${where.project}/file/data?path=${encodeURIComponent(name)}`);
+      pictureUrls.set(name, URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: typeOf(name) })));
+      missing.delete(name);
+      changed = true;
+    } catch {
+      if (!missing.has(name)) { missing.add(name); changed = true; }
+    }
+  }));
+  return changed;
 }
-export async function keepResized(_file: Blob): Promise<{ name: string; w: number; h: number }> {
-  throw new Error("Pictures on a canvas aren't kept yet — they come with a later step.");
+
+const base64 = (bytes: Blob) => new Promise<string>((ok, fail) => {
+  const reader = new FileReader();
+  reader.onerror = () => fail(new Error("The picture could not be read"));
+  reader.onload = () => ok(String(reader.result).split(",", 2)[1] ?? "");
+  reader.readAsDataURL(bytes);
+});
+
+/** A picture kept in the project's `Files/`: its path there, which is what an item names. */
+export async function keep(bytes: Blob, called = ""): Promise<string> {
+  const d = new Date(), two = (n: number) => String(n).padStart(2, "0");
+  const ext = ({ "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" } as Record<string, string>)[bytes.type] ?? "png";
+  // A pasted picture is always called image.png: named for when it came instead. A chosen file keeps its own name.
+  const stem = called.replace(/\.[^.]+$/, "");
+  const name = stem && !/^(image|blob|unknown)$/i.test(stem) ? stem : `Picture ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}`;
+  const { path } = await ask<{ path: string }>("POST", `/projects/${where.project}/files`, { name: `${name}.${ext}`, data: await base64(bytes) });
+  pictureUrls.set(path, URL.createObjectURL(bytes));
+  return path;
 }
-export const pictureAt = (_name: string) => "";
+
+/** No larger than this on its longer side: sharp at any zoom worth having, and a phone's photograph a tenth its size. */
+const LARGEST = 2560;
+const MOST_BYTES = 6 * 1024 * 1024;
+/** How large a new picture is drawn, at most, in canvas units. */
+const DRAWN = { w: 480, h: 360 };
+
+/** A picture as given, or made smaller if it is very large (or of a kind not every browser draws), kept; and its size on the canvas. */
+export async function keepResized(file: Blob & { name?: string }): Promise<{ name: string; w: number; h: number }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode().catch(() => { throw new Error("That picture could not be read here"); });
+    const W = img.naturalWidth || 480, H = img.naturalHeight || 360;
+    const fit = Math.min(1, LARGEST / Math.max(W, H));
+    let bytes: Blob = file;
+    if (fit < 1 || file.size > MOST_BYTES || !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type)) {
+      const sheet = document.createElement("canvas");
+      sheet.width = Math.round(W * fit);
+      sheet.height = Math.round(H * fit);
+      sheet.getContext("2d")!.drawImage(img, 0, 0, sheet.width, sheet.height);
+      const as = (type: string) => new Promise<Blob | null>((ok) => sheet.toBlob(ok, type, 0.9));
+      // A png keeps its clear parts and its sharp words, unless that makes it a very large file.
+      const png = file.type === "image/jpeg" ? null : await as("image/png");
+      const made = png && png.size <= MOST_BYTES ? png : await as("image/jpeg");
+      if (!made) throw new Error("That picture could not be read here");
+      bytes = made;
+    }
+    const drawn = Math.min(1, DRAWN.w / W, DRAWN.h / H);
+    return { name: await keep(bytes, file.name), w: Math.max(24, Math.round(W * drawn)), h: Math.max(24, Math.round(H * drawn)) };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 /* ------------------------------------------------------------- the routing */
 
