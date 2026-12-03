@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtNetwork import QLocalSocket
@@ -293,9 +294,16 @@ def carry(address: str, to: str) -> None:
 before_focus = None
 
 
+#: The window last asked forward, and when (time.monotonic). Hyprland refuses a window the keys while a surface holds
+#: them for itself (the launcher), so what the launcher brought is given them once it has gone (sides.py).
+asked_forward: tuple[str, float] = ("", 0.0)
+
+
 def focus(address: str) -> None:
     """Bring a window forward, going to its workspace if it is on another."""
     if address.startswith("0x") and all(c in "0123456789abcdefx" for c in address.lower()):
+        global asked_forward
+        asked_forward = (address, time.monotonic())
         if before_focus is not None:
             try:
                 found = next((c for c in json.loads(ask("j/clients") or "[]") if c.get("address") == address), None)
@@ -354,6 +362,17 @@ def near_edge(edge: str, within: float) -> bool:
     except (OSError, ValueError, KeyError):
         pass
     return False
+
+
+def keys_to(address: str) -> None:
+    """The keys given to a window in front of you, the pointer left where it is (`focuswindow` puts it in the window's middle)."""
+    if not _address(address):
+        return
+    try:
+        was = int(json.loads(ask("j/getoption cursor:no_warps") or "{}").get("int", 0))
+    except (OSError, ValueError):
+        was = 0
+    ask(f"[[BATCH]]/keyword cursor:no_warps 1;/dispatch focuswindow address:{address};/keyword cursor:no_warps {was}")
 
 
 def keyword(name: str, value: str) -> None:

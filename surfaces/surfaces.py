@@ -446,6 +446,9 @@ class Desktop(QObject):
         # Its sides: a press on a window at the side brings it over, and does nothing in it (sides.py).
         import sides  # noqa: PLC0415
         self.sides = sides.Sides(self.events, self.carousel, tiling.slide)
+        # The bar and the dock take the keys while the pointer is on them: given back as it leaves.
+        for it in (self.bar, self.dock):
+            sensor_module.Hover(it.view, self.sides.passed)
         self.rotation.apply()
         # The on-screen keyboard, where there is a touchscreen and Squeekboard: up only when a field's button asks.
         self.keyboard = Keyboard(self)

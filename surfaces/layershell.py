@@ -250,6 +250,21 @@ def origin_of(widget: QWidget) -> tuple[float, float] | None:
     return None
 
 
+def takes_keys(scope: str) -> bool | None:
+    """Whether the surface of this name, as last placed, can take the keys; None if none here goes by it."""
+    found = [s for s in list(_surfaces) if s.scope == scope and s.asked is not None]
+    return any(s.asked.keyboard != KEYBOARD_NONE for s in found) if found else None
+
+
+def keys_held(but: frozenset[str] = frozenset()) -> bool:
+    """
+    Whether a surface that can take the keys is up now, leaving out those named in `but`. Told from the surfaces
+    themselves: the compositor lists one that is gone until it has faded.
+    """
+    return any(s.placement is not None and s.placement.keyboard != KEYBOARD_NONE and s.widget.isVisible()
+               for s in list(_surfaces) if s.scope not in but)
+
+
 class LayerSurface:
     """One widget, drawn as a layer surface, re-placed on demand."""
 

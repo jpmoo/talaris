@@ -18,24 +18,40 @@ none with a window fullscreen or floating in front, and none on a side with no w
 from __future__ import annotations
 
 import json
+import time
 
 from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 import hypr
+import layershell
 from layershell import ANCHOR_BOTTOM, ANCHOR_LEFT, ANCHOR_RIGHT, ANCHOR_TOP, KEYBOARD_NONE, QT_SCALE, TOP, LayerSurface, Placement
 
 #: Narrower than this, a side is too little to be worth a strip (the gap round the middle window, a sliver).
 LEAST = 12
 
 
-#: Talaris's surfaces that are always there, or never take the keys: not panels.
-_STANDING = ("talaris-bar", "talaris-dock", "talaris-edge-dock", "talaris-desk", "talaris-side-", "talaris-corner", "talaris-spacer", "talaris-dock-menu-catcher", "talaris-tip")
+#: Always there, and able to take the keys (a Shift-press on the dock needs them): not panels holding them.
+_STANDING = frozenset(("talaris-bar", "talaris-dock"))
 
 
-def _panel(name: str) -> bool:
-    return name.startswith("talaris-") and not name.startswith(_STANDING)
+#: How long after a window is asked forward it is still the one the keys go to (seconds).
+_LATELY = 3.0
+
+
+def keys_for(active: str, here: int | None, clients: list[dict], asked: tuple[str, float], now: float) -> str:
+    """
+    Which window the keys go to as a panel goes: the one just asked forward (what the launcher brought: refused them
+    while the launcher had them), else the one in use, else the last used of those here ("" for none).
+    """
+    there = [c for c in clients if c.get("workspace", {}).get("id") == here and c.get("mapped", True) and not c.get("hidden")]
+    if now - asked[1] < _LATELY and any(c.get("address") == asked[0] for c in there):
+        return asked[0]
+    if active:
+        return active
+    there.sort(key=lambda c: c.get("focusHistoryID", 1 << 30))
+    return there[0]["address"] if there else ""
 
 
 class _Strip(QWidget):
@@ -103,23 +119,39 @@ class Sides(QObject):
         A panel of Talaris's gone (the review, the dock's menu, the launcher): in the carousel, the keys given back to
         the window in the middle. Focus there is by a click (follow_mouse 0), and Hyprland, counting that window as the
         one with the keys all along, did not give them back on a click either: you could not type in it at all.
+        Only for a surface that can take the keys: an effect drawn over the windows, or a notification, has none to give.
         """
-        if opened or not _panel(name) or not self.wanted():
+        if opened or not layershell.takes_keys(name) or not self.wanted():
             return
         QTimer.singleShot(120, self._keys_back)
 
     def _keys_back(self) -> None:
+        # Another panel still up and holding the keys (one closed as the next opened): left to it. Not asked of the
+        # compositor, which lists every surface, keys or none, and one gone until it has faded: the effect a window
+        # brought here is drawn in with (winfx.py) was taken for a panel, and the window never got the keys (2026-12-03).
+        if layershell.keys_held(but=_STANDING):
+            return
         try:
             if json.loads(hypr.ask("j/getoption general:layout") or "{}").get("str") != "scrolling":
                 return
             w = json.loads(hypr.ask("j/activewindow") or "{}")
-            layers = json.loads(hypr.ask("j/layers") or "{}")
+            here = json.loads(hypr.ask("j/activeworkspace") or "{}").get("id")
+            clients = json.loads(hypr.ask("j/clients") or "[]")
         except ValueError:
             return
-        # Another of Talaris's panels still up and holding the keys (one closed as the next opened): left to it.
-        if not w.get("address") or any(_panel(l.get("namespace", "")) for m in layers.values() for lv in m.get("levels", {}).values() for l in lv):
-            return
-        hypr.ask(f"/dispatch focuswindow address:{w['address']}")
+        address = keys_for(w.get("address", ""), here, clients, hypr.asked_forward, time.monotonic())
+        # Once: gone to another since, the keys are that one's.
+        hypr.asked_forward = ("", 0.0)
+        if address:
+            hypr.keys_to(address)
+
+    def passed(self, inside: bool) -> None:
+        """
+        The pointer on or off the bar or the dock. They take the keys while it is on them, and where focus follows the
+        mouse the window has them again as it leaves; in the carousel nothing gave them back, and a click did not.
+        """
+        if not inside and self.wanted():
+            QTimer.singleShot(120, self._keys_back)
 
     def soon(self) -> None:
         self._later.start()
