@@ -39,6 +39,10 @@ html.web, html.web body { overflow: hidden; overscroll-behavior: none; }
   .web-modules a { flex: none; height: 56px; }
 }
 
+/* Zen (drawer.js): the page or the canvas and nothing else — the modules, and on a phone its bar and New, gone too. */
+html.web:has(body[data-zen]) { --sh-top: 0px !important; --sh-bottom: 0px !important; --sh-rail: 0px !important; }
+html.web:has(body[data-zen]) :is(.web-modules, .sh-bar, .sh-new) { display: none !important; }
+
 /* ---------------------------------------------------------------- the phone's shell (modules.js; UX-AUDIT 4.2)
    One pane at a time — the list, the detail, a sheet, or the side column over the list — under a bar with Back on the
    left and the module's name in the middle. Which pane is which each page declares (server.mjs, PAGES[…].panes); the

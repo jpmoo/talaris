@@ -521,6 +521,7 @@ async function loadCanvas() {
     sideToggle(treePane, TREE_KEY, "tree", [inside]),
     " ", inside,
     " ", btn("Rename", () => renameCanvas(node)),
+    " ", (() => { const b = btn("Zen", () => zen(true)); b.title = "Just the canvas, full screen (F11; Esc to leave)"; return b; })(),
   ];
   // Glance on the canvas open: what it is connected to, and possible connections.
   if (window.Peek && bridge && bridge.glanceAt) actions.push(" ", Peek.glanceButton(`canvas:${pid}/${node.id}`, (k) => bridge.glanceAt(k), ""));
@@ -613,6 +614,7 @@ addEventListener("message", (e) => {
       `SAVED TO ${m.path.toUpperCase()} — OPEN ↗`));
     return;
   }
+  if (m && m.talaris === "zen") { zen(m.leave ? false : !document.body.hasAttribute("data-zen")); return; }
   if (!m || m.talaris !== "open-canvas") return;
   if (m.project && m.project !== here().id) {
     status("Other projects arrive with projects");
@@ -1477,17 +1479,27 @@ addEventListener("keydown", (e) => {
 /*
  * Zen: the page open and nothing else, over the whole screen — no header, list, toolbar or footer; the words in one
  * column down the middle; the pointer hidden while typing, back when it moves. F11 or the pane's Zen button; Esc or
- * F11 again leaves. As a window, Hyprland makes the window full screen too (workspace.py, zen).
+ * F11 again leaves, and so does the × in the corner. As a window, Hyprland makes the window full screen too
+ * (workspace.py, zen); on the web the modules' bar goes as well (web.css).
+ *
+ * The canvas's is the canvas edge to edge, with its own tools: its frame hears the keys and passes on F11, and an
+ * Escape nothing in it wanted (canvas/src/main.tsx).
  */
+const zenable = () => (state.drawer === "writing" ? !!open && !!$("editorHost") : state.drawer === "canvas" && !!document.querySelector(".canvas-frame"));
 function zen(on) {
-  on = !!on && state.drawer === "writing" && !!open && !!$("editorHost");
+  on = !!on && zenable();
   if (on === document.body.hasAttribute("data-zen")) return;
   if (on) document.body.dataset.zen = "1"; else { delete document.body.dataset.zen; delete document.body.dataset.typing; }
   if (on) zenBar();
   if (WINDOW && bridge && bridge.zen) bridge.zen(on);
+  if (state.drawer === "canvas") { const f = document.querySelector(".canvas-frame"); if (f) f.focus(); return; }
   if (editor) editor.focus();
   if (!on) pageMap.draw();
 }
+$("zenX").innerHTML = Icons.close();
+$("zenX").addEventListener("click", () => zen(false));
+// Back, in a browser (the phone's list): out of zen with it.
+addEventListener("popstate", unzen);
 addEventListener("keydown", (e) => {
   const inZen = document.body.hasAttribute("data-zen");
   if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -1499,7 +1511,7 @@ addEventListener("keydown", (e) => {
   if (!inZen) return;
   // A pop-up or a sheet takes its own Escape first (kit.js); one nothing else wanted leaves zen.
   if (e.key === "Escape" && !e.defaultPrevented && !(e.target.closest && e.target.closest(".kit-scrim"))) { e.preventDefault(); zen(false); return; }
-  if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key !== "Shift") document.body.dataset.typing = "1";
+  if (state.drawer === "writing" && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== "Shift") document.body.dataset.typing = "1";
 });
 addEventListener("pointermove", () => { if (document.body.dataset.typing) delete document.body.dataset.typing; }, { passive: true });
 /** Zen's foot: the page's project and path, and its characters and words — as it is now. */

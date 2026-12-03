@@ -162,6 +162,22 @@ if (forExport) {
 }
 
 /*
+ * Zen (the drawer's, ui/drawer.js): the keys are heard here, in the frame, so F11 is passed on, and an Escape nothing
+ * here wants — no pen or select mode in hand, no menu, dialog or field open. Looked at before anything acts on it.
+ */
+addEventListener("keydown", (e) => {
+  if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    window.parent.postMessage({ talaris: "zen" }, "*");
+  } else if (e.key === "Escape" && !e.defaultPrevented) {
+    const t = e.target as HTMLElement;
+    const wanted = t.closest?.("input, textarea, [contenteditable=true], .cm-editor")
+      || document.querySelector(".tool.armed, .cv-region-add.on, .menu, .tool-menu, .modal-backdrop");
+    if (!wanted) window.parent.postMessage({ talaris: "zen", leave: true }, "*");
+  }
+}, true);
+
+/*
  * Canvas cards — a child canvas, or a link to any canvas — open on a
  * double-click instead of being edited. The drawer does the opening: it knows
  * the tree and which project a link points into.

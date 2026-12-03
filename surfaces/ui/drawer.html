@@ -225,7 +225,7 @@ body[data-zen] .page-tags, body[data-zen] .page-map, body[data-zen] .page-map-op
 body[data-zen] main { gap: 0; }
 body[data-zen] .editor { border: 0; border-radius: 0; font-size: calc(16px * var(--type-scale, 1)); }
 body[data-zen] .editor .cm-content, body[data-zen] .editor .preview { max-width: none; margin: 0; box-sizing: border-box;
-  padding: 3vh 3vw 30vh !important; }
+  padding: calc(max(3vh, 40px) + env(safe-area-inset-top, 0px)) 3vw 30vh !important; } /* clear of the × in the corner */
 /* Set as a book is, after Brigid's Book view: a Palatino serif (P052 is URW's, on Linux) a little larger than the
    panel's writing, the lines well apart, paragraphs left-aligned (not justified), each indented; a blank line in the text is shown as one. (The editor sets its own size and face, so said on it.) */
 body[data-zen] .editor .cm-editor { font-size: calc(17px * var(--type-scale, 1)); }
@@ -248,6 +248,17 @@ body[data-zen] #zenbar { display: flex; position: absolute; left: 0; right: 0; b
 #zenbar .count { flex: none; font-variant-numeric: tabular-nums; }
 body[data-zen] main { padding-bottom: 26px; }
 body[data-zen] .editor .preview { width: 100%; }
+/* The canvas's: the canvas edge to edge, its own tools with it; no foot, so it has the whole height. */
+body[data-zen][data-drawer="canvas"] main { padding: 0 !important; }
+body[data-zen][data-drawer="canvas"] #zenbar { display: none; }
+body[data-zen] .canvas-pane { border: 0; border-radius: 0; }
+/* The way out for a hand with no keyboard: a small × in the corner, faint until it is wanted. */
+#zenX { display: none !important; }
+body[data-zen] #zenX { display: inline-grid !important; position: absolute; z-index: 7; width: 28px; height: 28px;
+  top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); opacity: .55; }
+body[data-zen] #zenX:is(:hover, :focus-visible) { opacity: 1; }
+@media (hover: hover) { body[data-zen][data-typing] #zenX { opacity: 0; } } /* a finger has no pointer to move to bring it back */
+#zenX svg { width: 14px; height: 14px; }
 body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !important; }
 /* Drafts from listening waiting for review (drawer.js): in the warning's color, as unreviewed things are. */
 .listen-badge .t-btn { border-color: var(--warn) !important; color: var(--warn) !important; }
@@ -270,6 +281,7 @@ body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !impor
     <span class="ends"><span class="label" id="count"></span><button class="icon-btn" id="grow" title="Make this the desktop"></button></span>
   </header>
   <main id="body"></main>
+  <button class="x-btn" id="zenX" title="Leave Zen (Esc)" aria-label="Leave Zen"></button>
   <div id="zenbar"><span class="where" id="zenWhere"></span><span class="count" id="zenCount"></span></div>
   <footer>
     <span id="actions"></span>
