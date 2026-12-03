@@ -12,6 +12,7 @@
  * Built by esbuild into `surfaces/ui/editor.js`, which the drawer imports.
  */
 
+import { asPlaced, isPicture, pictures, picturesOn } from "./pictures.ts";
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, type Extension } from "@codemirror/state";
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import {
@@ -514,6 +515,8 @@ export interface EditorOptions {
 export interface Files {
   attach(file: File): Promise<{ name: string; path: string }>;
   open(path: string): void;
+  /** A kept picture, as an address an <img> can show. Without it pictures are chips, as any file is. */
+  picture?(path: string): Promise<string>;
 }
 
 /** A kept file's link, its path made safe for a Markdown address. */
@@ -561,6 +564,8 @@ export interface Editor {
   focus(): void;
   /** Words put in at the cursor, replacing what is selected (files chosen elsewhere, linked). */
   insert(text: string): void;
+  /** Links to kept files put in at the cursor: pictures on lines of their own, others among the words. */
+  link(links: string[]): void;
   /** Put at the end, a blank line before it, and the cursor after: a heading for what comes next. */
   append(text: string): void;
   /** The find box out (find.ts), for a page asked with the focus elsewhere. */
@@ -582,22 +587,28 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
   // Each file kept, then all of them linked where they landed, in the order given.
   const keepFiles = async (v: EditorView, files: File[], at: number) => {
     const links: string[] = [];
+    let all = true;
     for (const f of files) {
       try {
         const kept = await options.files!.attach(f);
         links.push(fileLink(kept.name, kept.path));
+        all &&= isPicture(kept.path);
       } catch {
         // The page says what went wrong; the rest are still kept.
       }
     }
     if (!links.length) return;
-    const text = links.join(" ") + " ";
     const pos = Math.min(at, v.state.doc.length);
-    v.dispatch({ changes: { from: pos, insert: text }, selection: EditorSelection.cursor(pos + text.length) });
+    putLinks(v, links, all, pos, pos);
+  };
+  // Pictures on lines of their own, where they are drawn as pictures (pictures.ts); other files among the words.
+  const putLinks = (v: EditorView, links: string[], pics: boolean, from: number, to: number) => {
+    const text = asPlaced(v.state.doc.sliceString(v.state.doc.lineAt(from).from, from), links, pics && !options.singleLine);
+    v.dispatch({ changes: { from, to, insert: text }, selection: EditorSelection.cursor(from + text.length), scrollIntoView: true });
     v.focus();
   };
   const preview = new Compartment();
-  const liveOn = (on: boolean): Extension => (on ? livePreview : []);
+  const liveOn = (on: boolean): Extension => (on ? [livePreview, options.files && !options.singleLine ? pictures(options.files) : []] : []);
   let live = options.live !== false;
 
   const view = new EditorView({
@@ -728,6 +739,10 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
       const r = view.state.selection.main;
       view.dispatch({ changes: { from: r.from, to: r.to, insert: text }, selection: EditorSelection.cursor(r.from + text.length) });
       view.focus();
+    },
+    link(links: string[]) {
+      const r = view.state.selection.main;
+      putLinks(view, links, links.every((l) => picturesOn(l).length > 0), r.from, r.to);
     },
     append(text: string) {
       const doc = view.state.doc, last = doc.line(doc.lines).text;

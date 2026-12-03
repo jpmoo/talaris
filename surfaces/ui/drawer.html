@@ -166,6 +166,11 @@ button.crumb.proj.away { color: var(--accent-text); }
 /* What the page links, to open: under the writing. */
 .page-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 2px 0; }
 .page-files:empty { display: none; }
+/* Pictures shown in Preview, as the editor shows them (files.js, show). */
+.preview .pictures a.picture { display: inline-block; padding: 0; border: 0; background: none; max-width: 100%; margin: 4px 8px 4px 0; }
+.preview .pictures a.picture::before { display: none; }
+.preview .pictures img { display: block; max-width: 100%; max-height: min(60vh, 520px); border-radius: var(--radius-control); }
+.preview .pictures { text-indent: 0 !important; }
 /* A page's tags: chips, and a field to add one, under the page. */
 .page-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 2px 0; }
 .page-tags:empty { display: none; }

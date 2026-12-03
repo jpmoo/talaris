@@ -733,6 +733,7 @@ async function drawEditor() {
     if (editor) { editor.destroy(); editor = null; }
     const view = el("div", { class: "preview" });
     view.append(text.trim() ? render(text) : Kit.empty("Nothing written yet"));
+    TalarisFiles.show(view, window.talarisFileDefaults);
     // Each set in under its heading, as the editor draws it (packages/editor, outline.ts).
     const over = [];
     for (const part of view.children) {
@@ -1070,11 +1071,32 @@ async function loadWriting() {
       api: core,
       project: pageProject,
       pick: (file) => linkFiles(pageProject, page, [Attach.pageLink(file, pageProject)]),
-      outside: () => { if (bridge) bridge.attachToProject(pageProject, PAGE_ID); },
+      outside: () => {
+        if (window.TALARIS_WEB) TalarisFiles.choose("", (files) => keepHere(files, pageProject, page));
+        else if (bridge) bridge.attachToProject(pageProject, PAGE_ID);
+      },
     });
   } }, "Attach");
+  // A picture, as the canvas's own tool has it: from the clipboard, or a file. Shown where it lands (editor, pictures.ts).
+  const picture = el("button", { class: "t-btn small attach", title: open ? "A picture, from the clipboard or a file" : "Open a page first", onclick: (e) => {
+    e.stopPropagation();
+    const pageProject = wpid(), page = open;
+    Kit.menu(e.currentTarget, [
+      { label: "From clipboard", act: async () => {
+        try {
+          const file = await TalarisFiles.fromClipboard();
+          if (file) await keepHere([file], pageProject, page); else status("No picture on the clipboard");
+        } catch { status("The browser did not let the clipboard be read", true); }
+      } },
+      { label: "From file…", act: () => {
+        if (window.TALARIS_WEB) TalarisFiles.choose("image/*", (files) => keepHere(files, pageProject, page));
+        else if (bridge) bridge.attachToProject(pageProject, `picture:${PAGE_ID}`);
+      } },
+    ]);
+  } }, "Picture");
+  if (!open) picture.disabled = true;
   const pane = el("div", { class: "pane" },
-    el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading" }, pageHeading()), el("span", { class: "spacer" }), attach,
+    el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading" }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
       // Zen is a page's: with none open it is shown dimmed, and says why.
       (() => { const b = el("button", { class: "t-btn small attach", title: open ? "Just the page, full screen (F11; Esc to leave)" : "Open a page first", onclick: () => zen(true) }, "Zen");
         if (!open) b.disabled = true; return b; })(), modes),
@@ -1609,6 +1631,11 @@ addEventListener("click", (e) => {
   // A mention in Preview opens what it names, as it does in the editor.
   const href = a.getAttribute("href") || "";
   if (href.startsWith("talaris:")) { e.preventDefault(); TalarisMentions(core).open(href.slice(8)); return; }
+  if (href.startsWith("talaris-file:")) {
+    e.preventDefault();
+    window.talarisFileDefaults.open(decodeURI(href.slice("talaris-file:".length)).replace(/%28/g, "(").replace(/%29/g, ")"));
+    return;
+  }
   if (!/^https?:/.test(a.href)) return;
   e.preventDefault();
   bridge && bridge.openUrl(a.href);
@@ -1645,21 +1672,31 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
       status("Not linked: the page changed", true);
       return;
     }
-    if (editor) { editor.insert(links.join(" ") + " "); return; }
+    if (editor) { editor.link(links); return; }
     changed(`${text.trimEnd()}${text.trim() ? "\n\n" : ""}${links.join(" ")}\n`);
     drawEditor();
+  };
+  /** Files given by the browser, kept in the page's project and linked in it. */
+  window.keepHere = async (files, project, page) => {
+    const links = [];
+    status(`Keeping ${files.length === 1 ? files[0].name : `${files.length} files`}…`);
+    for (const f of files) {
+      try { links.push(Attach.pageLink({ ...(await window.talarisFileDefaults.attach(f)), project }, project)); } catch (err) { status(err.message || String(err), true); }
+    }
+    if (links.length === files.length) status("");
+    linkFiles(project, page, links);
   };
   bridge.projectFiles.connect((json) => {
     const r = JSON.parse(json);
     // The panel and its window share the bridge: only the page that asked links them (the other may show another page).
-    if (r.asker === `picture:${PAGE_ID}`) {
+    if (r.asker === `picture:${PAGE_ID}` && state.drawer === "canvas") {
       if (r.error) status(r.error, true);
       picked.paths.push(...(r.files || []).map((f) => f.path));
       const frame = document.querySelector(".canvas-frame");
       if (frame && frame.contentWindow) frame.contentWindow.postMessage({ talarisPictures: true }, "*");
       return;
     }
-    if (r.asker && r.asker !== PAGE_ID) return;
+    if (r.asker && r.asker !== PAGE_ID && r.asker !== `picture:${PAGE_ID}`) return;
     if (r.error) status(r.error, true);
     if (!(r.files && r.files.length)) return;
     console.warn(`attach: ${r.files.length} to link, in ${r.project}; shown ${wpid()}/${open}; editor ${editor ? "on" : "off"}`);

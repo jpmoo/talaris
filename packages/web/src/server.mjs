@@ -499,6 +499,20 @@ async function handle(req, res) {
     return f ? send(res, 200, readFileSync(f), TYPES[extname(f)] ?? "application/octet-stream") : send(res, 404, { error: "not here" });
   }
 
+  // A project's file, opened from a page (bridge.js, openProjectFile): what a browser shows safely is shown; the rest is
+  // downloaded, never run as a page of this site.
+  if (path === "/file" && req.method === "GET") {
+    const project = url.searchParams.get("project") ?? "", rel = url.searchParams.get("path") ?? "";
+    const r = await core("GET", `/projects/${encodeURIComponent(project)}/file/data?path=${encodeURIComponent(rel)}`);
+    const data = r.status === 200 ? replyData(r.text)?.data : null;
+    if (typeof data !== "string") return send(res, 404, "That file is not here.", "text/plain; charset=utf-8");
+    const name = rel.split("/").pop() || "file";
+    const type = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+      ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8" }[extname(name).toLowerCase()];
+    return send(res, 200, Buffer.from(data, "base64"), type ?? "application/octet-stream",
+      { "content-disposition": `${type ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` });
+  }
+
   if (path.startsWith("/api/")) {
     if (path === "/api/events" && req.method === "GET") {
       res.writeHead(200, { ...SECURITY, "content-type": "text/event-stream", connection: "keep-alive" });

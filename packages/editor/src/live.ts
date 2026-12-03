@@ -29,6 +29,7 @@ export const COLOR_SPAN = /<span style="color:\s*(#[0-9a-fA-F]{6})">([^<\n]*)<\/
 
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
+import { drawsPictures, picturesOn } from "./pictures.ts";
 
 export type Spec =
   | { kind: "hide"; from: number; to: number }
@@ -120,6 +121,9 @@ export function liveSpecs(state: EditorState, from = 0, to = state.doc.length): 
         }
         return;
       }
+
+      // A picture on a line of its own is drawn as the picture (pictures.ts): its link is only words with the cursor there.
+      if ((name === "Link" || name === "Image") && state.facet(drawsPictures) && !lineActive(node.from) && picturesOn(state.doc.lineAt(node.from).text).length) return false;
 
       if (name === "Link") {
         const open = touched(node.from, node.to);

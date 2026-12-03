@@ -55,6 +55,12 @@
       } catch { /* not an address */ }
       return;
     }
+    // A project's file, which the desktop opens in its application: in a tab of its own, or downloaded (server.mjs, `/file`).
+    if (name === "openProjectFile") {
+      const [project, path] = args;
+      window.open(`${WEB.prefix}/file?project=${encodeURIComponent(project)}&path=${encodeURIComponent(path)}`, "_blank", "noopener");
+      return;
+    }
     // A task, or a thing's card, asked for from another module (Calendar's agenda, a collection's row, a mention): the
     // desktop opens it in its own panel; here, that module's page is gone to, opened on it — Back comes back.
     if (name === "openTask" || name === "libraryAt") {
