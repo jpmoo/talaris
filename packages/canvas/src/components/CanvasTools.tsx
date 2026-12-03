@@ -21,13 +21,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
 import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, undo } from "../ink.ts";
 import { CustomColor } from "./CustomColor.tsx";
-import { ask, document_, keep, keepResized, pictureAt, pictureKept, where } from "../api.ts";
+import { ask, document_, inkOf, keep, keepResized, pictureAt, pictureKept, where } from "../api.ts";
 import { exportCanvas } from "../export.ts";
 import { putDocument, type CanvasItem } from "../document.ts";
 import { newMap } from "../mindmap.ts";
 import { createPortal } from "react-dom";
 import { BringIn, type BringKind } from "./BringIn.tsx";
 import { TagPicker } from "./TagPicker.tsx";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { cardKind } from "../cards.ts";
 import type { Summary } from "../entities.ts";
 
@@ -138,6 +139,8 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
   // The ink bar put out of the way, the pen still drawing: the pen's button brings it back.
   const [inkBarTucked, setInkBarTucked] = useState(false);
   const inkLeave = useRef<number | null>(null);
+  // Every stroke at once is asked about first: the button is a finger's width from Undo.
+  const [clearingInk, setClearingInk] = useState(false);
   useEffect(() => {
     if (selecting) window.document.documentElement.dataset.select = "on";
     else delete window.document.documentElement.dataset.select;
@@ -739,7 +742,7 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
           <div className="ink-row">
             <button className="ink-pick" title="Undo (Ctrl+Z)" disabled={!canUndo()} onClick={() => undo()}><Undo2 size={15} /></button>
             <button className="ink-pick" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo()} onClick={() => redo()}><Redo2 size={15} /></button>
-            <button className="ink-pick" title="Clear all ink (undo brings it back)" onClick={() => clearInk()}><Trash2 size={15} /></button>
+            <button className="ink-pick" title="Clear all ink…" disabled={!inkOf().length} onClick={() => setClearingInk(true)}><Trash2 size={15} /></button>
             <button className="ink-pick" title="Stop drawing (Escape)" onClick={() => setInk(false)}><PenOff size={15} /></button>
           </div>
         </div>
@@ -788,6 +791,14 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
           e.target.value = "";
           if (file) void load(file);
         }}
+      />
+      <ConfirmDialog
+        open={clearingInk}
+        title="Clear all ink?"
+        message="Everything drawn on this canvas is taken off. Undo brings it back, until you leave the canvas."
+        confirmLabel="Clear ink"
+        onConfirm={() => { setClearingInk(false); clearInk(); }}
+        onCancel={() => setClearingInk(false)}
       />
       {tagging &&
         createPortal(
