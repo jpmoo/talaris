@@ -32,6 +32,7 @@ from PySide6.QtCore import QObject, QProcess, QRunnable, QThreadPool, QTimer, Si
 
 from power import charging, on_mains
 import spawn
+from views import log
 
 #: How often the bar's readings are refreshed while one of its popups is open (Wi-Fi, sound, battery…)…
 POLL_MS = 3000
@@ -116,6 +117,24 @@ def _volume() -> dict:
     if not m:
         return {"present": False}
     return {"present": True, "level": round(float(m.group(1)) * 100), "muted": "[MUTED]" in out}
+
+
+def plug_gain(level: int) -> float:
+    """
+    How much of itself the plug's sound plays at, by the volume (0 to 100): 0.4 from 40% up, kept quiet for the dogs'
+    sake. Turned lower than that it was hardly heard (a volume is cubed: 15% is 25 dB below 40%), so it makes up what it can there —
+    never louder than it is at 40%.
+    """
+    return min(1.0, 0.4 * max(1.0, (40 / max(1, level)) ** 3))
+
+
+def _plug_sound(plugged: bool) -> None:
+    """Through the default output: silent if that is muted. Said in the log, with how loud, as it is easily missed."""
+    v = _volume()
+    level = v.get("level", 100)
+    gain = plug_gain(level)
+    log(f"power: {'plugged in' if plugged else 'unplugged'}; its sound at {gain:.2f}, the volume {level}%{', muted' if v.get('muted') else ''}")
+    _run("pw-play", "--volume", f"{gain:.2f}", PLUG_SOUND if plugged else UNPLUG_SOUND, timeout=5.0)
 
 
 def _network() -> dict:
@@ -710,9 +729,8 @@ class Machine(QObject):
             return
         self._plugged = now
         self.refresh()
-        # Talaris' own (sounds/make.py), kept quiet — low and soft, for the dogs' sake — through the default output:
-        # silent if that is muted. Plugged in, up; on the battery again, down.
-        threading.Thread(target=_run, args=("pw-play", "--volume", "0.4", str(PLUG_SOUND if now else UNPLUG_SOUND)), kwargs={"timeout": 5.0}, daemon=True).start()
+        # Talaris' own (sounds/make.py): plugged in, up; on the battery again, down.
+        threading.Thread(target=_plug_sound, args=(now,), daemon=True).start()
 
     def _watch_net(self) -> None:
         """NetworkManager's own word of each change (`nmcli monitor`): nothing runs but a process asleep until there is one."""
