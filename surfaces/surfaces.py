@@ -362,6 +362,7 @@ class Desktop(QObject):
         self.notifications = Notifications(self, profile)
         self.notifications.changed.connect(self.bar.changed)
         self.notifications.changed.connect(self.bar.notifications_changed)
+        self.notifications.snoozing.connect(self.bar.snoozing_changed)
         # Clipboard history, as Notchnik keeps it: watched here, sealed in the core, listed from the bar (Super+V).
         self.clipboard = Clipboard(self)
         self.clipboard.changed.connect(self.bar.clips_changed)
@@ -418,6 +419,7 @@ class Desktop(QObject):
         # A display plugged in: beside the screen or a copy of it, as Settings says; the bar's display button while one is.
         self.displays = Displays(self)
         self.displays.changed.connect(self._displays_changed)
+        self.displays.changed.connect(self.notifications.look_at_displays)
         # Three fingers across the touchscreen slide the carousel (gestures.py, tiling.py), where there is one.
         import gestures  # noqa: PLC0415
         import tiling  # noqa: PLC0415
@@ -998,6 +1000,7 @@ class Desktop(QObject):
                 core.call("PUT", "/clipboard/keep", json.dumps({"keep": self.clipboard.keep()}))
         if after.get("notifications") != before.get("notifications") or after["theme"] != before["theme"]:
             self.notifications.toasts._tell()
+            self.notifications.configured()
         # What is on the bar and in what order (Settings, Bar; a drag along it; a right-click): its page draws
         # that itself, so the bar is told, not put on the screen again — which made it flash at every drag.
         in_place = ("order", "hidden", "shown", "badge", "weatherShows")

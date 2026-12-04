@@ -16,6 +16,9 @@ outline, how long one stays, which applications are muted) — urgent ones stay
 until dismissed. Muted or switched off, they are still kept and listed (the
 bar's bell, ui/popup.js), only not popped up. **Open** goes to the sending
 application: a window of it brought forward, else the application started.
+
+**Snoozed** (snooze.py), by you or by a second display: none is popped up, urgent
+or not, and any showing goes.
 """
 
 from __future__ import annotations
@@ -35,7 +38,9 @@ import away
 import hypr
 from config import save_config
 from core import Bridge
+from displays import built_in, external, outputs
 from layershell import ANCHOR_RIGHT, ANCHOR_TOP, KEYBOARD_NONE, OVERLAY, LayerSurface, Placement
+from snooze import Snooze, second_display
 from views import log, make_view, zoom
 
 #: This program's own command, for a bind to reach it.
@@ -46,12 +51,14 @@ KEPT = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 MOST = 300
 #: The pop-ups' column: this wide, and as tall as what is showing (the page says).
 WIDTH = 380
-DEFAULTS = {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line", "seconds": 6, "muted": [], "seen": []}
+DEFAULTS = {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line", "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True}
 
 
 class Notifications(QObject):
     #: The list changed (a new one, read, dismissed): the bar's dot and list, and the pop-ups.
     changed = Signal()
+    #: Snoozed, or shown again: the bell and its list say so.
+    snoozing = Signal()
 
     def __init__(self, desktop, profile: QWebEngineProfile) -> None:
         super().__init__(desktop)
@@ -61,6 +68,11 @@ class Notifications(QObject):
         self._restarts = 0
         self.process: QProcess | None = None
         self.toasts = Toasts(profile, self)
+        self.snooze = Snooze()
+        # A display in is snoozed for at once, before anything can be shown on it; one gone waits for the displays to
+        # settle (displays.py), as a change of how it is shown can take it out and put it back.
+        desktop.events.monitors.connect(lambda: self.look_at_displays(coming=True))
+        self.look_at_displays(coming=True)
         self._take_over()
         self._start()
 
@@ -68,6 +80,42 @@ class Notifications(QObject):
 
     def settings(self) -> dict:
         return {**DEFAULTS, **self.desktop.config.get("notifications", {})}
+
+    # ------------------------------------------------------------ snoozed
+
+    def _by_display(self) -> bool:
+        return self.settings()["snoozeOnDisplay"] is not False
+
+    def look_at_displays(self, coming: bool = False) -> None:
+        """Whether there is a second display now; `coming`: only one that has come counts."""
+        mons = outputs()
+        if not mons:
+            return  # not answered: nothing known
+        display = second_display(built_in(mons), external(mons))
+        if coming and not display:
+            return
+        was = self.snooze.on
+        if self.snooze.plugged(display, self._by_display()):
+            self._snoozed(was)
+
+    def toggle_snooze(self) -> None:
+        was = self.snooze.on
+        self.snooze.toggle(self._by_display())
+        self._snoozed(was)
+
+    def configured(self) -> None:
+        """Settings changed."""
+        was = self.snooze.on
+        if self.snooze.configured(self._by_display()):
+            self._snoozed(was)
+
+    def _snoozed(self, was: bool) -> None:
+        if self.snooze.on == was:
+            return
+        log(f"notifications: {'snoozed, by ' + self.snooze.by if self.snooze.on else 'shown again'}")
+        if self.snooze.on:
+            self.toasts.put_away()
+        self.snoozing.emit()
 
     def app_key(self, n: dict) -> str:
         """Who sent it, as the muting knows them: the desktop entry if it said, else its name."""
@@ -156,7 +204,7 @@ class Notifications(QObject):
         if key and key not in s["seen"]:
             self.desktop.config.setdefault("notifications", {})["seen"] = sorted(set(s["seen"]) | {key}, key=str.lower)
             save_config(self.desktop.config)
-        if s["enabled"] and key not in s["muted"]:
+        if s["enabled"] and key not in s["muted"] and not self.snooze.on:
             self.toasts.show(n)
         self._keep()
         self.changed.emit()
@@ -330,6 +378,12 @@ class Toasts(QObject):
             self.drop(nid)
             if nid > 0:
                 self.notifications._send({"do": "closed", "id": nid, "reason": 2})
+
+    def put_away(self) -> None:
+        """All of them off the screen, still listed under the bell."""
+        if self.showing:
+            self.showing = []
+            self._tell()
 
     def drop(self, nid: int) -> None:
         if any(t.get("id") == nid for t in self.showing):

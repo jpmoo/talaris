@@ -152,6 +152,7 @@ function onState(s) {
   $("bell").dataset.badge = (s.look || {}).badge || "dot";
   $("bell").querySelector(".dot").textContent = (s.look || {}).badge === "count" && unread ? (unread > 9 ? "+" : String(unread)) : "";
   bellUnread = unread;
+  if (bellSnoozed !== !!s.snoozed) { bellSnoozed = !!s.snoozed; $("bell-ic").innerHTML = bellSnoozed ? Icons.bellOff() : Icons.bell(); }
   timers = s.timers || [];
   tickBell();
 }
@@ -357,14 +358,14 @@ $("bt").addEventListener("click", () => bridge && bridge.popupAt("bluetooth", un
 // bell's shoulder; the tip says how many and which is next. The countdowns
 // themselves are in the bell's list and Morgan's panel, where there is room
 // for more than one.
-let timers = [], bellUnread = 0;
+let timers = [], bellUnread = 0, bellSnoozed = false;
 function tickBell() {
   const now = Date.now();
   const live = timers.filter((t) => t.at > now).sort((a, b) => a.at - b.at);
   $("bell").classList.toggle("timing", live.length > 0);
   const next = live[0];
   const due = next ? `${live.length > 1 ? `${live.length} set, next: ` : ""}${next.text || "Timer"} at ${Kit.future(next.at)}` : "";
-  $("bell").title = ["Notifications", bellUnread ? `${bellUnread} unread` : "", due].filter(Boolean).join(" · ");
+  $("bell").title = [bellSnoozed ? "Notifications snoozed" : "Notifications", bellUnread ? `${bellUnread} unread` : "", due].filter(Boolean).join(" · ");
 }
 // Every half minute is enough to put the dot out after the last one is due (Morgan's word on it comes sooner).
 setInterval(() => { if (timers.length) tickBell(); }, 30000);

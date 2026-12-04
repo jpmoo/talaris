@@ -200,6 +200,8 @@ def _checked(c: dict) -> str:
         return "Not a notification look"
     if not 2 <= int(n.get("seconds", 6)) <= 60 or not 20 <= int(n.get("opacity", 100)) <= 100:
         return "Notifications stay 2 to 60 seconds, and are 20% to 100% solid"
+    if not isinstance(n.get("snoozeOnDisplay", True), bool):
+        return "A second display snoozes notifications or doesn't"
     a = c.get("activity", {})
     if not isinstance(a.get("enabled", False), bool) or a.get("grain", "actions") not in ("actions", "focus", "titles") \
             or int(a.get("keep", 90)) not in (30, 90, 365) or a.get("suggest", "morgan") not in ("morgan", "notify", "asked") \

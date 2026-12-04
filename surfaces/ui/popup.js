@@ -137,6 +137,16 @@ function showNotices(list) {
 }
 $("notice-clear").addEventListener("click", () => bridge && bridge.clearNotices());
 $("notice-read").addEventListener("click", () => bridge && bridge.readNotices());
+// Snoozed: none shown on the screen, all still listed here (snooze.py).
+function drawSnooze(by) {
+  $("notice-title").textContent = by ? "Snoozed" : "Notifications";
+  const b = $("notice-snooze");
+  b.classList.toggle("on", !!by);
+  b.innerHTML = by ? Icons.bellOff() : Icons.bell();
+  b.title = !by ? "Snooze: none shown on the screen" : by === "display" ? "Snoozed while a second display is in: show them" : "Show them again";
+  b.setAttribute("aria-pressed", String(!!by));
+}
+$("notice-snooze").addEventListener("click", () => bridge && bridge.snoozeNotices());
 
 // Morgan's timers and reminders still to come, above the notifications: what
 // each is, how long is left (counted down each second while the list is out),
@@ -247,6 +257,7 @@ function onState(s) {
   if (s.popup === "projects") { $("talaris-panels").hidden = !s.oneDesktop; $("project-part").hidden = !!s.oneDesktop; }
   if (s.popup === "projects" && !s.oneDesktop && bridge && s.shown !== projectsShown) { projectsShown = s.shown; drawProjects(); }
   if (s.popup === "clipboard" && bridge && s.shown !== clipsShown) { clipsShown = s.shown; document.body.dataset.popup = s.popup; Clips.open(); }
+  if (s.popup === "notifications") drawSnooze(s.snoozed);
   if (s.popup === "notifications" && bridge && s.shown !== noticesShown) { noticesShown = s.shown; drawNotices(); bridge.remindersRead(); }
   document.body.dataset.popup = s.popup || "";
   if (s.popup) refit();

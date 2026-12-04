@@ -117,7 +117,10 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 #level { flex: 1; }
 /* The bell's list: newest first, each the app, when, what it said, and what
    can be done about it. Unread when the list was opened: an accent rule. */
-.hint-acts { display: flex; gap: 12px; }
+.hint-acts { display: flex; align-items: center; gap: 12px; }
+#notice-snooze { width: 24px; height: 24px; margin: -3px -3px -3px -4px; }
+#notice-snooze .ic { width: 16px; height: 16px; }
+#notice-snooze.on { color: var(--accent-text) !important; }
 .notice.unread { cursor: pointer; }
 #notice-read, #notice-clear, #clip-clear { border: 0 !important; padding: 0 !important; font-size: var(--t-xs); letter-spacing: 2px; text-transform: uppercase; color: var(--muted); background: none; cursor: pointer; }
 #notice-read:hover, #notice-clear:hover, #clip-clear:hover { color: var(--accent-text); }
@@ -264,7 +267,7 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
     <div class="hint"><span>Coming up</span></div>
     <div id="timer-list"></div>
   </div>
-  <div class="hint"><span>Notifications</span><span class="hint-acts"><button id="notice-read" hidden>Mark all read</button><button id="notice-clear" hidden>Clear all</button></span></div>
+  <div class="hint"><span id="notice-title">Notifications</span><span class="hint-acts"><button id="notice-read" hidden>Mark all read</button><button id="notice-clear" hidden>Clear all</button><button class="x-btn" id="notice-snooze"></button></span></div>
   <div class="list" id="notice-list"></div>
 </div>
 <div class="panel menu" id="clipboard">

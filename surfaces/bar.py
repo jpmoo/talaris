@@ -211,6 +211,11 @@ class BarBridge(Bridge):
         self.owner.desktop.notifications.read(nid)
 
     @Slot()
+    def snoozeNotices(self) -> None:  # noqa: N802 — called from the page by this name
+        """None shown on the screen, or shown again (snooze.py)."""
+        self.owner.desktop.notifications.toggle_snooze()
+
+    @Slot()
     def readNotices(self) -> None:  # noqa: N802 — called from the page by this name
         self.owner.desktop.notifications.read_all()
 
@@ -521,6 +526,8 @@ class Popup(QObject):
                 "taskManager": task_manager() if self.kind == "power" else None,
                 # The display popup's: what is plugged in, and how it is shown (displays.py).
                 "displays": self.desktop.displays.describe() if self.kind == "display" and getattr(self.desktop, "displays", None) else None,
+                # The bell's list: snoozed, by "you" or "display" (snooze.py).
+                "snoozed": self.desktop.notifications.snooze.by if getattr(self.desktop, "notifications", None) else "",
                 # Listening's menu: which earlier meeting this continues, and the recent ones it could (listen.py).
                 "listening": self.desktop.listener.menu() if self.kind == "listen" else None}
 
@@ -850,6 +857,7 @@ class Bar(QObject):
             "timers": getattr(self, "timers", []),
             # The bell's dot: how many notifications have not been seen in its list.
             "unread": self.desktop.notifications.unread() if getattr(self.desktop, "notifications", None) else 0,
+            "snoozed": self.desktop.notifications.snooze.by if getattr(self.desktop, "notifications", None) else "",
         }
 
     def clips_changed(self) -> None:
@@ -861,6 +869,12 @@ class Bar(QObject):
         """The list of notifications changed: the bell's list, if it is out, drawn again."""
         if self.popup.kind == "notifications":
             self.popup.bridge.notices.emit(self.notification_listing())
+
+    def snoozing_changed(self) -> None:
+        """Notifications snoozed or shown again: the bell, and its list if it is out."""
+        self.changed()
+        if self.popup.kind == "notifications":
+            self.popup.bridge.state.emit(json.dumps(self.popup.describe()))
 
     def read_reminders(self, cancel: str = "") -> None:
         """
@@ -1080,7 +1094,8 @@ class Bar(QObject):
         if item == "bell":
             badge = self.desktop.config["bar"].get("badge", "dot")
             entries.insert(0, {"id": 20, "label": "Mark all read", "enabled": self.desktop.notifications.unread() > 0})
-            entries.insert(1, {"type": "separator"})
+            entries.insert(1, {"id": 21, "label": "Show notifications" if self.desktop.notifications.snooze.on else "Snooze notifications"})
+            entries.insert(2, {"type": "separator"})
             entries += [{"type": "separator"}] + [{"id": 10 + i, "label": label, "toggle": "radio", "state": 1 if badge == key_ else 0}
                                                    for i, (key_, label) in enumerate(self.BADGES)]
         if item == "weather":
@@ -1103,6 +1118,8 @@ class Bar(QObject):
             error = self._set_shown(self.PERCENT[item], not self._shown(self.PERCENT[item]))
         elif entry == 20:
             self.desktop.notifications.read_all()
+        elif entry == 21:
+            self.desktop.notifications.toggle_snooze()
         elif entry == 50:
             # Away for now, as a Ctrl-click puts it: back when the pointer touches its edge — once the menu has gone.
             QTimer.singleShot(150, lambda: self.desktop.tuck("bar", True))

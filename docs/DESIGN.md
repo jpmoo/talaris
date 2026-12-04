@@ -419,6 +419,13 @@ clock, a server's, which ran 14 seconds fast here, so a two-minute timer showed
 this machine's. The bar asks Morgan when it starts, when Morgan says one changed, and each
 minute, because one cancelled by voice says nothing.
 
+**Snoozed** (2026-12-04). None shown on the screen, urgent ones too; all still
+kept under the bell, which is struck through meanwhile. By hand from the bell's
+list or its right-click menu, until turned off. By itself while a second display
+is in, extended or mirrored (Settings, Notifications; on at first): what is
+shown to a room is not your texts. Turned off then, it stays off until a display
+is next plugged in. What came meanwhile is not popped up afterward.
+
 ### The small ones
 
 - **The on-screen display** for volume and brightness: the keys stay compositor
