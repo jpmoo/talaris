@@ -60,9 +60,9 @@ DEFAULTS = {
     # "pop", "fade", "draw"), shadow, opacity and outline; how long one stays,
     # in seconds; the applications muted (kept and listed, not popped up), and
     # every application seen sending one, to mute from Settings; and whether a
-    # second display snoozes them all (snooze.py).
+    # second display, and sharing the screen, snooze them all (snooze.py).
     "notifications": {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line",
-                      "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True},
+                      "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True, "snoozeOnShare": True},
     # Clipboard history (clipboard.py): watched at all, and how many clips are
     # kept besides the pinned ones (10 to 500; Notchnik's 50).
     "clipboard": {"enabled": True, "keep": 50},

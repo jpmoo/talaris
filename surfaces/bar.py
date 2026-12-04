@@ -526,7 +526,7 @@ class Popup(QObject):
                 "taskManager": task_manager() if self.kind == "power" else None,
                 # The display popup's: what is plugged in, and how it is shown (displays.py).
                 "displays": self.desktop.displays.describe() if self.kind == "display" and getattr(self.desktop, "displays", None) else None,
-                # The bell's list: snoozed, by "you" or "display" (snooze.py).
+                # The bell's list: snoozed, by "you", "display" or "sharing" (snooze.py).
                 "snoozed": self.desktop.notifications.snooze.by if getattr(self.desktop, "notifications", None) else "",
                 # Listening's menu: which earlier meeting this continues, and the recent ones it could (listen.py).
                 "listening": self.desktop.listener.menu() if self.kind == "listen" else None}

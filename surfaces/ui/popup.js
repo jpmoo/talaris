@@ -143,7 +143,7 @@ function drawSnooze(by) {
   const b = $("notice-snooze");
   b.classList.toggle("on", !!by);
   b.innerHTML = by ? Icons.bellOff() : Icons.bell();
-  b.title = !by ? "Snooze: none shown on the screen" : by === "display" ? "Snoozed while a second display is in: show them" : "Show them again";
+  b.title = !by ? "Snooze: none shown on the screen" : by === "display" ? "Snoozed while a second display is in: show them" : by === "sharing" ? "Snoozed while the screen is shared: show them" : "Show them again";
   b.setAttribute("aria-pressed", String(!!by));
 }
 $("notice-snooze").addEventListener("click", () => bridge && bridge.snoozeNotices());

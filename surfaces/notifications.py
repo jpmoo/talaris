@@ -17,8 +17,8 @@ until dismissed. Muted or switched off, they are still kept and listed (the
 bar's bell, ui/popup.js), only not popped up. **Open** goes to the sending
 application: a window of it brought forward, else the application started.
 
-**Snoozed** (snooze.py), by you or by a second display: none is popped up, urgent
-or not, and any showing goes.
+**Snoozed** (snooze.py), by you, by a second display or while the screen is
+shared: none is popped up, urgent or not, and any showing goes.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from config import save_config
 from core import Bridge
 from displays import built_in, external, outputs
 from layershell import ANCHOR_RIGHT, ANCHOR_TOP, KEYBOARD_NONE, OVERLAY, LayerSurface, Placement
+from sharing import Sharing
 from snooze import Snooze, second_display
 from views import log, make_view, zoom
 
@@ -51,7 +52,7 @@ KEPT = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 MOST = 300
 #: The pop-ups' column: this wide, and as tall as what is showing (the page says).
 WIDTH = 380
-DEFAULTS = {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line", "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True}
+DEFAULTS = {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line", "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True, "snoozeOnShare": True}
 
 
 class Notifications(QObject):
@@ -68,11 +69,13 @@ class Notifications(QObject):
         self._restarts = 0
         self.process: QProcess | None = None
         self.toasts = Toasts(profile, self)
-        self.snooze = Snooze()
+        self.snooze = Snooze(self._causes())
         # A display in is snoozed for at once, before anything can be shown on it; one gone waits for the displays to
         # settle (displays.py), as a change of how it is shown can take it out and put it back.
         desktop.events.monitors.connect(lambda: self.look_at_displays(coming=True))
         self.look_at_displays(coming=True)
+        self.sharing = Sharing(self)
+        self.sharing.changed.connect(self.shared)
         self._take_over()
         self._start()
 
@@ -83,8 +86,10 @@ class Notifications(QObject):
 
     # ------------------------------------------------------------ snoozed
 
-    def _by_display(self) -> bool:
-        return self.settings()["snoozeOnDisplay"] is not False
+    def _causes(self) -> set[str]:
+        """What snoozes by itself, as Settings says."""
+        s = self.settings()
+        return {c for c, k in (("display", "snoozeOnDisplay"), ("sharing", "snoozeOnShare")) if s[k] is not False}
 
     def look_at_displays(self, coming: bool = False) -> None:
         """Whether there is a second display now; `coming`: only one that has come counts."""
@@ -92,28 +97,29 @@ class Notifications(QObject):
         if not mons:
             return  # not answered: nothing known
         display = second_display(built_in(mons), external(mons))
-        if coming and not display:
-            return
-        was = self.snooze.on
-        if self.snooze.plugged(display, self._by_display()):
-            self._snoozed(was)
+        if display or not coming:
+            self._snoozing(lambda: self.snooze.told("display", display))
+
+    def shared(self, now: bool) -> None:
+        """The screen is being shared, or no longer (sharing.py)."""
+        self._snoozing(lambda: self.snooze.told("sharing", now))
 
     def toggle_snooze(self) -> None:
-        was = self.snooze.on
-        self.snooze.toggle(self._by_display())
-        self._snoozed(was)
+        self._snoozing(self.snooze.toggle)
 
     def configured(self) -> None:
         """Settings changed."""
-        was = self.snooze.on
-        if self.snooze.configured(self._by_display()):
-            self._snoozed(was)
+        self._snoozing(lambda: setattr(self.snooze, "wanted", self._causes()))
 
-    def _snoozed(self, was: bool) -> None:
-        if self.snooze.on == was:
+    def _snoozing(self, change) -> None:
+        """`change` made, and what follows from it: the pop-ups put away, the bell told."""
+        was = self.snooze.by
+        change()
+        by = self.snooze.by
+        if by == was:
             return
-        log(f"notifications: {'snoozed, by ' + self.snooze.by if self.snooze.on else 'shown again'}")
-        if self.snooze.on:
+        log(f"notifications: {'snoozed, by ' + by if by else 'shown again'}")
+        if by:
             self.toasts.put_away()
         self.snoozing.emit()
 
@@ -154,6 +160,7 @@ class Notifications(QObject):
 
     def stop(self) -> None:
         self._restarts = 3
+        self.sharing.stop()
         if self.process and self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.closeWriteChannel()
             self.process.waitForFinished(1000)

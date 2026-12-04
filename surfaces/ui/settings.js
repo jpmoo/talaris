@@ -294,11 +294,12 @@ function drawNotifications() {
   $("nt-off-note").hidden = on;
   seg("nt-motion", [["slide", "Slide"], ["pop", "Pop"], ["fade", "Fade"], ["draw", "Draw"]], n.animation || "slide", (animation) => save({ notifications: { animation } }));
   $("nt-display").classList.toggle("on", n.snoozeOnDisplay !== false);
+  $("nt-share").classList.toggle("on", n.snoozeOnShare !== false);
   $("nt-shadow").classList.toggle("on", n.shadow !== false);
   slider("nt-op", n.opacity ?? 100, (v) => `${v}%`, (opacity) => save({ notifications: { opacity } }));
   seg("nt-outline", [["line", "Line"], ["accent", "Accent"], ["none", "None"]], n.outline || "line", (outline) => save({ notifications: { outline } }));
   slider("nt-secs", n.seconds ?? 6, (v) => `${v} s`, (seconds) => save({ notifications: { seconds } }));
-  needs(["nt-display", "nt-motion", "nt-shadow", "nt-op", "nt-outline", "nt-secs"], on);
+  needs(["nt-display", "nt-share", "nt-motion", "nt-shadow", "nt-op", "nt-outline", "nt-secs"], on);
   const muted = new Set(n.muted || []);
   const apps = [...new Set(n.seen || [])].sort((a, b) => appName(a).localeCompare(appName(b), undefined, { sensitivity: "base" }) || a.localeCompare(b));
   $("nt-apps").replaceChildren(...(apps.length ? apps.map((key) => {
@@ -314,6 +315,7 @@ function drawNotifications() {
 }
 $("nt-on").addEventListener("click", () => save({ notifications: { enabled: nt().enabled === false } }));
 $("nt-display").addEventListener("click", () => save({ notifications: { snoozeOnDisplay: nt().snoozeOnDisplay === false } }));
+$("nt-share").addEventListener("click", () => save({ notifications: { snoozeOnShare: nt().snoozeOnShare === false } }));
 $("nt-shadow").addEventListener("click", () => save({ notifications: { shadow: nt().shadow === false } }));
 // The process sends it (notify-send), once the bridge has the slot for it.
 $("nt-test").addEventListener("click", () => bridge && bridge.testNotification && bridge.testNotification());

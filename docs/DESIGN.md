@@ -422,9 +422,10 @@ minute, because one cancelled by voice says nothing.
 **Snoozed** (2026-12-04). None shown on the screen, urgent ones too; all still
 kept under the bell, which is struck through meanwhile. By hand from the bell's
 list or its right-click menu, until turned off. By itself while a second display
-is in, extended or mirrored (Settings, Notifications; on at first): what is
-shown to a room is not your texts. Turned off then, it stays off until a display
-is next plugged in. What came meanwhile is not popped up afterward.
+is in, extended or mirrored, and while the screen is shared or recorded through
+the portal (Zoom, a browser, OBS; sharing.py) — each a switch in Settings,
+Notifications, on at first: what is shown to a room is not your texts. Turned off
+then, it stays off for that display or that sharing; the next snoozes again. What came meanwhile is not popped up afterward.
 
 ### The small ones
 

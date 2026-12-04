@@ -3,9 +3,10 @@
 """
 Notifications snoozed: none shown on the screen, urgent ones too; each still kept and listed under the bell.
 
-**By you**, from the bell's list or its right-click menu, until you turn it off. **By a display** (Settings,
-Notifications, "Snooze on a second display"), beside this screen or a copy of it, from when it is plugged in until it
-is taken out. Turned off by you while it is in, it stays off until a display is next plugged in.
+**By you**, from the bell's list or its right-click menu, until you turn it off. **By itself**, each way as Settings,
+Notifications says: while a second display is in (`display`), beside this screen or a copy of it, and while the screen
+is shared (`sharing`, sharing.py). Turned off by you meanwhile, it stays off for that display or that sharing; the next
+snoozes again.
 
 Kept in the runtime directory: a restart of the surfaces changes nothing, logging out ends it.
 """
@@ -16,6 +17,8 @@ import json
 import os
 
 KEPT = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "talaris-snooze.json")
+#: What snoozes by itself, the one said first first.
+CAUSES = ("sharing", "display")
 
 
 def second_display(inside: dict | None, outside: list[dict]) -> bool:
@@ -25,51 +28,53 @@ def second_display(inside: dict | None, outside: list[dict]) -> bool:
 
 
 class Snooze:
-    def __init__(self, path: str = KEPT) -> None:
+    def __init__(self, wanted: set[str], path: str = KEPT) -> None:
         self.path = path
-        #: "" showing, "you" or "display" snoozed, and by what.
-        self.by = ""
-        self.display = False
+        #: Which causes snooze, as Settings says.
+        self.wanted = set(wanted)
+        #: Snoozed by you; the causes there now; those of them you turned it off for.
+        self.yours = False
+        self.now: set[str] = set()
+        self.waived: set[str] = set()
         try:
             with open(path, encoding="utf-8") as f:
                 was = json.load(f)
-            self.by = was["by"] if was.get("by") in ("you", "display") else ""
-            self.display = bool(was.get("display"))
-        except (OSError, ValueError, AttributeError):
+            self.yours = was.get("yours") is True
+            self.now = set(CAUSES) & set(was.get("now") or [])
+            self.waived = self.now & set(was.get("waived") or [])
+        except (OSError, ValueError, AttributeError, TypeError):
             pass
+
+    @property
+    def by(self) -> str:
+        """"" showing; else "you", "sharing" or "display"."""
+        return next((c for c in CAUSES if c in (self.now & self.wanted) - self.waived), "you" if self.yours else "")
 
     @property
     def on(self) -> bool:
         return bool(self.by)
 
-    def _is(self, by: str, display: bool) -> bool:
-        """Kept, if it differs; whether it does."""
-        if (by, display) == (self.by, self.display):
-            return False
-        self.by, self.display = by, display
+    def _keep(self) -> None:
         try:
             with open(self.path, "w", encoding="utf-8") as f:
-                json.dump({"by": by, "display": display}, f)
+                json.dump({"yours": self.yours, "now": sorted(self.now), "waived": sorted(self.waived)}, f)
         except OSError:
             pass
-        return True
 
-    def plugged(self, display: bool, wanted: bool) -> bool:
-        """A second display is in, or is not (told as often as anyone likes: only its coming and going count)."""
-        if display == self.display:
-            return False
-        if display:
-            return self._is(self.by or ("display" if wanted else ""), True)
-        return self._is("" if self.by == "display" else self.by, False)
+    def told(self, cause: str, there: bool) -> None:
+        """A cause is there, or is not: told as often as anyone likes, only its coming and going count."""
+        if there == (cause in self.now):
+            return
+        (self.now.add if there else self.now.discard)(cause)
+        self.waived.discard(cause)
+        self._keep()
 
-    def configured(self, wanted: bool) -> bool:
-        """The setting changed, with a display in or not."""
-        if wanted and self.display and not self.by:
-            return self._is("display", True)
-        if not wanted and self.by == "display":
-            return self._is("", self.display)
-        return False
-
-    def toggle(self, wanted: bool) -> None:
-        """Your word. Turned on again while a display is in, it is the display's, and goes with it."""
-        self._is("" if self.by else ("display" if self.display and wanted else "you"), self.display)
+    def toggle(self) -> None:
+        """Your word. Turned on again while a cause is there, it is the cause's, and goes with it."""
+        if self.on:
+            self.yours, self.waived = False, set(self.now)
+        elif self.now & self.wanted:
+            self.waived = set()
+        else:
+            self.yours = True
+        self._keep()

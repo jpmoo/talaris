@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (c) 2026 Jeff Moore
-"""Notifications snoozed (snooze.py): run with `python3 surfaces/test_snooze.py`, and by `pnpm test`."""
+"""Notifications snoozed (snooze.py, sharing.py): run with `python3 surfaces/test_snooze.py`, and by `pnpm test`."""
 
 import os
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sharing import Streams  # noqa: E402
 from snooze import Snooze, second_display  # noqa: E402
 
 failed = 0
+BOTH = {"display", "sharing"}
 
 
 def check(name: str, got, want) -> None:
@@ -21,36 +23,53 @@ def check(name: str, got, want) -> None:
 
 with tempfile.TemporaryDirectory() as d:
     path = os.path.join(d, "s.json")
-    s = Snooze(path)
+    s = Snooze(BOTH, path)
     check("showing at first", s.by, "")
-    s.plugged(True, True)
+    s.told("display", True)
     check("a display in snoozes", s.by, "display")
-    check("and after a restart", (Snooze(path).by, Snooze(path).display), ("display", True))
-    s.toggle(True)
-    s.plugged(True, True)
+    check("and after a restart", Snooze(BOTH, path).by, "display")
+    s.toggle()
+    s.told("display", True)
     check("turned off with it in, told of it again: off", s.by, "")
-    check("off after a restart too", Snooze(path).by, "")
-    s.toggle(True)
-    s.plugged(False, True)
-    check("turned on again with it in, it goes with it", s.by, "")
-    s.plugged(True, True)
-    check("the next display snoozes again", s.by, "display")
-    s.plugged(False, True)
-    check("out: showing", s.by, "")
-    s.toggle(True)
-    s.plugged(True, True)
-    s.plugged(False, True)
+    check("off after a restart too", Snooze(BOTH, path).by, "")
+    s.told("sharing", True)
+    check("sharing begun then snoozes", s.by, "sharing")
+    s.told("sharing", False)
+    check("and ended, it is off again, the display still in", s.by, "")
+    s.toggle()
+    check("turned on again with it in", s.by, "display")
+    s.told("display", False)
+    check("it goes with it", s.by, "")
+    s.told("display", True)
+    s.told("sharing", True)
+    check("both: sharing is said", s.by, "sharing")
+    s.told("sharing", False)
+    check("one ended, the other holds", s.by, "display")
+    s.told("sharing", True)
+    s.toggle()
+    check("turned off with both", s.by, "")
+    s.told("sharing", False)
+    s.told("sharing", True)
+    check("shared again: snoozed again", s.by, "sharing")
+    s.told("sharing", False)
+    s.told("display", False)
+    s.toggle()
+    s.told("display", True)
+    s.told("display", False)
     check("yours outlasts a display", s.by, "you")
-    s.toggle(True)
-    s.plugged(True, False)
+    s.toggle()
+    s.wanted = {"sharing"}
+    s.told("display", True)
     check("the setting off: a display changes nothing", s.by, "")
-    s.configured(True)
+    s.toggle()
+    check("yours with it in", s.by, "you")
+    s.toggle()
+    s.told("display", False)
+    s.told("display", True)
+    s.wanted = BOTH
     check("turned on with one in", s.by, "display")
-    s.configured(False)
+    s.wanted = set()
     check("and off again", s.by, "")
-    s.toggle(False)
-    s.configured(False)
-    check("yours is not the setting's to end", s.by, "you")
 
 inside, copy, beside, off = {"name": "eDP-1"}, {"name": "HDMI-A-1", "mirrorOf": "0"}, {"name": "DP-1", "mirrorOf": "none"}, {"name": "DP-1", "disabled": True, "mirrorOf": "none"}
 check("none", second_display(inside, []), False)
@@ -59,4 +78,24 @@ check("beside", second_display(inside, [beside]), True)
 check("turned off", second_display(inside, [off]), False)
 check("a machine with no screen of its own", second_display(None, [beside]), False)
 check("and a second", second_display(None, [beside, copy]), True)
+
+# As pw-mon writes it: a stream of the portal's, its port (which names it too), and another app's.
+m = Streams()
+
+
+def say(text: str) -> None:
+    for line in text.splitlines():
+        m.line(line)
+
+
+NODE = "added:\n\tid: {}\n\tpermissions: rwxm-\n\ttype: PipeWire:Interface:Node (version 3)\n \tproperties:\n \t\tnode.name = \"{}\"\n \t\tobject.id = \"{}\""
+say(NODE.format(50, "v4l2_input.camera", 50))
+check("a camera is not sharing", m.ids, set())
+say(NODE.format(203, "xdph-streaming-FAKE123", 203))
+say("added:\n\tid: 213\n\ttype: PipeWire:Interface:Port (version 3)\n \tproperties:\n \t\tobject.path = \"xdph-streaming-FAKE123:capture_0\"")
+check("the portal's stream is", m.ids, {"203"})
+say("changed:\n\tid: 50\n \tproperties:\n*\t\tnode.name = \"v4l2_input.camera\"\nremoved:\n\tid: 213")
+check("until it goes", m.ids, {"203"})
+say("removed:\n\tid: 203")
+check("gone", m.ids, set())
 sys.exit(1 if failed else 0)
