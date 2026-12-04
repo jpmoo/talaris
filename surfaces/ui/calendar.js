@@ -141,11 +141,14 @@ function shown() {
   // A feed of a calendar an account also reads (a published Outlook calendar beside its account): the same meeting
   // shown once — the account's, which has its invitees and can be answered. The same by its UID and start, or by its
   // title and start: one occurrence of a repeating meeting can carry a UID of its own in the feed and another in the
-  // account (calendar-view.ts reads them the same way).
+  // account. Or by its start, its end and its title but for "meeting": sent twice, as "Staff" and "Staff mtg"
+  // (calendar-view.ts reads them the same way).
   const isFeed = new Set(calendars.filter((c) => c.feed).map((c) => c.id));
   const said = (t) => String(t || "").trim().replace(/\s+/g, " ").toLowerCase();
-  const inAccount = new Set(on.filter((e) => !isFeed.has(e.calendar)).flatMap((e) => [`${e.uid}@${e.start}`, `t:${said(e.title)}@${e.start}`]));
-  return on.filter((e) => !isFeed.has(e.calendar) || !(inAccount.has(`${e.uid}@${e.start}`) || inAccount.has(`t:${said(e.title)}@${e.start}`)));
+  const plain = (t) => said(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/^(meetings?|mtgs?)$/.test(w)).join(" ");
+  const keys = (e) => [`${e.uid}@${e.start}`, `t:${said(e.title)}@${e.start}`, ...(plain(e.title) ? [`p:${plain(e.title)}@${e.start}-${e.end}`] : [])];
+  const inAccount = new Set(on.filter((e) => !isFeed.has(e.calendar)).flatMap(keys));
+  return on.filter((e) => !isFeed.has(e.calendar) || !keys(e).some((k) => inAccount.has(k)));
 }
 // The events on a day: those that start before it ends and end after it starts.
 function onDay(day) {

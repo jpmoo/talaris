@@ -77,12 +77,14 @@ export function viewRange(from: number, to: number) {
 /**
  * A meeting a feed and an account both have (a published Outlook calendar beside its account): the account's kept,
  * which has its invitees. The same by its UID and start, or by its title and start — one occurrence of a repeating
- * meeting can carry a UID of its own in the feed and another in the account.
+ * meeting can carry a UID of its own in the feed and another in the account. Or by its start, its end and its title but
+ * for "meeting": sent twice, as "Staff" and "Staff mtg". (calendar.js, `shown`, does the same.)
  */
 function once(calendars: ViewCalendar[], items: ViewEvent[]): ViewEvent[] {
   const feed = new Set(calendars.filter((c) => c.feed).map((c) => c.id));
   const said = (t: unknown) => String(t ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-  const keys = (e: ViewEvent) => [`${e.uid}@${e.start}`, `t:${said(e.title)}@${e.start}`];
+  const plain = (t: unknown) => said(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/^(meetings?|mtgs?)$/.test(w)).join(" ");
+  const keys = (e: ViewEvent) => [`${e.uid}@${e.start}`, `t:${said(e.title)}@${e.start}`, ...(plain(e.title) ? [`p:${plain(e.title)}@${e.start}-${e.end}`] : [])];
   const inAccount = new Set(items.filter((e) => !feed.has(e.calendar)).flatMap(keys));
   return items.filter((e) => !feed.has(e.calendar) || !keys(e).some((k) => inAccount.has(k)));
 }

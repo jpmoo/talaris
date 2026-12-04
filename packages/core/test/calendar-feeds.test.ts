@@ -50,3 +50,18 @@ test("the shared view shows a meeting a feed and an account both have once, the 
   const items = view.viewRange(0, 10_000).items;
   assert.deepEqual(items.map((e) => `${e.calendar}/${e.uid}`), ["acct/U1", "feed:f1/U2", "acct/A9"], "by UID and start, or by title and start");
 });
+
+test("sent twice with titles that differ only by “meeting”, at the same start and end, it is shown once", () => {
+  view.publish({ from: 0, to: 10_000, calendars: [{ id: "acct", name: "Work" }, { id: "feed:f1", name: "Work feed", feed: true }],
+    items: [
+      { calendar: "acct", uid: "A1", title: "Elementary Admin", start: 100, end: 200 },
+      { calendar: "feed:f1", uid: "F1", title: "Elementary Admin mtg ", start: 100, end: 200 },
+      { calendar: "acct", uid: "A2", title: "HS Admin Mtg.", start: 300, end: 400 },
+      { calendar: "feed:f1", uid: "F2", title: "HS Admin Meeting", start: 300, end: 400 },
+      { calendar: "feed:f1", uid: "F3", title: "HS Admin", start: 300, end: 350 },
+      { calendar: "acct", uid: "A4", title: "Meeting", start: 500, end: 600 },
+      { calendar: "feed:f1", uid: "F4", title: "Mtg", start: 500, end: 600 },
+      { calendar: "feed:f1", uid: "F5", title: "Curriculum Council Meeting", start: 500, end: 600 },
+    ] });
+  assert.deepEqual(view.viewRange(0, 10_000).items.map((e) => e.uid), ["A1", "A2", "F3", "A4", "F4", "F5"], "not one that ends at another time, nor one called only that");
+});
