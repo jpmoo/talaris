@@ -661,6 +661,29 @@ def _ran(*cmd: str, timeout: float = 30) -> str:
     return (text[-1] if text else "It did not work").removeprefix("Error: ")
 
 
+_GL43: bool | None = None
+
+
+def _opengl_43() -> bool:
+    """Whether this machine draws with OpenGL 4.3, which Ghostty needs: a Raspberry Pi's has 3.1, and Ghostty opened
+    there shows only "Render error". Asked of the graphics once."""
+    global _GL43
+    if _GL43 is None:
+        from PySide6.QtGui import QOffscreenSurface, QOpenGLContext, QSurfaceFormat
+        f = QSurfaceFormat()
+        f.setRenderableType(QSurfaceFormat.RenderableType.OpenGL)
+        f.setVersion(4, 3)
+        f.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+        surface = QOffscreenSurface()
+        surface.setFormat(f)
+        surface.create()
+        context = QOpenGLContext()
+        context.setFormat(f)
+        _GL43 = context.create() and not context.isOpenGLES() and context.format().version() >= (4, 3)
+        surface.destroy()
+    return _GL43
+
+
 class Machine(QObject):
     """One reading of the machine, shared by every surface that shows it."""
 
@@ -823,7 +846,8 @@ class Machine(QObject):
         if name not in TOOLS:
             return
         terminal = os.environ.get("TERMINAL") or next(
-            (t for t in ("ghostty", "kitty", "foot", "alacritty") if shutil.which(t)), None)
+            (t for t in ("ghostty", "kitty", "foot", "alacritty") if shutil.which(t) and (t != "ghostty" or _opengl_43())),
+            None)
         if terminal:
             # A window of yours: apart from Talaris (spawn.py), so a restart of Talaris leaves it.
             spawn.start(terminal, "-e", *TOOLS[name])
