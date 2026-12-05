@@ -18,7 +18,7 @@ html, body { height: 100%; }
 .panel { position: absolute; inset: 4px 22px 30px; display: none; flex-direction: column; }
 /* A dropdown is a panel from the bar too: as see-through as Settings, Panels says. */
 .panel.menu { background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent) !important; }
-body[data-popup="power"] #power, body[data-popup="volume"] #volume,
+body[data-popup="power"] #power, body[data-popup="volume"] #volume, body[data-popup="brightness"] #brightness,
 body[data-popup="network"] #network, body[data-popup="bluetooth"] #bluetooth,
 body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[data-popup="battery"] #battery, body[data-popup="projects"] #projects, body[data-popup="notifications"] #notifications, body[data-popup="clipboard"] #clipboard, body[data-popup="weather"] #weather, body[data-popup="display"] #display, body[data-popup="listen"] #listen { display: flex; }
 .menu .hint { align-items: center; }
@@ -113,8 +113,8 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 .err:empty { display: none; }
 .menu .hint { display: flex; justify-content: space-between; }
 
-#volume .row { display: flex; align-items: center; gap: 10px; padding: 6px 10px 4px; }
-#level { flex: 1; }
+#volume .row, #brightness .row { display: flex; align-items: center; gap: 10px; padding: 6px 10px 4px; }
+#level, #br-level { flex: 1; }
 /* The bell's list: newest first, each the app, when, what it said, and what
    can be done about it. Unread when the list was opened: an accent rule. */
 .hint-acts { display: flex; align-items: center; gap: 12px; }
@@ -198,7 +198,7 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 .timer .left { flex: none; font-size: var(--t-md); font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .timer .t-btn { flex: none; }
 #timers + .hint { margin-top: 6px; }
-#vol-n { width: 30px; text-align: right; font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+#vol-n, #br-n { width: 30px; text-align: right; font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Listening's menu (listen.py): stop, or discard, or say this continues an earlier meeting. */
 #listen-recent .menu-item { justify-content: flex-start; gap: 8px; }
 #listen-recent .menu-item .tick { width: 14px; flex: none; color: var(--accent-text); }
