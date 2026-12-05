@@ -1523,7 +1523,8 @@ function zen(on) {
   if (on === document.body.hasAttribute("data-zen")) return;
   if (on) document.body.dataset.zen = "1"; else { delete document.body.dataset.zen; delete document.body.dataset.typing; }
   if (on) zenBar();
-  if (WINDOW && bridge && bridge.zen) bridge.zen(on);
+  // Told as a panel too: an autohiding bar or dock stays away while in zen (workspace.py).
+  if (bridge && bridge.zen) bridge.zen(on);
   if (state.drawer === "canvas") { const f = document.querySelector(".canvas-frame"); if (f) f.focus(); return; }
   if (editor) editor.focus();
   if (!on) pageMap.draw();

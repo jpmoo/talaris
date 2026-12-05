@@ -364,8 +364,10 @@ class Autohide(QObject):
                  reveal: Callable[[], None], conceal: Callable[[], None],
                  busy: Callable[[], bool] = lambda: False, parent: QObject | None = None,
                  slide_out: Callable[[], int] = lambda: 0, on_it: Callable[[], bool | None] | None = None,
-                 come_back: Callable[[], bool] = lambda: False) -> None:
+                 come_back: Callable[[], bool] = lambda: False, quiet: Callable[[], bool] = lambda: False) -> None:
         super().__init__(parent)
+        #: Not to come out just now, whatever touches its edge: a page or canvas in zen (surfaces.py, `in_zen`).
+        self._quiet = quiet
         #: Whether the pointer is on it now, where a press would reach it: by default anywhere on its surface.
         self._on_it = on_it or (lambda: away.over(f"talaris-{name}"))
         self.on = False
@@ -402,13 +404,13 @@ class Autohide(QObject):
 
     def peek(self, ms: int) -> None:
         """Out for a moment, by itself (a project gone to, said on the bar), then away again unless the pointer stays."""
-        if self.on and not self.out:
+        if self.on and not self.out and not self._quiet():
             self._out(True)
             self._reveal()
             self._away.start(ms)
 
     def touched(self) -> None:
-        if self._come_back():
+        if self._quiet() or self._come_back():
             return
         if self.on and not self.out:
             self._out(True)
@@ -418,7 +420,7 @@ class Autohide(QObject):
 
     def swiped(self) -> None:
         """A finger drawn in from its edge: out, and staying while it is touched (`_touched_on_it`)."""
-        if self._come_back():
+        if self._quiet() or self._come_back():
             return
         if self.on and not self.out:
             self._out(True)
@@ -474,6 +476,14 @@ class Autohide(QObject):
             self._leaving.start(ms)
         else:
             self._conceal()
+
+    def withdraw(self) -> None:
+        """Away now, popup or not: zen begun while it was out."""
+        if self.on and self.out:
+            self._away.stop()
+            self._by_finger = False
+            self._out(False)
+            self._put_away()
 
     def away(self) -> None:
         """Told off it, by what knows (a press beside the dock, on its own surface): it goes now."""

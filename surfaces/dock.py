@@ -543,7 +543,8 @@ class Dock(QObject):
         self.surface = LayerSurface(self.view, "talaris-dock")
         self.hider = Autohide(profile, "dock", self.view, self._show, self._hide, slide_out=self._slide_out,
                               busy=lambda: bool(self.menu.key or self.preview.key), parent=self,
-                              on_it=lambda: away.over("talaris-dock", self._reach()), come_back=lambda: self.desktop.tuck("dock", False))
+                              on_it=lambda: away.over("talaris-dock", self._reach()), come_back=lambda: self.desktop.tuck("dock", False),
+                              quiet=lambda: self.desktop.in_zen())
         self.menu = DockMenu(profile, self)
         self.preview = DockPreview(profile, self)
         #: A window covers the screen (a game, a fullscreen video): the dock hides, and comes out over it from the edge (fullscreen.py).

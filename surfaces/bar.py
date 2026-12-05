@@ -683,7 +683,8 @@ class Bar(QObject):
         #: A fullscreen window covers the top layer: the bar hides, and comes out over it from the edge (fullscreen.py).
         self.covered = False
         self.hider = Autohide(profile, "bar", self.view, self._show, self._hide, slide_out=self._slide_out,
-                              busy=lambda: bool(self.popup.kind), parent=self, come_back=lambda: self.desktop.tuck("bar", False))
+                              busy=lambda: bool(self.popup.kind), parent=self, come_back=lambda: self.desktop.tuck("bar", False),
+                              quiet=lambda: self.desktop.in_zen())
         desktop.machine.changed.connect(self._reading)
         # Read every few seconds while a popup shows the readings; every so often otherwise (machine.py).
         desktop.machine.watched = lambda: bool(self.popup.kind)

@@ -65,8 +65,11 @@ class DrawerBridge(Bridge):
 
     @Slot(bool)
     def zen(self, on: bool) -> None:
-        """Notes' zen, as a window: the window full screen too, or not. A panel already covers the screen."""
+        """Zen, on or off: kept, so an autohiding bar or dock stays away meanwhile (surfaces.py, `in_zen`); and as a
+        window, the window full screen too, or not. A panel already covers the screen."""
         owner = self.owner
+        owner.zen = bool(on)
+        owner.desktop.zen_changed()
         if not owner.windowed:
             return
         address = owner._address()
@@ -83,6 +86,8 @@ class Workspace(Overlay):
         self.NAME = name
         self.TITLE = {"canvas": "Canvas", "writing": "Notes"}.get(name, name.title())
         super().__init__(profile, desktop, f"talaris-ui://ui/drawer.html?drawer={name}", DrawerBridge(None, None))
+        #: In zen (the page or the canvas alone, full screen): an autohiding bar or dock is not brought out.
+        self.zen = False
         self.bridge.owner = self
         self.bridge.setParent(self)
 
@@ -115,6 +120,7 @@ class Workspace(Overlay):
         self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
 
     def closed(self) -> None:
+        self.zen = False
         self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
 
     def show_target(self, target: dict) -> None:

@@ -774,6 +774,16 @@ class Desktop(QObject):
             gap = max(0, gap - to_compositor(self.DOCK_SHORT))
         return round(gap / QT_SCALE)
 
+    def in_zen(self) -> bool:
+        """Whether a page or a canvas is in zen, its panel up or its window open: an autohiding bar or dock stays away."""
+        return any(w.zen and (w.up or (w.window is not None and w.window.isVisible())) for w in getattr(self, "workspaces", {}).values())
+
+    def zen_changed(self) -> None:
+        """Zen begun: a bar or dock out from its edge goes at once."""
+        if self.in_zen():
+            for it in (self.bar, self.dock):
+                it.hider.withdraw()
+
     def hides(self, which: str) -> bool:
         """Whether the bar or the dock is away until its edge is touched: set to by Settings, or tucked for now."""
         return bool(self.config[which].get("autohide")) or self.tucked[which]
