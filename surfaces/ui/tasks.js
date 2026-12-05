@@ -285,7 +285,7 @@
 
   async function loadSide() {
     drawAsks();
-    const [l, p, c, oc] = await Promise.all([api("GET", "/lists"), api("GET", "/tasks/projects"), api("GET", "/tasks/column").catch(() => []),
+    const [l, p, c, oc] = await Promise.all([api("GET", "/lists?tasks=1"), api("GET", "/tasks/projects"), api("GET", "/tasks/column").catch(() => []),
       api("GET", "/tasks/open-counts").catch(() => ({}))]);
     openCounts = oc || {};
     // Deleted, its Undo still up (kit.js, undoable): not shown, whatever the core still says.
@@ -1164,10 +1164,12 @@
 
   // What the other two parts may call (TASKS-CONTRACT.md). The type and the
   // projects are read as they are now, not as they were when first asked.
-  /** A collection shown, asked from outside (the weekly review's step): once the lists are read, if it is one of them. */
+  /** A collection shown, asked from outside (the weekly review's step): once the lists are read, if it is one of them;
+   * one that holds no tasks (daily notes, people) is not listed here, and opens in the Library. */
   async function openList(id) {
     if (!lists.some((l) => l.id === id)) await refresh();
     if (lists.some((l) => l.id === id)) showThing("list", id);
+    else if (window.Peek) Peek.openCard(`l:${id}`);
   }
 
   window.Tasks = {

@@ -301,6 +301,38 @@ export function allLists(options: { archived?: boolean } = {}): List[] {
     .sort((a, b) => String(a["talaris:position"] ?? "").localeCompare(String(b["talaris:position"] ?? "")) || a.name.localeCompare(b.name));
 }
 
+/**
+ * Whether a collection is one Tasks lists: one whose rule could take in a task (by profile, never a type's name), or
+ * one kept by hand that holds a task or nothing yet. The rest — daily notes, projects, people — are the Library's.
+ */
+export function holdsTasks(l: List): boolean {
+  if (l.membership.mode === "query") return couldBeTask(l.membership.query);
+  if (!l.members.length) return true;
+  return l.members.some((m) => {
+    try {
+      return profilesOf(getEntity(m.object)).includes("task");
+    } catch {
+      return false;
+    }
+  });
+}
+
+function couldBeTask(c: Condition): boolean {
+  switch (c.kind) {
+    case "group":
+      if (!c.items.length) return true;
+      return c.match === "any" ? c.items.some(couldBeTask) : c.items.every(couldBeTask);
+    case "profile":
+      return c.op === "isNot" ? c.profile !== "task" : c.profile === "task";
+    case "type": {
+      const isTask = Boolean(types().find((t) => t.id === c.typeId)?.profiles?.task);
+      return c.op === "isNot" ? true : isTask;
+    }
+    default:
+      return true;
+  }
+}
+
 export function getList(id: string): List {
   const l = sealedList<List>(LISTS).find((x) => x.id === id);
   if (!l) throw new NotFound(`no list ${id}`);

@@ -1015,7 +1015,8 @@ route("PUT", "/tasks/:id/recurrence", async (req, [id]) => {
   const b = await json<{ rule?: unknown }>(req);
   return tasks.setRecurrence(id!, (b.rule ?? null) as never);
 });
-route("GET", "/lists", (_r, _p, q) => lists.allLists({ archived: q.get("archived") === "1" }));
+// `tasks=1`: only the collections Tasks lists (lists.ts, holdsTasks); the Library asks for them all.
+route("GET", "/lists", (_r, _p, q) => lists.allLists({ archived: q.get("archived") === "1" }).filter((l) => q.get("tasks") !== "1" || lists.holdsTasks(l)));
 route("POST", "/lists", async (req) => lists.createList(await json<lists.NewList>(req)));
 route("POST", "/lists/preview", async (req) => {
   const b = await json<{ query?: lists.Condition }>(req);

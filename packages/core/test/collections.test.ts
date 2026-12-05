@@ -134,3 +134,20 @@ test("a card two machines moved before they spoke is in the list once, the same 
   lists.addMember(m.id, t.id, { region: "decide" });
   assert.equal(lists.getList(m.id).members.length, 1, "the next change writes the other away");
 });
+
+test("Tasks lists only the collections that can hold a task; the rest are the Library's", () => {
+  const rule = (name: string, query: unknown) => lists.createList({ name, query: query as never });
+  assert.equal(lists.holdsTasks(rule("Open tasks", { kind: "group", match: "all", items: [{ kind: "profile", profile: "task" }, { kind: "state", value: "open" }] })), true);
+  assert.equal(lists.holdsTasks(rule("Recent days", { kind: "group", match: "all", items: [{ kind: "profile", profile: "journal" }, { kind: "property", key: "date", op: "gt", value: "today-7" }] })), false);
+  assert.equal(lists.holdsTasks(rule("All projects", { kind: "profile", profile: "project" })), false);
+  assert.equal(lists.holdsTasks(rule("Tasks or events", { kind: "group", match: "any", items: [{ kind: "profile", profile: "event" }, { kind: "profile", profile: "task" }] })), true);
+  assert.equal(lists.holdsTasks(rule("Tagged", { kind: "tag", tag: "school" })), true, "a rule that says nothing of kind may take in a task");
+  const empty = lists.createList({ name: "By hand" });
+  assert.equal(lists.holdsTasks(empty), true, "made by hand and empty: filled from Tasks");
+  const people = lists.createList({ name: "My people" });
+  const p = entities.createEntity({ role: "person", properties: { title: "Ann" } });
+  lists.addMember(people.id, p.id);
+  assert.equal(lists.holdsTasks(lists.getList(people.id)), false);
+  lists.addMember(people.id, tasks.createTask({ title: "Call Ann" }).id);
+  assert.equal(lists.holdsTasks(lists.getList(people.id)), true, "a task in it brings it back");
+});
