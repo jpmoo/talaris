@@ -104,9 +104,13 @@ def _hyprlock() -> int | None:
     return None
 
 
+#: Color codes, and carriage returns: bluetoothctl 5.85 colors its lines even when they are read by a program.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m|\r")
+
+
 def _run(*cmd: str, timeout: float = 2.0) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+        return _ANSI.sub("", subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout)
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -532,7 +536,6 @@ def bluetooth_state(scan_seconds: int = 0) -> dict:
     return {"present": True, "on": True, "visible": visible, "alias": alias, "paired": paired, "nearby": nearby}
 
 
-_ANSI = re.compile(r"\x1b\[[0-9;]*m|\r")
 _DEVICE_LINE = re.compile(r"Device ((?:[0-9A-F]{2}:){5}[0-9A-F]{2})\s*(.*)$", re.I)
 
 
