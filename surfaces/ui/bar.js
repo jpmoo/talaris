@@ -39,7 +39,7 @@ function onState(s) {
   const folded = !!(state.look || {}).trayFold;
   state = s;
   // A button whose popup is out shows it, as a pressed button would.
-  const out = { network: "net", bluetooth: "bt", volume: "vol", power: "power", battery: "bat", projects: "where", notifications: "bell", clipboard: "clipboard", weather: "weather", display: "display" };
+  const out = { network: "net", bluetooth: "bt", volume: "vol", brightness: "bright", power: "power", battery: "bat", projects: "where", notifications: "bell", clipboard: "clipboard", weather: "weather", display: "display" };
   for (const [kind, id] of Object.entries(out)) $(id).classList.toggle("on", s.popup === kind);
   $("clock").classList.toggle("on", !!s.calendarOpen);
   $("ask").classList.toggle("on", !!s.launcherOpen);
@@ -184,7 +184,7 @@ function onMachine(m) {
   if (br.present) {
     drawn($("bright-ic"), Icons.brightness(br.level));
     $("bright-n").textContent = `${br.level}%`;
-    $("bright").title = `Brightness ${br.level}% — scroll to change`;
+    $("bright").title = `Brightness ${br.level}% — tap or scroll to change`;
   }
 
   const bat = m.battery || {};
@@ -241,6 +241,7 @@ $("vol").addEventListener("wheel", (e) => {
   e.preventDefault();
   bridge.volume(e.deltaY < 0 ? "+5" : "-5");
 }, { passive: false });
+$("bright").addEventListener("click", () => bridge && bridge.popupAt("brightness", under("bright")));
 $("bright").addEventListener("wheel", (e) => {
   if (!bridge) return;
   e.preventDefault();

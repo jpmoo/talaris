@@ -821,9 +821,13 @@ class Machine(QObject):
         self.refresh()
 
     def brightness(self, change: str) -> None:
-        """`+5` or `-5`: the backlight changed, as its keys change it (osd.py), never to nothing."""
+        """`+5` or `-5`: the backlight changed, as its keys change it (osd.py), never to nothing; or a level like `40`
+        (the popup's slider), at least 1."""
         if re.fullmatch(r"[+-]\d{1,3}", change):
             _run("brightnessctl", "-e4", "-n2", "set", f"{change[1:]}%{change[0]}")
+        elif re.fullmatch(r"\d{1,3}", change):
+            # Without -e: the level is the reading the bar shows (`_brightness`), so the slider stays where it is let go.
+            _run("brightnessctl", "-n2", "set", f"{min(max(int(change), 1), 100)}%")
         self.refresh()
 
     def power(self, verb: str) -> None:

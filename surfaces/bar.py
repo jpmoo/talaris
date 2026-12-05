@@ -64,7 +64,7 @@ BAR = 34
 #: Each popup's surface: the panel, and room round it for its shadow (popup.html .panel's inset).
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
           "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "notifications": (388, 464),
-          "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200),
+          "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200), "brightness": (272, 96),
           "listen": (332, 420)}
 
 #: A popup nobody touches puts itself away — later for the ones where a
@@ -338,9 +338,11 @@ class BarBridge(Bridge):
 
     @Slot(str)
     def brightness(self, change: str) -> None:
-        """Scrolled on the bar's brightness: changed, and the level shown as its keys show it."""
+        """Scrolled on the bar's brightness: changed, and the level shown as its keys show it. A level (its popup's
+        slider) is changed only: the slider shows it."""
         self.owner.desktop.machine.brightness(change)
-        self.owner.desktop.osd.show("brightness")
+        if change[:1] in "+-":
+            self.owner.desktop.osd.show("brightness")
 
     @Slot(result=str)
     def system(self) -> str:
@@ -597,7 +599,7 @@ class Popup(QObject):
 
     #: Popups sized by what is in them, so no text size or typeface cuts them
     #: off or leaves them half empty; the lists scroll, and keep their size.
-    FITTED = ("power", "volume", "tray", "trayicons", "battery", "projects", "display")
+    FITTED = ("power", "volume", "brightness", "tray", "trayicons", "battery", "projects", "display")
 
     def fit(self, height: int) -> None:
         if self.kind not in self.FITTED or height <= 0:

@@ -49,7 +49,7 @@ const TRAY_ROW = 8;
 const refit = () => document.fonts.ready.then(() => requestAnimationFrame(fit));
 if (window.ResizeObserver) {
   const watch = new ResizeObserver(() => refit());
-  for (const id of ["power", "volume"]) { const el = document.getElementById(id); if (el) for (const child of el.children) watch.observe(child); }
+  for (const id of ["power", "volume", "brightness"]) { const el = document.getElementById(id); if (el) for (const child of el.children) watch.observe(child); }
 }
 
 // The current project at a glance (Super+Shift+G): everything in it, as a list or a graph.
@@ -274,6 +274,12 @@ function onState(s) {
 }
 
 function onMachine(m) {
+  const b = m.brightness || {};
+  if (b.present) {
+    if (!dragging) $("br-level").value = b.level;
+    $("br-level").style.setProperty("--fill", `${$("br-level").value}%`);
+    $("br-n").textContent = `${b.level}%`;
+  }
   const v = m.volume || {};
   if (!v.present) return;
   // Not while the slider is in the hand: a reading from before the drag would
@@ -340,6 +346,13 @@ $("level").addEventListener("input", () => {
   if (bridge) bridge.volume(String($("level").value));
 });
 $("mute").addEventListener("click", () => bridge && bridge.volume("mute"));
+// The screen's brightness, by touch as the bar's button is by scrolling.
+$("br-level").addEventListener("pointerdown", () => { dragging = true; });
+$("br-level").addEventListener("input", () => {
+  $("br-level").style.setProperty("--fill", `${$("br-level").value}%`);
+  $("br-n").textContent = `${$("br-level").value}%`;
+  if (bridge) bridge.brightness(String($("br-level").value));
+});
 
 // The ways back that live in the page: Escape, the pointer going elsewhere,
 // and telling the process about input so its idle counts from the last of it.
