@@ -143,14 +143,17 @@ export function askAndWait(text, ms = 25_000) {
   if (!said) return Promise.resolve({ ok: false, error: "Nothing was asked" });
   return new Promise((resolve) => {
     const sentences = [];
-    let whole = "", started = false, finished = false;
+    let whole = "", started = false, finished = false, proposed = false;
     const finish = (extra = {}) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
       stop();
       const answer = (sentences.join(" ") || whole.replace(/[*_`#>]/g, "")).replace(/\s+/g, " ").trim();
-      resolve(answer ? { ok: true, answer, ...extra } : { ok: false, error: "Morgan is still working on that. Look in Talaris for the answer.", ...extra });
+      // `asks`: Morgan waits on an answer — a change put forward for a yes, or a question — so a Shortcut listens
+      // once more and sends what it hears ("yes" carries the change out), rather than ending on a question.
+      const asks = proposed || /\?["”’)]*$/.test(answer);
+      resolve(answer ? { ok: true, answer, asks, ...extra } : { ok: false, asks: proposed, error: "Morgan is still working on that. Look in Talaris for the answer.", ...extra });
     };
     const stop = hear((line) => {
       let e;
@@ -158,6 +161,8 @@ export function askAndWait(text, ms = 25_000) {
       if (e.type === "user") started = true;
       if (!started) return;
       if (e.type === "sentence" && e.text) sentences.push(e.text);
+      // Put forward for a yes (heymorgan's `confirm` with its args), or settled (`done`).
+      if (e.type === "confirm") proposed = e.done === undefined;
       if (e.type === "assistant") { whole = String(e.text ?? ""); finish(); }
       if (e.type === "state" && e.state === "idle" && (sentences.length || whole)) finish();
       if (e.type === "state" && e.state === "absent") finish();
