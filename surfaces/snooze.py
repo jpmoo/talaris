@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (c) 2026 Jeff Moore
 """
-Notifications snoozed: none shown on the screen, urgent ones too; each still kept and listed under the bell.
+Notifications snoozed: none shown on the screen, urgent ones too; each still kept and listed under the bell. Listening's
+own notices show through it (notifications.py, `through`).
 
 **By you**, from the bell's list or its right-click menu, until you turn it off. **By itself**, each way as Settings,
 Notifications says: while a second display is in (`display`), beside this screen or a copy of it, and while the screen

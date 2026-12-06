@@ -425,7 +425,7 @@ list or its right-click menu, until turned off. By itself while a second display
 is in, extended or mirrored, and while the screen is shared or recorded through
 the portal (Zoom, a browser, OBS; sharing.py) — each a switch in Settings,
 Notifications, on at first: what is shown to a room is not your texts. Turned off
-then, it stays off for that display or that sharing; the next snoozes again. What came meanwhile is not popped up afterward.
+then, it stays off for that display or that sharing; the next snoozes again. What came meanwhile is not popped up afterward. Listening's own notices are not news but controls, and show through a snooze (2026-12-06): Zoom meeting started (Listen), ended (Stop listening), Listening, cut off, stopped.
 
 ### The small ones
 

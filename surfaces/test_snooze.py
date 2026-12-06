@@ -98,4 +98,24 @@ say("changed:\n\tid: 50\n \tproperties:\n*\t\tnode.name = \"v4l2_input.camera\"\
 check("until it goes", m.ids, {"203"})
 say("removed:\n\tid: 203")
 check("gone", m.ids, set())
+
+# Shown through a snooze: listening's start, stop and offers (listen.py, `through=True`) are controls, not news. The
+# snooze for a shared screen had hidden "Zoom meeting started — Listen?" in the meetings it was for.
+from types import SimpleNamespace  # noqa: E402
+import notifications  # noqa: E402
+
+shown = []
+with tempfile.TemporaryDirectory() as d:
+    notifications.KEPT = os.path.join(d, "kept.json")
+    fake = SimpleNamespace(items=[], toasts=SimpleNamespace(show=lambda n: shown.append(n["summary"])),
+                           changed=SimpleNamespace(emit=lambda: None), desktop=SimpleNamespace(config={}),
+                           settings=lambda: {**notifications.DEFAULTS, "seen": ["talaris"]}, app_key=lambda n: "talaris",
+                           snooze=Snooze(BOTH, os.path.join(d, "s.json")))
+    fake._keep = lambda: notifications.Notifications._keep(fake)
+    fake.snooze.toggle()
+    came = notifications.Notifications._came
+    came(fake, {"id": -1, "summary": "news"})
+    came(fake, {"id": -2, "summary": "Zoom meeting started"}, through=True)
+    check("snoozed: news kept, not shown; listening shown", (shown, [n["summary"] for n in fake.items]),
+          (["Zoom meeting started"], ["Zoom meeting started", "news"]))
 sys.exit(1 if failed else 0)

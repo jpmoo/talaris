@@ -221,7 +221,7 @@ class ZoomWatch(QObject):
             if not self.listener.up:
                 self.offered = self.desktop.notifications.own(
                     "Zoom meeting started", "Listen to it? A summary, decisions and todos for your review; nothing recorded.",
-                    [("listen", "Listen")], self._answer, prominent=True)
+                    [("listen", "Listen")], self._answer, prominent=True, through=True)
             log("listen: a Zoom meeting began")
         elif now and self.listener.up and not self.with_it:
             # Listening started some other way during the meeting: it is this meeting's too.
@@ -238,7 +238,7 @@ class ZoomWatch(QObject):
             if self.listener.up and self.with_it:
                 self.desktop.notifications.own("Zoom meeting ended", "Still listening.", [("stop", "Stop listening")],
                                                lambda key: self.listener.stop() if key == "stop" and self.listener.up else None,
-                                               prominent=True)
+                                               prominent=True, through=True)
             self.with_it = False
 
     def _answer(self, key: str) -> None:
@@ -325,7 +325,8 @@ class Listener(QObject):
         threading.Thread(target=self._begin, daemon=True).start()
         if not again:
             self.desktop.notifications.own("Listening", "Until you stop it. Nothing is recorded; the draft waits for your review.",
-                                           [("page", "Take notes")], lambda key: self.desktop.meeting.open() if key == "page" else None)
+                                           [("page", "Take notes")], lambda key: self.desktop.meeting.open() if key == "page" else None,
+                                           through=True)
         self.changed.emit()
 
     def _listen(self) -> None:
@@ -412,7 +413,7 @@ class Listener(QObject):
                 threading.Thread(target=self._finish, args=(True,), daemon=True).start()
         at = time.strftime("%-I:%M %p", time.localtime(left["from"] / 1000))
         self.desktop.notifications.own("Listening was cut off", f"Talaris restarted during the meeting begun at {at}. What was heard until then ({minutes} min of talk) is kept.",
-                                       [("on", "Go on listening"), ("draft", "Make the draft")], answer, prominent=True)
+                                       [("on", "Go on listening"), ("draft", "Make the draft")], answer, prominent=True, through=True)
 
     def stop(self) -> None:
         if not self.up:
@@ -593,7 +594,7 @@ class Listener(QObject):
         got = json.loads(text)
         if got.get("error"):
             log(f"listen: {got['error']}")
-            self.desktop.notifications.own("Listening stopped", str(got["error"]), [], None)
+            self.desktop.notifications.own("Listening stopped", str(got["error"]), [], None, through=True)
             return
         log("listen: stopped, draft made")
         self.desktop.listen_panel.count()
