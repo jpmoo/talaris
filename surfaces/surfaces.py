@@ -79,6 +79,7 @@ import clipboard
 from clipboard import Clipboard
 from bluebubbles import Codes
 from location import Location
+from updates import Updates
 import docs
 import thumbs
 from osd import Osd
@@ -363,6 +364,8 @@ class Desktop(QObject):
         self.notifications.changed.connect(self.bar.changed)
         self.notifications.changed.connect(self.bar.notifications_changed)
         self.notifications.snoozing.connect(self.bar.snoozing_changed)
+        # Updates (updates.py): Talaris and Morgan kept up to date, here and on the machines Settings names.
+        self.updates = Updates(self)
         # Clipboard history, as Notchnik keeps it: watched here, sealed in the core, listed from the bar (Super+V).
         self.clipboard = Clipboard(self)
         self.clipboard.changed.connect(self.bar.clips_changed)

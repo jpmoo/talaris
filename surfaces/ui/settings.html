@@ -315,6 +315,7 @@ footer #msg.err, .note.err { color: var(--danger); }
     <button data-page="morgan">Morgan</button>
     <button data-page="plugins">Plugins</button>
     <span class="group">Talaris</span>
+    <button data-page="updates-page">Updates</button>
     <button data-page="about">About</button>
   </nav>
   <main>
@@ -644,6 +645,14 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div class="mg-down" id="mg-down" hidden><span id="mg-down-why"></span><button class="t-btn" id="mg-again">Try again</button></div>
       <div class="mg-tabs"><span class="seg" id="mg-tabs"></span></div>
       <div id="morgan-body"></div>
+    </section>
+    <section id="updates-page">
+      <h2>Updates</h2>
+      <div class="row"><span class="name">Check for updates<small>Every few hours; offered once</small></span><span class="what"><button class="switch" id="up-auto"></button></span></div>
+      <div class="row"><span class="name">Other machines<small>Their ssh names, by commas</small></span><span class="what"><input id="up-machines" placeholder="home-server, home-ai"></span></div>
+      <div class="row"><span class="name">Checked<small id="up-when"></small></span><span class="what"><button class="t-btn" id="up-check">Check now</button><button class="t-btn primary" id="up-all" hidden>Update all</button></span></div>
+      <div class="row" id="up-held" hidden><span class="name">Talaris restart waiting<small id="up-held-why"></small></span><span class="what"><button class="t-btn primary" id="up-restart">Restart now</button></span></div>
+      <div id="up-list"></div>
     </section>
     <section id="about">
       <div class="about">

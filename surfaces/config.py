@@ -63,6 +63,9 @@ DEFAULTS = {
     # second display, and sharing the screen, snooze them all (snooze.py).
     "notifications": {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line",
                       "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True, "snoozeOnShare": True},
+    # Updates (updates.py, bin/talaris-update): checked for by themselves, and the other machines kept up to date
+    # from this one, by their ssh names (the servers, from the laptop). Not synced: each machine's own.
+    "updates": {"auto": True, "machines": []},
     # Clipboard history (clipboard.py): watched at all, and how many clips are
     # kept besides the pinned ones (10 to 500; Notchnik's 50).
     "clipboard": {"enabled": True, "keep": 50},

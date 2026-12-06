@@ -202,6 +202,10 @@ def _checked(c: dict) -> str:
         return "Notifications stay 2 to 60 seconds, and are 20% to 100% solid"
     if not isinstance(n.get("snoozeOnDisplay", True), bool) or not isinstance(n.get("snoozeOnShare", True), bool):
         return "A second display, and sharing, snooze notifications or don't"
+    u = c.get("updates", {})
+    if not isinstance(u.get("auto", True), bool) or not isinstance(u.get("machines", []), list) \
+            or not all(isinstance(h, str) and h and not h.startswith("-") and " " not in h for h in u.get("machines", [])):
+        return "Updates are checked for or not, and machines are their ssh names"
     a = c.get("activity", {})
     if not isinstance(a.get("enabled", False), bool) or a.get("grain", "actions") not in ("actions", "focus", "titles") \
             or int(a.get("keep", 90)) not in (30, 90, 365) or a.get("suggest", "morgan") not in ("morgan", "notify", "asked") \
@@ -416,6 +420,24 @@ class SettingsBridge(Bridge):
         subprocess.Popen(["notify-send", "--app-name=Talaris", "--icon=preferences-system-notifications",
                           "A test notification", "This is how they look now. It goes when its bar runs out."],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    # ---- Updates (updates.py): read by the page while it is open, as often as it likes — no machine is asked by reading
+    @Slot(result=str)
+    def updatesState(self) -> str:  # noqa: N802 — called from the page by this name
+        return json.dumps(self.owner.desktop.updates.state())
+
+    @Slot()
+    def updatesCheck(self) -> None:  # noqa: N802 — called from the page by this name
+        self.owner.desktop.updates.check()
+
+    @Slot(str)
+    def updatesApply(self, host: str) -> None:  # noqa: N802 — called from the page by this name
+        """Every machine with something to update ("*"), or the one named ("" this one)."""
+        self.owner.desktop.updates.update(None if host == "*" else host)
+
+    @Slot()
+    def updatesRestart(self) -> None:  # noqa: N802 — called from the page by this name
+        self.owner.desktop.updates.restart_held()
 
     @Slot(str)
     def morganAccount(self, verb: str) -> None:  # noqa: N802 — called from the page by this name

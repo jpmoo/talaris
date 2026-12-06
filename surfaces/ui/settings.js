@@ -2439,8 +2439,55 @@ function show(page) {
   if (page === "plugins") loadPlugins();
   if (page === "types") loadTypes();
   if (page === "look") bridge.wallpaper(wallScope || "", (text) => drawWallpaper(JSON.parse(text)));
+  if (page === "updates-page") loadUpdates();
   if (page === "keys") bridge.keys((text) => $("keylist").replaceChildren(...JSON.parse(text).map((k) => el("tr", {}, el("td", {}, k.keys), el("td", {}, k.does)))));
 }
+
+// ---- Updates (updates.py, bin/talaris-update): this machine and the others named, read while the page is open.
+const UP_NAMES = { talaris: "Talaris", heymorgan: "Morgan" };
+let upTimer = 0;
+function loadUpdates() {
+  clearTimeout(upTimer);
+  if (!$("updates-page").classList.contains("on")) return;
+  bridge.updatesState((text) => drawUpdates(JSON.parse(text)));
+  upTimer = setTimeout(loadUpdates, 1500);
+}
+function drawUpdates(st) {
+  const busy = st.checking || st.updating;
+  $("up-auto").classList.toggle("on", st.settings.auto !== false);
+  if (document.activeElement !== $("up-machines")) $("up-machines").value = (st.settings.machines || []).join(", ");
+  $("up-when").textContent = st.checking ? "Checking…" : st.updating ? `Updating ${st.updating}…` : st.at ? ago(new Date(st.at).toISOString()) : "Not yet";
+  $("up-check").disabled = $("up-all").disabled = Boolean(busy);
+  const ready = (m) => (m.repos || []).some((r) => r.can);
+  $("up-all").hidden = st.machines.filter(ready).length < 2;
+  $("up-held").hidden = !st.held.length;
+  $("up-held-why").textContent = st.held.map((u) => u.replace(/^talaris-/, "")).join(", ");
+  const done = new Map((st.results || []).map((m) => [m.host, m]));
+  $("up-list").replaceChildren(...st.machines.flatMap((m) => {
+    const head = el("h3", {}, m.host || "This machine");
+    if (m.error) return [head, el("p", { class: "note bad" }, m.error)];
+    const rows = (m.repos || []).map((r) => {
+      const where = r.error ? r.error : r.behind ? `${r.behind} new${r.why ? ` · not updated: ${r.why}` : ""}`
+        : r.ahead ? "Ahead of GitHub" : "Up to date";
+      const what = r.new && r.new.length ? r.new.slice(0, 3).map((c) => c.subject).join(" · ") : "";
+      const restarts = r.can && r.plan.restart.length ? `Restarts ${r.plan.restart.map((x) => x.unit).join(", ")}` : "";
+      return el("div", { class: "row" },
+        el("span", { class: "name" }, UP_NAMES[r.name] || r.name, el("small", {}, [r.head, what, restarts].filter(Boolean).join(" · "))),
+        el("span", { class: "what" }, where));
+    });
+    const needs = ((done.get(m.host) || {}).repos || []).flatMap((r) => [
+      ...(r.steps || []).filter((x) => !x.ok).map((x) => `${UP_NAMES[r.name] || r.name}: ${x.do} failed${x.said ? ` (${x.said.split("\n").pop()})` : ""}`),
+      ...(r.needs || []).map((n) => `${UP_NAMES[r.name] || r.name}: run ${n}`)]);
+    return [head, ...rows, ...needs.map((n) => el("p", { class: "note bad" }, n)),
+      ...(ready(m) ? [el("div", { class: "row" }, el("span", { class: "name" }), el("span", { class: "what" },
+        el("button", { class: "t-btn primary", ...(busy ? { disabled: "" } : {}), onclick: () => { bridge.updatesApply(m.host); setTimeout(loadUpdates, 300); } }, "Update")))] : [])];
+  }));
+}
+$("up-auto").addEventListener("click", () => save({ updates: { auto: !$("up-auto").classList.contains("on") } }));
+$("up-machines").addEventListener("change", () => save({ updates: { machines: $("up-machines").value.split(/[\s,]+/).filter(Boolean) } }));
+$("up-check").addEventListener("click", () => { bridge.updatesCheck(); setTimeout(loadUpdates, 300); });
+$("up-all").addEventListener("click", () => { bridge.updatesApply("*"); setTimeout(loadUpdates, 300); });
+$("up-restart").addEventListener("click", () => bridge.updatesRestart());
 
 for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => show(b.dataset.page));
 $("done").addEventListener("click", () => bridge && bridge.file());

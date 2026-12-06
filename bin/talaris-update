@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+"""
+Talaris and Morgan kept up to date on a machine (docs/UPDATES.md): what GitHub has that this machine has not, and,
+when asked, pulling it, installing and building what needs it, and restarting only what runs the changed code.
+
+    talaris-update status            what each copy here is behind by, and what updating it would do (JSON)
+    talaris-update apply [--hold U]  update every copy that can be; U (a unit, or several by commas) not restarted
+    talaris-update sudoers           the sudoers line that lets apply restart this machine's system services
+
+Standard library only, and one file: a desktop runs it on the servers it keeps up to date by sending it over ssh
+(`ssh host python3 - status < talaris-update`), so nothing need be installed there first.
+
+- **Copies** are found where they are kept: ~/Documents/Scripts/talaris, ~/Documents/Scripts/heymorgan, ~/heymorgan.
+- **What runs them** is found, not listed: every running service, the user's and the system's, whose command line
+  names a file inside a copy. A service is restarted only when code it runs changed (talaris: by area, below;
+  heymorgan: any code at all).
+- **Never** a merge, a rebase or a stash: a copy with changes of its own, or commits GitHub lacks (the machine it is
+  written on), is left as it is, and said so.
+- **System services** are restarted with `sudo -n`, which works only where the sudoers line allows it; otherwise
+  what to run by hand is said.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pwd
+import re
+import socket
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+PLACES = [os.path.join(HOME, "Documents/Scripts/talaris"), os.path.join(HOME, "Documents/Scripts/heymorgan"),
+          os.path.join(HOME, "heymorgan")]
+SYSTEMCTL = "/usr/bin/systemctl"
+
+#: Never code: what changed here restarts nothing and builds nothing.
+NOT_CODE = re.compile(r"(^|/)(docs|tests?|pi)/|\.md$|(^|/)LICENSE|(^|/)test_[^/]*\.py$|\.test\.m?[jt]s$")
+#: Talaris by area: a service running a file under the key is restarted when anything under its paths changed.
+TALARIS_AREAS = {
+    "packages/core/": ("packages/core/", "packages/model/"),
+    "packages/web/": ("packages/web/",),
+    "surfaces/": ("surfaces/", "packages/canvas/", "packages/editor/"),
+}
+#: A change to these is a change to everything: dependencies.
+EVERYTHING = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package-lock.json")
+
+
+def run(args: list[str], cwd: str | None = None, timeout: int = 120) -> tuple[int, str]:
+    try:
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        return p.returncode, (p.stdout + p.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+def git(path: str, *args: str, timeout: int = 60) -> str:
+    code, out = run(["git", "-C", path, *args], timeout=timeout)
+    if code:
+        raise RuntimeError(out.splitlines()[-1] if out else f"git {args[0]} failed")
+    return out
+
+
+def kind(path: str) -> str:
+    """"talaris" or "heymorgan", from where GitHub has it."""
+    try:
+        url = git(path, "remote", "get-url", "origin")
+    except RuntimeError:
+        return ""
+    name = url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1]
+    return name if name in ("talaris", "heymorgan") else ""
+
+
+def services() -> list[dict]:
+    """Running services, the user's and the system's: [{unit, scope, files}] — the files named on their command lines."""
+    if not os.environ.get("XDG_RUNTIME_DIR"):
+        # Over ssh without a session's environment, the user's manager is still reachable (lingering): say where.
+        os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+    found = []
+    for scope, base in (("user", [SYSTEMCTL, "--user"]), ("system", [SYSTEMCTL])):
+        code, out = run([*base, "list-units", "--type=service", "--state=running", "--no-legend", "--plain"])
+        units = [line.split()[0] for line in out.splitlines() if line.strip()] if not code else []
+        if not units:
+            continue
+        code, out = run([*base, "show", "-p", "Id", "-p", "ExecStart", *units])
+        for block in out.split("\n\n"):
+            fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+            files = re.findall(r"(/\S+)", " ".join(re.findall(r"argv\[\]=([^;]*)", fields.get("ExecStart", ""))))
+            if fields.get("Id"):
+                found.append({"unit": fields["Id"].removesuffix(".service"), "scope": scope, "files": files})
+    return found
+
+
+def runs(path: str, name: str, svc: dict) -> str | None:
+    """The area of `path` that `svc` runs (talaris), "" for the whole copy (heymorgan), None if it runs none of it."""
+    inside = [f[len(path) + 1:] for f in svc["files"] if f.startswith(path + "/")]
+    if not inside:
+        return None
+    if name == "talaris":
+        return next((area for f in inside for area in TALARIS_AREAS if f.startswith(area)), None)
+    return ""
+
+
+def plan(path: str, name: str, changed: list[str], svcs: list[dict]) -> dict:
+    """What updating over these changed files means: {install, build, restart: [{unit, scope}]}."""
+    code = [f for f in changed if not NOT_CODE.search(f)]
+    everything = any(f in EVERYTHING for f in code)
+    restart = []
+    for svc in svcs:
+        area = runs(path, name, svc)
+        if area is None:
+            continue
+        hit = everything or (bool(code) if area == "" else any(f.startswith(p) for p in TALARIS_AREAS[area] for f in code))
+        if hit:
+            restart.append({"unit": svc["unit"], "scope": svc["scope"]})
+    return {"install": any(f in EVERYTHING for f in changed),
+            # The web side runs from its sources; the other packages are built (the canvas and the editor into surfaces/ui).
+            "build": name == "talaris" and (everything or any(f.startswith("packages/") and not f.startswith("packages/web/") for f in code)),
+            "restart": restart}
+
+
+def look(path: str, svcs: list[dict], fetch: bool = True) -> dict:
+    name = kind(path)
+    got: dict = {"name": name, "path": path}
+    try:
+        if fetch:
+            git(path, "fetch", "-q", "origin", timeout=90)
+        branch = git(path, "branch", "--show-current")
+        upstream = git(path, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}")
+        behind, ahead = (int(x) for x in git(path, "rev-list", "--left-right", "--count", f"{upstream}...HEAD").split())
+        dirty = bool(git(path, "status", "--porcelain", "--untracked-files=no"))
+        head = git(path, "rev-parse", "--short", "HEAD")
+        new = [dict(zip(("hash", "subject"), line.split(" ", 1))) for line in
+               git(path, "log", "--format=%h %s", f"HEAD..{upstream}").splitlines()[:12]]
+        changed = git(path, "diff", "--name-only", f"HEAD...{upstream}").splitlines() if behind else []
+        got.update({"branch": branch, "head": head, "behind": behind, "ahead": ahead, "dirty": dirty, "new": new,
+                    "plan": plan(path, name, changed, svcs)})
+        # Only a plain fast-forward is done.
+        got["can"] = bool(behind) and not ahead and not dirty
+        if behind and (ahead or dirty):
+            got["why"] = "has changes of its own" if dirty else "has commits GitHub has not"
+    except RuntimeError as e:
+        got["error"] = str(e)
+    return got
+
+
+def copies() -> list[str]:
+    seen = set()
+    out = []
+    for p in PLACES:
+        real = os.path.realpath(p)
+        if os.path.isdir(os.path.join(p, ".git")) and real not in seen and kind(p):
+            seen.add(real)
+            out.append(p)
+    return out
+
+
+def status() -> dict:
+    svcs = services()
+    return {"host": socket.gethostname(), "user": pwd.getpwuid(os.getuid()).pw_name, "repos": [look(p, svcs) for p in copies()]}
+
+
+def shell(command: str, cwd: str, timeout: int = 900) -> tuple[int, str]:
+    """Through a login shell, for pnpm and npm where they are kept (~/.local/bin and the like)."""
+    return run(["bash", "-lc", command], cwd=cwd, timeout=timeout)
+
+
+def restart(unit: str, scope: str) -> tuple[bool, str]:
+    if scope == "user":
+        code, out = run([SYSTEMCTL, "--user", "restart", unit], timeout=90)
+        return not code, out
+    code, out = run(["sudo", "-n", SYSTEMCTL, "restart", unit], timeout=90)
+    return not code, out
+
+
+def apply(holds: set[str]) -> dict:
+    svcs = services()
+    done = []
+    for path in copies():
+        got = look(path, svcs)
+        steps: list[dict] = []
+        entry = {"name": got["name"], "path": path, "from": got.get("head"), "steps": steps, "held": [], "needs": []}
+        done.append(entry)
+        if got.get("error") or not got.get("can"):
+            entry["skipped"] = got.get("error") or got.get("why") or "up to date"
+            continue
+
+        def step(what: str, ok: bool, said: str = "") -> bool:
+            steps.append({"do": what, "ok": ok, **({"said": said[-600:]} if said and not ok else {})})
+            return ok
+
+        code, out = run(["git", "-C", path, "pull", "-q", "--ff-only"], timeout=120)
+        if not step("pull", not code, out):
+            continue
+        # A power cut just after a pull left the changed files empty on the deck: written through to the disk now.
+        run(["sync"])
+        entry["to"] = git(path, "rev-parse", "--short", "HEAD")
+        p = got["plan"]
+        if p["install"]:
+            code, out = shell("pnpm install --frozen-lockfile" if got["name"] == "talaris" else "npm install --no-audit --no-fund", path)
+            if not step("install", not code, out):
+                continue
+        if p["build"]:
+            code, out = shell("pnpm -r build", path)
+            if not step("build", not code, out):
+                continue
+        for r in p["restart"]:
+            if r["unit"] in holds:
+                entry["held"].append(r["unit"])
+                continue
+            ok, out = restart(r["unit"], r["scope"])
+            step(f"restart {r['unit']}", ok, out)
+            if not ok and r["scope"] == "system":
+                entry["needs"].append(f"sudo systemctl restart {r['unit']}")
+    return {"host": socket.gethostname(), "repos": done}
+
+
+def sudoers() -> str:
+    user = pwd.getpwuid(os.getuid()).pw_name
+    units = sorted({s["unit"] for s in services() if s["scope"] == "system"
+                    and any(runs(p, kind(p), s) is not None for p in copies())})
+    if not units:
+        return ""
+    return f"{user} ALL=(root) NOPASSWD: " + ", ".join(f"{SYSTEMCTL} restart {u}" for u in units)
+
+
+def main(argv: list[str]) -> int:
+    verb = argv[0] if argv else "status"
+    if verb == "status":
+        print(json.dumps(status()))
+    elif verb == "apply":
+        holds = set()
+        if "--hold" in argv:
+            holds = {u for u in argv[argv.index("--hold") + 1].split(",") if u}
+        print(json.dumps(apply(holds)))
+    elif verb == "sudoers":
+        print(sudoers())
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
