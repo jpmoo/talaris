@@ -51,4 +51,7 @@ check("Morgan's code restarts all it runs", units(M, "heymorgan", ["sort.mjs"]),
 check("Morgan's docs, tests and Pi restart nothing", units(M, "heymorgan", ["docs/protocol.md", "tests/sayable.mjs", "pi/lights.py"]), ([], False, False))
 check("Morgan's packages are installed", units(M, "heymorgan", ["package-lock.json"]), (["heymorgan", "heymorgan-speech"], True, False))
 check("another copy's services are not this one's", units("/home/u/Documents/Scripts/heymorgan", "heymorgan", ["daemon.mjs"]), ([], False, False))
+check("a package.json's scripts alone are not what is installed",
+      tu.depends('{"scripts": {"test": "a"}, "dependencies": {"x": "1"}}') == tu.depends('{"scripts": {"test": "b"}, "dependencies": {"x": "1"}}'), True)
+check("its dependencies are", tu.depends('{"dependencies": {"x": "1"}}') == tu.depends('{"dependencies": {"x": "2"}}'), False)
 sys.exit(1 if failed else 0)

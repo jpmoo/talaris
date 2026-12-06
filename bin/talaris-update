@@ -123,6 +123,26 @@ def plan(path: str, name: str, changed: list[str], svcs: list[dict]) -> dict:
             "restart": restart}
 
 
+#: What in a package.json says what is installed.
+DEPENDS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "pnpm", "workspaces", "overrides")
+
+
+def depends(text: str) -> dict:
+    try:
+        whole = json.loads(text)
+    except ValueError:
+        return {"unreadable": text}
+    return {k: whole.get(k) for k in DEPENDS} if isinstance(whole, dict) else {"unreadable": text}
+
+
+def needs(path: str, file: str, upstream: str) -> bool:
+    """Whether a package.json's change is to what is installed."""
+    def at(rev: str) -> str:
+        code, out = run(["git", "-C", path, "show", f"{rev}:{file}"])
+        return out if not code else ""
+    return depends(at("HEAD")) != depends(at(upstream))
+
+
 def look(path: str, svcs: list[dict], fetch: bool = True) -> dict:
     name = kind(path)
     got: dict = {"name": name, "path": path}
@@ -137,6 +157,9 @@ def look(path: str, svcs: list[dict], fetch: bool = True) -> dict:
         new = [dict(zip(("hash", "subject"), line.split(" ", 1))) for line in
                git(path, "log", "--format=%h %s", f"HEAD..{upstream}").splitlines()[:12]]
         changed = git(path, "diff", "--name-only", f"HEAD...{upstream}").splitlines() if behind else []
+        # A package.json whose scripts alone changed is not a change of what is installed (a test added to `pnpm test`
+        # reinstalled, rebuilt and restarted everything on home-server).
+        changed = [f for f in changed if not f.endswith("package.json") or needs(path, f, upstream)]
         got.update({"branch": branch, "head": head, "behind": behind, "ahead": ahead, "dirty": dirty, "new": new,
                     "plan": plan(path, name, changed, svcs)})
         # Only a plain fast-forward is done.
