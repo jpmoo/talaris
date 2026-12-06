@@ -970,8 +970,20 @@ async function mgModels() {
       el("button", { class: "chip" + (!vision ? " on" : ""), onclick: () => vision ? setConfig({ visionModel: "" }) : null }, "Same as the chat model"),
       ...(r.vision || []).map((x) => el("button", { class: "chip" + (x.name === vision ? " on" : ""), onclick: () => x.name !== vision ? setConfig({ visionModel: x.name }) : null },
         x.name, el("small", {}, `${x.gb} GB`))));
+    // How hard replies think (Morgan 1.20): the levels the chat model names, shown only where it has any.
+    // A level it lacks is shown as Morgan sends it: On where it has only on and off, else Off.
+    const levels = (chatSees && chatSees.think) || [];
+    const want = (m.ollama || {}).think ?? false;
+    const shown = levels.includes(want) ? want : want !== false && levels.includes(true) ? true : false;
+    const levelName = (v) => v === false ? "Off" : v === true ? "On" : v === "xhigh" ? "X-high" : v[0].toUpperCase() + v.slice(1);
+    const thinking = levels.length ? [
+      el("h3", {}, "Thinking"),
+      el("p", { class: "note", style: "margin:0 0 6px" }, "How hard Morgan thinks before replying. Higher is slower to start."),
+      el("div", { class: "mg-chips" }, segOf(levels.map((v) => [v, levelName(v)]), shown, (v) => setConfig({ "ollama.think": v }))),
+    ] : [];
     models.replaceChildren(
       el("h3", {}, "Chat model"), chips(r.chat || [], chat, "ollama.model", false), ...missing(r.chat || [], chat, false),
+      ...thinking,
       el("h3", {}, "Vision model"), el("p", { class: blind ? "note err" : "note", style: "margin:0 0 6px" },
         blind ? `${chat} can't see. Choose a vision model below.`
           : "What Morgan sees with. Only models that can see are listed."),
