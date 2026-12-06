@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The Siri ask (morgan.mjs, askAndWait) against a stand-in for Morgan's socket: `asks` is true when a change is put
-// forward for a yes or the answer is a question, false for a plain answer.  node --test packages/web/test/*.test.mjs
+// The Siri ask (morgan.mjs, askAndWait) against a stand-in for Morgan's socket: `asks: true` is there when a change is put
+// forward for a yes or the answer is a question, left out for a plain answer.  node --test packages/web/test/*.test.mjs
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
@@ -38,7 +38,7 @@ test("a plain answer does not ask", async () => {
   script = reply("It is 72 and sunny.");
   const r = await askAndWait("weather", 3000);
   assert.equal(r.ok, true);
-  assert.equal(r.asks, false);
+  assert.equal("asks" in r, false);
 });
 
 test("a task put forward for a yes asks", async () => {
@@ -52,7 +52,7 @@ test("a task put forward for a yes asks", async () => {
 test("the yes that settles it does not ask again", async () => {
   script = [{ type: "confirm", name: "talaris__talaris_task_create", done: true }, ...reply("Done, it's in your inbox.")];
   const r = await askAndWait("yes", 3000);
-  assert.equal(r.asks, false);
+  assert.equal("asks" in r, false);
 });
 
 test("an answer ending in a question asks", async () => {

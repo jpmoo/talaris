@@ -152,8 +152,9 @@ export function askAndWait(text, ms = 25_000) {
       const answer = (sentences.join(" ") || whole.replace(/[*_`#>]/g, "")).replace(/\s+/g, " ").trim();
       // `asks`: Morgan waits on an answer — a change put forward for a yes, or a question — so a Shortcut listens
       // once more and sends what it hears ("yes" carries the change out), rather than ending on a question.
-      const asks = proposed || /\?["”’)]*$/.test(answer);
-      resolve(answer ? { ok: true, answer, asks, ...extra } : { ok: false, asks: proposed, error: "Morgan is still working on that. Look in Talaris for the answer.", ...extra });
+      // Only there when true: a Shortcut's If can ask "has any value" of a field, but cannot tell true from false.
+      const asks = proposed || /\?["”’)]*$/.test(answer) ? { asks: true } : {};
+      resolve(answer ? { ok: true, answer, ...asks, ...extra } : { ok: false, ...(proposed ? { asks: true } : {}), error: "Morgan is still working on that. Look in Talaris for the answer.", ...extra });
     };
     const stop = hear((line) => {
       let e;

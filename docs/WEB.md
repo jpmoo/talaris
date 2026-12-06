@@ -372,7 +372,8 @@ answer is what Morgan would say aloud (its `sentence` events), sent back when
 Morgan has written it, or after 25 seconds with `ok: false` and a word to look
 in Talaris.
 
-The answer carries `asks: true` when Morgan is waiting on a reply: a change put
+The answer carries `asks: true`, and only then (a Shortcut's If can test "has
+any value" but not true or false), when Morgan is waiting on a reply: a change put
 forward for a yes ("Shall I add the task …?"), or any answer ending in a
 question. The Shortcut then listens once more and sends what it hears the same
 way; "yes" carries the change out (2026-12-06). Without that step a
