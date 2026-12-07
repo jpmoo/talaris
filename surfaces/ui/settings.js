@@ -2444,8 +2444,60 @@ function show(page) {
   if (page === "types") loadTypes();
   if (page === "look") bridge.wallpaper(wallScope || "", (text) => drawWallpaper(JSON.parse(text)));
   if (page === "updates-page") loadUpdates();
+  if (page === "apps-page") loadSoftware();
   if (page === "keys") bridge.keys((text) => $("keylist").replaceChildren(...JSON.parse(text).map((k) => el("tr", {}, el("td", {}, k.keys), el("td", {}, k.does)))));
 }
+
+// ---- Applications (software.py): what is installed, from where, and Remove — asked of the process, which checks first.
+const SW_KIND = { deb: "Package", snap: "Snap", flatpak: "Flatpak", appimage: "AppImage", own: "Your launcher entry", other: "Installed by hand" };
+let swList = null, swAsk = null; // the list; the one being asked about: {id, plan, busy}
+const swSize = (b) => !b ? "" : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
+function loadSoftware() {
+  swList = null; swAsk = null;
+  $("sw-count").textContent = "Reading…";
+  drawSoftware();
+  bridge.softwareList();
+}
+function drawSoftware() {
+  if (!swList) { $("sw-list").replaceChildren(); return; }
+  const q = $("sw-find").value.trim().toLowerCase();
+  const shown = swList.filter((x) => !q || `${x.title} ${x.name} ${SW_KIND[x.kind]}`.toLowerCase().includes(q));
+  $("sw-count").textContent = `${swList.length} applications`;
+  $("sw-list").replaceChildren(...shown.flatMap((x) => {
+    const kind = x.web ? "Web app" : SW_KIND[x.kind];
+    const what = [kind, x.kind === "deb" || x.kind === "snap" || x.kind === "flatpak" ? x.name : "", swSize(x.size),
+      x.with && x.with.length ? `with ${x.with.slice(0, 2).join(", ")}` : ""].filter(Boolean).join(" · ");
+    const icon = el("img", { class: "sw-icon", alt: "", ...(x.icon ? { src: `talaris-ui://icon/?n=${encodeURIComponent(x.icon)}` } : {}) });
+    icon.addEventListener("error", () => { icon.style.visibility = "hidden"; });
+    const asking = swAsk && swAsk.id === x.id;
+    const row = el("div", { class: "row" },
+      el("span", { class: "name sw-app" }, icon, el("span", {}, x.title, el("small", {}, what))),
+      el("span", { class: "what" }, ...(x.kind === "other" ? [el("small", { class: "note", style: "margin:0" }, "Not removed here")]
+        : [el("button", { class: "t-btn", ...(asking ? { disabled: "" } : {}), onclick: () => {
+          swAsk = { id: x.id, plan: null, busy: false }; drawSoftware(); bridge.softwarePlan(x.id); } }, "Remove")])));
+    return asking ? [row, swAskRow(x)] : [row];
+  }));
+}
+function swAskRow(x) {
+  const p = swAsk.plan;
+  if (swAsk.busy) return el("div", { class: "sw-ask" }, el("p", { class: "note" }, `Removing ${x.title}…${["deb", "snap"].includes(x.kind) || x.kind === "flatpak" && x.scope !== "user" ? " Your password or fingerprint may be asked for." : ""}`));
+  if (!p) return el("div", { class: "sw-ask" }, el("p", { class: "note" }, "Checking what else would go…"));
+  const cancel = el("button", { class: "t-btn", onclick: () => { swAsk = null; drawSoftware(); } }, "Cancel");
+  if (!p.ok) return el("div", { class: "sw-ask" }, el("p", { class: "note bad" }, p.refused), el("div", { class: "acts" }, cancel));
+  const lines = [];
+  if (x.kind === "own") lines.push(x.web ? "Removes the web app from the launcher." : "Removes its launcher entry. A program it starts, if any, stays.");
+  if (x.kind === "appimage") lines.push("Deletes the AppImage and its launcher entry.");
+  if (x.with && x.with.length) lines.push(`${x.with.join(", ")} ${x.with.length === 1 ? "goes" : "go"} with it.`);
+  if (p.also && p.also.length) lines.push(`Also removes: ${p.also.join(", ")}.`);
+  const purge = el("button", { class: "switch" });
+  purge.addEventListener("click", () => purge.classList.toggle("on"));
+  return el("div", { class: "sw-ask" },
+    ...lines.map((l) => el("p", { class: "note" }, l)),
+    ...(p.purge ? [el("div", { class: "acts" }, purge, el("span", {}, x.kind === "flatpak" ? "Its data too" : "Its settings too"))] : []),
+    el("div", { class: "acts" }, el("button", { class: "t-btn danger", onclick: () => {
+      swAsk.busy = true; drawSoftware(); bridge.softwareRemove(x.id, purge.classList.contains("on")); } }, `Remove ${x.title}`), cancel));
+}
+$("sw-find").addEventListener("input", drawSoftware);
 
 // ---- Updates (updates.py, bin/talaris-update): this machine and the others named, read while the page is open.
 const UP_NAMES = { talaris: "Talaris", heymorgan: "Morgan" };
@@ -2576,6 +2628,13 @@ Surface.connect({
   b.coreReply.connect((text) => asked.reply(JSON.parse(text)));
   if (b.activityState) b.activityState.connect(showActivity);
   if (b.locationFound) b.locationFound.connect(showFound);
+  if (b.softwareListed) b.softwareListed.connect((text) => { swList = JSON.parse(text); drawSoftware(); });
+  if (b.softwarePlanned) b.softwarePlanned.connect((text) => { const p = JSON.parse(text); if (swAsk && swAsk.id === p.id) { swAsk.plan = p; drawSoftware(); } });
+  if (b.softwareRemoved) b.softwareRemoved.connect((text) => {
+    const r = JSON.parse(text);
+    say(r.ok ? `${r.title} removed` : `${r.title} not removed: ${r.error}`, !r.ok);
+    if (r.ok) loadSoftware(); else { swAsk = null; drawSoftware(); }
+  });
   b.picked.connect((text) => onPicked(JSON.parse(text)));
   reload("look");
 });

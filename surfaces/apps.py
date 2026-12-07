@@ -235,6 +235,8 @@ class Apps:
                     if entry.get("NoDisplay") != "true" and entry.get("Hidden") != "true":
                         listed.setdefault(desktop_id, {
                             "id": desktop_id, "name": entry["Name"], "icon": app["icon"], "bin": app["bin"],
+                            # Where it was found: what put it there (software.py, Settings, Applications).
+                            "path": os.path.join(root, name), "exec": entry.get("Exec", ""),
                             "also": " ".join(x for x in (entry.get("GenericName", ""),
                                                          entry.get("Keywords", "").replace(";", " ")) if x),
                         })

@@ -57,6 +57,10 @@ h3 { font-size: var(--t-xs); letter-spacing: 2px; text-transform: uppercase; col
 .row > .name small { display: block; color: var(--muted); font-size: var(--t-sm); }
 .row > .what { flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .row input[type="text"], .row input:not([type]), .row select { min-width: 220px; }
+.sw-icon { width: 24px; height: 24px; flex: none; margin-right: 10px; object-fit: contain; }
+.sw-app { display: flex; align-items: center; }
+.sw-ask { padding: 4px 0 10px 34px; display: flex; flex-direction: column; gap: 8px; }
+.sw-ask .acts { display: flex; gap: 8px; align-items: center; }
 .row input[type="number"] { width: 80px; }
 /* A number in the theme (settings.js, stepper): − figure +, never the engine's spinner. */
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -307,6 +311,7 @@ footer #msg.err, .note.err { color: var(--danger); }
     <button data-page="clipboard-page">Clipboard</button>
     <button data-page="activity-page">Activity</button>
     <button data-page="location-page">Location</button>
+    <button data-page="apps-page">Applications</button>
     <span class="group">Your data</span>
     <button data-page="data">Data</button>
     <button data-page="sync-page">Sync</button>
@@ -645,6 +650,11 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div class="mg-down" id="mg-down" hidden><span id="mg-down-why"></span><button class="t-btn" id="mg-again">Try again</button></div>
       <div class="mg-tabs"><span class="seg" id="mg-tabs"></span></div>
       <div id="morgan-body"></div>
+    </section>
+    <section id="apps-page">
+      <h2>Applications</h2>
+      <div class="row"><span class="name">Find<small id="sw-count"></small></span><span class="what"><input id="sw-find" placeholder="Name or source"></span></div>
+      <div id="sw-list"></div>
     </section>
     <section id="updates-page">
       <h2>Updates</h2>

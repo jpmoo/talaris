@@ -421,6 +421,47 @@ class SettingsBridge(Bridge):
                           "A test notification", "This is how they look now. It goes when its bar runs out."],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
+    # ---- Applications (software.py): the list, what removing one means, and removing it — each off the screen's thread.
+    softwareListed = Signal(str)
+    softwarePlanned = Signal(str)
+    softwareRemoved = Signal(str)
+
+    def _software_item(self, app_id: str) -> dict | None:
+        """An application by its id, from the list this page was given — never what the page says it is."""
+        return next((x for x in getattr(self, "_software", []) if x["id"] == app_id), None)
+
+    @Slot()
+    def softwareList(self) -> None:  # noqa: N802 — called from the page by this name
+        import software  # noqa: PLC0415
+        apps = self.owner.desktop.apps.launchable()
+
+        def run() -> None:
+            self._software = software.catalog(apps)
+            self.softwareListed.emit(json.dumps(self._software))
+        threading.Thread(target=run, daemon=True).start()
+
+    @Slot(str)
+    def softwarePlan(self, app_id: str) -> None:  # noqa: N802 — called from the page by this name
+        import software  # noqa: PLC0415
+        item = self._software_item(app_id)
+
+        def run() -> None:
+            got = software.plan(item) if item else {"ok": False, "refused": "Not in the list any more"}
+            self.softwarePlanned.emit(json.dumps({"id": app_id, **got}))
+        threading.Thread(target=run, daemon=True).start()
+
+    @Slot(str, bool)
+    def softwareRemove(self, app_id: str, purge: bool) -> None:  # noqa: N802 — called from the page by this name
+        import software  # noqa: PLC0415
+        item = self._software_item(app_id)
+
+        def run() -> None:
+            got = software.remove(item, purge) if item else {"ok": False, "error": "Not in the list any more"}
+            log(f"applications: {item['title'] if item else app_id} ({item['kind'] + ' ' + item['name'] if item else '?'}) "
+                f"{'removed' if got.get('ok') else 'not removed: ' + str(got.get('error'))}")
+            self.softwareRemoved.emit(json.dumps({"id": app_id, "title": item["title"] if item else app_id, **got}))
+        threading.Thread(target=run, daemon=True).start()
+
     # ---- Updates (updates.py): read by the page while it is open, as often as it likes — no machine is asked by reading
     @Slot(result=str)
     def updatesState(self) -> str:  # noqa: N802 — called from the page by this name
