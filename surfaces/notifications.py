@@ -20,9 +20,10 @@ application: a window of it brought forward, else the application started.
 **Snoozed** (snooze.py), by you, by a second display or while the screen is
 shared: none is popped up, urgent or not, and any showing goes.
 
-**Pop-ups that are windows** (`OWN_POPUPS`): Zoom draws its chat-message alerts
-itself, as windows of its own, and never sends a notification, so none of the
-above held them back (2026-12-07). While Zoom's would not be shown (switched
+**Pop-ups that are windows** (`OWN_POPUPS`): Zoom draws its reminders itself —
+of every meeting in the calendar it reads, Zoom's or not, and of chat messages —
+as windows of its own, and never sends a notification, so none of the above held
+them back (2026-12-07). While Zoom's would not be shown (switched
 off, Zoom muted, or snoozed), each is closed as it opens and kept under the
 bell as one of Zoom's, unread.
 """
@@ -60,7 +61,7 @@ MOST = 300
 #: The pop-ups' column: this wide, and as tall as what is showing (the page says).
 WIDTH = 380
 #: Applications' pop-ups that are windows of their own, not notifications: (class, title, application, what it is).
-OWN_POPUPS = (("^zoom$", "^zoom_linux_float_message_reminder$", "Zoom", "A chat message"),)
+OWN_POPUPS = (("^zoom$", "^zoom_linux_float_message_reminder$", "Zoom", "A reminder"),)
 DEFAULTS = {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line", "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True, "snoozeOnShare": True}
 
 

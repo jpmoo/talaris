@@ -121,7 +121,7 @@ with tempfile.TemporaryDirectory() as d:
     check("snoozed: news kept, not shown; listening shown", (shown, [n["summary"] for n in fake.items]),
           (["Zoom meeting started"], ["Zoom meeting started", "news"]))
 
-# Zoom's chat alerts are windows of its own, not notifications: closed and kept while Zoom's would not be shown.
+# Zoom's reminders (of meetings, any in the calendar, and of chat) are windows of its own, not notifications: closed and kept while Zoom's would not be shown.
 import hypr  # noqa: E402
 
 closed = []
@@ -141,10 +141,10 @@ with tempfile.TemporaryDirectory() as d:
     fake.shown = lambda n: notifications.Notifications.shown(fake, n)
     window = notifications.Notifications._window
     window(fake, "0xabc")
-    check("not snoozed: Zoom's alert left alone", (closed, len(fake.items)), ([], 0))
+    check("not snoozed: Zoom's reminder left alone", (closed, len(fake.items)), ([], 0))
     fake.snooze.toggle()
     window(fake, "0xabc")
     window(fake, "0xdef")
-    check("snoozed: Zoom's alert closed and kept, unshown; its meeting window untouched",
+    check("snoozed: Zoom's reminder closed and kept, unshown; its meeting window untouched",
           (closed, [n["app"] for n in fake.items], shown), (["0xabc"], ["Zoom"], []))
 sys.exit(1 if failed else 0)
