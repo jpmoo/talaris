@@ -14,6 +14,12 @@ again (2026-11-20).
 **Extend** is the external display as the person's own Hyprland configuration places it (a `monitor=` line for
 it, as nwg-displays writes them), or Hyprland's own choice where there is none.
 
+**A mirror in the built-in screen's shape.** The copy is drawn at the external display's mode; one of another shape
+(a 16:9 TV for a 16:10 laptop) leaves bands at the sides that Hyprland never paints, and they showed what was
+there before, shimmering (2026-12-07). So the external display mirrors at its largest mode of the built-in
+screen's shape (1680×1050 on the TruTouch), which the display then fills or bars itself; at its preferred one only
+when it has none.
+
 Applied as runtime keywords when a display comes, when the setting changes, and at start; hyprland.conf and its
 sources are only read. Only what differs from how Hyprland has it now is set, so applying again changes nothing.
 """
@@ -50,6 +56,23 @@ def built_in(mons: list[dict] | None = None) -> dict | None:
 def external(mons: list[dict] | None = None) -> list[dict]:
     """The displays plugged in: every one but the built-in screen."""
     return [m for m in (mons if mons is not None else outputs()) if not BUILT_IN.match(m.get("name", ""))]
+
+
+def mirror_mode(ext: dict, inside: dict) -> str:
+    """The external display's largest mode of the built-in screen's shape, at the rate nearest 60 Hz: "1680x1050@60.00", or
+    "preferred" when it has none."""
+    want = inside["width"] / inside["height"]
+    found = []
+    for mode in ext.get("availableModes", []):
+        m = re.match(r"(\d+)x(\d+)@([\d.]+)", mode)
+        if m and abs(int(m[1]) / int(m[2]) - want) < 0.01:
+            found.append((int(m[1]) * int(m[2]), -abs(float(m[3]) - 60), f"{m[1]}x{m[2]}@{m[3]}"))
+    return max(found)[2] if found else "preferred"
+
+
+def _shape_ok(ext: dict, mode: str) -> bool:
+    """Whether the display is at that mode's size already (or no shape was wanted)."""
+    return mode == "preferred" or mode.split("@")[0] == f"{ext.get('width')}x{ext.get('height')}"
 
 
 def _conf_rule(name: str) -> str:
@@ -100,9 +123,10 @@ class Displays(QObject):
         for m in external(mons):
             name = m["name"]
             mirroring = m.get("mirrorOf") not in (None, "", "none")
-            if mode == "mirror" and inside and not mirroring:
-                hypr.keyword("monitor", f"{name},preferred,auto,1,mirror,{inside['name']}")
-                log(f"displays: {name} mirrors {inside['name']}")
+            want = mirror_mode(m, inside) if inside else "preferred"
+            if mode == "mirror" and inside and (not mirroring or not _shape_ok(m, want)):
+                hypr.keyword("monitor", f"{name},{want},auto,1,mirror,{inside['name']}")
+                log(f"displays: {name} mirrors {inside['name']} at {want}")
             elif mode == "extend" and (mirroring or m.get("disabled")):
                 rule = _conf_rule(name) or f"{name},preferred,auto,1"
                 hypr.keyword("monitor", rule)
