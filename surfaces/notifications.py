@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -87,6 +88,10 @@ class Notifications(QObject):
         self.sharing = Sharing(self)
         self.sharing.changed.connect(self.shared)
         desktop.events.opened.connect(self._window)
+        # An application with pop-ups of its own, installed, is listed in Settings to be muted before any has come.
+        for _cls, _title, app, _said in OWN_POPUPS:
+            if shutil.which(app.lower()):
+                self._saw(app)
         self._take_over()
         self._start()
 
@@ -145,12 +150,21 @@ class Notifications(QObject):
         for cls, title, app, said in OWN_POPUPS:
             if re.match(cls, win.get("class", "")) and re.match(title, win.get("title", "")):
                 n = {"app": app, "summary": app, "body": said}
+                # Listed to be muted whether or not this one is shown: otherwise it could be muted only once held back.
+                self._saw(app)
                 if self.shown(n):
                     return
                 hypr.close(address)
                 self._came({**n, "id": -(10**9) - int(time.time() * 1000) % 10**9})
                 log(f"notifications: {app}'s own pop-up closed, kept under the bell")
                 return
+
+    def _saw(self, key: str) -> None:
+        """An application that sends them, listed in Settings to be muted."""
+        s = self.settings()
+        if key and key not in s["seen"]:
+            self.desktop.config.setdefault("notifications", {})["seen"] = sorted(set(s["seen"]) | {key}, key=str.lower)
+            save_config(self.desktop.config)
 
     def shown(self, n: dict) -> bool:
         """Whether this one would pop up now: switched on, its application not muted, and not snoozed."""
@@ -242,9 +256,7 @@ class Notifications(QObject):
         del self.items[MOST:]
         s = self.settings()
         key = self.app_key(n)
-        if key and key not in s["seen"]:
-            self.desktop.config.setdefault("notifications", {})["seen"] = sorted(set(s["seen"]) | {key}, key=str.lower)
-            save_config(self.desktop.config)
+        self._saw(key)
         # `through`: one of Talaris's that is a control, not news (listening's start, stop and offers), shown whatever
         # silences the rest: a snooze for a shared screen hid "Zoom meeting started — Listen?" in every meeting.
         if through or self.shown(n):

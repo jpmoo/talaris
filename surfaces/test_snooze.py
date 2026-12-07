@@ -114,6 +114,7 @@ with tempfile.TemporaryDirectory() as d:
                            snooze=Snooze(BOTH, os.path.join(d, "s.json")))
     fake._keep = lambda: notifications.Notifications._keep(fake)
     fake.shown = lambda n: notifications.Notifications.shown(fake, n)
+    fake._saw = lambda key: notifications.Notifications._saw(fake, key)
     fake.snooze.toggle()
     came = notifications.Notifications._came
     came(fake, {"id": -1, "summary": "news"})
@@ -139,9 +140,13 @@ with tempfile.TemporaryDirectory() as d:
     fake._keep = lambda: notifications.Notifications._keep(fake)
     fake._came = lambda n, through=False: notifications.Notifications._came(fake, n, through)
     fake.shown = lambda n: notifications.Notifications.shown(fake, n)
+    fake._saw = lambda key: notifications.Notifications._saw(fake, key)
+    notifications.save_config = lambda config: None
+    fake.settings = lambda: {**notifications.DEFAULTS, **fake.desktop.config.get("notifications", {})}
     window = notifications.Notifications._window
     window(fake, "0xabc")
     check("not snoozed: Zoom's reminder left alone", (closed, len(fake.items)), ([], 0))
+    check("and Zoom listed to be muted all the same", fake.settings()["seen"], ["Zoom"])
     fake.snooze.toggle()
     window(fake, "0xabc")
     window(fake, "0xdef")
