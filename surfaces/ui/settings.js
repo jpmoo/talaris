@@ -310,7 +310,11 @@ function drawNotifications() {
       save({ notifications: { muted: [...now] } });
     });
     const name = el("span", { class: "name" }, appName(key), ...(appName(key) !== key ? [el("small", {}, key)] : []));
-    return el("div", { class: "row" }, name, el("span", { class: "what" }, el("small", { class: "note", style: "margin:0" }, "Shown"), sw));
+    // Off the list, and its mute with it (an application gone, or a test's sender): it comes back if it sends again.
+    const x = xBtn("Remove from the list");
+    x.addEventListener("click", () => save({ notifications: {
+      seen: (nt().seen || []).filter((k) => k !== key), muted: (nt().muted || []).filter((k) => k !== key) } }));
+    return el("div", { class: "row" }, name, el("span", { class: "what" }, el("small", { class: "note", style: "margin:0" }, "Shown"), sw, x));
   }) : [Kit.empty("None yet: an application appears here once it sends one")]));
 }
 $("nt-on").addEventListener("click", () => save({ notifications: { enabled: nt().enabled === false } }));
