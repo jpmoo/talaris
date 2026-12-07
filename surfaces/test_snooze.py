@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Jeff Moore
 """Notifications snoozed (snooze.py, sharing.py): run with `python3 surfaces/test_snooze.py`, and by `pnpm test`."""
 
+import json
 import os
 import sys
 import tempfile
@@ -112,10 +113,38 @@ with tempfile.TemporaryDirectory() as d:
                            settings=lambda: {**notifications.DEFAULTS, "seen": ["talaris"]}, app_key=lambda n: "talaris",
                            snooze=Snooze(BOTH, os.path.join(d, "s.json")))
     fake._keep = lambda: notifications.Notifications._keep(fake)
+    fake.shown = lambda n: notifications.Notifications.shown(fake, n)
     fake.snooze.toggle()
     came = notifications.Notifications._came
     came(fake, {"id": -1, "summary": "news"})
     came(fake, {"id": -2, "summary": "Zoom meeting started"}, through=True)
     check("snoozed: news kept, not shown; listening shown", (shown, [n["summary"] for n in fake.items]),
           (["Zoom meeting started"], ["Zoom meeting started", "news"]))
+
+# Zoom's chat alerts are windows of its own, not notifications: closed and kept while Zoom's would not be shown.
+import hypr  # noqa: E402
+
+closed = []
+hypr.ask = lambda command: json.dumps([{"address": "0xabc", "class": "zoom", "title": "zoom_linux_float_message_reminder"},
+                                       {"address": "0xdef", "class": "zoom", "title": "Meeting"}])
+hypr.close = closed.append
+with tempfile.TemporaryDirectory() as d:
+    notifications.KEPT = os.path.join(d, "kept.json")
+    shown.clear()
+    fake = SimpleNamespace(items=[], toasts=SimpleNamespace(show=lambda n: shown.append(n["summary"])),
+                           changed=SimpleNamespace(emit=lambda: None), desktop=SimpleNamespace(config={}),
+                           settings=lambda: {**notifications.DEFAULTS, "seen": ["Zoom"]},
+                           app_key=lambda n: notifications.Notifications.app_key(fake, n),
+                           snooze=Snooze(BOTH, os.path.join(d, "s.json")))
+    fake._keep = lambda: notifications.Notifications._keep(fake)
+    fake._came = lambda n, through=False: notifications.Notifications._came(fake, n, through)
+    fake.shown = lambda n: notifications.Notifications.shown(fake, n)
+    window = notifications.Notifications._window
+    window(fake, "0xabc")
+    check("not snoozed: Zoom's alert left alone", (closed, len(fake.items)), ([], 0))
+    fake.snooze.toggle()
+    window(fake, "0xabc")
+    window(fake, "0xdef")
+    check("snoozed: Zoom's alert closed and kept, unshown; its meeting window untouched",
+          (closed, [n["app"] for n in fake.items], shown), (["0xabc"], ["Zoom"], []))
 sys.exit(1 if failed else 0)

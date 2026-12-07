@@ -19,12 +19,19 @@ application: a window of it brought forward, else the application started.
 
 **Snoozed** (snooze.py), by you, by a second display or while the screen is
 shared: none is popped up, urgent or not, and any showing goes.
+
+**Pop-ups that are windows** (`OWN_POPUPS`): Zoom draws its chat-message alerts
+itself, as windows of its own, and never sends a notification, so none of the
+above held them back (2026-12-07). While Zoom's would not be shown (switched
+off, Zoom muted, or snoozed), each is closed as it opens and kept under the
+bell as one of Zoom's, unread.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -52,6 +59,8 @@ KEPT = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 MOST = 300
 #: The pop-ups' column: this wide, and as tall as what is showing (the page says).
 WIDTH = 380
+#: Applications' pop-ups that are windows of their own, not notifications: (class, title, application, what it is).
+OWN_POPUPS = (("^zoom$", "^zoom_linux_float_message_reminder$", "Zoom", "A chat message"),)
 DEFAULTS = {"enabled": True, "animation": "slide", "shadow": True, "opacity": 100, "outline": "line", "seconds": 6, "muted": [], "seen": [], "snoozeOnDisplay": True, "snoozeOnShare": True}
 
 
@@ -76,6 +85,7 @@ class Notifications(QObject):
         self.look_at_displays(coming=True)
         self.sharing = Sharing(self)
         self.sharing.changed.connect(self.shared)
+        desktop.events.opened.connect(self._window)
         self._take_over()
         self._start()
 
@@ -122,6 +132,29 @@ class Notifications(QObject):
         if by:
             self.toasts.put_away()
         self.snoozing.emit()
+
+    def _window(self, address: str) -> None:
+        """A window opened: one of an application's own pop-ups, closed and kept when its notifications are not shown."""
+        try:
+            win = next((c for c in json.loads(hypr.ask("j/clients") or "[]") if c.get("address") == address), None)
+        except ValueError:
+            return
+        if not win:
+            return
+        for cls, title, app, said in OWN_POPUPS:
+            if re.match(cls, win.get("class", "")) and re.match(title, win.get("title", "")):
+                n = {"app": app, "summary": app, "body": said}
+                if self.shown(n):
+                    return
+                hypr.close(address)
+                self._came({**n, "id": -(10**9) - int(time.time() * 1000) % 10**9})
+                log(f"notifications: {app}'s own pop-up closed, kept under the bell")
+                return
+
+    def shown(self, n: dict) -> bool:
+        """Whether this one would pop up now: switched on, its application not muted, and not snoozed."""
+        s = self.settings()
+        return s["enabled"] and self.app_key(n) not in s["muted"] and not self.snooze.on
 
     def app_key(self, n: dict) -> str:
         """Who sent it, as the muting knows them: the desktop entry if it said, else its name."""
@@ -213,7 +246,7 @@ class Notifications(QObject):
             save_config(self.desktop.config)
         # `through`: one of Talaris's that is a control, not news (listening's start, stop and offers), shown whatever
         # silences the rest: a snooze for a shared screen hid "Zoom meeting started — Listen?" in every meeting.
-        if through or (s["enabled"] and key not in s["muted"] and not self.snooze.on):
+        if through or self.shown(n):
             self.toasts.show(n)
         self._keep()
         self.changed.emit()
