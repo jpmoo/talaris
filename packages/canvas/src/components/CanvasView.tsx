@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
-import { clearInk, onScribble } from "../ink.ts";
+import { clearInk, onScribble, repaint } from "../ink.ts";
 import { covers, type Box } from "../scribble.ts";
 import { Minimap } from "./Minimap.tsx";
 import { InkLayer } from "./InkLayer.tsx";
-import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Grid3x3, Grip, GripHorizontal, Square, Image as ImageIcon, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Grid3x3, Grip, GripHorizontal, Square, Image as ImageIcon, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser, Sun, Moon } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { readableOn } from "../lib/display.ts";
@@ -2798,6 +2798,41 @@ export function CanvasView({
     onChanged();
   };
 
+  /*
+   * Light or dark inside the canvas, whatever the desktop is: kept on this device (each browser, each machine), for
+   * every canvas. The drawer hands its own mode over each time it shows the canvas (drawer.js, shareTheme) and gives
+   * way to this one (`data-own-mode`). Chosen back to the desktop's, it follows the desktop again.
+   */
+  const OWN_MODE = "talaris-canvas-mode";
+  const deskMode = () => { try { return window.parent.document.documentElement.dataset.mode || "dark"; } catch { return "dark"; } };
+  const [mode, setMode] = useState<string>(() => {
+    let own: string | null = null;
+    try { own = localStorage.getItem(OWN_MODE); } catch { /* private */ }
+    return own === "light" || own === "dark" ? own : document.documentElement.dataset.mode || "dark";
+  });
+  useEffect(() => {
+    let own: string | null = null;
+    try { own = localStorage.getItem(OWN_MODE); } catch { /* private */ }
+    if (own) { document.documentElement.dataset.ownMode = own; document.documentElement.dataset.mode = own; }
+    // The drawer setting its mode again (on show): kept to ours, while there is one.
+    const watch = new MutationObserver(() => {
+      const r = document.documentElement, mine = r.dataset.ownMode;
+      if (mine && r.dataset.mode !== mine) r.dataset.mode = mine;
+      if (!mine) setMode(r.dataset.mode || "dark");
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode"] });
+    return () => watch.disconnect();
+  }, []);
+  const flipMode = () => {
+    const next = mode === "light" ? "dark" : "light";
+    const r = document.documentElement;
+    if (next === deskMode()) { delete r.dataset.ownMode; try { localStorage.removeItem(OWN_MODE); } catch { /* private */ } }
+    else { r.dataset.ownMode = next; try { localStorage.setItem(OWN_MODE, next); } catch { /* private */ } }
+    r.dataset.mode = next;
+    setMode(next);
+    repaint();
+  };
+
   // Undo and Redo on the toolbar: drawn again as there is more or less to take back.
   const [, historyTick] = useState(0);
   useEffect(() => onHistory(() => historyTick((n) => n + 1)), []);
@@ -3918,6 +3953,10 @@ export function CanvasView({
           onClick={toggleGrid}
         >
           {paper === "dots" ? <Grip size={14} /> : paper === "lines" ? <Grid3x3 size={14} /> : <Square size={14} />}
+        </button>
+        {/* Light or dark inside, beside the paper: both are how the canvas looks. */}
+        <button className="icon-btn" title={mode === "light" ? "Light inside — click for dark" : "Dark inside — click for light"} onClick={flipMode}>
+          {mode === "light" ? <Sun size={14} /> : <Moon size={14} />}
         </button>
         {/*
           * **No frosting switch here.** It is one setting across the desk's three

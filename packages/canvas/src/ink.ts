@@ -131,6 +131,9 @@ export function resolveColor(color: string): string {
   return v || "#222";
 }
 
+/** Drawn again, as the colors under it changed (the canvas made light or dark): "text" ink follows. */
+export function repaint() { changed(); }
+
 // ------------------------------------------------------------ undo
 
 /*
