@@ -80,3 +80,18 @@ test("a day made here has its date's id", () => {
   assert.equal(day.id, notes.dayId("2026-11-14"));
   assert.equal(day.id, "e_day20261114");
 });
+
+test("tidied unasked: a page deleted in a file manager takes its note; a great many at once is only said", () => {
+  pages.writePage(plan.id, "Scrap", "To go.");
+  notes.reconcileNotes();
+  rmSync(file(plan, "Scrap"));
+  assert.match(notes.keepNotes(), /1 gone/);
+  assert.equal(noteAt(plan.id, "Scrap"), null);
+  // A whole project's writing not here (its folder away, a sync not arrived): not drift, nothing deleted.
+  const big = projects.createProject("Big");
+  for (let i = 0; i <= notes.UPKEEP_MOST; i++) pages.writePage(big.id, `Page ${i}`, `Words ${i}.`);
+  notes.reconcileNotes();
+  rmSync(join(big.folder, "Writing"), { recursive: true });
+  assert.match(notes.keepNotes(), /not tidied/);
+  assert.ok(noteAt(big.id, "Page 0"));
+});

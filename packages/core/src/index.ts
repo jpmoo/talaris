@@ -25,7 +25,8 @@ import { settleOrganizations } from "./entities.js";
 import { startMeaning } from "./meaning.js";
 import { startThreads } from "./threads.js";
 import { movePagesIntoHome } from "./pages-home.js";
-import { ensurePagesFolder, reconcileDays } from "./notes.js";
+import { ensurePagesFolder, keepNotes } from "./notes.js";
+import { refreshLinks } from "./links.js";
 import { forgetNonPeople } from "./entities.js";
 import { startPlugins, stopPlugins } from "./plugins.js";
 import { startRecordingProjects } from "./project-records.js";
@@ -91,8 +92,15 @@ async function main(): Promise<void> {
   } catch (e) {
     console.log(`talaris-core: people not checked yet: ${(e as Error).message}`);
   }
-  // Every daily note's entity as its page is: days written on another machine, or before days were kept up as written.
-  try { reconcileDays(); } catch (e) { console.log(`talaris-core: daily notes not reconciled yet: ${(e as Error).message}`); }
+  // Notes and linked files kept as they are (notes.ts, links.ts): at start, and on the hour. These ran when Hermes read
+  // Talaris; with that gone, nothing else looks — a page renamed, moved or deleted in another app, a daily note
+  // written on another machine, a linked file changed or gone.
+  const upkeep = () => {
+    try { const said = keepNotes(); if (said) console.log(`talaris-core: notes: ${said}`); } catch (e) { console.log(`talaris-core: notes not tidied: ${(e as Error).message}`); }
+    try { const n = refreshLinks(); if (n) console.log(`talaris-core: ${n} linked files looked at again`); } catch (e) { console.log(`talaris-core: linked files not looked at: ${(e as Error).message}`); }
+  };
+  upkeep();
+  setInterval(upkeep, 60 * 60 * 1000).unref();
   const server = await listen(SOCKET);
   // Plugins after the socket: they may ask for what it serves.
   startPlugins();

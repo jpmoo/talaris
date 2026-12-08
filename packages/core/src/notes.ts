@@ -103,12 +103,12 @@ const wordsAt = (typeId: string | undefined, text: string) => { const k = bodyKe
  * Every note's place: every page of every project's writing (an archived project's too), but Home's daily pages,
  * and Home's Pages folder itself (its pages are notes; it is only where they are kept).
  */
-function allPlaces(): Place[] {
+function allPlaces(unread?: Set<string>): Place[] {
   const out: Place[] = [];
   const home = homeId();
   for (const project of allProjects()) {
     let tree: PageNode[] = [];
-    try { tree = pageTree(project.id); } catch { continue; }
+    try { tree = pageTree(project.id); } catch { unread?.add(project.id); continue; }
     const walk = (nodes: PageNode[]) => {
       for (const n of nodes) {
         const daily = project.id === home && (n.path === DAILY || n.path.startsWith(`${DAILY}/`));
@@ -379,6 +379,33 @@ function movedOutside(places: Place[], keys: Set<string>): void {
   }
 }
 
+/**
+ * What tidying would do, without doing it: pages with no note yet (`make`), and notes whose page is gone (`gone`).
+ * A note in a project whose writing could not be read (sealed, or its folder not on this machine) is never taken
+ * for gone: not being able to look is not a page deleted.
+ */
+export function notesDrift(): { make: string[]; gone: string[] } {
+  const unread = new Set<string>();
+  const places = allPlaces(unread);
+  const keys = new Set(places.map(keyOf));
+  return {
+    make: places.filter((at) => !bySource(sourceOf(at))).map(keyOf),
+    gone: goneNotes(keys, unread).map((e) => e.id),
+  };
+}
+
+function goneNotes(keys: Set<string>, unread: Set<string>): Entity[] {
+  return allRecords().map((r) => r.object).filter((e) => {
+    if (e[MARK] !== true) return false;
+    const src = pageSource(e);
+    if (src && keys.has(src.key)) return false;
+    // With no page source at all it is not known where it was: left, rather than deleted on a guess.
+    if (!src) return false;
+    const was = placeOf(src.key);
+    return !(was && unread.has(was.project));
+  });
+}
+
 /** Every note's entity as its page is; any that stood for a page gone, gone (the feed says so). */
 export function reconcileNotes(): void {
   reconcileDays();
@@ -387,18 +414,28 @@ export function reconcileNotes(): void {
     console.log("talaris-core: undated notes not yet moved into Home; not reconciled");
     return;
   }
-  const places = allPlaces();
+  const unread = new Set<string>();
+  const places = allPlaces(unread);
   const keys = new Set(places.map(keyOf));
   movedOutside(places, keys);
   for (const at of places) mirror(at);
-  for (const r of allRecords()) {
-    const e = r.object;
-    if (e[MARK] !== true) continue;
-    const src = pageSource(e);
-    if (src && keys.has(src.key)) continue;
-    // Its page deleted: gone, as the feed will say.
-    deleteEntity(e.id);
-  }
+  // Its page deleted: gone, as the feed will say.
+  for (const e of goneNotes(keys, unread)) deleteEntity(e.id);
+}
+
+/** The most notes a tidy made unasked (at start, and on the hour) makes or deletes: more than that is looked into, not done. */
+export const UPKEEP_MOST = 20;
+
+/**
+ * Tidying unasked (index.ts): the same as `reconcileNotes`, only when what it would do is small. A great many notes to
+ * make or delete at once is not drift, it is something not yet arrived or not readable here, and is only said.
+ */
+export function keepNotes(): string {
+  reconcileDays();
+  const d = notesDrift();
+  if (d.make.length > UPKEEP_MOST || d.gone.length > UPKEEP_MOST) return `not tidied: ${d.make.length} pages with no note, ${d.gone.length} notes with no page — more than drift`;
+  reconcileNotes();
+  return d.make.length || d.gone.length ? `${d.make.length} notes made, ${d.gone.length} gone` : "";
 }
 
 /** Whether an entity is an undated note — written through to its file rather than kept in the store. */
