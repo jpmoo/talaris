@@ -3586,6 +3586,23 @@ export function CanvasView({
         }
       }}
     >
+      {/*
+        * The paper's dots or lines, as an SVG pattern rather than a repeating background: a background's tile is drawn
+        * at a whole number of pixels, so at most zooms (24 × 1.37 = 32.9, drawn 33) the grid crept away from the cards
+        * and ink across the screen, more the further from its corner (2026-12-08). A pattern's tile is not rounded.
+        */}
+      {paper !== "none" && (
+        <svg className="cv-paper-grid" aria-hidden="true">
+          <defs>
+            <pattern id="cv-paper-tile" patternUnits="userSpaceOnUse" x={view.x} y={view.y} width={24 * view.z} height={24 * view.z}>
+              {paper === "dots"
+                ? <circle cx={12 * view.z} cy={12 * view.z} r={1} style={{ fill: "var(--line)" }} />
+                : <path d={`M0 0.5H${24 * view.z}M0.5 0V${24 * view.z}`} style={{ stroke: "color-mix(in srgb, var(--line) 70%, transparent)", strokeWidth: 1 }} />}
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#cv-paper-tile)" />
+        </svg>
+      )}
       <div className="cv-layer" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {regions.map((rg) => {
           const rr = regionRect(rg);
