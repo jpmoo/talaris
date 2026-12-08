@@ -24,7 +24,7 @@
 // and is one step to undo. Over nothing, it is ink like any other.
 
 import { changeInk, inkOf } from "./api.ts";
-import { boxOf, covers, isScribble, type Box } from "./scribble.ts";
+import { boxOf, covers, isScribble, scribblesInk, type Box } from "./scribble.ts";
 import type { InkItem } from "./document.ts";
 
 export type InkTool = "pen" | "highlighter" | "eraser";
@@ -154,10 +154,12 @@ export function onScribble(f: Scribbled): () => void {
 
 /** A pen's stroke as a scribble: what it covered taken off, as one step, or false if it is no scribble or covers nothing. */
 function scribble(points: Pt[], zoom: number): boolean {
-  if (!isScribble(points, 12 / zoom)) return false;
   const box = boxOf(points);
   const reach = 6 / zoom;
   const strokes = inkOf().filter((s) => covers(box, s, s.width + reach) && points.some((p) => touches(s, p[0], p[1], reach)));
+  // Dense enough to be one wherever it is (round and round, back and forth); or, over ink, crossing it again and again.
+  const dense = isScribble(points, 12 / zoom);
+  if (!dense && !(strokes.length && scribblesInk(points, strokes.map((s) => s.points.map((p) => [p[0] + s.x, p[1] + s.y] as const))))) return false;
   if (strokes.length) {
     record({ add: [], remove: strokes });
     return true;

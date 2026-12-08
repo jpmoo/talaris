@@ -1167,10 +1167,15 @@ async function loadWriting() {
  */
 // Changes from another machine (surface.js): the canvas or page shown read again — unless you are in the middle of
 // writing it, which the next save would merge with what came (sync-apply.ts) rather than be thrown away.
-addEventListener("talaris:synced", () => {
+addEventListener("talaris:synced", (e) => {
   if (state.mode === "filed") return;
-  if (state.drawer === "canvas") loadCanvas();
-  else if (state.drawer === "writing" && !saveTimer && !(editor && document.activeElement && document.activeElement.closest && document.activeElement.closest(".cm-editor"))) {
+  // What came (surface.js): a canvas read again only when a canvas changed — this one, or another in the tree — and a
+  // page only when pages did. Read again for anything at all, a calendar's events every few minutes redrew the canvas
+  // under the pen and started its undo over.
+  const what = e.detail && e.detail.what;
+  const came = (k) => !what || what.some((w) => w.startsWith(k));
+  if (state.drawer === "canvas") { if (came("canvas:") || came("project:")) loadCanvas(); }
+  else if (state.drawer === "writing" && came("page:") && !saveTimer && !(editor && document.activeElement && document.activeElement.closest && document.activeElement.closest(".cm-editor"))) {
     if (editor) { editor.destroy(); editor = null; }
     loadWriting();
   }

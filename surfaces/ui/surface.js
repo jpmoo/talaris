@@ -9,7 +9,10 @@
 
 // Changes from another machine (the core's sync, surfaces.py `synced`): heard by any page as `talaris:synced`, to read
 // what it shows again. A page out of sight reads again too: cheap, and right when it comes back.
-window.talarisSynced = () => dispatchEvent(new CustomEvent("talaris:synced"));
+// `what`: what came (`canvas:<id>`, or a kind, `e:`, `page:`…, comma-separated), or nothing from a core that does not
+// say — then `what` is null, and a page reads everything again, as before.
+window.talarisSynced = (what) => dispatchEvent(new CustomEvent("talaris:synced",
+  { detail: { what: typeof what === "string" && what ? what.split(",") : null } }));
 
 const Surface = (() => {
   // A press on the keyboard's button is no press off the panel. Each page puts itself away on a press outside its

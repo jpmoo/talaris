@@ -148,7 +148,7 @@ function pull(folder: string): number {
     if (!known(r)) { still.push(r); continue; }
     // A plugin's settings, for a plugin not installed here yet: kept, and given to it once it is.
     if (r.of.startsWith("plugin:") && !isInstalled(r.of.slice("plugin:".length))) { still.push(r); continue; }
-    try { if (apply(r)) n++; } catch (e) { console.log(`talaris-core: sync: ${r.of} not applied: ${(e as Error).message}`); }
+    try { if (apply(r)) { n++; touched.add(whatOf(r.of)); } } catch (e) { console.log(`talaris-core: sync: ${r.of} not applied: ${(e as Error).message}`); }
   }
   writeFileSync(SEEN(), JSON.stringify(seen));
   writeFileSync(WAITING(), JSON.stringify(still));
@@ -188,12 +188,26 @@ export function trim(folder: string): { kept: string; dropped: string[]; lines: 
 let timer: NodeJS.Timeout | null = null;
 let busy = false;
 
+/*
+ * What came, said to the screens with the word (`synced <what,…>`): each canvas by its id (`canvas:<id>`, its cards,
+ * links and regions too), everything else by its kind (`e:`, `page:`, …). A canvas open is read again only when it
+ * was it that changed: read again on any change — a calendar's events, every few minutes — it was redrawn under the
+ * pen, and its undo started over (2026-12-08).
+ */
+const touched = new Set<string>();
+function whatOf(of: string): string {
+  for (const k of ["item:", "clink:", "region:"]) if (of.startsWith(k)) return `canvas:${of.slice(k.length).split("/")[0]}`;
+  if (of.startsWith("canvas:")) return of;
+  const colon = of.indexOf(":");
+  return colon >= 0 ? of.slice(0, colon + 1) : of;
+}
+
 /** One round: in, the projects looked over, out. Says how many changes came in. */
 const TRIM_EVERY_MS = 60 * 60 * 1000;
 let lastTrim = 0;
 
 /** The last round, for Settings, Sync: when, how many changes came in it and the last that did, and what went wrong. */
-const last = { at: null as string | null, came: null as string | null, error: null as string | null };
+const last = { at: null as string | null, came: null as string | null, error: null as string | null, what: [] as string[] };
 
 export function tick(): number {
   const folder = syncFolder();
@@ -226,9 +240,11 @@ export function startSync(): void {
     try {
       const n = tick();
       if (n) {
-        console.log(`talaris-core: sync: ${n} change(s) from elsewhere`);
+        last.what = [...touched];
+        console.log(`talaris-core: sync: ${n} change(s) from elsewhere (${last.what.join(", ")})`);
         // The screens told, for whatever they have out to read again (surfaces.py, `synced`).
-        tellScreens("synced");
+        tellScreens(`synced ${last.what.join(",")}`);
+        touched.clear();
       }
     } catch (e) { console.log(`talaris-core: sync: ${(e as Error).message}`); }
   }, 5000);
@@ -238,7 +254,7 @@ export function startSync(): void {
 /** What Settings, Sync shows: the folder, this machine, the others seen there, what waits. */
 type Other = { id: string; name: string; records: number; wrote: string | null };
 export function syncStatus(): { on: boolean; folder: string | null; machine: { id: string; name: string }; others: Other[]; waiting: number;
-  last: string | null; came: string | null; error: string | null } {
+  last: string | null; came: string | null; error: string | null; what: string[] } {
   const folder = syncFolder();
   const me = machine();
   const others: Other[] = [];
@@ -255,5 +271,5 @@ export function syncStatus(): { on: boolean; folder: string | null; machine: { i
       others.push({ id, name, records: seen[id]?.line ?? 0, wrote: wrote ? new Date(wrote).toISOString() : null });
     }
   }
-  return { on: syncing(), folder, machine: me, others, waiting: readState<Rec[]>(WAITING(), []).length, last: last.at, came: last.came, error: last.error };
+  return { on: syncing(), folder, machine: me, others, waiting: readState<Rec[]>(WAITING(), []).length, last: last.at, came: last.came, error: last.error, what: last.what };
 }

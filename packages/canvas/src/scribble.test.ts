@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Jeff Moore
 // What is a scribble and what it covers (scribble.ts): `pnpm --filter @talaris/canvas test`.
 
-import { boxOf, covers, isScribble, type Pt } from "./scribble.ts";
-import { SCRIBBLE, WORDS } from "./scribble-samples.ts";
+import { boxOf, covers, isScribble, scribblesInk, type Pt } from "./scribble.ts";
+import { ALONG, SCRIBBLE, WORDS, WRITTEN_OVER } from "./scribble-samples.ts";
 
 let failed = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -37,6 +37,11 @@ check("round and round, four times, is one", isScribble(Array.from({ length: 400
 check("loops moving along, as cursive l's, are not one", isScribble(Array.from({ length: 300 }, (_, i) => [30 * Math.cos(i / 8) + i * 0.3, 20 * Math.sin(i / 8), 0.5] as Pt), 8), false);
 check("written m's are not one", isScribble(ms(6, 30), 8), false);
 check("a pen's jitter is not one", isScribble(zig(10, 3, 0.5), 8), false);
+
+check("a real scribble along a word, over its ink, scribbles it out", scribblesInk(ALONG.stroke, ALONG.under), true);
+check("though by its density alone it is not one", isScribble(ALONG.stroke, 8), false);
+WRITTEN_OVER.forEach((w, i) => check(`handwriting crossing earlier ink (${i + 1}) does not`, scribblesInk(w.stroke, w.under), false));
+check("a straight line struck through a word does not", scribblesInk(through([[ALONG.stroke[0]![0], 175], [ALONG.stroke[0]![0] + 230, 178]]), ALONG.under), false);
 
 const word = { x: 100, y: 100, w: 120, h: 30 };
 check("a scribble over a word covers it", covers(boxOf(zig(6, 130, 5).map(([x, y, p]) => [x + 95, y + 100, p] as Pt)), word), true);
