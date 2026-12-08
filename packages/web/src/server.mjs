@@ -390,6 +390,9 @@ async function handle(req, res) {
   // The icon at the site's top, where an iPad's Safari looks as a page is added to the Home Screen, whatever the page
   // says (docs/WEB.md: Caddy sends it here). Unanswered, the icon was blank.
   if (/^\/apple-touch-icon(-\d+x\d+)?(-precomposed)?\.png$/.test(path)) return send(res, 200, readFileSync(join(PUBLIC, "icon-180.png")), "image/png", { "cache-control": "max-age=86400" });
+  // And the site's favicon, which an iPad (iPadOS 27) asks for beside those: answered empty by Caddy, its Home Screen
+  // icon stayed blank while an iPhone's, from the same page, did not (2026-12-08).
+  if (path === "/favicon.ico") return send(res, 200, readFileSync(join(PUBLIC, "favicon.ico")), "image/x-icon", { "cache-control": "max-age=86400" });
   if (path === PREFIX) return send(res, 302, "", "text/plain", { location: `${PREFIX}/` });
   if (!path.startsWith(PREFIX + "/")) return send(res, 404, { error: "not here" });
   path = path.slice(PREFIX.length);
