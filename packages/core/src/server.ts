@@ -503,7 +503,9 @@ route("PUT", "/projects/:id/pages/order", async (req, [id]) => {
 });
 route("GET", "/projects/:id/page", (_r, [id], q) => readPage(id!, need(q, "path")));
 route("PUT", "/projects/:id/page", async (req, [id], q) => {
-  writePage(id!, need(q, "path"), await body(req));
+  const path = need(q, "path");
+  writePage(id!, path, await body(req));
+  notesM.dayWritten(id!, path);
   return { ok: true };
 });
 route("DELETE", "/projects/:id/page", (_r, [id], q) => {

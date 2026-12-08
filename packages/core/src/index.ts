@@ -25,7 +25,7 @@ import { settleOrganizations } from "./entities.js";
 import { startMeaning } from "./meaning.js";
 import { startThreads } from "./threads.js";
 import { movePagesIntoHome } from "./pages-home.js";
-import { ensurePagesFolder } from "./notes.js";
+import { ensurePagesFolder, reconcileDays } from "./notes.js";
 import { forgetNonPeople } from "./entities.js";
 import { startPlugins, stopPlugins } from "./plugins.js";
 import { startRecordingProjects } from "./project-records.js";
@@ -91,6 +91,8 @@ async function main(): Promise<void> {
   } catch (e) {
     console.log(`talaris-core: people not checked yet: ${(e as Error).message}`);
   }
+  // Every daily note's entity as its page is: days written on another machine, or before days were kept up as written.
+  try { reconcileDays(); } catch (e) { console.log(`talaris-core: daily notes not reconciled yet: ${(e as Error).message}`); }
   const server = await listen(SOCKET);
   // Plugins after the socket: they may ask for what it serves.
   startPlugins();

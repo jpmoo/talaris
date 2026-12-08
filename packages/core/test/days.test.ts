@@ -170,3 +170,17 @@ test("a file brought to a page with words already linking it is linked once, whe
   assert.equal(text, "From Suzanne.\n\n[Suzanne.pdf](talaris-file:Files/Suzanne.pdf)\nAnd [Robert.pdf](talaris-file:Files/Robert%202.pdf)\n");
   assert.deepEqual(readFileSync(join(budget.folder, "Files", "Robert 2.pdf")), sheet);
 });
+
+test("a daily note written is found by a collection of recent days at once, before any binding has read Talaris", async () => {
+  const notes = await import("../src/notes.js");
+  const lists = await import("../src/lists.js");
+  const today = new Date();
+  const d = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const recent = { kind: "group" as const, match: "all" as const, items: [{ kind: "profile" as const, profile: "journal" }, { kind: "property" as const, key: "date", op: "gt" as const, value: "today-7" }] };
+  pages.writePage(home.id, `Daily/${d}`, "Today's words.");
+  notes.dayWritten(home.id, `Daily/${d}`);
+  const found = lists.runQuery(recent).map((o) => o.properties.date);
+  assert.ok(found.includes(d), `found ${JSON.stringify(found)}`);
+  notes.dayWritten(home.id, "Writing about Daily/2026-01-01");
+  notes.dayWritten("not-home", `Daily/${d}`);
+});

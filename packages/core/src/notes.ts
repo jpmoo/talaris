@@ -264,6 +264,17 @@ function takeFiles(at: Place, e: Entity, wanted: unknown): void {
   writePage(at.project, at.path, text);
 }
 
+/**
+ * A page just written: if it is a daily note, its entity brought up to date at once — made, the first time. Until
+ * this, a day's entity was made only when the binding read Talaris (reconcileNotes), so a collection of recent days
+ * found none written since (2026-12-08).
+ */
+export function dayWritten(projectId: string, path: string): void {
+  const m = new RegExp(`^${DAILY}/(\\d{4}-\\d{2}-\\d{2})$`).exec(path);
+  if (!m || projectId !== homeId()) return;
+  mirrorDay(m[1]!);
+}
+
 /** Every daily note's entity as its page is; one whose page is gone, gone. */
 export function reconcileDays(): void {
   const dates = new Set(dayDates());
