@@ -108,7 +108,8 @@ const Icons = (() => {
   const shrink = () => frame("M5 2v3H2M12 5H9V2M9 12V9h3M2 9h3v3");
   const close = () => frame("M3 3l8 8M11 3l-8 8");
   // Zen: an ensō, the brush circle left open — the page or the canvas alone, full screen.
-  const zen = () => '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13.2 6.4A5.4 5.4 0 1 1 9.9 2.9"/></svg>';
+  // Zen: a yin-yang — its light dot a hole, so it is the background's color in either theme.
+  const zen = () => '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.5"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1.5A6.5 6.5 0 0 0 8 14.5A3.25 3.25 0 0 0 8 8A3.25 3.25 0 0 1 8 1.5ZM9 11.25a1 1 0 1 0 -2 0a1 1 0 1 0 2 0Z"/><circle cx="8" cy="4.75" r="1" fill="currentColor" stroke="none"/></svg>';
 
   // People: a head and shoulders.
   const folder = () => svg('<path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"/>');

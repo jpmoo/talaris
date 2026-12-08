@@ -4,11 +4,11 @@ import { clearInk, onScribble } from "../ink.ts";
 import { covers, type Box } from "../scribble.ts";
 import { Minimap } from "./Minimap.tsx";
 import { InkLayer } from "./InkLayer.tsx";
-import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Grid3x3, Grip, GripHorizontal, Square, Image as ImageIcon, Minus, Plus, Lock, Unlock } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Grid3x3, Grip, GripHorizontal, Square, Image as ImageIcon, Minus, Plus, Lock, Unlock, Undo2, Redo2, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { readableOn } from "../lib/display.ts";
-import { document_, keepResized, pictureAt, restoreItems, setBackground } from "../api.ts";
+import { canRedo, canUndo, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
 import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
 import { putDocument } from "../document.ts";
 import { fieldEditor } from "./LongTextField.tsx";
@@ -2780,39 +2780,12 @@ export function CanvasView({
     });
     const all = new Set(covered);
     const hit = covered.filter((id) => !id.startsWith("n:") || descendantIds(id.slice(2)).every((d) => all.has(`n:${d}`)));
-    if (!hit.length) return null;
-    const gone = new Set(hit);
-    const was = {
-      notes: notes.filter((n) => gone.has(n.id)),
-      edges: edges.filter((e) => gone.has(e.from) || gone.has(e.to)),
-      regions: regions.filter((r) => r.memberIds.some((m) => gone.has(m))),
-      items: document_().items.filter((i) => typeof i.blockId === "string" && gone.has(i.blockId)),
-    };
+    if (!hit.length) return false;
     void removeMany(hit);
-    return { back: () => scribbleBack.current(was), again: () => scribbleAgain.current(hit) };
-  };
-  const putBack = (was: { notes: CanvasNote[]; edges: CanvasEdge[]; regions: CanvasRegion[]; items: ReturnType<typeof document_>["items"] }) => {
-    const haveNotes = new Set(notes.map((n) => n.id));
-    saveNotes([...notes, ...was.notes.filter((n) => !haveNotes.has(n.id))]);
-    const haveEdges = new Set(edges.map((e) => e.id));
-    saveEdges([...edges, ...was.edges.filter((e) => !haveEdges.has(e.id))]);
-    const now = new Map(regions.map((r) => [r.id, r]));
-    for (const r of was.regions) {
-      const here = now.get(r.id);
-      now.set(r.id, here ? { ...here, memberIds: [...new Set([...here.memberIds, ...r.memberIds])] } : r);
-    }
-    saveRegions([...now.values()]);
-    if (was.items.length) { restoreItems(was.items); onChanged(); }
+    return true;
   };
   const scribbleNow = useRef(scribbleOut);
-  const scribbleBack = useRef(putBack);
-  const scribbleAgain = useRef((ids: string[]) => void removeMany(ids));
   scribbleNow.current = scribbleOut;
-  scribbleBack.current = putBack;
-  scribbleAgain.current = (ids: string[]) => {
-    const here = new Set([...notes.map((n) => n.id), ...members.map((m) => m.id)]);
-    void removeMany(ids.filter((id) => here.has(id)));
-  };
   useEffect(() => onScribble((box) => scribbleNow.current(box)), []);
   const clearCanvas = async () => {
     // The ink too (ink.ts) — kept apart from the notes, so the notes' clearing left it — as a step its undo brings back.
@@ -2825,7 +2798,11 @@ export function CanvasView({
     onChanged();
   };
 
-  // Delete removes the selection (confirmed); ⌘/Ctrl-A selects everything.
+  // Undo and Redo on the toolbar: drawn again as there is more or less to take back.
+  const [, historyTick] = useState(0);
+  useEffect(() => onHistory(() => historyTick((n) => n + 1)), []);
+
+  // Delete removes the selection (confirmed); ⌘/Ctrl-A selects everything; ⌘/Ctrl-Z undoes, with Shift (or Y) redoes.
   // Ignored while typing in any input/editor.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2834,6 +2811,10 @@ export function CanvasView({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
         e.preventDefault();
         setSelected([...members.map((m) => m.id), ...notes.map((n) => n.id)]);
+      } else if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
+        // The canvas's undo (api.ts): ink, cards, notes, connections alike.
+        e.preventDefault();
+        if (e.key.toLowerCase() === "y" || e.shiftKey) redo(); else undo();
       } else if ((e.key === "Delete" || e.key === "Backspace") && selected.length > 0) {
         e.preventDefault();
         askRemove([...selected]);
@@ -3960,19 +3941,27 @@ export function CanvasView({
         </button>
         <span className="cv-tb-sep" />
         {/* Zen: the canvas alone, full screen — the drawer's to do (drawer.js, zen), asked as F11 asks it. */}
-        <button className="icon-btn cv-zen" title="Zen — just the canvas, full screen (F11; Esc to leave)"
+        <button className="icon-btn cv-zen" title="Zen — just the canvas, full screen; again to leave (F11, Esc)"
           onClick={() => window.parent.postMessage({ talaris: "zen" }, "*")}>
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-            <path d="M13.2 6.4A5.4 5.4 0 1 1 9.9 2.9" />
+          {/* A yin-yang (icons.js, zen, the same): its light dot a hole, the background's color in either theme. */}
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.3">
+            <circle cx="8" cy="8" r="6.5" />
+            <path fill="currentColor" stroke="none" fillRule="evenodd"
+              d="M8 1.5A6.5 6.5 0 0 0 8 14.5A3.25 3.25 0 0 0 8 8A3.25 3.25 0 0 1 8 1.5ZM9 11.25a1 1 0 1 0 -2 0a1 1 0 1 0 2 0Z" />
+            <circle cx="8" cy="4.75" r="1" fill="currentColor" stroke="none" />
           </svg>
         </button>
+        <span className="cv-tb-sep" />
+        <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!canUndo()} onClick={() => undo()}>
+          <Undo2 size={14} />
+        </button>
+        <button className="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo()} onClick={() => redo()}>
+          <Redo2 size={14} />
+        </button>
         {!locked && (
-          <>
-            <span className="cv-tb-sep" />
-            <button className="ghost" onClick={() => setConfirmClear(true)}>
-              Clear
-            </button>
-          </>
+          <button className="icon-btn" title="Clear the whole canvas…" onClick={() => setConfirmClear(true)}>
+            <Trash2 size={14} />
+          </button>
         )}
       </div>
 

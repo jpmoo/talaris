@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
 import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, undo } from "../ink.ts";
 import { CustomColor } from "./CustomColor.tsx";
-import { ask, document_, inkOf, keep, keepResized, pictureAt, pictureKept, where } from "../api.ts";
+import { ask, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
 import { exportCanvas } from "../export.ts";
 import { putDocument, type CanvasItem } from "../document.ts";
 import { newMap } from "../mindmap.ts";
@@ -135,6 +135,7 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
   // Ink (ink.ts): its tool, color and size, drawn again as they change.
   const [, inkChanged] = useState(0);
   useEffect(() => onInk(() => inkChanged((n) => n + 1)), []);
+  useEffect(() => onHistory(() => inkChanged((n) => n + 1)), []);
   const ink = inkState();
   // The ink bar put out of the way, the pen still drawing: the pen's button brings it back.
   const [inkBarTucked, setInkBarTucked] = useState(false);

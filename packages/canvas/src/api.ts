@@ -292,21 +292,52 @@ let onWritten: (() => void) | null = null;
 export function hold(doc: CanvasDocument, written: () => void) {
   held = doc;
   onWritten = written;
+  // Read anew: what the next change is undone back to. The steps before it stay (a read follows every change).
+  if (pending === null) settled = structuredClone(doc);
 }
+
+/*
+ * **Undo, for the whole canvas.** The canvas is one document, and every change to it — a stroke, a card moved, a
+ * note written or deleted, a scribble taking things off — comes through `save`. So a step is the document as it
+ * was before a change, and a burst of changes (a drag's hundred moves; a scribble's notes, links and cards) is one
+ * step: it closes when the write goes out. Undo writes the document back as it was and has the canvas read it
+ * again (`onRestored`, main.tsx). Kept while the canvas is open; leaving it, or another's change to it (Morgan's;
+ * a sync's), which reads it afresh, starts it over.
+ */
+const MOST_STEPS = 200;
+const past: CanvasDocument[] = [];
+const future: CanvasDocument[] = [];
+// A copy, not the document itself: some changes are made to it in place (a card moved, `patchMember`).
+let settled: CanvasDocument = structuredClone(held);
+let inBurst = false;
+const historyListeners = new Set<() => void>();
+let restored: (() => void) | null = null;
+/** What reads the canvas again after an undo or redo (main.tsx). */
+export function onRestored(f: () => void) { restored = f; }
+/** Told when there is more or less to undo or redo (the toolbars' buttons). */
+export function onHistory(f: () => void): () => void { historyListeners.add(f); return () => historyListeners.delete(f); }
+const historyChanged = () => { for (const f of historyListeners) f(); };
+export const canUndo = () => past.length > 0;
+export const canRedo = () => future.length > 0;
+function restore(to: CanvasDocument, from: CanvasDocument[], onto: CanvasDocument[]) {
+  if (pending !== null) { clearTimeout(pending); pending = null; }
+  inBurst = false;
+  onto.push(held);
+  from.pop();
+  // The count the core gave the last save is the one to write over, not the one the old document had.
+  held = { ...structuredClone(to), "talaris:rev": (held as Record<string, unknown>)["talaris:rev"] } as CanvasDocument;
+  settled = structuredClone(held);
+  writing = writing.then(() => putDocument(held)).then(adoptRev, () => location.reload());
+  historyChanged();
+  restored?.();
+}
+export function undo() { const to = past[past.length - 1]; if (to) restore(to, past, future); }
+export function redo() { const to = future[future.length - 1]; if (to) restore(to, future, past); }
 export const document_ = () => held;
 
 /** The canvas's ink (ink.ts): its strokes, in the order they were drawn. */
 export function inkOf(): InkItem[] {
   return held.items.filter((i) => i.kind === "ink") as unknown as InkItem[];
-}
-
-/** Cards scribbled out put back (ink.ts, undo): their items as they were, where none of that id is now. */
-export function restoreItems(items: CanvasItem[]) {
-  const have = new Set(held.items.map((i) => i.id));
-  const back = items.filter((i) => !have.has(i.id));
-  if (!back.length) return;
-  held = { ...held, items: [...held.items, ...back] };
-  save();
 }
 
 /** Strokes added and taken away, and kept. */
@@ -343,9 +374,18 @@ let rereadAfterSave = false;
 let writing: Promise<unknown> = Promise.resolve();
 
 function save() {
+  if (!inBurst) {
+    inBurst = true;
+    past.push(settled);
+    if (past.length > MOST_STEPS) past.shift();
+    future.length = 0;
+    historyChanged();
+  }
   if (pending !== null) clearTimeout(pending);
   pending = window.setTimeout(() => {
     pending = null;
+    settled = structuredClone(held);
+    inBurst = false;
     // Chained rather than parallel: two whole-document writes racing is exactly
     // the problem the single-document design exists to avoid.
     writing = writing.then(() => putDocument(held)).then(
@@ -377,6 +417,8 @@ export function flush() {
   if (pending !== null) {
     clearTimeout(pending);
     pending = null;
+    settled = structuredClone(held);
+    inBurst = false;
     writing = writing.then(() => putDocument(held)).then(adoptRev, () => undefined);
   }
   return writing;

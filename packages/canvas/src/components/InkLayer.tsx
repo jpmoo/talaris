@@ -9,7 +9,7 @@
 
 import { useEffect, useReducer, useRef } from "react";
 import { inkOf } from "../api.ts";
-import { begin, cancel, centerline, end, erasingByEnd, extend, inkState, onInk, outline, paint, redo, setInk, undo } from "../ink.ts";
+import { begin, cancel, centerline, end, erasingByEnd, extend, inkState, onInk, outline, paint, setInk } from "../ink.ts";
 
 /** Where a point on the screen is on the canvas, and the zoom: from the layer's own transform (as CanvasTools does). */
 function toCanvas(wrap: HTMLElement, clientX: number, clientY: number): { x: number; y: number; z: number } {
@@ -109,19 +109,13 @@ export function InkLayer({ span }: { span: number }) {
     };
   }, []);
 
-  // Keys: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and do again ink's own steps; Escape puts the pen down.
+  // Keys: Escape puts the pen down.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest?.("input, textarea, [contenteditable=true]")) return;
-      const ctl = e.ctrlKey || e.metaKey;
-      if (ctl && e.key.toLowerCase() === "z" && inkState().on) {
-        e.preventDefault();
-        if (e.shiftKey) redo(); else undo();
-      } else if (ctl && e.key.toLowerCase() === "y" && inkState().on) {
-        e.preventDefault();
-        redo();
-      } else if (e.key === "Escape" && inkState().on) {
+            // Ctrl+Z is the canvas's own (CanvasView): ink's steps are the canvas's.
+      if (e.key === "Escape" && inkState().on) {
         cancel();
         setInk(false);
       }

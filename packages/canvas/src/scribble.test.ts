@@ -3,6 +3,7 @@
 // What is a scribble and what it covers (scribble.ts): `pnpm --filter @talaris/canvas test`.
 
 import { boxOf, covers, isScribble, type Pt } from "./scribble.ts";
+import { SCRIBBLE, WORDS } from "./scribble-samples.ts";
 
 let failed = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -26,12 +27,14 @@ const zig = (legs: number, len: number, step: number, across = false) =>
 /** Cursive "m"s: arches up and down, moving on about half a leg each time. */
 const ms = (n: number, h: number) => through(Array.from({ length: 2 * n + 1 }, (_, i) => [i * h * 0.5, i % 2 ? 0 : h] as [number, number]));
 
-check("a zigzag along a word is a scribble", isScribble(zig(6, 120, 4), 8), true);
-check("a zigzag across a word, moving along it, is one", isScribble(zig(8, 40, 8, true), 8), true);
-check("four legs are not enough", isScribble(zig(4, 120, 4), 8), false);
+check("a real scribble, round and round over a word, is one", isScribble(SCRIBBLE, 8), true);
+WORDS.forEach((w, i) => check(`a handwritten word (${i + 1}) is not one`, isScribble(w, 8), false));
+check("back and forth over a word, ten times, is one", isScribble(zig(10, 120, 3), 8), true);
+check("a zigzag across a word, moving along it, is not: it is written like an m", isScribble(zig(8, 40, 8, true), 8), false);
 check("a straight line is not one", isScribble(through([[0, 0], [200, 10]]), 8), false);
 check("a circle is not one", isScribble(Array.from({ length: 80 }, (_, i) => [50 * Math.cos(i / 6), 50 * Math.sin(i / 6), 0.5] as Pt), 8), false);
-check("loops drawn round and round are not one", isScribble(Array.from({ length: 300 }, (_, i) => [30 * Math.cos(i / 8) + i * 0.3, 20 * Math.sin(i / 8), 0.5] as Pt), 8), false);
+check("round and round, four times, is one", isScribble(Array.from({ length: 400 }, (_, i) => [40 * Math.cos(i / 16) + Math.sin(i) * 2, 30 * Math.sin(i / 16), 0.5] as Pt), 8), true);
+check("loops moving along, as cursive l's, are not one", isScribble(Array.from({ length: 300 }, (_, i) => [30 * Math.cos(i / 8) + i * 0.3, 20 * Math.sin(i / 8), 0.5] as Pt), 8), false);
 check("written m's are not one", isScribble(ms(6, 30), 8), false);
 check("a pen's jitter is not one", isScribble(zig(10, 3, 0.5), 8), false);
 

@@ -1647,7 +1647,7 @@ function zen(on) {
   if (editor) editor.focus();
   if (!on) pageMap.draw();
 }
-$("zenX").innerHTML = Icons.close();
+$("zenX").innerHTML = Icons.zen();
 $("zenX").addEventListener("click", () => zen(false));
 // Back, in a browser (the phone's list): out of zen with it.
 addEventListener("popstate", unzen);

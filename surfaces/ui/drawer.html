@@ -257,13 +257,15 @@ body[data-zen] .editor .preview { width: 100%; }
 body[data-zen][data-drawer="canvas"] main { padding: 0 !important; }
 body[data-zen][data-drawer="canvas"] #zenbar { display: none; }
 body[data-zen] .canvas-pane { border: 0; border-radius: 0; }
-/* The way out for a hand with no keyboard: a small × in the corner, faint until it is wanted. */
+/* The way out for a hand with no keyboard: the zen button, a yin-yang, in the corner, faint until it is wanted — the page's,
+   whose own is in the foot zen puts away. The canvas's own is on its toolbar, which stays: none here. */
 #zenX { display: none !important; }
 body[data-zen] #zenX { display: inline-grid !important; position: absolute; z-index: 7; width: 28px; height: 28px;
   top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); opacity: .55; }
 body[data-zen] #zenX:is(:hover, :focus-visible) { opacity: 1; }
 @media (hover: hover) { body[data-zen][data-typing] #zenX { opacity: 0; } } /* a finger has no pointer to move to bring it back */
 #zenX svg { width: 14px; height: 14px; }
+body[data-zen][data-drawer="canvas"] #zenX { display: none !important; }
 body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !important; }
 /* Drafts from listening waiting for review (drawer.js): in the warning's color, as unreviewed things are. */
 .listen-badge .t-btn { border-color: var(--warn) !important; color: var(--warn) !important; }
@@ -286,7 +288,7 @@ body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !impor
     <span class="ends"><span class="label" id="count"></span><button class="icon-btn" id="grow" title="Make this the desktop"></button></span>
   </header>
   <main id="body"></main>
-  <button class="x-btn" id="zenX" title="Leave Zen (Esc)" aria-label="Leave Zen"></button>
+  <button class="x-btn" id="zenX" title="Leave Zen (Esc, F11)" aria-label="Leave Zen"></button>
   <div id="zenbar"><span class="where" id="zenWhere"></span><span class="count" id="zenCount"></span></div>
   <footer>
     <span id="actions"></span>

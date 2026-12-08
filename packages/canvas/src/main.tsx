@@ -12,7 +12,7 @@ import { Component, StrictMode, useCallback, useEffect, useState, type ReactNode
 import { createRoot } from "react-dom/client";
 import { CanvasView } from "./components/CanvasView.tsx";
 import { CanvasTools } from "./components/CanvasTools.tsx";
-import { api, document_, flush, hold, loadPictures, where, type BlockType, type Collection, type Member } from "./api.ts";
+import { api, document_, flush, hold, loadPictures, onRestored, where, type BlockType, type Collection, type Member } from "./api.ts";
 import { getDocument, getLinked, toCollection, toMembers } from "./document.ts";
 import "./canvas-forked.css";
 import "./canvas.css";
@@ -65,6 +65,8 @@ function Canvas() {
   useEffect(() => {
     void read();
   }, [read]);
+  // An undo or redo (api.ts) wrote the canvas back as it was: read it again, so what is drawn is that.
+  useEffect(() => onRestored(() => void read()), [read]);
 
   if (failure) return <div className="canvas-waiting">{failure}</div>;
   if (!state) return <div className="canvas-waiting">Reading the canvas…</div>;

@@ -133,39 +133,19 @@ export function resolveColor(color: string): string {
 
 // ------------------------------------------------------------ undo
 
-/** A step: strokes added and taken off — or, for cards a scribble took off, how to put them back and take them again. */
-type Step = { add: InkItem[]; remove: InkItem[]; back?: () => void; again?: () => void };
-const undos: Step[] = [];
-const redos: Step[] = [];
-function apply(step: Step) {
+/*
+ * Ink's undo is the canvas's (api.ts, `undo`): a stroke, an erasing, a scribble — of ink or of cards — is a change
+ * to the canvas like any other, and one Undo takes back whatever was done last.
+ */
+export { canRedo, canUndo, redo, undo } from "./api.ts";
+type Step = { add: InkItem[]; remove: InkItem[] };
+function record(step: Step) {
   changeInk(step.add, step.remove.map((s) => s.id));
   changed();
 }
-function record(step: Step) {
-  undos.push(step);
-  if (undos.length > 200) undos.shift();
-  redos.length = 0;
-  apply(step);
-}
-export const canUndo = () => undos.length > 0;
-export const canRedo = () => redos.length > 0;
-export function undo() {
-  const s = undos.pop();
-  if (!s) return;
-  redos.push(s);
-  if (s.back) { s.back(); changed(); return; }
-  apply({ add: s.remove, remove: s.add });
-}
-export function redo() {
-  const s = redos.pop();
-  if (!s) return;
-  undos.push(s);
-  if (s.again) { s.again(); changed(); return; }
-  apply(s);
-}
 
-/** What takes off the cards and notes a scribble covers (CanvasView): how to undo it, or null for none covered. */
-type Scribbled = (box: Box) => { back: () => void; again: () => void } | null;
+/** What takes off the cards and notes a scribble covers (CanvasView): whether it covered any. */
+type Scribbled = (box: Box) => boolean;
 let scribbled: Scribbled | null = null;
 export function onScribble(f: Scribbled): () => void {
   scribbled = f;
@@ -182,11 +162,7 @@ function scribble(points: Pt[], zoom: number): boolean {
     record({ add: [], remove: strokes });
     return true;
   }
-  const cards = scribbled?.(box);
-  if (!cards) return false;
-  undos.push({ add: [], remove: [], ...cards });
-  if (undos.length > 200) undos.shift();
-  redos.length = 0;
+  if (!scribbled?.(box)) return false;
   changed();
   return true;
 }
@@ -252,10 +228,7 @@ export function extend(p: Pt, zoom: number) {
 /** The pen lifted: the stroke kept as an item (one dot, too), or the eraser's sweep kept as one step. */
 export function end() {
   if (pressTool === "eraser") {
-    if (erased.length) {
-      undos.push({ add: [], remove: erased });
-      redos.length = 0;
-    }
+    // Each stroke touched went as it was touched (`sweep`); the canvas's undo has them as the one burst they were.
     erased = [];
     return;
   }
