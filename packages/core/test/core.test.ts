@@ -168,6 +168,48 @@ test("a canvas goes with everything inside it when asked to, each kept in its ve
   assert.ok(canvases.canvasVersions(p.id, a1.id).length >= 1);
 });
 
+test("a canvas moves inside another, in its project or another, with what is inside it and every link to it", () => {
+  const p = projects.createProject("Mover");
+  const q = projects.createProject("Mover elsewhere");
+  const top = projects.readProject(p.folder).topCanvas;
+  const qTop = projects.readProject(q.folder).topCanvas;
+  const { canvas: a } = canvases.createChild(p.id, top, "A");
+  const { canvas: b } = canvases.createChild(p.id, top, "B");
+  const { canvas: a1 } = canvases.createChild(p.id, a.id, "A1");
+  const cards = (pid: string, cid: string) => canvases.readCanvas(pid, cid).items.filter((i) => i.kind === "canvas").map((i) => i.canvas);
+  assert.throws(() => canvases.moveCanvas(p.id, top, p.id, b.id), /top canvas/);
+  assert.throws(() => canvases.moveCanvas(p.id, a.id, p.id, a1.id), /inside itself/);
+
+  // Within the project: under B, its card off the top and on B.
+  canvases.moveCanvas(p.id, a.id, p.id, b.id);
+  assert.equal(canvases.readCanvas(p.id, a.id).parent, b.id);
+  assert.deepEqual(cards(p.id, top), [b.id]);
+  assert.deepEqual(cards(p.id, b.id), [a.id]);
+  assert.equal(canvases.readCanvas(p.id, a1.id).parent, a.id);
+
+  // A link to it from elsewhere, and a picture on it.
+  const linkHolder = canvases.readCanvas(q.id, qTop);
+  canvases.writeCanvas(q.id, { ...linkHolder, items: [...linkHolder.items, { id: "it_link", kind: "canvas-link", canvas: a1.id, project: p.id, x: 0, y: 0, w: 100, h: 60 }] });
+  mkdirSync(join(p.folder, "Files"), { recursive: true });
+  writeFileSync(join(p.folder, "Files", "pic.png"), "png");
+  const aDoc = canvases.readCanvas(p.id, a.id);
+  canvases.writeCanvas(p.id, { ...aDoc, items: [...aDoc.items, { id: "it_pic", x: 0, y: 300, w: 100, h: 100, image: "Files/pic.png" } as never] });
+
+  // To the other project: A and A1 both, the picture copied, the link following.
+  canvases.moveCanvas(p.id, a.id, q.id, qTop);
+  assert.throws(() => canvases.readCanvas(p.id, a.id), /no canvas/);
+  assert.throws(() => canvases.readCanvas(p.id, a1.id), /no canvas/);
+  assert.equal(canvases.readCanvas(q.id, a.id).project, q.id);
+  assert.equal(canvases.readCanvas(q.id, a1.id).parent, a.id);
+  assert.deepEqual(cards(p.id, b.id), []);
+  assert.ok(cards(q.id, qTop).includes(a.id));
+  assert.ok(existsSync(join(q.folder, "Files", "pic.png")));
+  assert.equal(canvases.readCanvas(q.id, qTop).items.find((i) => i.id === "it_link")?.project, q.id);
+  assert.ok(canvases.canvasVersions(q.id, a.id).length >= 1, "its versions came with it");
+  assert.ok(!existsSync(join(p.folder, ".talaris", "versions", "canvas", a.id)), "and left the project it was in");
+  assert.equal(canvases.canvasTree(q.id).children.find((c) => c.id === a.id)?.children[0]?.id, a1.id);
+});
+
 test("pages of no other project: Home's Pages, which stays; moved and copied to and from a project; daily notes Home's only", async () => {
   const p = projects.createProject("Notes test");
   assert.equal(projects.folderName("Notes"), "Notes project", "the old undated notes' folder name is not a project's to take");

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import {
   FORMAT_VERSION,
   type Backlink,
@@ -14,7 +14,7 @@ import { MACHINERY, stamp } from "./paths.js";
 import { Conflict, NotFound, findProject, listProjects, readProject, writableProject } from "./projects.js";
 import { newId, readJson, writeJson } from "./store.js";
 import { listVersions, readVersion, saveVersion, versionDir } from "./versions.js";
-import { syncText } from "./mentions.js";
+import { movedText, syncText } from "./mentions.js";
 import { removed } from "./project-records.js";
 
 /**
@@ -295,6 +295,95 @@ export function deleteCanvas(projectId: string, id: string, options: { withChild
   persist(folder, { ...parent, items: parent.items.filter((i) => !(i.kind === "canvas" && i.canvas === id)) });
   removed(file(folder, id));
   rmSync(file(folder, id));
+}
+
+/**
+ * Move a canvas, and every canvas inside it, to be inside another: in this project, or in another (`toProject`). Its
+ * card leaves the old parent and is put on the new one, below what is there. Across projects it takes with it its
+ * versions, its star and order, the pictures it shows (copied into the other project's files, where not there
+ * already), and what its notes mention; and every link to it, from anywhere, follows. The top canvas stays.
+ */
+export function moveCanvas(projectId: string, id: string, toProject: string, toParent: string): CanvasDocument {
+  const src = writableProject(projectId);
+  const dst = writableProject(toProject);
+  const doc = readCanvas(projectId, id);
+  if (doc.parent === null) throw new Conflict("a project's top canvas stays where it is");
+  readCanvas(toProject, toParent);
+  const all = allCanvases(src.folder);
+  const below = (parent: string): CanvasDocument[] => all.filter((c) => c.parent === parent).flatMap((c) => [c, ...below(c.id)]);
+  const moving = [doc, ...below(id)];
+  if (toProject === projectId && moving.some((c) => c.id === toParent)) throw new Conflict("a canvas cannot go inside itself");
+  if (toProject === projectId && doc.parent === toParent) return doc;
+
+  // Its card, off the old parent; kept, to be put on the new one.
+  const oldParent = readCanvas(projectId, doc.parent);
+  const card = oldParent.items.find((i) => i.kind === "canvas" && i.canvas === id)
+    ?? ({ id: newId("it"), kind: "canvas", canvas: id, x: 0, y: 0, w: 200, h: 120, seen: { title: doc.title } } as CanvasItem);
+  persist(src.folder, { ...oldParent, items: oldParent.items.filter((i) => !(i.kind === "canvas" && i.canvas === id)) });
+
+  let moved: CanvasDocument;
+  if (toProject === projectId) {
+    moved = { ...doc, parent: toParent };
+    persist(src.folder, moved);
+  } else {
+    const srcList = readListed(src.folder);
+    for (const c of moving) {
+      const next: CanvasDocument = { ...c, project: toProject, ...(c.id === id ? { parent: toParent } : {}) };
+      next.items = next.items.map((item) => {
+        // A link with no project named meant this one: said so, now that it is read from another.
+        if (item.kind === "canvas-link" && !item.project) return { ...item, project: projectId };
+        return item;
+      });
+      // The pictures it shows: in the other project's files too.
+      for (const item of next.items) {
+        const it = item as CanvasItem & { image?: string | null; images?: string[] };
+        for (const rel of [it.image, ...(it.images ?? [])]) {
+          if (typeof rel !== "string" || !rel || rel.startsWith("/") || rel.includes("://") || normalize(rel).startsWith("..")) continue;
+          const from = join(src.folder, rel), to = join(dst.folder, rel);
+          if (existsSync(from) && !existsSync(to)) { mkdirSync(dirname(to), { recursive: true }); cpSync(from, to); }
+        }
+      }
+      // Its versions, before the move is itself a version there.
+      const fromV = versionDir(machinery(src.folder), "canvas", c.id), toV = versionDir(machinery(dst.folder), "canvas", c.id);
+      if (existsSync(fromV) && !existsSync(toV)) {
+        mkdirSync(dirname(toV), { recursive: true });
+        try { renameSync(fromV, toV); } catch { cpSync(fromV, toV, { recursive: true }); rmSync(fromV, { recursive: true, force: true }); }
+      }
+      mkdirSync(dir(dst.folder), { recursive: true });
+      persist(dst.folder, next);
+      if (srcList[c.id]) listed(dst.folder, c.id, (l) => Object.assign(l, srcList[c.id]));
+      listed(src.folder, c.id, (l) => { for (const k of Object.keys(l)) delete l[k as keyof Listed]; });
+      removed(file(src.folder, c.id));
+      rmSync(file(src.folder, c.id), { force: true });
+      // What its notes mention: the same notes, in their new place.
+      for (const item of next.items) {
+        if ((item as { entity?: string }).entity) movedText({ kind: "canvas-note", key: `${projectId}/${c.id}/${item.id}` }, { kind: "canvas-note", key: `${toProject}/${c.id}/${item.id}` });
+      }
+      if (c.id === id) moved = next;
+    }
+    // Every link to any of them, from anywhere, follows.
+    const ids = new Set(moving.map((c) => c.id));
+    for (const p of listProjects()) {
+      for (const other of allCanvases(p.folder)) {
+        let changed = false;
+        const items = other.items.map((item) => {
+          if (item.kind !== "canvas-link" || !ids.has(item.canvas ?? "") || (item.project ?? p.id) !== projectId) return item;
+          changed = true;
+          return { ...item, project: toProject };
+        });
+        if (changed) persist(p.folder, { ...other, items });
+      }
+    }
+    moved = readCanvas(toProject, id);
+  }
+
+  // The card, on the new parent: below what is there, at its left.
+  const parent = readCanvas(toProject, toParent);
+  const placed = parent.items.filter((i) => i.kind !== "ink");
+  const x = placed.length ? Math.min(...placed.map((i) => i.x)) : 0;
+  const y = placed.length ? Math.max(...placed.map((i) => i.y + i.h)) + 40 : 0;
+  persist(dst.folder, { ...parent, items: [...parent.items, { ...card, x, y, seen: { ...(card.seen ?? {}), title: doc.title } }] });
+  return moved!;
 }
 
 /**

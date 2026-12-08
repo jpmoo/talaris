@@ -3958,6 +3958,14 @@ export function CanvasView({
         <button className="icon-btn" title="Zoom in" onClick={() => zoomBy(1.2, innerWidth / 2, innerHeight / 2)}>
           <Plus size={14} />
         </button>
+        <span className="cv-tb-sep" />
+        {/* Zen: the canvas alone, full screen — the drawer's to do (drawer.js, zen), asked as F11 asks it. */}
+        <button className="icon-btn cv-zen" title="Zen — just the canvas, full screen (F11; Esc to leave)"
+          onClick={() => window.parent.postMessage({ talaris: "zen" }, "*")}>
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+            <path d="M13.2 6.4A5.4 5.4 0 1 1 9.9 2.9" />
+          </svg>
+        </button>
         {!locked && (
           <>
             <span className="cv-tb-sep" />
@@ -4580,6 +4588,14 @@ export function CanvasView({
                 Paste picture
               </button>
             )}
+            {/* This canvas, as its row in the drawer's list offers it (drawer.js, canvasMenu): asked of the drawer. */}
+            <div className="cv-menu-hint">This canvas</div>
+            {([["rename", "Rename…"], ["move", "Move…"], ["glance", "Glance"], ["delete", "Delete…"]] as const).map(([act, label]) => (
+              <button key={act} className="menu-item" onClick={() => {
+                setPaneMenu(null);
+                window.parent.postMessage({ talaris: "this-canvas", act, x: paneMenu.x, y: paneMenu.y }, "*");
+              }}>{label}</button>
+            ))}
             <div className="cv-menu-hint">Background</div>
             <div className="cv-menu-row cv-text-colors">
               {CANVAS_BACKGROUNDS.map((c) => (

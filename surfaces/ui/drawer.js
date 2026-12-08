@@ -487,7 +487,8 @@ async function loadCanvas() {
     const kids = el("div", { class: "kids" });
     const children = sorted(node.children, "canvas");
     for (const c of children) kids.append(walk(c, node.id, children.map((x) => x.id)));
-    const row = el("div", { class: "row" + (node.id === viewing ? " on" : ""), onclick: () => view(node.id), ondblclick: () => renameCanvas(node) },
+    const row = el("div", { class: "row" + (node.id === viewing ? " on" : ""), onclick: () => view(node.id), ondblclick: () => renameCanvas(node),
+      oncontextmenu: (e) => rowMenu(e, (at) => canvasItems(node, at)) },
       el("span", {}, twisty(node.id, node.children.length > 0, kids, shut, CANVAS_SHUT), node.title),
       parent ? star(node) : null);
     // The top canvas has no siblings to be ordered among.
@@ -500,7 +501,8 @@ async function loadCanvas() {
   where.replaceChildren(...heading());
   for (const step of trail) {
     where.append(el("span", { class: "slash" }, " / "),
-      el("span", { class: "crumb", title: "Double-click to rename", onclick: () => view(step.id), ondblclick: () => renameCanvas(step) }, step.title));
+      el("span", { class: "crumb", title: "Double-click to rename; right-click for more", onclick: () => view(step.id), ondblclick: () => renameCanvas(step),
+        oncontextmenu: (e) => rowMenu(e, (at) => canvasItems(step, at)) }, step.title));
   }
 
   const frame = el("iframe", {
@@ -510,7 +512,8 @@ async function loadCanvas() {
   });
   frame.addEventListener("load", () => shareTheme(frame));
   const star = (node) => starButton(node.starred, async (on) => { await core("PUT", `/projects/${pid}/canvases/${node.id}/star`, { starred: on }); loadCanvas(); });
-  const starredRow = (node, where) => el("div", { class: "row" + (node.id === viewing ? " on" : ""), onclick: () => view(node.id), ondblclick: () => renameCanvas(node) },
+  const starredRow = (node, where) => el("div", { class: "row" + (node.id === viewing ? " on" : ""), onclick: () => view(node.id), ondblclick: () => renameCanvas(node),
+    oncontextmenu: (e) => rowMenu(e, (at) => canvasItems(node, at)) },
     el("span", { class: "starred-t" }, node.title, where ? el("span", { class: "where" }, where) : ""), star(node));
   const kept = await core("GET", `/projects/${pid}/starred-order`).catch(() => ({ canvases: [] }));
   const treePane = el("div", { class: "tree canvas-tree" }, sortButton("canvas", loadCanvas),
@@ -527,18 +530,10 @@ async function loadCanvas() {
   inside.id = "new-canvas";
   inside.title = "A new canvas, inside this one";
   const node = trail[trail.length - 1];
-  const actions = [
-    sideToggle(treePane, TREE_KEY, "tree", [inside]),
-    " ", inside,
-    " ", btn("Rename", () => renameCanvas(node)),
-    " ", (() => { const b = btn("Zen", () => zen(true)); b.title = "Just the canvas, full screen (F11; Esc to leave)"; return b; })(),
-  ];
-  // Glance on the canvas open: what it is connected to, and possible connections.
-  if (window.Peek && bridge && bridge.glanceAt) actions.push(" ", Peek.glanceButton(`canvas:${pid}/${node.id}`, (k) => bridge.glanceAt(k), ""));
-  if (viewing !== tree.id) {
-    actions.push(" ", Kit.twice(btn("Delete", null, "danger"), { key: `del-canvas:${node.id}`, ask: "Delete it?", act: () => deleteCanvas(node, trail[trail.length - 2]) }));
-  }
-  $("actions").replaceChildren(...actions);
+  canvasOnShow = node;
+  // What is done to a canvas (rename, move, Glance, delete) is its right-click: on its row, its crumb, or the canvas
+  // itself (canvasItems); zen is the canvas's own toolbar's. Here, only what makes one.
+  $("actions").replaceChildren(sideToggle(treePane, TREE_KEY, "tree", [inside]), " ", inside);
   status("");
   // What is on show, for "what is current" (desktop_api.py).
   if (bridge) bridge.seen(JSON.stringify({ canvas: { id: viewing, title: node.title, trail: trail.map((t) => t.title) } }));
@@ -624,6 +619,14 @@ addEventListener("message", (e) => {
       `SAVED TO ${m.path.toUpperCase()} — OPEN ↗`));
     return;
   }
+  if (m && m.talaris === "this-canvas" && canvasOnShow) {
+    // The canvas's own right-click (CanvasView): what its row's would do, at the point it was asked.
+    const f = document.querySelector(".canvas-frame"), r = f ? f.getBoundingClientRect() : { left: 0, top: 0 };
+    const at = { x: r.left + (Number(m.x) || 0), y: r.top + (Number(m.y) || 0) };
+    const item = canvasItems(canvasOnShow, at).find((it) => it !== "sep" && it.key === m.act);
+    if (item) item.act(); else if (m.act === "move" || m.act === "delete") status("The top canvas stays where it is");
+    return;
+  }
   if (m && m.talaris === "zen") { zen(m.leave ? false : !document.body.hasAttribute("data-zen")); return; }
   if (!m || m.talaris !== "open-canvas") return;
   if (m.project && m.project !== here().id) {
@@ -641,7 +644,7 @@ function renameCanvas(node) {
   });
 }
 
-function deleteCanvas(node, parent) {
+function deleteCanvas(node, parent, askFirst = false) {
   const pid = here().id;
   const later = (all) => {
     viewing = parent ? parent.id : null;
@@ -650,16 +653,20 @@ function deleteCanvas(node, parent) {
   };
   // Asked already, by the button's second press; something inside it is asked again here, saying what else goes.
   core("GET", `/projects/${pid}/canvases/${node.id}/below`).then(async ({ count }) => {
-    if (!count) { later(false); return; }
+    if (!count) {
+      if (askFirst) confirmDelete(`Delete “${node.title}”?`, "A copy is kept in its versions.", async () => later(false));
+      else later(false);
+      return;
+    }
     confirmDelete(`Delete everything inside “${node.title}” too?`,
       `${count === 1 ? "1 canvas is" : `${count} canvases are`} inside it, and ${count === 1 ? "it goes" : "they all go"} with it. A copy of each is kept in its versions.`,
       async () => later(true), `Delete all ${count + 1}`);
   }).catch((e) => status(e.message, true));
 }
 
-async function newCanvas() {
+async function newCanvas(inside = null) {
   const tree = canvasTreeCache ?? await core("GET", `/projects/${here().id}/canvases`);
-  const parent = viewing ?? tree.id;
+  const parent = inside ?? viewing ?? tree.id;
   // Named for when it was made, until it is renamed.
   await core("POST", `/projects/${here().id}/canvases/${parent}/children`, { title: "" });
   const shut = shutSet(CANVAS_SHUT);
@@ -1032,7 +1039,8 @@ async function loadWriting() {
   const pid = wpid();
   const star = (n) => starButton(n.starred, async (on) => { await core("PUT", `/projects/${pid}/page/star?path=${encodeURIComponent(n.path)}`, { starred: on }); loadWriting(); });
   const kept = await core("GET", `/projects/${pid}/starred-order`).catch(() => ({ pages: [] }));
-  const starredRow = (n, where) => el("div", { class: "row" + (n.path === open ? " on" : ""), onclick: () => edit(n.path), ondblclick: () => renamePage(n) },
+  const starredRow = (n, where) => el("div", { class: "row" + (n.path === open ? " on" : ""), onclick: () => edit(n.path), ondblclick: () => renamePage(n),
+    oncontextmenu: (e) => rowMenu(e, (at) => pageItems(n, at)) },
     el("span", { class: "starred-t" }, n.title, where ? el("span", { class: "where" }, where) : ""), star(n));
   const branch = (nodes, parent) => {
     const wrap = el("div");
@@ -1043,7 +1051,8 @@ async function loadWriting() {
       const kids = branch(n.children, n.path);
       kids.className = "kids";
       const twist = twisty(n.path, n.children.length > 0, kids, shut, WRITING_SHUT);
-      const row = el("div", { class: "row" + (n.path === open ? " on" : ""), title: n.title, onclick: () => edit(n.path), ondblclick: () => renamePage(n) },
+      const row = el("div", { class: "row" + (n.path === open ? " on" : ""), title: n.title, onclick: () => edit(n.path), ondblclick: () => renamePage(n),
+        oncontextmenu: (e) => rowMenu(e, (at) => pageItems(n, at)) },
         el("span", {}, twist, n.title), star(n));
       dragRow(row, "writing", parent, n.title, names, async (order) => { await core("PUT", `/projects/${pid}/pages/order`, { parent, names: order }); loadWriting(); });
       wrap.append(el("div", {}, row, kids));
@@ -1096,9 +1105,10 @@ async function loadWriting() {
   } }, "Picture");
   if (!open) picture.disabled = true;
   const pane = el("div", { class: "pane" },
-    el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading" }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
+    el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading", oncontextmenu: (e) => { if (open) rowMenu(e, (at) => pageItems({ path: open, title: open.split("/").pop() }, at)); } }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
       // Zen is a page's: with none open it is shown dimmed, and says why.
-      (() => { const b = el("button", { class: "t-btn small attach", title: open ? "Just the page, full screen (F11; Esc to leave)" : "Open a page first", onclick: () => zen(true) }, "Zen");
+      (() => { const b = el("button", { class: "icon-btn zen-btn", title: open ? "Zen — just the page, full screen (F11; Esc to leave)" : "Open a page first", onclick: () => zen(true) });
+        b.innerHTML = Icons.zen();
         if (!open) b.disabled = true; return b; })(), modes),
     el("div", { class: "editor", id: "editorHost" }),
     el("div", { class: "page-files", id: "pageFiles" }),
@@ -1137,17 +1147,8 @@ async function loadWriting() {
         `${list.length} unreviewed from listening`));
     }).catch(() => {});
   }
-  if (open && !dailyOn) {
-    const page = { path: open, title: open.split("/").pop() };
-    actions.push(" ", btn("New page inside", () => newPage(open)),
-      " ", btn("Rename", () => renamePage(page)),
-      // Where it is: Home, or the projects it is in — one menu, a dot on each (notes.ts).
-      " ", el("button", { class: "t-btn", title: "Where this page is: Home, or the projects it is in", onclick: (e) => { e.stopPropagation(); projectsMenu(e.currentTarget); } }, "Projects…"));
-  }
-  // Glance on the page open: what it is connected to, and possible connections.
-  if (open && window.Peek && bridge && bridge.glanceAt) actions.push(" ", Peek.glanceButton(`page:${wpid()}/${open}`, (k) => bridge.glanceAt(k), ""));
-  // Delete, always last.
-  if (open && !dailyOn) actions.push(" ", Kit.twice(btn("Delete", null, "danger"), { key: `del-page:${open}`, ask: "Delete it?", act: deletePage }));
+  // What is done to a page (rename, move, its projects, Glance, delete) is its right-click: on its row, its heading, or
+  // in its words (pageItems).
   $("actions").replaceChildren(...actions);
   // A day with no note yet reads as empty; the file appears when you write.
   if (open) text = words;
@@ -1291,9 +1292,9 @@ function followTo(projectId, path, name) {
  * it out of every project, to Home's pages). The project it lives in taken off moves it to the next (notes.ts,
  * setPageProjects); what it links in its project's Files go with it (pages.ts, filesMoved). Followed where it went.
  */
-async function projectsMenu(anchor) {
-  if (!open) return;
-  const path = open, pid = wpid();
+async function projectsMenu(anchor, path = open) {
+  if (!path) return;
+  const pid = wpid();
   let choices, mine;
   try { [choices, mine] = await Promise.all([projectChoices(), core("GET", `/projects/${pid}/page/projects?path=${encodeURIComponent(path)}`)]); }
   catch (e) { status(String(e.message || e), true); return; }
@@ -1304,7 +1305,7 @@ async function projectsMenu(anchor) {
     try {
       const after = await core("PUT", `/projects/${pid}/page/projects?path=${encodeURIComponent(path)}`, { projects: next });
       status(said);
-      if (after.project !== pid || after.path !== path) {
+      if ((after.project !== pid || after.path !== path) && path === open) {
         const went = choices.find((p) => p.id === after.project);
         followTo(went ? went.id : null, after.path, went ? went.name : "Home");
       } else loadWriting();
@@ -1329,6 +1330,117 @@ async function projectsMenu(anchor) {
   Kit.menu(anchor, [home, "sep", ...items], { dots: true });
 }
 
+// ---------------------------------------------------------------- a canvas's and a page's right-click
+
+let canvasOnShow = null; // the canvas open (loadCanvas): what its own right-click acts on
+
+/** A row's right-click: its menu at the pointer, before the editor's own (which this is not). */
+function rowMenu(e, items) {
+  e.preventDefault();
+  e.stopPropagation();
+  closeMenu();
+  const at = { x: e.clientX, y: e.clientY };
+  Kit.menu(at, items(at));
+}
+
+/** What can be done to a canvas, from its row, its crumb or itself: the top canvas is neither moved nor deleted. */
+function canvasItems(node, at) {
+  const pid = here().id;
+  const top = !node.parent;
+  const items = [
+    { key: "rename", label: "Rename…", act: () => renameCanvas(node) },
+    { key: "new", label: "New canvas inside", act: () => newCanvas(node.id) },
+  ];
+  if (!top) items.push({ key: "move", label: "Move…", title: "Inside another canvas, here or in another project", act: () => moveCanvasMenu(at, node) });
+  if (window.Peek && bridge && bridge.glanceAt) items.push({ key: "glance", label: "Glance", act: () => bridge.glanceAt(`canvas:${pid}/${node.id}`) });
+  if (!top) items.push("sep", { key: "delete", label: "Delete…", act: () => deleteCanvas(node, { id: node.parent }, true) });
+  return items;
+}
+
+/**
+ * Where a canvas can go: inside any canvas of any project but an archived one — not itself, nor one inside it. A
+ * dot on where it is now; the list narrows as it is typed (Kit.menu).
+ */
+async function moveCanvasMenu(at, node) {
+  const pid = here().id;
+  let projects, trees;
+  try {
+    projects = ((await core("GET", "/projects")) || []).filter((p) => !p.archived)
+      .sort((a, b) => (b.home ? 1 : 0) - (a.home ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+    trees = await Promise.all(projects.map((p) => core("GET", `/projects/${p.id}/canvases`).catch(() => null)));
+  } catch (e) { status(String(e.message || e), true); return; }
+  const items = [];
+  projects.forEach((p, i) => {
+    const walk = (n, trail) => {
+      if (p.id === pid && n.id === node.id) return;
+      const now = p.id === pid && n.id === node.parent;
+      items.push({ label: [p.home ? "Home" : p.name, ...trail].join(" / "), on: now,
+        act: () => { if (!now) moveCanvasTo(node, p, n); } });
+      for (const c of n.children || []) walk(c, [...trail, c.title]);
+    };
+    if (trees[i]) walk(trees[i], []);
+  });
+  Kit.menu(at, items, { dots: true });
+}
+
+async function moveCanvasTo(node, p, target) {
+  const pid = here().id;
+  try { await core("POST", `/projects/${pid}/canvases/${node.id}/move`, { project: p.id, parent: target.id }); }
+  catch (e) { status(String(e.message || e), true); return; }
+  if (p.id !== pid) {
+    // Gone from this project: the one on show, or one inside it, makes way for where it was.
+    const trail = canvasTreeCache && viewing ? pathTo(canvasTreeCache, viewing) : null;
+    if (trail && trail.some((t) => t.id === node.id)) viewing = node.parent;
+    status(`Moved to ${p.home ? "Home" : p.name}`);
+  } else status(`Moved into ${target.title}`);
+  loadCanvas();
+}
+
+/** What can be done to a page, from its row, its heading or its words. A daily note is neither moved nor deleted. */
+function pageItems(n, at) {
+  const pid = wpid();
+  const daily = isDaily(n.path);
+  const items = daily ? [] : [
+    { label: "Rename…", act: () => renamePage(n) },
+    { label: "New page inside", act: () => newPage(n.path) },
+    { label: "Move…", title: "Inside another page, or to the top", act: () => movePageMenu(at, n) },
+    { label: "Projects…", title: "Where this page is: Home, or the projects it is in", act: () => projectsMenu(at, n.path) },
+  ];
+  if (window.Peek && bridge && bridge.glanceAt) items.push({ label: "Glance", act: () => bridge.glanceAt(`page:${pid}/${n.path}`) });
+  if (!daily) items.push("sep", { label: "Delete…", act: () => deletePage(n.path, true) });
+  return items;
+}
+
+/** Where a page can go in its project: the top, or inside any page but itself and those beneath it; the daily notes not. */
+async function movePageMenu(at, n) {
+  let pages;
+  try { pages = await core("GET", `/projects/${wpid()}/pages`); } catch (e) { status(String(e.message || e), true); return; }
+  const parentNow = n.path.includes("/") ? n.path.slice(0, n.path.lastIndexOf("/")) : "";
+  const items = [{ label: "Top level", on: !parentNow, act: () => { if (parentNow) movePageTo(n, null); } }];
+  const walk = (nodes) => {
+    for (const p of nodes || []) {
+      if (p.path === n.path || isDaily(p.path) || p.path === DAILY) continue;
+      items.push({ label: p.path.split("/").join(" / "), on: p.path === parentNow, act: () => { if (p.path !== parentNow) movePageTo(n, p.path); } });
+      walk(p.children);
+    }
+  };
+  walk(pages);
+  Kit.menu(at, items, { dots: true });
+}
+
+async function movePageTo(n, parent) {
+  if (saveTimer) { clearTimeout(saveTimer); await save(); }
+  let moved;
+  try { moved = await core("POST", `/projects/${wpid()}/page/move`, { path: n.path, parent }); }
+  catch (e) { status(String(e.message || e), true); return; }
+  if (open && (open === n.path || open.startsWith(`${n.path}/`))) {
+    if (editor) { editor.destroy(); editor = null; }
+    open = moved.path + open.slice(n.path.length);
+  }
+  status(parent ? `Moved into ${parent.split("/").pop()}` : "Moved to the top");
+  loadWriting();
+}
+
 // ---------------------------------------------------------------- undo
 //
 // A page or a canvas deleted is gone from the tree at once, and deleted for real once its Undo has gone (kit.js,
@@ -1349,22 +1461,28 @@ function goLater(key, text, act, reload) {
   });
 }
 
-function deletePage() {
-  if (!open) return;
-  const title = open.split("/").pop();
-  const path = open;
+function deletePage(path = open, askFirst = false) {
+  if (!path) return;
+  const title = path.split("/").pop();
   const pid = wpid();
   const gone = async (all) => {
     if (saveTimer) { clearTimeout(saveTimer); await save(); }
-    if (editor) { editor.destroy(); editor = null; }
-    open = null;
-    text = "";
+    // The page being written, or one it is beneath: put away first.
+    if (open && (open === path || open.startsWith(`${path}/`))) {
+      if (editor) { editor.destroy(); editor = null; }
+      open = null;
+      text = "";
+    }
     goLater(`page:${pid}/${path}`, all ? `${title} and the pages beneath it deleted` : `${title} deleted`,
       () => core("DELETE", `/projects/${pid}/page?path=${encodeURIComponent(path)}${all ? "&all=1" : ""}`), () => loadWriting());
   };
   // Asked already, by the button's second press; pages beneath it are asked about here, saying what else goes.
   core("GET", `/projects/${pid}/page/below?path=${encodeURIComponent(path)}`).then(async ({ pages }) => {
-    if (!pages.length) { await gone(false); return; }
+    if (!pages.length) {
+      if (askFirst) confirmDelete(`Delete “${title}”?`, "A copy is kept in its versions.", () => gone(false));
+      else await gone(false);
+      return;
+    }
     const n = pages.length;
     confirmDelete(`Delete everything beneath “${title}” too?`,
       `${n === 1 ? "1 page is" : `${n} pages are`} beneath it, and ${n === 1 ? "it goes" : "they all go"} with it. A copy of each is kept in its versions.`,
@@ -1622,8 +1740,17 @@ addEventListener("contextmenu", (e) => {
     shape("Unquote", "Ctrl+Shift+,", (ed) => ed.quote(-1), at.quote),
     shape("Code block", "Ctrl+Shift+`", (ed) => ed.codeBlock()),
     el("div", { class: "menu-sep" }), el("div", { class: "hint" }, "Text color"), colors,
-    el("div", { class: "hint" }, "Paper"), papers));
+    el("div", { class: "hint" }, "Paper"), papers,
+    ...thisPage({ x: e.clientX, y: e.clientY })));
 });
+/** The page's own items (pageItems) at the foot of its words' menu. */
+function thisPage(at) {
+  if (!open) return [];
+  const items = pageItems({ path: open, title: open.split("/").pop() }, at).filter((it) => it !== "sep");
+  if (!items.length) return [];
+  return [el("div", { class: "menu-sep" }), el("div", { class: "hint" }, "This page"),
+    ...items.map((it) => el("button", { class: "menu-item", title: it.title || null, onclick: () => { closeMenu(); it.act(); } }, el("span", { class: "lbl" }, it.label)))];
+}
 
 // A link opens in the browser, not in the drawer; a mention, what it names.
 addEventListener("click", (e) => {

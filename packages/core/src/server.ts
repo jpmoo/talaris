@@ -34,6 +34,7 @@ import {
   canvasVersions,
   createChild,
   deleteCanvas,
+  moveCanvas,
   canvasesBelow,
   readCanvas,
   restoreCanvas,
@@ -266,6 +267,12 @@ route("DELETE", "/projects/:id/canvases/:cid", (_r, [id, cid], q) => {
   return { ok: true };
 });
 // How many are inside: the drawer's second question before deleting them all.
+// Moved to be inside another canvas, in this project or another (canvases.ts, moveCanvas).
+route("POST", "/projects/:id/canvases/:cid/move", async (req, [id, cid]) => {
+  const b = await json<{ project?: string; parent?: string }>(req);
+  if (!b.parent) throw new BadRequest("inside which canvas?");
+  return moveCanvas(id!, cid!, b.project || id!, b.parent);
+});
 route("GET", "/projects/:id/canvases/:cid/below", (_r, [id, cid]) => ({ count: canvasesBelow(id!, cid!) }));
 route("POST", "/projects/:id/canvases/:cid/children", async (req, [id, cid]) => {
   const b = await json<{ title?: string; x?: number; y?: number }>(req);
