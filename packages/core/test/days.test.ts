@@ -184,3 +184,23 @@ test("a daily note written is found by a collection of recent days at once, befo
   notes.dayWritten(home.id, "Writing about Daily/2026-01-01");
   notes.dayWritten("not-home", `Daily/${d}`);
 });
+
+test("a day is one entity: a second claiming its date (made on another machine) goes, and the oldest keeps the page", async () => {
+  const notes = await import("../src/notes.js");
+  const entities = await import("../src/entities.js");
+  const d = "2026-11-20";
+  // As it comes from another machine: the day's entity, with no page source here (sync does not carry it).
+  const first = entities.createEntity({ id: "e_frommachineA", type: "t_daily", properties: { date: d, body: "Words." }, [notes.DAY_MARK]: d });
+  // Its page, written here by sync: an entity of its own, to hold what it mentions.
+  pages.writePage(home.id, `Daily/${d}`, "Words.");
+  const second = entities.createEntity({ id: "e_frommachineB", type: "t_daily", properties: { date: d, body: "Words." }, [notes.DAY_MARK]: d });
+  notes.reconcileDays();
+  const left = entities.allRecords().map((r) => r.object).filter((o) => o[notes.DAY_MARK] === d);
+  assert.deepEqual(left.map((o) => o.id), [first.id], "the oldest kept, the other gone");
+  assert.ok(second.id !== first.id);
+  const kept = entities.getEntity(first.id);
+  assert.equal(kept.properties.title, d);
+  assert.equal(entities.bySource({ kind: "page", key: `${home.id}/Daily/${d}` })?.id, first.id, "and it is the page's now, so it opens");
+  notes.reconcileDays();
+  assert.equal(entities.allRecords().filter((r) => r.object[notes.DAY_MARK] === d).length, 1, "and stays one");
+});

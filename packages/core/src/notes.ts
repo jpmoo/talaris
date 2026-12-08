@@ -176,12 +176,42 @@ function dayDates(): string[] {
   return readdirSync(dir).filter((n) => /^\d{4}-\d{2}-\d{2}\.md$/.test(n)).map((n) => n.slice(0, 10));
 }
 
-/** A day's entity brought up to date with its page — made, if it has none; `id` only when it is made. */
-function mirrorDay(date: string, id?: string): Entity {
+/** The places an entity stands for (entities.ts keeps its own). */
+const sourcesOf = (o: Entity): { kind: string; key: string }[] => (Array.isArray(o["talaris:sources"]) ? (o["talaris:sources"] as { kind: string; key: string }[]) : []);
+
+/**
+ * The entities that are a day's: every one marked with its date, and the one its page's source names (the page's
+ * mentions' holder, made as a plain note, before it became the day's). Oldest first, then by id — the same order on
+ * every machine, so each keeps the same one.
+ */
+function dayClaims(date: string, marked?: Entity[]): Entity[] {
+  const all = (marked ?? allRecords().map((r) => r.object)).filter((o) => o[DAY_MARK] === date);
+  const held = bySource(daySource(date));
+  if (held && !all.some((o) => o.id === held.id)) all.push(held);
+  return all.sort((a, b) => String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id));
+}
+
+/**
+ * A day's entity brought up to date with its page — made, if it has none; `id` only when it is made.
+ *
+ * **One entity a day.** A page's source is this machine's alone (sync does not carry it), so a day that came from
+ * another machine is not found by it: its page, written here by sync, got an entity of its own to hold its mentions,
+ * and that became a second entity for the day — the same day twice in a collection, one that would not open
+ * (2026-12-08). So a day is found by its date, the oldest of those claiming it kept, the rest deleted (on every
+ * machine, as the deletion syncs), and the page's source given to the one kept.
+ */
+function mirrorDay(date: string, id?: string, marked?: Entity[]): Entity {
   let text = "";
   try { text = readPage(homeId(), `${DAILY}/${date}`); } catch { /* none yet */ }
   const type = typeFor("daily");
-  const e = bySource(daySource(date));
+  const claims = dayClaims(date, marked);
+  for (const extra of claims.slice(1)) {
+    try { deleteEntity(extra.id); } catch { /* gone already */ }
+  }
+  let e: Entity | null = claims[0] ?? null;
+  if (e && !(sourcesOf(e)).some((s) => s.kind === "page" && s.key === daySource(date).key)) {
+    e = updateEntity(e.id, { "talaris:sources": [...sourcesOf(e), daySource(date)], "talaris:textElsewhere": true });
+  }
   const props = { title: date, date, body: text };
   // Made here, a day's id is its date's: two machines that each write that day's note make one (docs/SYNC.md). One
   // from elsewhere keeps the id it came with (a Hermes day is made at Hermes' id).
@@ -278,7 +308,8 @@ export function dayWritten(projectId: string, path: string): void {
 /** Every daily note's entity as its page is; one whose page is gone, gone. */
 export function reconcileDays(): void {
   const dates = new Set(dayDates());
-  for (const d of dates) mirrorDay(d);
+  const marked = allRecords().map((r) => r.object).filter((o) => typeof o[DAY_MARK] === "string");
+  for (const d of dates) mirrorDay(d, undefined, marked);
   for (const r of allRecords()) {
     const d = r.object[DAY_MARK];
     if (typeof d === "string" && !dates.has(d)) deleteEntity(r.object.id);
