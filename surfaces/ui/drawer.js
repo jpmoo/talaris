@@ -526,7 +526,7 @@ async function loadCanvas() {
   $("count").textContent = `${here().code} · ${count} CANVAS${count === 1 ? "" : "ES"}`;
   // Making a canvas inside belongs with the tree it lands in: shown with it.
   // "New canvas", as Notes' is "New page" (UX-AUDIT 4.8): made inside the one open, which its tip says.
-  const inside = btn("New canvas", newCanvas);
+  const inside = btn("New canvas", () => newCanvas());
   inside.id = "new-canvas";
   inside.title = "A new canvas, inside this one";
   const node = trail[trail.length - 1];

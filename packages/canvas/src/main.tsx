@@ -18,6 +18,9 @@ import "./canvas-forked.css";
 import "./canvas.css";
 import { wearTheme } from "./talaris-theme.ts";
 import { refreshCards } from "./cards.ts";
+import { longPressIsRightClick } from "./longpress.ts";
+
+longPressIsRightClick();
 
 function Canvas() {
   const [state, setState] = useState<{

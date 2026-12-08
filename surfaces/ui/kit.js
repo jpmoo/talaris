@@ -900,6 +900,57 @@ const Kit = (() => {
     setTimeout(() => find.focus(), 0);
   }
 
+  // ------------------------------------------------------------ a long press is a right-click
+
+  /*
+   * A finger or a pen held still is a right-click, where it is held: the same menus a mouse's right button opens
+   * (the sidebars' rows, a card, a task). Chromium does this itself, so the desktop's windows and Android do; Safari
+   * on an iPad or an iPhone does not, so it is done here, there only — done twice, a menu would open and shut.
+   *
+   * - Not in a field or the editor: a long press there is the system's, to put the caret and choose words.
+   * - Held, and still: moved more than a few pixels it was a scroll or a drag, and nothing is opened.
+   * - Taken: when something opens a menu for it (its default prevented, as every menu here does), the words the
+   *   press began to choose are let go and the lift is no tap; when nothing does, Safari's own long press goes on.
+   * - A row that can be dragged (`draggable`) is picked up at 350 ms: still held at 500 it is a right-click instead,
+   *   and put down; moved before then, it is carried as before.
+   */
+  const LONG_PRESS_MS = 500;
+  const UA = navigator.userAgent;
+  const needsLongPress = /AppleWebKit/.test(UA) && !/Chrome|Chromium|Android/.test(UA) && navigator.maxTouchPoints > 0;
+  if (needsLongPress) {
+    let press = null;
+    const forget = () => { if (press) clearTimeout(press.timer); press = null; };
+    addEventListener("pointerdown", (e) => {
+      forget();
+      if (e.pointerType === "mouse" || !e.isPrimary) return;
+      const t = e.target;
+      if (!(t instanceof Element) || t.closest("input, textarea, select, [contenteditable=''], [contenteditable=true], .cm-editor, iframe")) return;
+      const at = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      press = { ...at, timer: setTimeout(() => {
+        press = null;
+        const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y, screenX: e.screenX, screenY: e.screenY, button: 2, buttons: 2 });
+        t.dispatchEvent(menu);
+        if (!menu.defaultPrevented) return;
+        // A drag picked up by the hold, put down: it was a right-click (draggable's `up`).
+        dispatchEvent(new PointerEvent("pointercancel", { pointerId: at.id, bubbles: true }));
+        try { getSelection().removeAllRanges(); } catch { /* none */ }
+        // The lift of this finger is no tap; the next press (on the menu, say) is one.
+        const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
+        const done = () => { removeEventListener("click", swallow, true); removeEventListener("pointerdown", done, true); };
+        addEventListener("click", swallow, true);
+        addEventListener("pointerdown", done, true);
+        setTimeout(done, 1500);
+      }, LONG_PRESS_MS) };
+    }, true);
+    addEventListener("pointermove", (e) => {
+      if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) forget();
+    }, true);
+    addEventListener("pointerup", forget, true);
+    // Not a pointercancel: Safari sends one as its own long press begins, at about the time this one is due. A
+    // scroll is told by the scroll, and a lift by the lift.
+    addEventListener("scroll", forget, true);
+  }
+
   return {
     pickTag,
     undoable, UNDO_MS,
