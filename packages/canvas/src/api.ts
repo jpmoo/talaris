@@ -300,6 +300,15 @@ export function inkOf(): InkItem[] {
   return held.items.filter((i) => i.kind === "ink") as unknown as InkItem[];
 }
 
+/** Cards scribbled out put back (ink.ts, undo): their items as they were, where none of that id is now. */
+export function restoreItems(items: CanvasItem[]) {
+  const have = new Set(held.items.map((i) => i.id));
+  const back = items.filter((i) => !have.has(i.id));
+  if (!back.length) return;
+  held = { ...held, items: [...held.items, ...back] };
+  save();
+}
+
 /** Strokes added and taken away, and kept. */
 export function changeInk(add: InkItem[], remove: string[]) {
   const gone = new Set(remove);

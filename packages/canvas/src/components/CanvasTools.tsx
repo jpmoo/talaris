@@ -714,7 +714,7 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
           }}
         >
           <div className="ink-row">
-            {([["pen", "Pen", <PenLine size={15} key="p" />], ["highlighter", "Highlighter", <Highlighter size={15} key="h" />],
+            {([["pen", "Pen — scribble over something to take it off", <PenLine size={15} key="p" />], ["highlighter", "Highlighter", <Highlighter size={15} key="h" />],
               ["eraser", "Eraser — touch a stroke to take it off", <Eraser size={15} key="e" />]] as const).map(([key, name, icon]) => (
               <button key={key} className={`ink-pick${ink.tool === key ? " on" : ""}`} title={name} aria-label={name}
                 onClick={() => chooseTool(key)}>{icon}</button>

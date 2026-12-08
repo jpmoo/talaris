@@ -17,9 +17,14 @@
 //
 // **Undo** is ink's own: each stroke drawn, each sweep of the eraser, Clear —
 // undone and done again in order (Ctrl+Z, Ctrl+Shift+Z). Not the canvas's other
-// changes, which have none yet.
+// changes, which have none yet — but for what a scribble took off.
+//
+// **A scribble takes off what it is over** (scribble.ts): the pen gone back and forth, tightly, over ink takes off the
+// strokes it covers; over no ink, the cards and notes it covers (CanvasView, `onScribble`). It is not kept as a stroke,
+// and is one step to undo. Over nothing, it is ink like any other.
 
 import { changeInk, inkOf } from "./api.ts";
+import { boxOf, covers, isScribble, type Box } from "./scribble.ts";
 import type { InkItem } from "./document.ts";
 
 export type InkTool = "pen" | "highlighter" | "eraser";
@@ -128,7 +133,8 @@ export function resolveColor(color: string): string {
 
 // ------------------------------------------------------------ undo
 
-type Step = { add: InkItem[]; remove: InkItem[] };
+/** A step: strokes added and taken off — or, for cards a scribble took off, how to put them back and take them again. */
+type Step = { add: InkItem[]; remove: InkItem[]; back?: () => void; again?: () => void };
 const undos: Step[] = [];
 const redos: Step[] = [];
 function apply(step: Step) {
@@ -147,13 +153,42 @@ export function undo() {
   const s = undos.pop();
   if (!s) return;
   redos.push(s);
+  if (s.back) { s.back(); changed(); return; }
   apply({ add: s.remove, remove: s.add });
 }
 export function redo() {
   const s = redos.pop();
   if (!s) return;
   undos.push(s);
+  if (s.again) { s.again(); changed(); return; }
   apply(s);
+}
+
+/** What takes off the cards and notes a scribble covers (CanvasView): how to undo it, or null for none covered. */
+type Scribbled = (box: Box) => { back: () => void; again: () => void } | null;
+let scribbled: Scribbled | null = null;
+export function onScribble(f: Scribbled): () => void {
+  scribbled = f;
+  return () => { if (scribbled === f) scribbled = null; };
+}
+
+/** A pen's stroke as a scribble: what it covered taken off, as one step, or false if it is no scribble or covers nothing. */
+function scribble(points: Pt[], zoom: number): boolean {
+  if (!isScribble(points, 12 / zoom)) return false;
+  const box = boxOf(points);
+  const reach = 6 / zoom;
+  const strokes = inkOf().filter((s) => covers(box, s, s.width + reach) && points.some((p) => touches(s, p[0], p[1], reach)));
+  if (strokes.length) {
+    record({ add: [], remove: strokes });
+    return true;
+  }
+  const cards = scribbled?.(box);
+  if (!cards) return false;
+  undos.push({ add: [], remove: [], ...cards });
+  if (undos.length > 200) undos.shift();
+  redos.length = 0;
+  changed();
+  return true;
 }
 
 /** Every stroke taken off, as one step to undo. */
@@ -170,11 +205,14 @@ const newId = () => `ink-${Date.now().toString(36)}${Math.random().toString(36).
 let erased: InkItem[] = [];
 /** The tool the press in hand began with: kept to its end, whatever end of the pen turns up meanwhile. */
 let pressTool: InkTool = "pen";
+/** The zoom the press in hand is at, for how long a scribble's leg must be. */
+let pressZoom = 1;
 /** The tool a press uses: the eraser while the pen's eraser end is near, else the one chosen. */
 const using = (): InkTool => (byEraserEnd ? "eraser" : state.tool);
 
 export function begin(p: Pt, zoom: number) {
   pressTool = using();
+  pressZoom = zoom;
   if (pressTool === "eraser") {
     erased = [];
     erase(p, zoom);
@@ -224,6 +262,7 @@ export function end() {
   const live = state.live;
   state.live = null;
   if (!live) { changed(); return; }
+  if (live.tool === "pen" && scribble(live.points, pressZoom)) { changed(); return; }
   const pad = live.width;
   const xs = live.points.map((p) => p[0]), ys = live.points.map((p) => p[1]);
   const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;

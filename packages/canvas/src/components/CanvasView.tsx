@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
-import { clearInk } from "../ink.ts";
+import { clearInk, onScribble } from "../ink.ts";
+import { covers, type Box } from "../scribble.ts";
 import { Minimap } from "./Minimap.tsx";
 import { InkLayer } from "./InkLayer.tsx";
 import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Grid3x3, Grip, GripHorizontal, Square, Image as ImageIcon, Minus, Plus, Lock, Unlock } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { readableOn } from "../lib/display.ts";
-import { document_, keepResized, pictureAt, setBackground } from "../api.ts";
+import { document_, keepResized, pictureAt, restoreItems, setBackground } from "../api.ts";
 import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
 import { putDocument } from "../document.ts";
 import { fieldEditor } from "./LongTextField.tsx";
@@ -2766,6 +2767,53 @@ export function CanvasView({
     setSelected([]);
     if (blockIds.length) onChanged();
   };
+  /**
+   * A scribble with the pen (ink.ts, scribble.ts): the cards and notes it covers taken off, as the Delete key takes
+   * them but without asking, since Undo brings them back — notes, their connections, their places in regions, and a
+   * block's own item as it was. A mind map's node with anything below it left uncovered stays: taking it would take
+   * those too, unseen.
+   */
+  const scribbleOut = (box: Box) => {
+    const covered = [...notes.map((n) => n.id), ...members.map((m) => m.id)].filter((id) => {
+      const r = rectOf(id);
+      return r != null && covers(box, r);
+    });
+    const all = new Set(covered);
+    const hit = covered.filter((id) => !id.startsWith("n:") || descendantIds(id.slice(2)).every((d) => all.has(`n:${d}`)));
+    if (!hit.length) return null;
+    const gone = new Set(hit);
+    const was = {
+      notes: notes.filter((n) => gone.has(n.id)),
+      edges: edges.filter((e) => gone.has(e.from) || gone.has(e.to)),
+      regions: regions.filter((r) => r.memberIds.some((m) => gone.has(m))),
+      items: document_().items.filter((i) => typeof i.blockId === "string" && gone.has(i.blockId)),
+    };
+    void removeMany(hit);
+    return { back: () => scribbleBack.current(was), again: () => scribbleAgain.current(hit) };
+  };
+  const putBack = (was: { notes: CanvasNote[]; edges: CanvasEdge[]; regions: CanvasRegion[]; items: ReturnType<typeof document_>["items"] }) => {
+    const haveNotes = new Set(notes.map((n) => n.id));
+    saveNotes([...notes, ...was.notes.filter((n) => !haveNotes.has(n.id))]);
+    const haveEdges = new Set(edges.map((e) => e.id));
+    saveEdges([...edges, ...was.edges.filter((e) => !haveEdges.has(e.id))]);
+    const now = new Map(regions.map((r) => [r.id, r]));
+    for (const r of was.regions) {
+      const here = now.get(r.id);
+      now.set(r.id, here ? { ...here, memberIds: [...new Set([...here.memberIds, ...r.memberIds])] } : r);
+    }
+    saveRegions([...now.values()]);
+    if (was.items.length) { restoreItems(was.items); onChanged(); }
+  };
+  const scribbleNow = useRef(scribbleOut);
+  const scribbleBack = useRef(putBack);
+  const scribbleAgain = useRef((ids: string[]) => void removeMany(ids));
+  scribbleNow.current = scribbleOut;
+  scribbleBack.current = putBack;
+  scribbleAgain.current = (ids: string[]) => {
+    const here = new Set([...notes.map((n) => n.id), ...members.map((m) => m.id)]);
+    void removeMany(ids.filter((id) => here.has(id)));
+  };
+  useEffect(() => onScribble((box) => scribbleNow.current(box)), []);
   const clearCanvas = async () => {
     // The ink too (ink.ts) — kept apart from the notes, so the notes' clearing left it — as a step its undo brings back.
     clearInk();
