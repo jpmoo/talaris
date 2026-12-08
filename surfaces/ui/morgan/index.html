@@ -166,6 +166,18 @@
   details.actfold[open] .act > .ti { transform: none; }
   details.actfold > .body { margin: 4px 0 2px 36px; padding: 8px 12px; border-radius: var(--radius-control); font-size: var(--t-md); max-height: 320px; overflow: auto;
          border: 1px solid var(--accent-line); background: var(--panel); }
+  /* What Morgan did on the way to an answer, folded under a head for each place it went (Talaris, another service,
+     the Oracle, memory, Morgan's own tools): closed unless opened. */
+  details.steps > summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 3px 8px;
+         border-radius: var(--radius-control); font-size: var(--t-sm); color: var(--dim); }
+  details.steps > summary::-webkit-details-marker { display: none; }
+  details.steps > summary:hover { background: var(--accent-hover); }
+  details.steps > summary .ti { font-size: var(--t-md); color: var(--accent-text); }
+  details.steps > summary b { font-weight: 500; color: var(--text); white-space: nowrap; }
+  details.steps > summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  details.steps > summary .ti.turn { color: var(--dim); transform: rotate(-90deg); transition: transform var(--dur); }
+  details.steps[open] > summary .ti.turn { transform: none; }
+  details.steps > .inside { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 2px 14px; }
   details.actfold > .body > :first-child { margin-top: 0; } details.actfold > .body > :last-child { margin-bottom: 0; }
 
   footer { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 0 12px; }
@@ -289,6 +301,7 @@ let state = "idle";
 let files = [];          // paths attached to the message being written
 let writing = null;      // the bubble an answer is being written into
 let heldOracle = "";     // what the Oracle said, waiting for the answer it goes under
+const heads = new Map();   // the heads steps are folded under since the last message (underHead)
 let mine = false;        // the turn in hand was typed here, so its echo is already shown
 const levels = new Array(40).fill(0);
 
@@ -302,6 +315,8 @@ function atBottom() { const s = $("scroll"); return following || s.scrollHeight 
 $("scroll").addEventListener("wheel", (event) => { if (event.deltaY < 0) following = false; }, { passive: true });
 $("scroll").addEventListener("keydown", (event) => { if (["ArrowUp", "PageUp", "Home"].includes(event.key)) following = false; });
 function add(node) {
+  // A message, or a day's line, ends the steps before it: what comes after starts heads of its own.
+  if (node.classList?.contains("msg") || node.classList?.contains("divider")) heads.clear();
   const follow = atBottom();
   $("log").append(node);
   if (follow) $("scroll").scrollTop = $("scroll").scrollHeight;
@@ -426,10 +441,43 @@ function message(who, text, oracle, record, at) {
   return box;
 }
 
+// The heads steps are folded under, since the last message: one for each place Morgan went, in the order first gone.
+const ORACLE = ["oracle", "sparkles", "Oracle"], MEMORY = ["memory", "brain", "Memory"], OWN_TOOLS = ["own", "tool", "Tools"];
+// Where a tool is: the Oracle's own (Claude's, capitalized or mcp__…, or said so), a service's (server__tool), or Morgan's.
+function headOf(tool, oracle) {
+  if (oracle || /^[A-Z]/.test(tool) || tool.startsWith("mcp__")) return ORACLE;
+  if (!tool.includes("__")) return OWN_TOOLS;
+  const server = tool.split("__")[0];
+  return [`mcp:${server}`, "plug", server.replace(/[_-]+/g, " ").replace(/^./, (c) => c.toUpperCase())];
+}
+function underHead([key, iconName, label], node, title) {
+  let head = heads.get(key);
+  if (!head?.box.isConnected) {
+    const box = el("details", "steps");
+    const summary = el("summary");
+    const count = el("b", "", label), last = el("span");
+    const turn = icon("chevron-down");
+    turn.classList.add("turn");
+    summary.append(icon(iconName), count, last, turn);
+    const inside = el("div", "inside");
+    box.append(summary, inside);
+    head = { box, inside, count, last, label, n: 0 };
+    heads.set(key, head);
+    add(box);
+  }
+  head.n += 1;
+  head.count.textContent = head.n > 1 ? `${head.label} · ${head.n}` : head.label;
+  head.last.textContent = title;
+  const follow = atBottom();
+  head.inside.append(node);
+  if (follow) $("scroll").scrollTop = $("scroll").scrollHeight;
+  return node;
+}
+
 let lastTool = null; // the latest tool card, for what the tool returns to be put under
 let lookCard = null; // the latest "Looked at" card, for the picture taken to be shown under
 let seenImg = null;  // the picture shown under it: a second taken (the first too dark) takes its place
-function act(icon, title, detail, body) { // icon: its name in the shell's font
+function act(icon, title, detail, body, head) { // icon: its name in the shell's font; head: what it is folded under
   const row = el("div", "act");
   const words = el("div", "words");
   words.append(el("b", "", title));
@@ -438,7 +486,8 @@ function act(icon, title, detail, body) { // icon: its name in the shell's font
   badge.append(window.icon(icon));
   row.append(badge, words);
   lastTool = null;
-  return add(body ? fold(row, body) : row);
+  const card = body ? fold(row, body) : row;
+  return head ? underHead(head, card, title) : add(card);
 }
 // A card that opens to show what was read, returned or changed.
 function fold(row, body) {
@@ -667,10 +716,14 @@ function hear(line) {
     case "review": for (const box of document.querySelectorAll(`#log .msg[data-t="${e.t}"]`)) review(box, e.t, e.notes); break;
     case "rated": for (const box of document.querySelectorAll(`#log .msg[data-t="${e.t}"]`)) { box.classList.toggle("hidden", e.vote === "down"); box.classList.toggle("good", e.vote === "up"); } break;
     case "oracle": heldOracle = heldOracle ? `${heldOracle}\n\n${e.text}` : e.text; break;
-    case "consult": act("sparkles", "Asked the Oracle", e.question); break;
-    case "tool": lastTool = act(...toolCard(e.name, e.args)); break;
+    case "consult": act("sparkles", "Asked the Oracle", e.question, undefined, ORACLE); break;
+    case "tool": { // the service is said by the head it is under
+      const [glyphName, title, detail] = toolCard(e.name, e.args);
+      lastTool = act(glyphName, title.replace(/ · [^·]*$/, ""), detail, undefined, headOf(e.name, e.oracle));
+      break;
+    }
     case "result": if (lastTool?.isConnected && e.text) { const card = lastTool; const spot = document.createComment(""); card.replaceWith(spot); spot.replaceWith(fold(card, e.text)); lastTool = null; } break;
-    case "recall": act("book", "Read from memory", String(e.topic ?? ""), e.body); break;
+    case "recall": act("book", "Read from memory", String(e.topic ?? ""), e.body, MEMORY); break;
     case "look": seenImg = null; lookCard = act(e.source === "camera" ? "camera" : e.source === "clipboard" ? "clipboard" : "device-desktop", `Looked at the ${e.source}`, ""); break;
     case "picture": {
       // What the camera saw (live only: never kept with the conversation), under the card that says it looked.
@@ -688,9 +741,9 @@ function hear(line) {
       seenImg = img;
       break;
     }
-    case "memory": if (e.removed) { act("eraser", `Taken out of ${e.topic}`, String(e.note ?? "")); break; }
-      if (e.corrected) { act("pencil", `Corrected in ${e.topic}`, String(e.note ?? "")); break; }
-      act(e.rewritten ? "brain" : "bookmark", e.rewritten ? "Tidied memory" : `Remembered in ${e.topic}`, e.rewritten ? String(e.topic ?? "") : String(e.note ?? ""), e.body); break;
+    case "memory": if (e.removed) { act("eraser", `Taken out of ${e.topic}`, String(e.note ?? ""), undefined, MEMORY); break; }
+      if (e.corrected) { act("pencil", `Corrected in ${e.topic}`, String(e.note ?? ""), undefined, MEMORY); break; }
+      act(e.rewritten ? "brain" : "bookmark", e.rewritten ? "Tidied memory" : `Remembered in ${e.topic}`, e.rewritten ? String(e.topic ?? "") : String(e.note ?? ""), e.body, MEMORY); break;
     case "confirm": {
       const [, title, detail] = toolCard(e.name, e.args);
       if (e.done === undefined) act("hand-stop", `Waiting for your yes: ${title.toLowerCase()}`, detail);
