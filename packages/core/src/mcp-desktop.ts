@@ -92,16 +92,19 @@ export function desktopTools(core: Core): DesktopTool[] {
     return { id: hit.id, name: hit.name, code: hit.code ?? "", ...(hit.home ? { home: true } : {}) };
   }
 
-  /** A canvas by id or title in a project; none given, the one the canvas drawer shows there, or the top one. */
+  /** A canvas by id or title in a project; none given, the one the canvas drawer shows there, or its only one. */
   async function canvas(p: ProjectRow, which: unknown): Promise<CanvasNode> {
     const tree = await core<CanvasNode>("GET", `/projects/${p.id}/canvases`);
     const all: CanvasNode[] = [];
+    // The tree's top is the project, not a canvas (canvases.ts): the canvases are below it.
     const walk = (n: CanvasNode) => { all.push(n); n.children.forEach(walk); };
-    walk(tree);
+    tree.children.forEach(walk);
     const w = str(which).trim();
     if (!w) {
       const shown = await now().then((x) => (x.project.id === p.id ? x.drawers.canvas?.canvas?.id : undefined), () => undefined);
-      return all.find((c) => c.id === shown) ?? tree;
+      const one = all.find((c) => c.id === shown) ?? (tree.children.length === 1 ? tree.children[0] : undefined);
+      if (one) return one;
+      throw new Error(all.length ? `${p.name} has ${tree.children.length} canvases at its top level: ${tree.children.map((c) => `${c.title} [${c.id}]`).join("; ")}. Say which.` : `${p.name} has no canvas yet.`);
     }
     const l = w.toLowerCase();
     const byId = all.find((c) => c.id === w);
@@ -198,7 +201,7 @@ export function desktopTools(core: Core): DesktopTool[] {
         ]);
         const files = g.nodes.filter((n) => n.kind === "file" && n.own).map((n) => n.path!);
         return [`Project ${p.name} [${p.id}]`, "", "Pages:", ...(pageList(pages).length ? pageList(pages) : ["(none)"]),
-          "", "Canvases:", ...canvasList(tree), "", `Files (${files.length}):`, ...files.slice(0, 100).map((f) => `- ${f}`)].join("\n");
+          "", "Canvases:", ...(tree.children.length ? tree.children.flatMap((c) => canvasList(c)) : ["(none)"]), "", `Files (${files.length}):`, ...files.slice(0, 100).map((f) => `- ${f}`)].join("\n");
       },
     },
     {
@@ -217,7 +220,7 @@ export function desktopTools(core: Core): DesktopTool[] {
     },
     {
       name: "talaris_canvas_read",
-      description: "Read a canvas of a Talaris project: every item (notes, shapes, cards of people, tasks and events, child canvases) with its id, position, size and words, and the links between them. No canvas given: the one the canvas drawer shows, or the project's top canvas.",
+      description: "Read a canvas of a Talaris project: every item (notes, shapes, cards of people, tasks and events, child canvases) with its id, position, size and words, and the links between them. No canvas given: the one the canvas drawer shows, or the project's only one.",
       inputSchema: { type: "object", properties: { project: { type: "string" }, canvas: { type: "string", description: "Its title or id; if a title fits more than one, the answer lists them to ask the user." } } },
       annotations: { readOnlyHint: true, title: "Read a canvas" },
       run: async (a) => {

@@ -30,7 +30,7 @@ if (step === "first") {
   const t = entities.createEntity({ type: entities.typeFor("task").id, properties: { title: "Call Ann" } });
   mkdirSync(join(p.folder, "Files"), { recursive: true });
   writeFileSync(join(p.folder, "Files", "budget.txt"), "the budget, in bytes");
-  const cv = canvases.canvasTree(p.id).id;
+  const cv = canvases.createChild(p.id, null, "Plan").canvas.id;
   const doc = canvases.readCanvas(p.id, cv);
   canvases.writeCanvas(p.id, { ...doc, items: [{ id: "it_x", kind: "note", x: 10, y: 20, w: 80, h: 40, text: "On the canvas" }] });
   seed.seed();

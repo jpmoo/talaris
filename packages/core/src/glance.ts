@@ -293,9 +293,10 @@ class Walk {
         // A project that cannot be read has no pages to list.
       }
       try {
-        out.push({ key: `canvas:${id}/${canvasTree(id).id}`, how: "in the project" });
+        // Its canvases at the top level (those inside them are on them).
+        for (const c of canvasTree(id).children) out.push({ key: `canvas:${id}/${c.id}`, how: "in the project" });
       } catch {
-        // A project that has lost its top canvas still has the rest.
+        // A project whose canvases cannot be read still has the rest.
       }
       const entity = [...this.projectEntities].find(([, ws]) => ws === id)?.[0];
       if (entity) {

@@ -4579,7 +4579,7 @@ export function CanvasView({
       <ConfirmDialog
         open={confirmClear}
         title="Clear the whole canvas?"
-        message="Every block is removed from the canvas (not deleted); ephemeral notes, connections, and regions are discarded. Canvases inside this one stay — they are deleted from the drawer."
+        message="Every block is removed from the canvas (not deleted); ink, ephemeral notes, connections, and regions are discarded. Undo brings it all back while the canvas is open. Canvases inside this one stay — they are deleted from the drawer."
         confirmLabel="Clear"
         onCancel={() => setConfirmClear(false)}
         onConfirm={() => {

@@ -155,17 +155,10 @@ export function folderName(name: string): string {
   return [ARCHIVED, NOTES].some((x) => cleaned.toLowerCase() === x.toLowerCase()) ? `${cleaned} project` : cleaned;
 }
 
-function topCanvas(projectId: string, title: string): CanvasDocument {
-  return {
-    format: FORMAT_VERSION,
-    id: newId("cv"),
-    project: projectId,
-    parent: null,
-    title,
-    items: [],
-    links: [],
-    regions: [],
-  };
+/** A project's file written as given (canvases.ts, `settleTopCanvas`, taking an old top canvas off it). */
+export function writeProjectFile(folder: string, project: Project): void {
+  writeJson(projectFile(folder), project);
+  kept = null;
 }
 
 /**
@@ -178,17 +171,15 @@ function initialize(folder: string, name: string, options: { home?: boolean } = 
   mkdirSync(join(folder, MACHINERY, "canvases"), { recursive: true });
   mkdirSync(join(folder, WRITING), { recursive: true });
   const id = newId("prj");
-  const canvas = topCanvas(id, "Canvas");
+  // No canvas yet: a project has any number at the top level, as it has pages, and starts with none.
   const project: Project = {
     format: FORMAT_VERSION,
     id,
     code: options.home ? "PRJ-00" : nextCode(),
     name,
     created: new Date().toISOString(),
-    topCanvas: canvas.id,
     ...(options.home ? { home: true } : {}),
   };
-  writeJson(join(folder, MACHINERY, "canvases", `${canvas.id}.json`), canvas);
   // project.json last: until it exists the folder is not a project, so a crash
   // partway leaves a folder that can simply be made a project again.
   writeJson(projectFile(folder), project);

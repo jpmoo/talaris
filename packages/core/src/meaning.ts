@@ -188,7 +188,8 @@ function canvasDocs(): Doc[] {
       out.push({ key: `canvas:${p.id}/${n.id}`, kind: "canvas", title: canvasName(p.id, n), project: p.id, path: n.id, stamp: `${n.modified ?? ""}|c2` });
       n.children.forEach(walk);
     };
-    walk(top);
+    // Its top is the project, not a canvas: the canvases are below it.
+    top.children.forEach(walk);
   }
   return out;
 }

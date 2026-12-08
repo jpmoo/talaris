@@ -9,17 +9,21 @@ import {
   type CanvasDocument,
   type CanvasItem,
   type CanvasNode,
+  type Project,
 } from "@talaris/model";
 import { MACHINERY, stamp } from "./paths.js";
-import { Conflict, NotFound, findProject, listProjects, readProject, writableProject } from "./projects.js";
+import { Conflict, NotFound, findProject, listProjects, readProject, writableProject, writeProjectFile } from "./projects.js";
 import { newId, readJson, writeJson } from "./store.js";
 import { listVersions, readVersion, saveVersion, versionDir } from "./versions.js";
 import { movedText, syncText } from "./mentions.js";
 import { removed } from "./project-records.js";
 
 /**
- * A project's canvases are a tree: one top canvas, and below it children, each
- * with exactly one parent — so "where does this live" always has an answer.
+ * A project's canvases are a tree, as its pages are: any number at the top
+ * level (none, at first), each able to hold more, each with at most one parent —
+ * so "where does this live" always has an answer. (Once there was one top
+ * canvas, the project's own, that nothing could move or delete; `settleTopCanvas`
+ * turns an old project's into this.)
  * Anywhere else a canvas is wanted, it is a `canvas-link` item, as many as you
  * like, in any project.
  *
@@ -88,10 +92,21 @@ export function canvasIsEmpty(doc: CanvasDocument, docs: CanvasDocument[]): bool
   return bare(doc) && docs.filter((c) => c.parent === doc.id).every((c) => canvasIsEmpty(c, docs));
 }
 
+/** What the top level's order is kept under, in the list (`Listed`): it is no canvas, so has no id of its own. */
+const ROOT = "#root";
+/** At the top level: no parent, or one that is not there (gone on another machine, say), which is no parent. */
+const atTop = (d: CanvasDocument, ids: Set<string>) => !d.parent || !ids.has(d.parent);
+
+/**
+ * The tree: its top is the project (`root`, id ""), not a canvas; its children are the canvases at the top level.
+ * One node, as it always was, so what walks it walks the same; only nothing is to be opened at its top.
+ */
 export function canvasTree(projectId: string): CanvasNode {
-  const { folder } = findProject(projectId);
-  const top = readProject(folder).topCanvas;
+  settleTopCanvas(projectId);
+  const p = findProject(projectId);
+  const { folder } = p;
   const docs = allCanvases(folder);
+  const ids = new Set(docs.map((d) => d.id));
   const list = readListed(folder);
   const times = (id: string) => {
     try {
@@ -101,16 +116,18 @@ export function canvasTree(projectId: string): CanvasNode {
       return { created: "", modified: "" };
     }
   };
+  const ranked = (order: string[]) => (a: CanvasDocument, b: CanvasDocument) => {
+    const rank = (c: CanvasDocument) => (order.includes(c.id) ? order.indexOf(c.id) : order.length);
+    return rank(a) - rank(b) || a.title.localeCompare(b.title);
+  };
   const node = (d: CanvasDocument): CanvasNode => {
     const l = list[d.id] ?? {};
-    const order = l.childOrder ?? [];
-    const rank = (c: CanvasDocument) => (order.includes(c.id) ? order.indexOf(c.id) : order.length);
     const t = times(d.id);
-    const children = docs.filter((c) => c.parent === d.id).sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title)).map(node);
+    const children = docs.filter((c) => c.parent === d.id).sort(ranked(l.childOrder ?? [])).map(node);
     return {
       id: d.id,
       title: d.title,
-      parent: d.parent,
+      parent: atTop(d, ids) ? null : d.parent,
       children,
       ...(bare(d) && children.every((c) => c.empty) ? { empty: true } : {}),
       created: l.created ?? t.created,
@@ -118,9 +135,40 @@ export function canvasTree(projectId: string): CanvasNode {
       ...(l.starred ? { starred: true } : {}),
     };
   };
-  const root = docs.find((d) => d.id === top);
-  if (!root) throw new NotFound(`project ${projectId} has lost its top canvas`);
-  return node(root);
+  const top = docs.filter((d) => atTop(d, ids)).sort(ranked(list[ROOT]?.childOrder ?? [])).map(node);
+  return { id: "", title: p.name, parent: null, root: true, children: top, ...(top.every((c) => c.empty) ? { empty: true } : {}) };
+}
+
+/**
+ * An old project's top canvas — once every project's own, made with it, that nothing could move or delete — made
+ * as any other is, once (its project file stops naming it). Holding nothing of its own, only the canvases inside it
+ * (as a new project's did), it goes, and they come up to the top level; with anything on it, it stays, at the top
+ * level, with what is inside it. Every machine does the same with the same canvas, so they agree; one not updated
+ * yet finds its top canvas gone, until it is.
+ */
+export function settleTopCanvas(projectId: string): void {
+  const p = findProject(projectId);
+  let project: Project;
+  try { project = readProject(p.folder); } catch { return; }
+  const topId = project.topCanvas;
+  if (!topId) return;
+  if (p.archived) return;
+  const docs = allCanvases(p.folder);
+  const top = docs.find((d) => d.id === topId);
+  // Not here yet (a project arriving from another machine, its canvases after it): looked at again when it is.
+  if (!top) return;
+  if (top.parent === null && top.items.every((i) => i.kind === "canvas") && !top.links.length && !(top.regions ?? []).length) {
+    const list = readListed(p.folder);
+    for (const c of docs) if (c.parent === topId) persist(p.folder, { ...c, parent: null });
+    const order = list[topId]?.childOrder;
+    if (order?.length) listed(p.folder, ROOT, (l) => { l.childOrder = order; });
+    listed(p.folder, topId, (l) => { for (const k of Object.keys(l)) delete l[k as keyof Listed]; });
+    saveVersion(versionDir(machinery(p.folder), "canvas", topId), JSON.stringify(top, null, 2) + "\n", "json");
+    removed(file(p.folder, topId));
+    rmSync(file(p.folder, topId), { force: true });
+  }
+  const { topCanvas: _was, ...rest } = project;
+  writeProjectFile(p.folder, rest as Project);
 }
 
 /*
@@ -228,23 +276,26 @@ export function starCanvas(projectId: string, id: string, starred: boolean): voi
 }
 
 /** A canvas's children in an order given whole, as its list was dragged into. */
-export function orderCanvases(projectId: string, id: string, children: string[]): void {
+export function orderCanvases(projectId: string, id: string | null, children: string[]): void {
   const { folder } = writableProject(projectId);
-  readCanvas(projectId, id);
-  const mine = new Set(allCanvases(folder).filter((c) => c.parent === id).map((c) => c.id));
-  listed(folder, id, (l) => {
+  // The top level's: no canvas's own (`ROOT`).
+  if (id) readCanvas(projectId, id);
+  const docs = allCanvases(folder), ids = new Set(docs.map((d) => d.id));
+  const mine = new Set(docs.filter((c) => (id ? c.parent === id : atTop(c, ids))).map((c) => c.id));
+  listed(folder, id || ROOT, (l) => {
     l.childOrder = children.filter((c) => mine.has(c));
   });
 }
 
 export function createChild(
   projectId: string,
-  parentId: string,
+  /** Where it goes: inside this canvas, as a card on it; or, null, at the top level, as a page can be. */
+  parentId: string | null,
   title: string,
   at: { x: number; y: number } = { x: 0, y: 0 },
-): { canvas: CanvasDocument; parent: CanvasDocument } {
+): { canvas: CanvasDocument; parent: CanvasDocument | null } {
   const { folder } = writableProject(projectId);
-  const parent = readCanvas(projectId, parentId);
+  const parent = parentId ? readCanvas(projectId, parentId) : null;
   const child: CanvasDocument = {
     format: FORMAT_VERSION,
     id: newId("cv"),
@@ -272,27 +323,29 @@ export function createChild(
   listed(folder, child.id, (l) => {
     l.created = new Date().toISOString();
   });
+  if (!parent) return { canvas: child, parent: null };
   const updated = { ...parent, items: [...parent.items, card] };
   persist(folder, updated);
   return { canvas: child, parent: updated };
 }
 
 /**
- * Delete a canvas. Its own act, never a side effect of removing a card. The
- * top canvas cannot go. One with canvases inside it goes only when the
+ * Delete a canvas. Its own act, never a side effect of removing a card; any
+ * canvas, at the top level or inside another. One with canvases inside it goes only when the
  * caller says so (`withChildren`, asked twice in the drawer): then they all
  * go, deepest first. Each stays in its versions.
  */
 export function deleteCanvas(projectId: string, id: string, options: { withChildren?: boolean } = {}): void {
   const { folder } = writableProject(projectId);
   const doc = readCanvas(projectId, id);
-  if (doc.parent === null) throw new Conflict("a project's top canvas cannot be deleted");
   const children = allCanvases(folder).filter((c) => c.parent === id);
   if (children.length && !options.withChildren) throw new Conflict(`"${doc.title}" still has ${children.length} canvas(es) below it`);
   for (const child of children) deleteCanvas(projectId, child.id, options);
   saveVersion(versionDir(machinery(folder), "canvas", id), JSON.stringify(doc, null, 2) + "\n", "json");
-  const parent = readCanvas(projectId, doc.parent);
-  persist(folder, { ...parent, items: parent.items.filter((i) => !(i.kind === "canvas" && i.canvas === id)) });
+  // Its card off the canvas it was inside, if it was inside one (and that one is still there).
+  const parent = doc.parent ? (() => { try { return readCanvas(projectId, doc.parent!); } catch { return null; } })() : null;
+  if (parent) persist(folder, { ...parent, items: parent.items.filter((i) => !(i.kind === "canvas" && i.canvas === id)) });
+  listed(folder, id, (l) => { for (const k of Object.keys(l)) delete l[k as keyof Listed]; });
   removed(file(folder, id));
   rmSync(file(folder, id));
 }
@@ -301,25 +354,25 @@ export function deleteCanvas(projectId: string, id: string, options: { withChild
  * Move a canvas, and every canvas inside it, to be inside another: in this project, or in another (`toProject`). Its
  * card leaves the old parent and is put on the new one, below what is there. Across projects it takes with it its
  * versions, its star and order, the pictures it shows (copied into the other project's files, where not there
- * already), and what its notes mention; and every link to it, from anywhere, follows. The top canvas stays.
+ * already), and what its notes mention; and every link to it, from anywhere, follows. `toParent` null: to the top
+ * level of `toProject`, as no card on anything.
  */
-export function moveCanvas(projectId: string, id: string, toProject: string, toParent: string): CanvasDocument {
+export function moveCanvas(projectId: string, id: string, toProject: string, toParent: string | null): CanvasDocument {
   const src = writableProject(projectId);
   const dst = writableProject(toProject);
   const doc = readCanvas(projectId, id);
-  if (doc.parent === null) throw new Conflict("a project's top canvas stays where it is");
-  readCanvas(toProject, toParent);
+  if (toParent) readCanvas(toProject, toParent);
   const all = allCanvases(src.folder);
   const below = (parent: string): CanvasDocument[] => all.filter((c) => c.parent === parent).flatMap((c) => [c, ...below(c.id)]);
   const moving = [doc, ...below(id)];
-  if (toProject === projectId && moving.some((c) => c.id === toParent)) throw new Conflict("a canvas cannot go inside itself");
-  if (toProject === projectId && doc.parent === toParent) return doc;
+  if (toProject === projectId && toParent && moving.some((c) => c.id === toParent)) throw new Conflict("a canvas cannot go inside itself");
+  if (toProject === projectId && (doc.parent ?? null) === (toParent ?? null)) return doc;
 
-  // Its card, off the old parent; kept, to be put on the new one.
-  const oldParent = readCanvas(projectId, doc.parent);
-  const card = oldParent.items.find((i) => i.kind === "canvas" && i.canvas === id)
+  // Its card, off the old parent (if it had one, still there); kept, to be put on the new one.
+  const oldParent = doc.parent ? (() => { try { return readCanvas(projectId, doc.parent!); } catch { return null; } })() : null;
+  const card = oldParent?.items.find((i) => i.kind === "canvas" && i.canvas === id)
     ?? ({ id: newId("it"), kind: "canvas", canvas: id, x: 0, y: 0, w: 200, h: 120, seen: { title: doc.title } } as CanvasItem);
-  persist(src.folder, { ...oldParent, items: oldParent.items.filter((i) => !(i.kind === "canvas" && i.canvas === id)) });
+  if (oldParent) persist(src.folder, { ...oldParent, items: oldParent.items.filter((i) => !(i.kind === "canvas" && i.canvas === id)) });
 
   let moved: CanvasDocument;
   if (toProject === projectId) {
@@ -377,6 +430,8 @@ export function moveCanvas(projectId: string, id: string, toProject: string, toP
     moved = readCanvas(toProject, id);
   }
 
+  // At the top level: no card on anything.
+  if (!toParent) return moved!;
   // The card, on the new parent: below what is there, at its left.
   const parent = readCanvas(toProject, toParent);
   const placed = parent.items.filter((i) => i.kind !== "ink");

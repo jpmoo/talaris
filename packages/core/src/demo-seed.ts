@@ -33,7 +33,7 @@ import { createPage, writePage } from "./pages.js";
 import { putProjectFile } from "./projects.js";
 import { attachFile, createTask, createTaskProject, setRecurrence } from "./tasks.js";
 import { newId } from "./store.js";
-import { canvasTree, readCanvas, writeCanvas } from "./canvases.js";
+import { createChild, readCanvas, writeCanvas } from "./canvases.js";
 import { addToList, createList as createFileList } from "./filelists.js";
 import { homeId, setThreads } from "./threads.js";
 import { makeThingShortcut } from "./files.js";
@@ -194,7 +194,7 @@ export function seedDemo(): boolean {
   createList({ name: "Done recently", kind: "list", query: { kind: "group", match: "all", items: [{ kind: "profile", profile: "task" }, { kind: "state", value: "complete" }] } });
 
   // ---- the garden's canvas, with something on it to read: the workday, as planned on it
-  const gardenCanvas = readCanvas(folder(garden), canvasTree(folder(garden)).id);
+  const gardenCanvas = createChild(folder(garden), null, "Workday").canvas;
   gardenCanvas.items.push(
     { id: newId("it"), x: 40, y: 40, w: 220, h: 90, text: "Workday plan\n\nSetup at nine, beds at ten, lunch at noon." },
     { id: newId("it"), x: 300, y: 40, w: 220, h: 90, text: "Raised beds: cedar, two of 1.2 x 2.4 m, about twelve boards." },

@@ -261,24 +261,26 @@ function merge(restored: ProjectSummary, active: ProjectSummary, decisions: Reco
     });
   }
 
-  // The canvases: every one comes across (their ids are their own), the archived one's top canvas
-  // becoming a canvas inside the one in use's, as a card on it.
+  // The canvases: every one comes across (their ids are their own), where it was — those at the archived one's top
+  // level at the top level of the one in use. An old top canvas of its own (canvases.ts, `settleTopCanvas`) holding
+  // nothing but the canvases inside it is not brought: they come up to the top level; holding anything, it comes as
+  // one, called by the project it was.
   const cdir = (folder: string) => join(folder, MACHINERY, "canvases");
-  const topCard: CanvasItem = { id: `it_m${Date.now().toString(36)}`, kind: "canvas", canvas: r.topCanvas, x: 0, y: 0, w: 200, h: 120, seen: { title: restored.name } };
-  for (const name of existsSync(cdir(restored.folder)) ? readdirSync(cdir(restored.folder)) : []) {
-    if (!name.endsWith(".json")) continue;
-    const doc = readJson<CanvasDocument>(join(cdir(restored.folder), name));
+  const oldTop = r.topCanvas;
+  const docs = (existsSync(cdir(restored.folder)) ? readdirSync(cdir(restored.folder)) : []).filter((n) => n.endsWith(".json"))
+    .map((name) => ({ name, doc: readJson<CanvasDocument>(join(cdir(restored.folder), name)) }));
+  const topDoc = docs.find((d) => d.doc.id === oldTop)?.doc;
+  const dropTop = !!topDoc && topDoc.items.every((i) => i.kind === "canvas") && !topDoc.links.length && !(topDoc.regions ?? []).length;
+  for (const { name, doc } of docs) {
+    if (dropTop && doc.id === oldTop) { rmSync(join(cdir(restored.folder), name)); continue; }
     doc.project = active.id;
-    if (doc.id === r.topCanvas) { doc.parent = a.topCanvas; doc.title = restored.name; }
+    if (doc.id === oldTop) { doc.parent = null; doc.title = restored.name; }
+    if (dropTop && doc.parent === oldTop) doc.parent = null;
     for (const item of doc.items) if (item.project === restored.id) item.project = active.id;
     writeJson(join(cdir(active.folder), name), doc);
     rmSync(join(cdir(restored.folder), name));
   }
   {
-    const top = readJson<CanvasDocument>(join(cdir(active.folder), `${a.topCanvas}.json`));
-    const right = top.items.length ? Math.max(...top.items.map((i) => i.x + i.w)) + 40 : 0;
-    top.items.push({ ...topCard, x: right });
-    writeJson(join(cdir(active.folder), `${a.topCanvas}.json`), top);
     const list = read<Record<string, unknown>>(active.folder, "canvas-list.json", {});
     writeJson(machinery(active.folder, "canvas-list.json"), { ...read<Record<string, unknown>>(restored.folder, "canvas-list.json", {}), ...list });
   }
@@ -361,7 +363,7 @@ export function archivedContents(id: string) {
   const canvases = (existsSync(cdir) ? readdirSync(cdir) : []).filter((n) => n.endsWith(".json")).map((n) => {
     try {
       const d = readJson<CanvasDocument>(join(cdir, n));
-      return { id: d.id, title: d.id === project.topCanvas ? "Canvas" : d.title, parent: d.parent, items: d.items.length };
+      return { id: d.id, title: d.id === project.topCanvas && d.title === "Canvas" ? project.name : d.title, parent: d.parent, items: d.items.length };
     } catch {
       return null;
     }

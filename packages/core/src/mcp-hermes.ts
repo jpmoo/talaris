@@ -269,7 +269,8 @@ export function hermesTools(core: Core): HermesTool[] {
     for (const p of projects) {
       const tree = await core<CanvasNode>("GET", `/projects/${p.id}/canvases`).catch(() => null);
       const walk = (n: CanvasNode) => { out.push({ project: p.id, projectName: p.name, node: n }); n.children.forEach(walk); };
-      if (tree) walk(tree);
+      // Its top is the project, not a canvas: the canvases are below it.
+      if (tree) tree.children.forEach(walk);
     }
     return out;
   };
@@ -979,15 +980,13 @@ export function hermesTools(core: Core): HermesTool[] {
   const KINDS: Record<string, string> = { list: "list", table: "table", matrix: "matrix", kanban: "board", calendar: "calendar", document: "list", masonry: "list" };
   const kindNote = (k: string) => (k === "document" || k === "masonry" ? ` (Talaris has no ${k} view; it is a list)` : "");
 
-  /** A canvas made inside a project's top canvas, as a child card on it — Talaris's only way to make one. */
+  /** A canvas made at the top level of a project, as a page can be (canvases.ts). */
   const makeCanvas = async (title: string, project: unknown) => {
     const p = await resolveProject(str(project));
     if (!p.id) throw new Error(`${p.name} has no folder, so no canvases.`);
-    const top = await core<CanvasNode>("GET", `/projects/${p.id}/canvases`);
-    const at = rightOf(await core<CanvasDocument>("GET", `/projects/${p.id}/canvases/${top.id}`));
-    const made = await core<{ canvas: { id: string; title: string } }>("POST", `/projects/${p.id}/canvases/${top.id}/children`, { title, x: at.x, y: at.y });
-    await told("canvas", p.id, top.id);
-    return { project: p.id, projectName: p.name, node: { id: made.canvas.id, title: made.canvas.title, parent: top.id, children: [] } as CanvasNode };
+    const made = await core<{ canvas: { id: string; title: string } }>("POST", `/projects/${p.id}/canvases/root/children`, { title });
+    await told("canvas", p.id, made.canvas.id);
+    return { project: p.id, projectName: p.name, node: { id: made.canvas.id, title: made.canvas.title, parent: null, children: [] } as CanvasNode };
   };
   /** Cards for things on a canvas, laid out; those already there moved into place. Answers how many were placed. */
   const place = async (c: { project: string; node: { id: string } }, items: string[], layout: string, color: string | undefined, replace: boolean, connect = false) => {

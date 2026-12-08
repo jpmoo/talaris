@@ -267,7 +267,7 @@ test("@ finds pages and canvases with entities, this project's first; a place is
   // A canvas with nothing on it is not offered; with something on it, it is.
   assert.ok(!m.findMentionables("canvas", here.id, 40).some((f) => f.kind === "canvas" && f.project === here.id), "an empty canvas, not");
   const canvases = await import("../src/canvases.js");
-  const top = canvases.readCanvas(here.id, canvases.canvasTree(here.id).id);
+  const top = canvases.readCanvas(here.id, canvases.createChild(here.id, null, "Canvas").canvas.id);
   top.items.push({ id: "n1", x: 0, y: 0, w: 100, h: 60, text: "Beds" });
   canvases.writeCanvas(here.id, top);
   assert.ok(m.findMentionables("canvas", here.id, 40).some((f) => f.kind === "canvas" && f.project === here.id && f.here), "a project's canvases, by their titles");
@@ -340,7 +340,7 @@ test("a project at a glance: its pages, canvases, filed things and files, and on
   const task = tasks.createTask({ title: "Print programs", projects: [projectEntity.id] });
   assert.ok(!glance(p.id).nodes.some((n) => n.kind === "canvas"), "an empty canvas is not shown");
   const canvases = await import("../src/canvases.js");
-  const top = canvases.readCanvas(p.id, canvases.canvasTree(p.id).id);
+  const top = canvases.readCanvas(p.id, canvases.createChild(p.id, null, "Top").canvas.id);
   top.items.push({ id: "n1", x: 0, y: 0, w: 100, h: 60, text: "Seating plan" });
   canvases.writeCanvas(p.id, top);
   const g = glance(p.id);

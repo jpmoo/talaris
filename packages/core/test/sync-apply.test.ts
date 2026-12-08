@@ -146,7 +146,7 @@ test("a page moved there: moved here", () => {
 });
 
 test("a card moved there, another here: both moves stand", () => {
-  const cv = canvases.canvasTree(plan.id).id;
+  const cv = canvases.createChild(plan.id, null, "Top").canvas.id;
   const doc = canvases.readCanvas(plan.id, cv);
   const items = [{ id: "it_1", kind: "note", x: 0, y: 0, w: 80, h: 40, text: "1" }, { id: "it_2", kind: "note", x: 0, y: 100, w: 80, h: 40, text: "2" }];
   const saved = canvases.writeCanvas(plan.id, { ...doc, items } as never);

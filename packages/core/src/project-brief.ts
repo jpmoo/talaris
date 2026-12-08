@@ -54,7 +54,7 @@ export function projectBrief(projectId: string): { id: string; name: string; tex
   const pages = safely(() => pageTree(projectId) as unknown as Node[], []);
   out.push("", "Its writing pages (read one with talaris_page_read):", ...(pages.length ? tree(pages) : ["(none)"]));
   const canvas = safely(() => canvasTree(projectId) as unknown as Node, null);
-  out.push("", "Its canvases (read one with talaris_canvas_read):", ...(canvas ? tree([canvas]) : ["(none)"]));
+  out.push("", "Its canvases (read one with talaris_canvas_read):", ...(canvas?.children?.length ? tree(canvas.children) : ["(none)"]));
   const files = safely(() => glance(projectId, 1).nodes.filter((n) => n.kind === "file" && n.own).map((n) => n.path ?? n.title ?? ""), [] as string[]).filter(Boolean);
   out.push("", `Files in its folder (${files.length}):`, ...(files.length ? files.slice(0, 40).map((f) => `- ${f}`) : ["(none)"]), ...(files.length > 40 ? [`- …and ${files.length - 40} more`] : []));
 

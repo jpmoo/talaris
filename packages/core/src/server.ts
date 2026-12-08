@@ -252,6 +252,10 @@ route("GET", "/projects/:id", (_r, [id]) => {
 });
 
 route("GET", "/projects/:id/canvases", (_r, [id]) => canvasTree(id!));
+// The top level, where a canvas is no other's: `root` in a path or a body (`/canvases/root/children`, `parent: "root"`
+// or none), as a project's pages are made at the top level by having no parent.
+const TOP = "root";
+const parentOf = (cid: string | null | undefined) => (!cid || cid === TOP ? null : cid);
 route("GET", "/projects/:id/canvases/:cid", (_r, [id, cid]) => readCanvas(id!, cid!));
 route("PUT", "/projects/:id/canvases/:cid", async (req, [id, cid], q) => {
   const doc = await json<CanvasDocument>(req);
@@ -267,23 +271,23 @@ route("DELETE", "/projects/:id/canvases/:cid", (_r, [id, cid], q) => {
   return { ok: true };
 });
 // How many are inside: the drawer's second question before deleting them all.
-// Moved to be inside another canvas, in this project or another (canvases.ts, moveCanvas).
+// Moved to be inside another canvas, or to the top level (`parent` "root"), in this project or another (canvases.ts, moveCanvas).
 route("POST", "/projects/:id/canvases/:cid/move", async (req, [id, cid]) => {
-  const b = await json<{ project?: string; parent?: string }>(req);
-  if (!b.parent) throw new BadRequest("inside which canvas?");
-  return moveCanvas(id!, cid!, b.project || id!, b.parent);
+  const b = await json<{ project?: string; parent?: string | null }>(req);
+  if (b.parent === undefined) throw new BadRequest("inside which canvas, or \"root\"?");
+  return moveCanvas(id!, cid!, b.project || id!, parentOf(b.parent));
 });
 route("GET", "/projects/:id/canvases/:cid/below", (_r, [id, cid]) => ({ count: canvasesBelow(id!, cid!) }));
 route("POST", "/projects/:id/canvases/:cid/children", async (req, [id, cid]) => {
   const b = await json<{ title?: string; x?: number; y?: number }>(req);
-  return createChild(id!, cid!, b.title ?? "", { x: b.x ?? 0, y: b.y ?? 0 });
+  return createChild(id!, parentOf(cid), b.title ?? "", { x: b.x ?? 0, y: b.y ?? 0 });
 });
 route("PUT", "/projects/:id/canvases/:cid/star", async (req, [id, cid]) => {
   starCanvas(id!, cid!, Boolean((await json<{ starred?: boolean }>(req)).starred));
   return { ok: true };
 });
 route("PUT", "/projects/:id/canvases/:cid/order", async (req, [id, cid]) => {
-  orderCanvases(id!, cid!, (await json<{ children?: string[] }>(req)).children ?? []);
+  orderCanvases(id!, parentOf(cid), (await json<{ children?: string[] }>(req)).children ?? []);
   return { ok: true };
 });
 route("GET", "/projects/:id/canvases/:cid/backlinks", (_r, [id, cid]) => backlinks(id!, cid!));

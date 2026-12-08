@@ -60,7 +60,7 @@ test("a page deleted: gone", () => {
 });
 
 test("a canvas: each card its own record; one moved, only it", () => {
-  const top = { id: canvases.canvasTree(plan.id).id };
+  const top = { id: canvases.createChild(plan.id, null, "Top").canvas.id };
   const doc = canvases.readCanvas(plan.id, top.id);
   const items = [{ id: "it_a", kind: "note", x: 0, y: 0, w: 100, h: 60, text: "A" }, { id: "it_b", kind: "note", x: 200, y: 0, w: 100, h: 60, text: "B" }];
   const saved = canvases.writeCanvas(plan.id, { ...doc, items } as never);

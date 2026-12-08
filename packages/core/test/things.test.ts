@@ -52,8 +52,10 @@ const bare = projects.createProject("Bare");
 const T = 1792900000000;
 const thread = (n: number, title: string, summary: string, ts: number[]) => ({ id: `${ts[0]}-${n}`, t0: ts[0]!, t1: ts.at(-1)!, title, summary, exchanges: ts.length, ts });
 
+let gardenCanvas = "";
 test("a canvas's words, read top to bottom and left to right", () => {
-  const top = canvases.readCanvas(garden.id, canvases.canvasTree(garden.id).id);
+  const top = canvases.readCanvas(garden.id, canvases.createChild(garden.id, null, "Canvas").canvas.id);
+  gardenCanvas = top.id;
   top.items.push({ id: "b", x: 300, y: 10, w: 100, h: 60, text: "Raised beds" }, { id: "a", x: 10, y: 0, w: 100, h: 60, text: "Tomato seedlings" },
     { id: "c", x: 10, y: 200, w: 100, h: 60, kind: "card", entity: "x", seen: { title: "Order compost" } });
   canvases.writeCanvas(garden.id, top);
@@ -84,7 +86,7 @@ test("canvases and threads are read and embedded; a thread's description is Morg
   assert.equal(states.read[`t:${T}-0`], "read");
   // A canvas with nothing on it: not listed, not read, and suggested for nothing; still named by its project.
   assert.ok(!rows.some((r) => r.type === "canvas" && r.project === bare.id));
-  const bareKey = `canvas:${bare.id}/${canvases.canvasTree(bare.id).id}`;
+  const bareKey = `canvas:${bare.id}/${canvases.createChild(bare.id, null, "Canvas").canvas.id}`;
   assert.equal(meaning.indexed(bareKey), null);
   assert.equal(suggest.suggestionsFor(bareKey).suggestions.length, 0);
   assert.equal(suggest.thing(bareKey).title, "Bare canvas");
@@ -100,7 +102,7 @@ test("canvases and threads are read and embedded; a thread's description is Morg
 });
 
 test("a thread is suggested for a canvas it shares its matter with, and connects", async () => {
-  const cv = canvases.canvasTree(garden.id).id;
+  const cv = gardenCanvas;
   const s = suggest.suggestionsFor(`canvas:${garden.id}/${cv}`).suggestions.find((x) => x.key === `thread:${home.id}/${T}-0`);
   assert.ok(s, "the blight thread");
   assert.equal(s!.kind, "conversation");

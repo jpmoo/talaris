@@ -25,8 +25,11 @@ export interface Project {
   name: string;
   /** ISO time. */
   created: string;
-  /** The project's top canvas; every other canvas descends from it. */
-  topCanvas: string;
+  /**
+   * Once, the project's one top canvas, every other below it. Projects now have any number of canvases at the top
+   * level, as they have pages (canvases.ts, `settleTopCanvas`, turns an old one into that); kept only until it has.
+   */
+  topCanvas?: string;
   /** Home is the project that is always there. */
   home?: boolean;
   [key: string]: unknown;
@@ -104,7 +107,7 @@ export interface CanvasDocument {
   format: number;
   id: string;
   project: string;
-  /** Exactly one parent; null only for a project's top canvas. */
+  /** Its parent, or null for one at the top level of its project, of which there are any number. */
   parent: string | null;
   title: string;
   items: CanvasItem[];
@@ -126,6 +129,11 @@ export interface CanvasNode {
   starred?: boolean;
   /** Nothing on it, and nothing on any canvas inside it: not shown as a thing (Files, Glance, an @, search). */
   empty?: boolean;
+  /**
+   * The tree's top (`/projects/:id/canvases`): the project itself, not a canvas (its id ""), its children the
+   * canvases at the top level.
+   */
+  root?: true;
 }
 
 /** A place that links to a canvas: a `canvas-link` item on some canvas. */

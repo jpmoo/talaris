@@ -313,9 +313,10 @@ class Launcher(Overlay):
         for p in projects:
             if p.get("id") == here or p.get("archived"):
                 continue
-            for c in _flatten([get_json(f"/projects/{p['id']}/canvases", {"id": "", "title": "", "children": []})], "id"):
+            # The tree's top is the project, not a canvas (the core's canvases.ts): its canvases are below it.
+            for c in _flatten(get_json(f"/projects/{p['id']}/canvases", {"children": []}).get("children", []), "id"):
                 if c["id"] and not c.get("empty"):
-                    out.append({"id": c["id"], "project": p["id"], "title": c["title"] if c["where"] else f"{p['name']} canvas",
+                    out.append({"id": c["id"], "project": p["id"], "title": c["title"],
                                 "where": f"{p['name']} › {c['where']}" if c["where"] else p["name"]})
         return out
 
@@ -324,7 +325,7 @@ class Launcher(Overlay):
         pid = project.get("id", "")
         projects = core_projects()
         here = next((p for p in projects if p.get("id") == pid), None)
-        canvases = _flatten([get_json(f"/projects/{pid}/canvases", {"id": "", "title": "", "children": []})], "id") if pid else []
+        canvases = _flatten(get_json(f"/projects/{pid}/canvases", {"children": []}).get("children", []), "id") if pid else []
         pages = _flatten(get_json(f"/projects/{pid}/pages", []), "path") if pid else []
         now = hypr.windows()
         names = {w["id"]: w["name"] for w in now["workspaces"]}
@@ -363,8 +364,7 @@ class Launcher(Overlay):
         return {
             "project": project,
             "projects": [{"id": p["id"], "title": p["name"], "code": p["code"]} for p in projects],
-            # The top canvas is the drawer itself; it is called Canvas there too.
-            "canvases": [dict(c, title=c["title"] if c["where"] else "Canvas") for c in canvases if c["id"]] + self._other_canvases(projects, pid),
+            "canvases": [c for c in canvases if c["id"]] + self._other_canvases(projects, pid),
             "pages": pages,
             "files": _files_everywhere(projects, pid),
             "windows": windows,

@@ -473,12 +473,17 @@ function pathTo(tree, id, trail = []) {
   return null;
 }
 
+/*
+ * The canvases, as the pages are: any number at the project's top level (none, at first), each able to hold more.
+ * The tree the core gives has the project at its top (`root`, id ""), not a canvas: its children are those at the
+ * top level, and nothing opens at it. With none, the pane says so, and offers one.
+ */
 async function loadCanvas() {
   const tree = await core("GET", `/projects/${here().id}/canvases`);
   if (goingAway.size) tree.children = pruned(tree.children || [], (n) => goingAway.has(`canvas:${n.id}`));
   canvasTreeCache = tree;
-  if (!viewing || !pathTo(tree, viewing)) viewing = tree.id;
-  const trail = pathTo(tree, viewing);
+  if (!viewing || !pathTo(tree, viewing) || viewing === tree.id) viewing = tree.children.length ? sorted(tree.children, "canvas")[0].id : null;
+  const trail = viewing ? pathTo(tree, viewing).slice(1) : [];
   const shut = shutSet(CANVAS_SHUT);
   let count = 0;
   const pid = here().id;
@@ -490,11 +495,12 @@ async function loadCanvas() {
     const row = el("div", { class: "row" + (node.id === viewing ? " on" : ""), onclick: () => view(node.id), ondblclick: () => renameCanvas(node),
       oncontextmenu: (e) => rowMenu(e, (at) => canvasItems(node, at)) },
       el("span", {}, twisty(node.id, node.children.length > 0, kids, shut, CANVAS_SHUT), node.title),
-      parent ? star(node) : null);
-    // The top canvas has no siblings to be ordered among.
-    if (parent) dragRow(row, "canvas", parent, node.id, siblings, async (ids) => { await core("PUT", `/projects/${pid}/canvases/${parent}/order`, { children: ids }); loadCanvas(); });
+      star(node));
+    // Ordered among its siblings: those inside the same canvas, or (`root`) those at the top level.
+    dragRow(row, "canvas", parent, node.id, siblings, async (ids) => { await core("PUT", `/projects/${pid}/canvases/${parent}/order`, { children: ids }); loadCanvas(); });
     return el("div", {}, row, kids);
   };
+  const tops = sorted(tree.children, "canvas");
 
   // The trail is the header: each step goes back up to that canvas.
   const where = $("where");
@@ -505,12 +511,12 @@ async function loadCanvas() {
         oncontextmenu: (e) => rowMenu(e, (at) => canvasItems(step, at)) }, step.title));
   }
 
-  const frame = el("iframe", {
+  const frame = viewing ? el("iframe", {
     class: "canvas-frame",
     src: `canvas/index.html?project=${encodeURIComponent(here().id)}&canvas=${encodeURIComponent(viewing)}`,
     title: "Canvas",
-  });
-  frame.addEventListener("load", () => shareTheme(frame));
+  }) : el("div", { class: "canvas-none" }, Kit.empty("No canvas yet"), btn("New canvas", () => newCanvas()));
+  if (viewing) frame.addEventListener("load", () => shareTheme(frame));
   const star = (node) => starButton(node.starred, async (on) => { await core("PUT", `/projects/${pid}/canvases/${node.id}/star`, { starred: on }); loadCanvas(); });
   const starredRow = (node, where) => el("div", { class: "row" + (node.id === viewing ? " on" : ""), onclick: () => view(node.id), ondblclick: () => renameCanvas(node),
     oncontextmenu: (e) => rowMenu(e, (at) => canvasItems(node, at)) },
@@ -519,24 +525,24 @@ async function loadCanvas() {
   const treePane = el("div", { class: "tree canvas-tree" }, sortButton("canvas", loadCanvas),
     starredSection(tree.children, "canvas", (n) => n.id, kept.canvases || [], starredRow,
       async (keys) => { await core("PUT", `/projects/${pid}/starred-order`, { kind: "canvases", keys }); loadCanvas(); }),
-    walk(tree, null, []));
+    ...tops.map((c) => walk(c, "root", tops.map((x) => x.id))));
   const listKey = `canvas:${pid}`, top = scrolledTo(listKey);
   $("body").replaceChildren(treePane, el("div", { class: "canvas-pane" }, frame));
   scrollBack(treePane, listKey, top);
   $("count").textContent = `${here().code} · ${count} CANVAS${count === 1 ? "" : "ES"}`;
-  // Making a canvas inside belongs with the tree it lands in: shown with it.
-  // "New canvas", as Notes' is "New page" (UX-AUDIT 4.8): made inside the one open, which its tip says.
+  // Making a canvas belongs with the tree it lands in: shown with it. "New canvas", as Notes' is "New page" (UX-AUDIT
+  // 4.8): at the top level; one inside another is made from that one's right-click.
   const inside = btn("New canvas", () => newCanvas());
   inside.id = "new-canvas";
-  inside.title = "A new canvas, inside this one";
-  const node = trail[trail.length - 1];
+  inside.title = "A new canvas, at the top level (inside another: right-click it)";
+  const node = trail[trail.length - 1] || null;
   canvasOnShow = node;
   // What is done to a canvas (rename, move, Glance, delete) is its right-click: on its row, its crumb, or the canvas
   // itself (canvasItems); zen is the canvas's own toolbar's. Here, only what makes one.
   $("actions").replaceChildren(sideToggle(treePane, TREE_KEY, "tree", [inside]), " ", inside);
   status("");
   // What is on show, for "what is current" (desktop_api.py).
-  if (bridge) bridge.seen(JSON.stringify({ canvas: { id: viewing, title: node.title, trail: trail.map((t) => t.title) } }));
+  if (bridge) bridge.seen(JSON.stringify({ canvas: node ? { id: viewing, title: node.title, trail: trail.map((t) => t.title) } : null }));
 }
 
 /*
@@ -625,7 +631,7 @@ addEventListener("message", (e) => {
     const f = document.querySelector(".canvas-frame"), r = f ? f.getBoundingClientRect() : { left: 0, top: 0 };
     const at = { x: r.left + (Number(m.x) || 0), y: r.top + (Number(m.y) || 0) };
     const item = canvasItems(canvasOnShow, at).find((it) => it !== "sep" && it.key === m.act);
-    if (item) item.act(); else if (m.act === "move" || m.act === "delete") status("The top canvas stays where it is");
+    if (item) item.act();
     return;
   }
   if (m && m.talaris === "zen") { zen(m.leave ? false : !document.body.hasAttribute("data-zen")); return; }
@@ -665,14 +671,17 @@ function deleteCanvas(node, parent, askFirst = false) {
   }).catch((e) => status(e.message, true));
 }
 
+/** A new canvas: inside one (a card on it, opened there), or, none given, at the top level, opened. */
 async function newCanvas(inside = null) {
-  const tree = canvasTreeCache ?? await core("GET", `/projects/${here().id}/canvases`);
-  const parent = inside ?? viewing ?? tree.id;
   // Named for when it was made, until it is renamed.
-  await core("POST", `/projects/${here().id}/canvases/${parent}/children`, { title: "" });
-  const shut = shutSet(CANVAS_SHUT);
-  shut.delete(parent);
-  try { localStorage.setItem(CANVAS_SHUT, JSON.stringify([...shut])); } catch { /* fine */ }
+  let made;
+  try { made = await core("POST", `/projects/${here().id}/canvases/${inside || "root"}/children`, { title: "" }); }
+  catch (e) { status(String(e.message || e), true); return; }
+  if (inside) {
+    const shut = shutSet(CANVAS_SHUT);
+    shut.delete(inside);
+    try { localStorage.setItem(CANVAS_SHUT, JSON.stringify([...shut])); } catch { /* fine */ }
+  } else if (made && made.canvas) viewing = made.canvas.id;
   // The new card lands on the canvas on show, so reload it.
   loadCanvas();
 }
@@ -1349,17 +1358,16 @@ function rowMenu(e, items) {
   Kit.menu(at, items(at));
 }
 
-/** What can be done to a canvas, from its row, its crumb or itself: the top canvas is neither moved nor deleted. */
+/** What can be done to a canvas, from its row, its crumb or itself: any canvas, at the top level or inside another. */
 function canvasItems(node, at) {
   const pid = here().id;
-  const top = !node.parent;
   const items = [
     { key: "rename", label: "Rename…", act: () => renameCanvas(node) },
     { key: "new", label: "New canvas inside", act: () => newCanvas(node.id) },
+    { key: "move", label: "Move…", title: "To the top level or inside another canvas, here or in another project", act: () => moveCanvasMenu(at, node) },
   ];
-  if (!top) items.push({ key: "move", label: "Move…", title: "Inside another canvas, here or in another project", act: () => moveCanvasMenu(at, node) });
   if (window.Peek && bridge && bridge.glanceAt) items.push({ key: "glance", label: "Glance", act: () => bridge.glanceAt(`canvas:${pid}/${node.id}`) });
-  if (!top) items.push("sep", { key: "delete", label: "Delete…", act: () => deleteCanvas(node, { id: node.parent }, true) });
+  items.push("sep", { key: "delete", label: "Delete…", act: () => deleteCanvas(node, node.parent ? { id: node.parent } : null, true) });
   return items;
 }
 
@@ -1377,14 +1385,20 @@ async function moveCanvasMenu(at, node) {
   } catch (e) { status(String(e.message || e), true); return; }
   const items = [];
   projects.forEach((p, i) => {
+    const name = p.home ? "Home" : p.name;
     const walk = (n, trail) => {
       if (p.id === pid && n.id === node.id) return;
       const now = p.id === pid && n.id === node.parent;
-      items.push({ label: [p.home ? "Home" : p.name, ...trail].join(" / "), on: now,
+      items.push({ label: [name, ...trail].join(" / "), on: now,
         act: () => { if (!now) moveCanvasTo(node, p, n); } });
       for (const c of n.children || []) walk(c, [...trail, c.title]);
     };
-    if (trees[i]) walk(trees[i], []);
+    // Its top level first (the tree's top is the project, not a canvas: `root`), then inside each canvas.
+    if (trees[i]) {
+      const now = p.id === pid && !node.parent;
+      items.push({ label: `${name} — top level`, on: now, act: () => { if (!now) moveCanvasTo(node, p, { id: "root", title: "the top level" }); } });
+      for (const c of trees[i].children || []) walk(c, [c.title]);
+    }
   });
   Kit.menu(at, items, { dots: true });
 }
@@ -1396,9 +1410,9 @@ async function moveCanvasTo(node, p, target) {
   if (p.id !== pid) {
     // Gone from this project: the one on show, or one inside it, makes way for where it was.
     const trail = canvasTreeCache && viewing ? pathTo(canvasTreeCache, viewing) : null;
-    if (trail && trail.some((t) => t.id === node.id)) viewing = node.parent;
+    if (trail && trail.some((t) => t.id === node.id)) viewing = node.parent || null;
     status(`Moved to ${p.home ? "Home" : p.name}`);
-  } else status(`Moved into ${target.title}`);
+  } else status(target.id === "root" ? "Moved to the top level" : `Moved into ${target.title}`);
   loadCanvas();
 }
 

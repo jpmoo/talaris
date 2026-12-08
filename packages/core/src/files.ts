@@ -439,7 +439,8 @@ function thingRows(rows: Map<string, FileRow>, only?: string): void {
     try { top = canvasTree(p.id); } catch { continue; }
     // An empty canvas (nothing on it, nor inside it) is not listed: there is nothing of it to find.
     const walk = (n: CanvasNode) => { if (n.empty) return; const r = canvasRow(p.id, n); rows.set(r.key, r); n.children.forEach(walk); };
-    walk(top);
+    // Its top is the project, not a canvas: the canvases are below it.
+    top.children.forEach(walk);
   }
   if (only && only !== homeId()) return;
   for (const t of [...threads(), ...unfiledThreads()]) { const r = threadRow(t); rows.set(r.key, r); }

@@ -78,17 +78,19 @@ test("adopting a git repository keeps .talaris out of it, locally", () => {
 
 test("canvases nest: a child gets a card on its one parent, and the tree shows it", () => {
   const p = projects.createProject("Tree");
-  const top = projects.readProject(p.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   const { canvas: stage } = canvases.createChild(p.id, top, "Stage 3", { x: 40, y: 60 });
   const tree = canvases.canvasTree(p.id);
-  assert.equal(tree.children[0]?.title, "Stage 3");
+  assert.equal(tree.root, true, "the tree's top is the project, not a canvas");
+  assert.equal(tree.children[0]?.title, "Top");
+  assert.equal(tree.children[0]?.children[0]?.title, "Stage 3");
   const parent = canvases.readCanvas(p.id, top);
   assert.ok(parent.items.some((i) => i.kind === "canvas" && i.canvas === stage.id));
 });
 
 test("a save that drops a child's card is refused unless it says detach", () => {
   const p = projects.createProject("Detach");
-  const top = projects.readProject(p.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   canvases.createChild(p.id, top, "Child");
   const doc = canvases.readCanvas(p.id, top);
   assert.throws(() => canvases.writeCanvas(p.id, { ...doc, items: [] }), /take "Child" off/);
@@ -98,7 +100,7 @@ test("a save that drops a child's card is refused unless it says detach", () => 
 
 test("keys a canvas does not know survive a save", () => {
   const p = projects.createProject("Unknown keys");
-  const top = projects.readProject(p.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   const doc = canvases.readCanvas(p.id, top);
   const withExtras = { ...doc, "plugin:hermes": { synced: 3 }, items: [{ id: "it_1", x: 1, y: 2, w: 3, h: 4, futureThing: true }] };
   canvases.writeCanvas(p.id, withExtras as any);
@@ -110,9 +112,9 @@ test("keys a canvas does not know survive a save", () => {
 test("a canvas can have many links, from any project, and lists them", () => {
   const x = projects.createProject("X Project");
   const home = projects.ensureHome();
-  const xTop = projects.readProject(x.folder).topCanvas;
+  const xTop = canvases.createChild(x.id, null, "Top").canvas.id;
   const { canvas: stage } = canvases.createChild(x.id, xTop, "Stage 3");
-  const homeTop = canvases.readCanvas(home.id, projects.readProject(home.folder).topCanvas);
+  const homeTop = canvases.readCanvas(home.id, canvases.createChild(home.id, null, "Top").canvas.id);
   canvases.writeCanvas(home.id, {
     ...homeTop,
     items: [...homeTop.items, { id: "it_link", kind: "canvas-link", canvas: stage.id, project: x.id, x: 0, y: 0, w: 1, h: 1 }],
@@ -124,12 +126,12 @@ test("a canvas can have many links, from any project, and lists them", () => {
 
 test("renaming a canvas renames its cards, and a stale save cannot undo it", () => {
   const p = projects.createProject("Renames");
-  const top = projects.readProject(p.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   const { canvas: a } = canvases.createChild(p.id, top, "A");
   const stale = canvases.readCanvas(p.id, a.id);
   canvases.renameCanvas(p.id, a.id, "  Act one ");
   canvases.renameCanvas(p.id, top, "Story");
-  assert.equal(canvases.canvasTree(p.id).title, "Story", "the top canvas too");
+  assert.equal(canvases.canvasTree(p.id).children[0]?.title, "Story", "one at the top level too");
   const card = canvases.readCanvas(p.id, top).items.find((i) => i.canvas === a.id);
   assert.equal(card?.seen?.title, "Act one");
   // A page holding the copy from before is refused whole (its count is behind)…
@@ -146,24 +148,29 @@ test("renaming a canvas renames its cards, and a stale save cannot undo it", () 
   assert.throws(() => canvases.renameCanvas(p.id, a.id, " "), /needs a name/);
 });
 
-test("the top canvas cannot be deleted, nor one with children", () => {
+test("any canvas can be deleted, at the top level too; one with others inside only when asked", () => {
   const p = projects.createProject("Deletes");
-  const top = projects.readProject(p.folder).topCanvas;
+  assert.deepEqual(canvases.canvasTree(p.id).children, [], "a new project has no canvas");
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   const { canvas: a } = canvases.createChild(p.id, top, "A");
   canvases.createChild(p.id, a.id, "A1");
-  assert.throws(() => canvases.deleteCanvas(p.id, top), /top canvas/);
+  assert.throws(() => canvases.deleteCanvas(p.id, top), /below it/);
   assert.throws(() => canvases.deleteCanvas(p.id, a.id), /below it/);
+  const lone = canvases.createChild(p.id, null, "Lone").canvas.id;
+  canvases.deleteCanvas(p.id, lone);
+  canvases.deleteCanvas(p.id, top, { withChildren: true });
+  assert.deepEqual(canvases.canvasTree(p.id).children, []);
 });
 
 test("a canvas goes with everything inside it when asked to, each kept in its versions", () => {
   const p = projects.createProject("Deletes all");
-  const top = projects.readProject(p.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   const { canvas: a } = canvases.createChild(p.id, top, "A");
   const { canvas: a1 } = canvases.createChild(p.id, a.id, "A1");
   canvases.createChild(p.id, a1.id, "A1x");
   assert.equal(canvases.canvasesBelow(p.id, a.id), 2);
   canvases.deleteCanvas(p.id, a.id, { withChildren: true });
-  assert.deepEqual(canvases.canvasTree(p.id).children, []);
+  assert.deepEqual(canvases.canvasTree(p.id).children.map((c) => [c.id, c.children.length]), [[top, 0]]);
   assert.equal(canvases.readCanvas(p.id, top).items.filter((i) => i.kind === "canvas").length, 0);
   assert.ok(canvases.canvasVersions(p.id, a1.id).length >= 1);
 });
@@ -171,13 +178,13 @@ test("a canvas goes with everything inside it when asked to, each kept in its ve
 test("a canvas moves inside another, in its project or another, with what is inside it and every link to it", () => {
   const p = projects.createProject("Mover");
   const q = projects.createProject("Mover elsewhere");
-  const top = projects.readProject(p.folder).topCanvas;
-  const qTop = projects.readProject(q.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
+  const qTop = canvases.createChild(q.id, null, "Top").canvas.id;
   const { canvas: a } = canvases.createChild(p.id, top, "A");
   const { canvas: b } = canvases.createChild(p.id, top, "B");
   const { canvas: a1 } = canvases.createChild(p.id, a.id, "A1");
   const cards = (pid: string, cid: string) => canvases.readCanvas(pid, cid).items.filter((i) => i.kind === "canvas").map((i) => i.canvas);
-  assert.throws(() => canvases.moveCanvas(p.id, top, p.id, b.id), /top canvas/);
+  assert.throws(() => canvases.moveCanvas(p.id, top, p.id, b.id), /inside itself/);
   assert.throws(() => canvases.moveCanvas(p.id, a.id, p.id, a1.id), /inside itself/);
 
   // Within the project: under B, its card off the top and on B.
@@ -207,7 +214,45 @@ test("a canvas moves inside another, in its project or another, with what is ins
   assert.equal(canvases.readCanvas(q.id, qTop).items.find((i) => i.id === "it_link")?.project, q.id);
   assert.ok(canvases.canvasVersions(q.id, a.id).length >= 1, "its versions came with it");
   assert.ok(!existsSync(join(p.folder, ".talaris", "versions", "canvas", a.id)), "and left the project it was in");
-  assert.equal(canvases.canvasTree(q.id).children.find((c) => c.id === a.id)?.children[0]?.id, a1.id);
+  assert.equal(canvases.canvasTree(q.id).children.find((c) => c.id === qTop)?.children.find((c) => c.id === a.id)?.children[0]?.id, a1.id);
+
+  // To the top level, and back inside one: no card at the top level, one on the canvas it goes inside.
+  canvases.moveCanvas(q.id, a.id, p.id, null);
+  assert.equal(canvases.readCanvas(p.id, a.id).parent, null);
+  assert.ok(!cards(q.id, qTop).includes(a.id));
+  assert.ok(canvases.canvasTree(p.id).children.some((c) => c.id === a.id));
+  canvases.moveCanvas(p.id, a.id, p.id, b.id);
+  assert.deepEqual(cards(p.id, b.id), [a.id]);
+  // A top-level one, and all inside it, to another project's top level.
+  canvases.moveCanvas(p.id, top, q.id, null);
+  assert.equal(canvases.readCanvas(q.id, top).parent, null);
+  assert.equal(canvases.readCanvas(q.id, a.id).parent, b.id);
+  assert.deepEqual(canvases.canvasTree(p.id).children, []);
+});
+
+test("an old project's top canvas is made as any other, once: holding only canvases it goes, else it stays", () => {
+  const p = projects.createProject("Old shape");
+  const q = projects.createProject("Old shape with words");
+  // As every project was made before: a top canvas named in its file, the others inside it.
+  const old = (proj: typeof p, withNote: boolean) => {
+    const top = canvases.createChild(proj.id, null, "Canvas").canvas.id;
+    const { canvas: a } = canvases.createChild(proj.id, top, "A");
+    canvases.createChild(proj.id, top, "B");
+    if (withNote) { const d = canvases.readCanvas(proj.id, top); canvases.writeCanvas(proj.id, { ...d, items: [...d.items, { id: "it_note", x: 0, y: 0, w: 10, h: 10, text: "words" }] }); }
+    projects.writeProjectFile(proj.folder, { ...projects.readProject(proj.folder), topCanvas: top });
+    return { top, a: a.id };
+  };
+  const bare = old(p, false), held = old(q, true);
+  // Bare: it goes, A and B come up to the top level; the project's file no longer names it.
+  assert.deepEqual(canvases.canvasTree(p.id).children.map((c) => c.title).sort(), ["A", "B"]);
+  assert.throws(() => canvases.readCanvas(p.id, bare.top), /no canvas/);
+  assert.equal(canvases.readCanvas(p.id, bare.a).parent, null);
+  assert.equal(projects.readProject(p.folder).topCanvas, undefined);
+  // Holding words: it stays, at the top level, with A and B inside it.
+  const tree = canvases.canvasTree(q.id);
+  assert.deepEqual(tree.children.map((c) => c.id), [held.top]);
+  assert.equal(tree.children[0]?.children.length, 2);
+  assert.equal(projects.readProject(q.folder).topCanvas, undefined);
 });
 
 test("pages of no other project: Home's Pages, which stays; moved and copied to and from a project; daily notes Home's only", async () => {
@@ -333,7 +378,7 @@ test("a burst of saves is one version; a pause starts the next; age thins them",
 
 test("restoring a canvas version is itself a save", () => {
   const p = projects.createProject("Restore");
-  const top = projects.readProject(p.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   canvases.renameCanvas(p.id, top, "First");
   const first = canvases.canvasVersions(p.id, top)[0]!.name;
   // Force a new version rather than a burst replacement by moving its stamp back.
@@ -362,7 +407,11 @@ test("the socket answers, with errors that say what was wrong", async () => {
   assert.equal(got.data, "# Hi\n");
   assert.equal((await call("GET", "/projects/prj_nothing")).status, 404);
   assert.equal((await call("POST", "/projects", {})).status, 400);
-  assert.equal((await call("DELETE", `/projects/${made.data.id}/canvases/${tree.data.id}`)).status, 409);
+  assert.deepEqual(tree.data.children, [], "a new project has no canvas");
+  const madeCanvas = await call("POST", `/projects/${made.data.id}/canvases/root/children`, { title: "First" });
+  assert.equal(madeCanvas.status, 200);
+  assert.equal((await call("DELETE", `/projects/${made.data.id}/canvases/nothing`)).status, 404);
+  assert.equal((await call("DELETE", `/projects/${made.data.id}/canvases/${madeCanvas.data.canvas.id}`)).status, 200);
   assert.ok(readdirSync(join(process.env.TALARIS_PROJECTS!, "Over the wire", "Writing")).includes("Notes.md"));
 });
 

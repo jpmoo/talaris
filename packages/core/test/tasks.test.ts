@@ -272,7 +272,7 @@ test("a writing page and a canvas note hold their mentions through entities that
   assert.ok(entities.connections(ada.id).in.some((c) => c.entity.title === "Minutes"));
   const moved = pages.movePage(p.id, page.path, null, "Minutes 2");
   assert.ok(entities.bySource({ kind: "page", key: `${p.id}/${moved.path}` }), "the page's entity follows it");
-  const top = projects.readProject(p.folder).topCanvas;
+  const top = canvases.createChild(p.id, null, "Top").canvas.id;
   const doc = canvases.readCanvas(p.id, top);
   const saved = canvases.writeCanvas(p.id, { ...doc, items: [...doc.items, { id: "it_n1", x: 0, y: 0, w: 1, h: 1, text: `Ask [@Ada](talaris:${ada.id})` } as any] });
   const note = saved.items.find((i) => i.id === "it_n1") as { entity?: string };
