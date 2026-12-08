@@ -257,7 +257,7 @@ const Kit = (() => {
    */
   function menu(at, items, opts = {}) {
     let hot = -1, buttons = [];
-    const real = items.filter((it) => it !== "sep");
+    const real = items.filter((it) => it !== "sep" && !it.head);
     const list = el("div", { class: "menu-list", role: "menu" });
     const draw = (q = "") => {
       const shown = q ? real.filter((it) => matches(q, it.label)) : items;
@@ -265,6 +265,7 @@ const Kit = (() => {
       hot = -1;
       list.replaceChildren(...shown.map((it) => {
         if (it === "sep") return el("div", { class: "menu-sep" });
+        if (it.head) return el("div", { class: "menu-head" }, it.head);
         const b = el("button", { class: "menu-item" + (it.on ? " on" : ""), title: it.title || null, disabled: it.disabled || null,
           onclick: (e) => { e.stopPropagation(); popAway(); it.act(); } },
           // Marked with a dot where chosen, as the bar's menus mark theirs (popup.js): every item, so the labels line up.
@@ -291,10 +292,38 @@ const Kit = (() => {
     const filter = real.length > 8 ? el("input", { type: "text", class: "kit-filter", spellcheck: "false", placeholder: "Find" }) : null;
     if (filter) filter.addEventListener("input", () => draw(filter.value));
     const box = el("div", { tabindex: "-1" }, filter, list);
+    if (opts.width) box.style.minWidth = `${opts.width}px`;
     box.addEventListener("keydown", keys);
     pop(at, box, opts);
+    // Opened on what is chosen: lit, and scrolled to.
+    if (opts.dots) { hot = buttons.findIndex((b) => b.classList.contains("on")); if (hot >= 0) mark(); }
     (filter || box).focus();
     return box;
+  }
+
+  /**
+   * A choice of one, drawn as a field (`.pick`) and chosen from in Kit's own menu — never the engine's pulldown
+   * (`<select>`), which opens as a window of its own here: slow to come, flashing white, at times not taking the
+   * press at all (the listening review, 2026-12-08). `options`: `{value, label}`, or `{head}` for a heading over
+   * those after it; `pick(value)` is told a change. The button's `value` reads and sets what is chosen.
+   */
+  function choice(options, value, pick, { cls = "", title = null } = {}) {
+    let now = value;
+    const lbl = el("span", { class: "lbl" });
+    const b = el("button", { type: "button", class: `pick kit-choice${cls ? ` ${cls}` : ""}`, title }, lbl, el("span", { class: "kit-caret" }, "▾"));
+    const show = () => {
+      const o = options.find((x) => !x.head && x.value === now) || options.find((x) => !x.head);
+      lbl.textContent = o ? o.label : "";
+    };
+    show();
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (openedBy() === b) { popAway(); return; }
+      menu(b, options.map((o) => (o.head ? { head: o.head } : { label: o.label, on: o.value === now,
+        act: () => { if (o.value === now) return; now = o.value; show(); pick(o.value); } })), { dots: true, width: b.offsetWidth });
+    });
+    Object.defineProperty(b, "value", { get: () => now, set: (v) => { now = v; show(); } });
+    return b;
   }
 
   // ------------------------------------------------------------ choosing a day, a time
@@ -876,7 +905,7 @@ const Kit = (() => {
     undoable, UNDO_MS,
     links, linked, linkName,
     place, el, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay,
-    parseDay, parseTime, pop, popAway, isOpen, openedBy, menu, monthPicker, timeList, DAY_CHIPS,
+    parseDay, parseTime, pop, popAway, isOpen, openedBy, menu, choice, monthPicker, timeList, DAY_CHIPS,
     onClock, fromClock, core, draggable, dropZone, halves, carried, twice, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
   };
 })();

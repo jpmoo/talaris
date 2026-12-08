@@ -43,7 +43,7 @@ footer .spacer { flex: 1; }
 .notice b { color: var(--text); }
 h3 { font-size: var(--t-xs); letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 22px 0 8px; }
 .when { color: var(--muted); font-size: var(--t-md); }
-input[type=text], textarea, select, input[type=date] { font: inherit; font-size: var(--t-md); }
+input[type=text], textarea, select, .kit-choice, input[type=date] { font: inherit; font-size: var(--t-md); }
 input.title { width: 100%; font-size: var(--t-lg); box-sizing: border-box; }
 textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; }
 .choice { display: flex; align-items: center; gap: 10px; padding: 5px 4px; font-size: var(--t-md); cursor: pointer; border-radius: var(--radius-row); }
@@ -75,10 +75,10 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .room .hint { margin: 0; }
 /* Nothing wider than its column: a long name in a menu is cut short, not the page made to scroll sideways. */
 .voice > *, .todo > * { min-width: 0; }
-.voice select, .todo select, .todo input[type=date], .todo input[type=text] { width: 100%; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+.voice .kit-choice, .todo .kit-choice, .todo input[type=date], .todo input[type=text] { width: 100%; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
 .voice { grid-template-columns: 92px minmax(0, 1fr) minmax(0, 220px); }
 .todo { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 170px) minmax(0, 140px); }
-@media (max-width: 640px) { .voice { grid-template-columns: minmax(0, 1fr); } .todo { grid-template-columns: 22px minmax(0, 1fr); } .todo select, .todo input[type=date] { grid-column: 2; } }
+@media (max-width: 640px) { .voice { grid-template-columns: minmax(0, 1fr); } .todo { grid-template-columns: 22px minmax(0, 1fr); } .todo .kit-choice, .todo input[type=date] { grid-column: 2; } }
 
 .voice .new-name[hidden] { display: none; }
 .voice .new-name { width: 100%; box-sizing: border-box; margin-top: 4px; }

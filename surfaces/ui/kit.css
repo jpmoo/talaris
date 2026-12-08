@@ -15,6 +15,7 @@ asking twice, an empty list, a line said back — the same on every page.
 .kit-pop .kit-filter { width: 100%; box-sizing: border-box; margin: 0 0 4px; font: inherit; font-size: var(--t-md); padding: 4px 8px; background: var(--desk, transparent); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-row); outline: none; }
 .kit-pop .kit-filter:focus { border-color: var(--accent); }
 .kit-pop > div:focus { outline: none; }
+.kit-pop .menu-head { padding: 6px 10px 2px; font-size: var(--t-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .kit-pop .menu-item.hot { background: var(--accent-wash) !important; color: var(--accent-text) !important; }
 .kit-pop .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; display: inline-block; }
 .kit-mini { position: relative; width: 232px; padding: 2px; }

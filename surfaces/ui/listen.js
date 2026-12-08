@@ -150,17 +150,18 @@
         onchange: (e) => edit({ people: { [s.label]: e.target.value.trim() ? `new:${e.target.value.trim()}` : "" } }),
         onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } });
       name.hidden = !isNew;
-      const sel = el("select", { onchange: (e) => {
-          if (e.target.value === "+new") { name.hidden = false; name.focus(); return; }
-          edit({ people: { [s.label]: e.target.value } });
-        } },
-        el("option", { value: "" }, "Someone else"),
-        el("option", { value: "me" }, "You"),
-        el("option", { value: "+new" }, "New person…"),
-        ...(isNew ? [el("option", { value: s.person }, `${s.person.slice(4)} · new`)] : []),
-        ...(invited.length ? [el("optgroup", { label: "Invited" }, ...invited.filter((p) => p.id !== s.person || !isNew).map((p) => el("option", { value: p.id }, p.id.startsWith("new:") ? `${p.name} · new` : named(p)))),
-          el("optgroup", { label: "Everyone" }, ...others.map((p) => el("option", { value: p.id }, named(p))))] : others.map((p) => el("option", { value: p.id }, named(p)))));
-      sel.value = s.person || "";
+      const person = (p) => ({ value: p.id, label: p.id.startsWith("new:") ? `${p.name} · new` : named(p) });
+      const sel = Kit.choice([
+        { value: "", label: "Someone else" },
+        { value: "me", label: "You" },
+        { value: "+new", label: "New person…" },
+        ...(isNew ? [{ value: s.person, label: `${s.person.slice(4)} · new` }] : []),
+        ...(invited.length ? [{ head: "Invited" }, ...invited.filter((p) => p.id !== s.person || !isNew).map(person), { head: "Everyone" }] : []),
+        ...others.map(person),
+      ], s.person || "", (v) => {
+        if (v === "+new") { name.hidden = false; name.focus(); return; }
+        edit({ people: { [s.label]: v } });
+      });
       parts.push(el("div", { class: "voice" },
         el("span", { class: "lbl" }, s.label, el("small", {}, `${s.channel === "call" ? "on the call" : "in the room"} · ${Math.max(1, Math.round(s.seconds / 60))} min`)),
         el("span", { class: "said", title: s.sample || "" }, s.sample ? `“${s.sample}”` : ""),
@@ -202,11 +203,12 @@
       const w = (t.who || "").trim().toLowerCase();
       const at = w ? d.speakers.find((sp) => sp.label.toLowerCase() === w || voiceName(sp).toLowerCase() === w) : null;
       const mine = !w || w === "you" || w === "me" || (at && at.person === "me");
-      const sel = el("select", { class: "who-sel", onchange: (e) => { t.who = e.target.value; saveTodos().then(draw); } },
-        el("option", { value: "" }, "No one in particular"),
-        ...d.speakers.map((sp) => el("option", { value: sp.label }, sp.person ? `${voiceName(sp)} (${sp.label})` : sp.label)),
-        ...(w && !at && !mine ? [el("option", { value: t.who }, t.who)] : []));
-      sel.value = at ? at.label : mine ? (d.speakers.find((sp) => sp.person === "me") || { label: "" }).label : t.who;
+      const sel = Kit.choice([
+        { value: "", label: "No one in particular" },
+        ...d.speakers.map((sp) => ({ value: sp.label, label: sp.person ? `${voiceName(sp)} (${sp.label})` : sp.label })),
+        ...(w && !at && !mine ? [{ value: t.who, label: t.who }] : []),
+      ], at ? at.label : mine ? (d.speakers.find((sp) => sp.person === "me") || { label: "" }).label : t.who,
+      (v) => { t.who = v; saveTodos().then(draw); }, { cls: "who-sel" });
       return el("div", { class: "who" }, "For ", sel, el("span", { class: "whose" }, mine ? " · a task of yours" : " · in the note, not your tasks"));
     };
     const fit = (ta) => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
@@ -233,9 +235,8 @@
       const text = el("textarea", { class: "todo-text", rows: "1", value: t.text, onchange: (e) => { t.text = e.target.value; saveTodos(); },
         oninput: (e) => fit(e.target), onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } } });
       requestAnimationFrame(() => fit(text));
-      const proj = el("select", { onchange: (e) => { t.project = e.target.value; saveTodos(); } }, el("option", { value: "" }, "No project"),
-        ...choices.projects.map((p) => el("option", { value: p.id }, p.title)));
-      proj.value = t.project || "";
+      const proj = Kit.choice([{ value: "", label: "No project" }, ...choices.projects.map((p) => ({ value: p.id, label: p.title }))],
+        t.project || "", (v) => { t.project = v; saveTodos(); });
       const due = el("input", { type: "date", value: t.due || "", title: "Due", onchange: (e) => { t.due = e.target.value; saveTodos(); } });
       const row = el("div", { class: `todo${t.keep ? "" : " off"}` },
         el("input", { type: "checkbox", checked: t.keep, title: "Make it a task", onchange: (e) => { t.keep = e.target.checked; row.classList.toggle("off", !t.keep); saveTodos(); } }),
