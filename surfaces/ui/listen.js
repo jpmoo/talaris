@@ -133,22 +133,22 @@
     // cannot be split (the core's listen.ts, `regroup`). A count above what was heard said so, not quietly dropped.
     const inRoom = d.speakers.filter((s) => s.channel !== "call").length;
     const onCall = d.speakers.length - inRoom;
-    const callSaid = onCall ? ` · ${onCall} on the call, counted apart` : "";
     if (d.room || inRoom > 1) {
       const n = el("input", { type: "number", min: "0", max: String(d.room ? 40 : inRoom), value: d.room ? String(d.room) : "", placeholder: String(inRoom), class: "room-n",
         onchange: (e) => {
           const want = Math.max(0, parseInt(e.target.value, 10) || 0);
           if (!d.room && want > inRoom) {
             e.target.value = "";
-            say(`${inRoom} voices were heard in the room: they can be gathered into fewer people, not split into more`, true);
+            say(`Only ${inRoom} voices were picked up in the room, so there can't be more than ${inRoom} people there`, true);
             return;
           }
           say("Gathering voices…");
           edit({ room: want });
         } });
       parts.push(el("label", { class: "room" }, el("span", {}, "People in the room"), n,
-        el("span", { class: "hint" }, d.room ? `${d.roomFrom ? `Guessed from ${d.roomFrom} · ` : ""}the room's voices gathered to this many${callSaid} · empty for as heard`
-          : `${inRoom} voices heard in the room${callSaid}${(d.candidates[d.event] || {}).expect ? ` · ${d.candidates[d.event].expect.n} people expected` : ""}. One person can be heard as two: fewer gathers them`)));
+        el("span", { class: "hint" }, d.room
+          ? `${d.roomFrom ? `Guessed from ${d.roomFrom}. ` : ""}The room's voices are now treated as ${d.room} ${d.room === 1 ? "person" : "people"}. Clear the box to undo.${onCall ? " Name the people on the call below." : ""}`
+          : `${inRoom} voices were picked up in the room${onCall ? ` and ${onCall} on the call` : ""}${(d.candidates[d.event] || {}).expect ? ` (${d.candidates[d.event].expect.n} people expected)` : ""}. If one person was picked up as two voices, enter how many people were really in the room.`)));
     }
     // Who was invited to it first, then everyone.
     const known = new Map(choices.people.map((p) => [p.id, p]));
