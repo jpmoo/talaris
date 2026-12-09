@@ -90,6 +90,8 @@ export function wearTheme(): void {
       background: var(--accent-wash) !important;
       box-shadow: none !important;
     }
+    /* Its shape beneath (a rectangle, square-cornered) rounded as the frame is, so the two are one outline. */
+    .cv-node.cv-canvascard .cv-paper { border-radius: var(--radius-control) !important; }
     .cv-node.cv-canvascard::after {
       content: "CANVAS ↗";
       position: absolute; right: 8px; bottom: 6px;
