@@ -157,6 +157,22 @@ test("a card moved there, another here: both moves stand", () => {
   assert.equal(now.find((i) => i.id === "it_2")!.y, 500);
 });
 
+test("a canvas moved to another project there: moved here, not deleted", () => {
+  const other = projects.createProject("Moved into");
+  const cv = canvases.createChild(plan.id, null, "Travels").canvas.id;
+  const doc = canvases.readCanvas(plan.id, cv);
+  canvases.writeCanvas(plan.id, { ...doc, items: [{ id: "it_ink", kind: "note", x: 0, y: 0, w: 10, h: 10, text: "kept" }] } as never);
+  // There: the same canvas, its project the other one, and nothing said gone.
+  sync.apply(remote(`canvas:${cv}`, { set: { project: other.id } }, 3_300_000));
+  assert.throws(() => canvases.readCanvas(plan.id, cv), /no canvas/);
+  const moved = canvases.readCanvas(other.id, cv);
+  assert.equal(moved.project, other.id);
+  assert.equal((moved.items[0] as { text?: string }).text, "kept");
+  // And a later change to it still lands.
+  sync.apply(remote(`canvas:${cv}`, { set: { title: "Still here" } }, 3_400_000));
+  assert.equal(canvases.readCanvas(other.id, cv).title, "Still here");
+});
+
 test("a project renamed there: renamed here", () => {
   sync.apply(remote(`project:${plan.id}`, { set: { name: "Shared, renamed" } }, 3_600_000));
   assert.equal(projects.findProject(plan.id).name, "Shared, renamed");

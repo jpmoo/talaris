@@ -406,7 +406,8 @@ export function moveCanvas(projectId: string, id: string, toProject: string, toP
       persist(dst.folder, next);
       if (srcList[c.id]) listed(dst.folder, c.id, (l) => Object.assign(l, srcList[c.id]));
       listed(src.folder, c.id, (l) => { for (const k of Object.keys(l)) delete l[k as keyof Listed]; });
-      removed(file(src.folder, c.id));
+      // Not `removed`: to the other machines it is not gone, it is the same canvas in another project (its record's
+      // `project`, sync-apply.ts). Said gone, they took the move as a deletion, and kept it deleted (2026-12-09).
       rmSync(file(src.folder, c.id), { force: true });
       // What its notes mention: the same notes, in their new place.
       for (const item of next.items) {

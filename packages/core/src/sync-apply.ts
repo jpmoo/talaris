@@ -327,9 +327,14 @@ function applyCanvas(r: Rec): boolean {
   if (stillGone(r)) return false;
   const doc: Record<string, unknown> = found ? { ...found.doc } : { id: cv, items: [], links: [], regions: [] };
   if (!mergeInto(r, doc, new Set())) return false;
-  const projectId = found?.projectId ?? (doc.project as string | undefined);
+  // Moved to another project there (canvases.ts, moveCanvas): its record says the project it is in now; here it moves
+  // with it, where that project is here — else it stays where it is, until it is.
+  const said = typeof doc.project === "string" ? doc.project : undefined;
+  const there = said && said !== found?.projectId && (() => { try { findProject(said); return true; } catch { return false; } })();
+  const projectId = there ? said : (found?.projectId ?? said);
   if (!projectId) return false;
   writeCanvasSynced(projectId, doc as never);
+  if (there && found) deleteCanvasSynced(found.projectId, cv);
   return true;
 }
 
