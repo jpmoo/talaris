@@ -23,7 +23,10 @@ export function longPressIsRightClick(): void {
     press = { x, y, id, timer: window.setTimeout(() => {
       press = null;
       const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, screenX: e.screenX, screenY: e.screenY, button: 2, buttons: 2 });
-      t.dispatchEvent(menu);
+      // What is under the finger now: a card pressed is drawn again (selected, opened), and what was pressed then may
+      // be gone from the page, its menu with it (2026-12-09).
+      const under = document.elementFromPoint(x, y);
+      (under && under !== document.documentElement ? under : t).dispatchEvent(menu);
       if (!menu.defaultPrevented) return;
       // What the hold began (a card's drag, a pan): let go, as a lift would.
       t.dispatchEvent(new PointerEvent("pointerup", { pointerId: id, bubbles: true, clientX: x, clientY: y, pointerType: e.pointerType }));

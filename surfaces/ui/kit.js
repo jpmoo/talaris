@@ -929,7 +929,9 @@ const Kit = (() => {
       press = { ...at, timer: setTimeout(() => {
         press = null;
         const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y, screenX: e.screenX, screenY: e.screenY, button: 2, buttons: 2 });
-        t.dispatchEvent(menu);
+        // What is under the finger now: a row pressed may be drawn again, and what was pressed then gone from the page.
+        const under = document.elementFromPoint(at.x, at.y);
+        (under && under !== document.documentElement && !under.closest("iframe") ? under : t).dispatchEvent(menu);
         if (!menu.defaultPrevented) return;
         // A drag picked up by the hold, put down: it was a right-click (draggable's `up`).
         dispatchEvent(new PointerEvent("pointercancel", { pointerId: at.id, bubbles: true }));

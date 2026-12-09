@@ -264,6 +264,8 @@ body[data-zen] .canvas-pane { border: 0; border-radius: 0; }
 body[data-zen] #zenX { display: inline-grid !important; position: absolute; z-index: 7; width: 28px; height: 28px;
   top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); opacity: .55; }
 body[data-zen] #zenX:is(:hover, :focus-visible) { opacity: 1; }
+/* Lit, as a button that is on: it is zen's own button, and zen is on whenever it shows. */
+body[data-zen] #zenX { color: var(--accent); }
 @media (hover: hover) { body[data-zen][data-typing] #zenX { opacity: 0; } } /* a finger has no pointer to move to bring it back */
 #zenX svg { width: 14px; height: 14px; }
 body[data-zen][data-drawer="canvas"] #zenX { display: none !important; }

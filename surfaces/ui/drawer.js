@@ -1661,6 +1661,9 @@ function zen(on) {
   if (on === document.body.hasAttribute("data-zen")) return;
   if (on) document.body.dataset.zen = "1"; else { delete document.body.dataset.zen; delete document.body.dataset.typing; }
   if (on) zenBar();
+  // The canvas's own zen button, lit while it is on (CanvasView).
+  const cf = document.querySelector(".canvas-frame");
+  if (cf && cf.contentWindow) cf.contentWindow.postMessage({ talaris: "zen-state", on }, "*");
   // Told as a panel too: an autohiding bar or dock stays away while in zen (workspace.py).
   if (bridge && bridge.zen) bridge.zen(on);
   if (state.drawer === "canvas") { const f = document.querySelector(".canvas-frame"); if (f) f.focus(); return; }

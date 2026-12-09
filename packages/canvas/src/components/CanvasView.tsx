@@ -2833,6 +2833,15 @@ export function CanvasView({
     repaint();
   };
 
+  // Zen, as the drawer has it (drawer.js, zen): told by it, so the button is lit while it is on.
+  const [zenOn, setZenOn] = useState(false);
+  useEffect(() => {
+    const heard = (e: MessageEvent) => { if (e.data && e.data.talaris === "zen-state") setZenOn(Boolean(e.data.on)); };
+    addEventListener("message", heard);
+    try { setZenOn(window.parent.document.body.hasAttribute("data-zen")); } catch { /* another origin */ }
+    return () => removeEventListener("message", heard);
+  }, []);
+
   // Undo and Redo on the toolbar: drawn again as there is more or less to take back.
   const [, historyTick] = useState(0);
   useEffect(() => onHistory(() => historyTick((n) => n + 1)), []);
@@ -3948,7 +3957,8 @@ export function CanvasView({
           </>
         )}
         <button
-          className={`icon-btn cv-grid-toggle${grid ? " on" : ""}`}
+          // The paper's kind, gone round (dots, lines, none): which is shown by its icon, not lit as if switched on.
+          className="icon-btn cv-grid-toggle"
           title={paper === "dots" ? "Dots — click for graph lines" : paper === "lines" ? "Graph lines — click for none" : "No grid — click for dots"}
           onClick={toggleGrid}
         >
@@ -3980,7 +3990,7 @@ export function CanvasView({
         </button>
         <span className="cv-tb-sep" />
         {/* Zen: the canvas alone, full screen — the drawer's to do (drawer.js, zen), asked as F11 asks it. */}
-        <button className="icon-btn cv-zen" title="Zen — just the canvas, full screen; again to leave (F11, Esc)"
+        <button className={`icon-btn cv-zen${zenOn ? " on" : ""}`} title="Zen — just the canvas, full screen; again to leave (F11, Esc)"
           onClick={() => window.parent.postMessage({ talaris: "zen" }, "*")}>
           {/* A yin-yang (icons.js, zen, the same): its light dot a hole, the background's color in either theme. */}
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.3">
