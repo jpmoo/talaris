@@ -249,7 +249,25 @@
       requestAnimationFrame(() => fit(text));
       const proj = Kit.choice([{ value: "", label: "No project" }, ...choices.projects.map((p) => ({ value: p.id, label: p.title }))],
         t.project || "", (v) => { t.project = v; saveTodos(); });
-      const due = el("input", { type: "date", value: t.due || "", title: "Due", onchange: (e) => { t.due = e.target.value; saveTodos(); } });
+      // When it is due, once it is a task: Kit's month (themed, as every picker here), with the quick days and Clear —
+      // not the engine's date field, which is neither, and was not labeled.
+      const dueDay = () => (t.due ? new Date(`${t.due.slice(0, 10)}T12:00`) : null);
+      const dueLabel = el("span", { class: "lbl" });
+      const due = el("button", { class: "pick due-pick", title: "When the task is due", onclick: (ev) => {
+        ev.stopPropagation();
+        if (Kit.openedBy() === due) { Kit.popAway(); return; }
+        Kit.pop(due, Kit.monthPicker(dueDay(), (d) => {
+          t.due = d instanceof Date ? Kit.isoDay(d) : "";
+          Kit.popAway();
+          showDue();
+          saveTodos();
+        }, { chips: Kit.DAY_CHIPS(dueDay()), clear: true }));
+      } }, dueLabel);
+      const showDue = () => {
+        dueLabel.textContent = t.due ? `Due ${Kit.day(dueDay(), { weekday: false })}` : "No due date";
+        due.classList.toggle("empty", !t.due);
+      };
+      showDue();
       const row = el("div", { class: `todo${t.keep ? "" : " off"}` },
         el("input", { type: "checkbox", checked: t.keep, title: "Make it a task", onchange: (e) => { t.keep = e.target.checked; row.classList.toggle("off", !t.keep); saveTodos(); } }),
         text, proj, due, whoPick(t),
