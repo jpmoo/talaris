@@ -116,7 +116,10 @@ class Updates(QObject):
             out = [None] * len(hosts)
 
             def one(i: int, host: str) -> None:
-                out[i] = {"host": host, **ask(host, "status", timeout=180)}
+                # The machine as Settings names it, reached by that name: not its own hostname, which its answer
+                # also says (home-ai calls itself gx10-f752, which nothing here resolves) — that is `name`.
+                got = ask(host, "status", timeout=180)
+                out[i] = {**got, "host": host, **({"name": got["host"]} if got.get("host") else {})}
             threads = [threading.Thread(target=one, args=(i, h), daemon=True) for i, h in enumerate(hosts)]
             for t in threads:
                 t.start()
@@ -158,7 +161,8 @@ class Updates(QObject):
             done = []
             for host in hosts:
                 self.updating = host or "here"
-                done.append({"host": host, **ask(host, "apply", *(["--hold", holds] if not host else []))})
+                got = ask(host, "apply", *(["--hold", holds] if not host else []))
+                done.append({**got, "host": host, **({"name": got["host"]} if got.get("host") else {})})
             self._applied.emit(done)
         threading.Thread(target=run, daemon=True).start()
 
