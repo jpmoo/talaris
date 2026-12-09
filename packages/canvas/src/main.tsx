@@ -217,14 +217,17 @@ addEventListener("dblclick", (e) => {
   window.parent.postMessage({ talaris: "open-canvas", canvas: item.canvas, project: item.project ?? where.project }, "*");
 }, true);
 // Which nodes are canvas cards and entity cards, for the stylesheet — re-marked
-// as the canvas redraws.
-new MutationObserver(() => {
+// as the canvas redraws, and as a node's own classes are set again: selecting one
+// has React write its class list whole, which took the mark off (2026-12-09). A
+// toggle that changes nothing is no change, so marking does not wake it again.
+const markCards = () => {
   for (const node of document.querySelectorAll(".cv-node")) {
     const item = itemOf(node);
     node.classList.toggle("cv-canvascard", Boolean(item?.kind?.startsWith("canvas")));
     node.classList.toggle("cv-entitycard", item?.kind === "card");
   }
-}).observe(document.body, { subtree: true, childList: true });
+};
+new MutationObserver(markCards).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
 
 createRoot(document.getElementById("canvas-root")!).render(
   <StrictMode>
