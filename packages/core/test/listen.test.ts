@@ -88,10 +88,13 @@ test("heard, matched by voice, distilled; approved into the daily note with its 
   assert.equal(readFileSync(words).includes(Buffer.from("secret-ish")), false, "sealed");
   assert.equal(JSON.stringify(listen.getListening(d.id)).includes("secret-ish"), false, "never shown");
   // Reviewed: both todos kept; Dina's (Speaker 2's) is hers, so in the note only; the one for no one in particular, yours.
-  const edited = listen.editListening(d.id, { todos: d.todos, makeEvent: true, event: -1 });
+  // Yours to start on a day of its own: available then, as its card would say.
+  const edited = listen.editListening(d.id, { todos: d.todos.map((t) => (t.who === "Speaker 2" ? t : { ...t, available: "2026-12-20" })), makeEvent: true, event: -1 });
   assert.equal(edited.makeEvent, true);
   const r = listen.approveListening(d.id);
   assert.equal(r.tasks, 1, "yours made a task");
+  const mine = entities.allRecords().map((x) => x.object).filter((o) => o.type === entities.typeFor("task").id);
+  assert.ok(mine.some((o) => JSON.stringify(o.properties).includes("2026-12-20")), "available from the day said");
   assert.equal(r.theirs, 1, "Dina's not");
   assert.equal(entities.allRecords().filter((x) => x.object.type === entities.typeFor("task").id && entities.titleOf(x.object) === "Send the Follett quote").length, 0);
   assert.ok(r.event, "an event made");

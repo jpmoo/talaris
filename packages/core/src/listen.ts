@@ -87,6 +87,8 @@ export interface Todo {
   /** A project's entity id, only where the meeting said; "" otherwise. */
   project: string;
   due: string;
+  /** When the task is to show as ready to work on (its span's start, the card's Available): "" for at once. */
+  available?: string;
   keep: boolean;
   /** A task already made of it (an approved earlier part's), or an open task you said it is: kept, not made again. */
   task?: string;
@@ -959,7 +961,8 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
       // One of the open tasks it was offered as, chosen: that task, not a new one.
       const chosen = typeof t.task === "string" && was?.matches?.some((m) => m.id === t.task) ? t.task : undefined;
       return { key, text: String(t.text ?? ""), who: String(t.who ?? ""), project: String(t.project ?? ""),
-        due: /^\d{4}-\d\d-\d\d$/.test(String(t.due ?? "")) ? String(t.due) : "", keep: t.keep !== false,
+        due: /^\d{4}-\d\d-\d\d$/.test(String(t.due ?? "")) ? String(t.due) : "",
+        ...(/^\d{4}-\d\d-\d\d$/.test(String(t.available ?? "")) ? { available: String(t.available) } : {}), keep: t.keep !== false,
         ...(was?.matches ? { matches: was.matches } : {}), ...(chosen ? { task: chosen, chosen: true } : {}) };
     });
     for (const t of made.values()) if (!d.todos.includes(t)) d.todos.unshift(t);
@@ -1128,7 +1131,7 @@ export function approveListening(id: string) {
     }
     if (!t.keep || !t.text.trim()) continue;
     if (!isMine(t.who)) { theirs.push({ title: named(t.text.trim()), who: t.who }); continue; }
-    const made = createTask({ title: named(t.text.trim()), ...(t.due ? { due: t.due } : {}), ...(t.project ? { projects: [t.project] } : {}),
+    const made = createTask({ title: named(t.text.trim()), ...(t.available ? { start: t.available } : {}), ...(t.due ? { due: t.due } : {}), ...(t.project ? { projects: [t.project] } : {}),
       ...(eventId ? { description: `From ${link(eventTitle, eventId)}.` } : {}) });
     tasks.push({ id: made.id, title: titleOf(made), who: t.who });
   }

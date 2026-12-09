@@ -67,6 +67,7 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .bad { color: var(--danger); }
 .hint { color: var(--muted); font-size: var(--t-sm); margin: 4px 0 0; }
 /* Open tasks a todo may already be: offered under it; one chosen, the todo is that task. */
+.todo .dates { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .todo .matches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
 .todo .matches .t-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .todo .match-on { font-size: var(--t-sm); color: var(--muted); }
@@ -75,10 +76,10 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .room .hint { margin: 0; }
 /* Nothing wider than its column: a long name in a menu is cut short, not the page made to scroll sideways. */
 .voice > *, .todo > * { min-width: 0; }
-.voice .kit-choice, .todo .kit-choice, .todo .due-pick, .todo input[type=text] { width: 100%; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+.voice .kit-choice, .todo .kit-choice, .todo .dates, .todo .due-pick, .todo input[type=text] { width: 100%; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
 .voice { grid-template-columns: 92px minmax(0, 1fr) minmax(0, 220px); }
 .todo { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 170px) minmax(0, 140px); }
-@media (max-width: 640px) { .voice { grid-template-columns: minmax(0, 1fr); } .todo { grid-template-columns: 22px minmax(0, 1fr); } .todo .kit-choice, .todo .due-pick { grid-column: 2; } }
+@media (max-width: 640px) { .voice { grid-template-columns: minmax(0, 1fr); } .todo { grid-template-columns: 22px minmax(0, 1fr); } .todo .kit-choice, .todo .dates { grid-column: 2; } }
 
 .voice .new-name[hidden] { display: none; }
 .voice .new-name { width: 100%; box-sizing: border-box; margin-top: 4px; }

@@ -249,25 +249,31 @@
       requestAnimationFrame(() => fit(text));
       const proj = Kit.choice([{ value: "", label: "No project" }, ...choices.projects.map((p) => ({ value: p.id, label: p.title }))],
         t.project || "", (v) => { t.project = v; saveTodos(); });
-      // When it is due, once it is a task: Kit's month (themed, as every picker here), with the quick days and Clear —
-      // not the engine's date field, which is neither, and was not labeled.
-      const dueDay = () => (t.due ? new Date(`${t.due.slice(0, 10)}T12:00`) : null);
-      const dueLabel = el("span", { class: "lbl" });
-      const due = el("button", { class: "pick due-pick", title: "When the task is due", onclick: (ev) => {
-        ev.stopPropagation();
-        if (Kit.openedBy() === due) { Kit.popAway(); return; }
-        Kit.pop(due, Kit.monthPicker(dueDay(), (d) => {
-          t.due = d instanceof Date ? Kit.isoDay(d) : "";
-          Kit.popAway();
-          showDue();
-          saveTodos();
-        }, { chips: Kit.DAY_CHIPS(dueDay()), clear: true }));
-      } }, dueLabel);
-      const showDue = () => {
-        dueLabel.textContent = t.due ? `Due ${Kit.day(dueDay(), { weekday: false })}` : "No due date";
-        due.classList.toggle("empty", !t.due);
+      // When it is available and when it is due, once it is a task (as its card says them): each in Kit's month (themed,
+      // as every picker here), with the quick days and Clear — not the engine's date field, which was neither, nor labeled.
+      const datePick = (key, said, none, title) => {
+        const day = () => (t[key] ? new Date(`${t[key].slice(0, 10)}T12:00`) : null);
+        const lbl = el("span", { class: "lbl" });
+        const b = el("button", { class: "pick due-pick", title, onclick: (ev) => {
+          ev.stopPropagation();
+          if (Kit.openedBy() === b) { Kit.popAway(); return; }
+          Kit.pop(b, Kit.monthPicker(day(), (d) => {
+            t[key] = d instanceof Date ? Kit.isoDay(d) : "";
+            Kit.popAway();
+            show();
+            saveTodos();
+          }, { chips: Kit.DAY_CHIPS(day()), clear: true }));
+        } }, lbl);
+        const show = () => {
+          lbl.textContent = t[key] ? `${said} ${Kit.day(day(), { weekday: false })}` : none;
+          b.classList.toggle("empty", !t[key]);
+        };
+        show();
+        return b;
       };
-      showDue();
+      const due = el("div", { class: "dates" },
+        datePick("available", "Available", "Available now", "When the task shows as ready to work on"),
+        datePick("due", "Due", "No due date", "When the task is due"));
       const row = el("div", { class: `todo${t.keep ? "" : " off"}` },
         el("input", { type: "checkbox", checked: t.keep, title: "Make it a task", onchange: (e) => { t.keep = e.target.checked; row.classList.toggle("off", !t.keep); saveTodos(); } }),
         text, proj, due, whoPick(t),
