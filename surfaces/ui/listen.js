@@ -145,7 +145,7 @@
           say("Gathering voices…");
           edit({ room: want });
         } });
-      parts.push(el("label", { class: "room" }, el("span", {}, "People in the room"), n,
+      parts.push(el("label", { class: "room" }, el("span", {}, "People actually in the room"), n,
         el("span", { class: "hint" }, d.room
           ? `${d.roomFrom ? `Guessed from ${d.roomFrom}. ` : ""}The room's voices are now treated as ${d.room} ${d.room === 1 ? "person" : "people"}. Clear the box to undo.${onCall ? " Name the people on the call below." : ""}`
           : `${inRoom} voices were picked up in the room${onCall ? ` and ${onCall} on the call` : ""}${(d.candidates[d.event] || {}).expect ? ` (${d.candidates[d.event].expect.n} people expected)` : ""}. If one person was picked up as two voices, enter how many people were really in the room.`)));
