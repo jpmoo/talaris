@@ -2691,7 +2691,15 @@ export function CanvasView({
    * (mindmap.ts) — left behind, they would be maps of their own nobody made —
    * and the dialog says how many.
    */
-  const askRemove = (ids: string[]) => {
+  /**
+   * A canvas inside this one, by its card: not removed from here, by any way of removing a card — it is how that canvas
+   * is reached, and the core refuses to save the canvas without it. It goes by being moved or deleted itself (its
+   * right-click, in the drawer's list). Its menu offers no delete; a selection, a scribble or Clear leaves it.
+   */
+  const isChildCard = (id: string) => id.startsWith("n:") && document_().items.find((i) => i.id === id.slice(2))?.kind === "canvas";
+  const askRemove = (asked: string[]) => {
+    const ids = asked.filter((id) => !isChildCard(id));
+    if (!ids.length) return;
     const all = new Set(ids);
     for (const id of ids) if (id.startsWith("n:")) for (const d of descendantIds(id.slice(2))) all.add(`n:${d}`);
     setRemoveBelow(all.size - ids.length);
@@ -2760,7 +2768,9 @@ export function CanvasView({
     return parts.join(" ");
   };
 
-  const removeMany = async (ids: string[]) => {
+  const removeMany = async (asked: string[]) => {
+    const ids = asked.filter((id) => !isChildCard(id));
+    if (!ids.length) return;
     const regionIds = new Set(regions.map((r) => r.id));
     const pickedRegions = ids.filter((id) => regionIds.has(id));
     const nodeIds = ids.filter((id) => !regionIds.has(id));
@@ -2790,7 +2800,7 @@ export function CanvasView({
       return r != null && covers(box, r);
     });
     const all = new Set(covered);
-    const hit = covered.filter((id) => !id.startsWith("n:") || descendantIds(id.slice(2)).every((d) => all.has(`n:${d}`)));
+    const hit = covered.filter((id) => !isChildCard(id) && (!id.startsWith("n:") || descendantIds(id.slice(2)).every((d) => all.has(`n:${d}`))));
     if (!hit.length) return false;
     void removeMany(hit);
     return true;
@@ -2801,7 +2811,8 @@ export function CanvasView({
   const clearCanvas = async () => {
     // The ink too (ink.ts) — kept apart from the notes, so the notes' clearing left it — as a step its undo brings back.
     clearInk();
-    saveNotes([]);
+    // The canvases inside this one keep their cards (isChildCard).
+    saveNotes(notes.filter((n) => isChildCard(n.id)));
     saveEdges([]);
     saveRegions([]);
     for (const m of members) await api.del(`/collections/${cid}/members/${m.id}`).catch(() => {});
@@ -4420,8 +4431,8 @@ export function CanvasView({
                 </>
               );
             })()}
-            <div className="menu-sep" />
-            <button
+            {!isChildCard(nodeMenu.id) && <div className="menu-sep" />}
+            {!isChildCard(nodeMenu.id) && <button
               className="menu-item"
               style={armRemove === nodeMenu.id ? { color: "var(--danger)" } : undefined}
               onClick={() => {
@@ -4437,7 +4448,7 @@ export function CanvasView({
               }}
             >
               {nodeMenu.id.startsWith("n:") ? "Delete note" : armRemove === nodeMenu.id ? "Remove it?" : "Remove from canvas"}
-            </button>
+            </button>}
           </PointerMenu>,
           document.body,
         )}
