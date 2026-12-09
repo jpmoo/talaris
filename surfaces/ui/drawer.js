@@ -429,6 +429,44 @@ function dragRow(row, list, parent, key, keys, commit) {
 
 // ---------------------------------------------------------------- canvas
 
+/*
+ * A canvas's row, dragged: on the middle of another canvas's row, it goes inside that one; on its top or bottom
+ * edge, beside it — among the same canvas's, an order; from elsewhere, moved there (inside that one's parent, or to
+ * the top level) and put beside it. Never inside itself, or one inside it.
+ */
+function canvasDragRow(row, node, parent, siblings) {
+  const pid = here().id;
+  Kit.draggable(row, { list: "canvas", parent, key: node.id, title: node.title }, { ignore: "button, input, .tw" });
+  const within = (outer, id) => { const t = canvasTreeCache && pathTo(canvasTreeCache, id); return !!t && t.some((n) => n.id === outer); };
+  Kit.dropZone(row, {
+    accepts: (p) => p.list === "canvas" && p.key !== node.id && !within(p.key, node.id),
+    where: (ev, n) => Kit.halves(ev, n, true),
+    drop: async (p, where) => {
+      if (where === "in") { canvasInto(p.key, node.id, node.title); return; }
+      try {
+        if (p.parent !== parent) await core("POST", `/projects/${pid}/canvases/${p.key}/move`, { project: pid, parent });
+        const next = siblings.filter((k) => k !== p.key);
+        next.splice(next.indexOf(node.id) + (where === "below" ? 1 : 0), 0, p.key);
+        setSort("canvas", "manual");
+        await core("PUT", `/projects/${pid}/canvases/${parent}/order`, { children: next });
+      } catch (e) { status(String(e.message || e), true); }
+      loadCanvas();
+    },
+  });
+}
+
+/** A canvas put inside another of this project: by its row dropped on that one's, or its card on that one's card. */
+async function canvasInto(id, into, title = "") {
+  const pid = here().id;
+  try { await core("POST", `/projects/${pid}/canvases/${id}/move`, { project: pid, parent: into }); }
+  catch (e) { status(String(e.message || e), true); return; }
+  const shut = shutSet(CANVAS_SHUT);
+  shut.delete(into);
+  try { localStorage.setItem(CANVAS_SHUT, JSON.stringify([...shut])); } catch { /* fine */ }
+  status(title ? `Moved into ${title}` : "Moved");
+  loadCanvas();
+}
+
 const CANVAS_SHUT = "talaris.canvas.shut";
 const TREE_KEY = "talaris.canvas.tree";
 const LIST_KEY = "talaris.writing.list";
@@ -496,8 +534,7 @@ async function loadCanvas() {
       oncontextmenu: (e) => rowMenu(e, (at) => canvasItems(node, at)) },
       el("span", {}, twisty(node.id, node.children.length > 0, kids, shut, CANVAS_SHUT), node.title),
       star(node));
-    // Ordered among its siblings: those inside the same canvas, or (`root`) those at the top level.
-    dragRow(row, "canvas", parent, node.id, siblings, async (ids) => { await core("PUT", `/projects/${pid}/canvases/${parent}/order`, { children: ids }); loadCanvas(); });
+    canvasDragRow(row, node, parent, siblings);
     return el("div", {}, row, kids);
   };
   const tops = sorted(tree.children, "canvas");
@@ -635,6 +672,8 @@ addEventListener("message", (e) => {
     return;
   }
   if (m && m.talaris === "zen") { zen(m.leave ? false : !document.body.hasAttribute("data-zen")); return; }
+  // A canvas's card dropped on another's on the canvas (CanvasView): put inside it.
+  if (m && m.talaris === "canvas-into" && m.canvas && m.into) { canvasInto(m.canvas, m.into, m.title); return; }
   if (!m || m.talaris !== "open-canvas") return;
   if (m.project && m.project !== here().id) {
     status("Other projects arrive with projects");
