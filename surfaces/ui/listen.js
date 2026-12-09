@@ -128,27 +128,26 @@
     } else if (d.used && d.used.length && d.event >= 0) parts.push(el("p", { class: "hint" }, `Read with ${d.used.join(", ")}`));
     // Who each voice was.
     if (d.speakers.length) parts.push(el("h3", {}, "Voices"));
-    // How many were in the room: one person's voice is often heard as several; told the count, they are gathered. Only
-    // the microphone's voices (the room's), never the call's, and only ever into fewer: what is heard as one voice
-    // cannot be split (the core's listen.ts, `regroup`). A count above what was heard said so, not quietly dropped.
-    const inRoom = d.speakers.filter((s) => s.channel !== "call").length;
-    const onCall = d.speakers.length - inRoom;
-    if (d.room || inRoom > 1) {
-      const n = el("input", { type: "number", min: "0", max: String(d.room ? 40 : inRoom), value: d.room ? String(d.room) : "", placeholder: String(inRoom), class: "room-n",
+    // How many different people spoke, in the room and on the call together: one person's voice is often detected as
+    // several, and told the count, the most alike are gathered (the core's listen.ts, `regroup`) — only ever into fewer,
+    // and never a room voice with a call voice. A count above what was detected is answered, not quietly dropped.
+    const detected = d.speakers.length;
+    if (d.room || detected > 1) {
+      const n = el("input", { type: "number", min: "0", max: String(d.room ? 40 : detected), value: d.room ? String(d.room) : "", placeholder: String(detected), class: "room-n",
         onchange: (e) => {
           const want = Math.max(0, parseInt(e.target.value, 10) || 0);
-          if (!d.room && want > inRoom) {
+          if (!d.room && want > detected) {
             e.target.value = "";
-            say(`Only ${inRoom} voices were picked up in the room, so there can't be more than ${inRoom} people there`, true);
+            say(`Only ${detected} voices were detected, so no more than ${detected} people can be told apart`, true);
             return;
           }
           say("Gathering voices…");
           edit({ room: want });
         } });
-      parts.push(el("label", { class: "room" }, el("span", {}, "People actually in the room"), n,
-        el("span", { class: "hint" }, d.room
-          ? `${d.roomFrom ? `Guessed from ${d.roomFrom}. ` : ""}The room's voices are now treated as ${d.room} ${d.room === 1 ? "person" : "people"}. Clear the box to undo.${onCall ? " Name the people on the call below." : ""}`
-          : `${inRoom} voices were picked up in the room${onCall ? ` and ${onCall} on the call` : ""}${(d.candidates[d.event] || {}).expect ? ` (${d.candidates[d.event].expect.n} people expected)` : ""}. If one person was picked up as two voices, enter how many people were really in the room.`)));
+      parts.push(el("label", { class: "room" },
+        el("span", {}, d.room ? "How many different people actually spoke?" : `${detected} voices detected. How many different people actually spoke?`), n,
+        d.room ? el("span", { class: "hint" }, `${d.roomFrom ? `Guessed from ${d.roomFrom}. ` : ""}Clear the box to see the voices as detected.`)
+          : (d.candidates[d.event] || {}).expect ? el("span", { class: "hint" }, `${d.candidates[d.event].expect.n} people expected`) : null));
     }
     // Who was invited to it first, then everyone.
     const known = new Map(choices.people.map((p) => [p.id, p]));

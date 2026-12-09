@@ -250,7 +250,7 @@ test("you are known by your own voice, kept when a meeting is approved — not j
   listen.discardListening(d.id);
 });
 
-test("told how many were in the room, the microphone's many voices are gathered into that many — and can be told again", async () => {
+test("told how many people spoke, the voices most alike are gathered into that many, never across room and call — and can be told again", async () => {
   const near = (v: number[], k: number) => unit(v.map((x, i) => x + (i === k ? 0.15 : 0)));
   const a = unit([0, 0, 1, 0]), b = unit([0, 0, 0, 1]);
   const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Hi." }],
@@ -265,8 +265,9 @@ test("told how many were in the room, the microphone's many voices are gathered 
   const d = await settled(made.id);
   assert.equal(d.speakers.length, 7);
   listen.editListening(d.id, { todos: d.todos.map((t, i) => (i === 0 ? { ...t, who: "Speaker 4" } : t)) });
-  const two = listen.editListening(d.id, { room: 2 });
-  assert.equal(two.room, 2);
+  // Three people spoke: two in the room, one on the call. The room's five voices are two; the call's is its own.
+  const two = listen.editListening(d.id, { room: 3 });
+  assert.equal(two.room, 3);
   const mic = two.speakers.filter((s) => s.channel === "mic");
   assert.deepEqual(mic.map((s) => s.label), ["Speaker 1", "Speaker 2"]);
   assert.equal(mic[0]!.seconds, 500 + 20 + 10 + 2);
@@ -276,9 +277,12 @@ test("told how many were in the room, the microphone's many voices are gathered 
   assert.equal("heard" in two && two.heard !== undefined, false, "what was heard is not shown");
   // Named in review, then told again: who it was carries.
   listen.editListening(d.id, { people: { "Speaker 2": "me" } });
-  const again = listen.editListening(d.id, { room: 3 });
+  const again = listen.editListening(d.id, { room: 4 });
   assert.equal(again.speakers.filter((s) => s.channel === "mic").length, 3);
   assert.equal(again.speakers.find((s) => s.label === "Speaker 2")!.person, "me");
+  // Fewer than there are sounds to keep apart: the room's one, the call's one, and no further.
+  const one = listen.editListening(d.id, { room: 1 });
+  assert.deepEqual(one.speakers.map((s) => s.channel).sort(), ["call", "mic"]);
   const asHeard = listen.editListening(d.id, { room: 0 });
   assert.equal(asHeard.speakers.length, 7);
   listen.discardListening(d.id);
@@ -439,9 +443,11 @@ test("the number of people guessed from the event: who was invited, or the title
   assert.equal(said.roomFrom, undefined);
   assert.equal(listen.editListening(d.id, { event: -1 }).room, 2, "said by you: kept");
   listen.discardListening(d.id);
-  // On a call, who was invited was not in the room.
+  // On a call too: who was invited spoke, wherever they were — gathered to that many, the call's apart from the room's.
   const c = listen.takeHeard({ from: at(10, 9), to: at(10, 10), lines, speakers: [...voices("call").slice(0, 2), ...voices("mic").slice(2)] });
-  assert.equal(c.room, undefined);
-  await settled(c.id);
+  const cs = await settled(c.id);
+  assert.equal(cs.room, 4);
+  assert.equal(cs.speakers.length, 4);
+  assert.ok(cs.speakers.some((s) => s.channel === "call") && cs.speakers.some((s) => s.channel === "mic"));
   listen.discardListening(c.id);
 });
