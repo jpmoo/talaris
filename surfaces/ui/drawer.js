@@ -455,7 +455,8 @@ function canvasDragRow(row, node, parent, siblings) {
   });
 }
 
-/** A canvas put inside another of this project: by its row dropped on that one's, or its card on that one's card. */
+/** A canvas put inside another of this project: its row dropped on that one's in the list. (On a canvas, a card
+ * dropped on another is joined to it by a line, as every drop there is.) */
 async function canvasInto(id, into, title = "") {
   const pid = here().id;
   try { await core("POST", `/projects/${pid}/canvases/${id}/move`, { project: pid, parent: into }); }
@@ -672,8 +673,6 @@ addEventListener("message", (e) => {
     return;
   }
   if (m && m.talaris === "zen") { zen(m.leave ? false : !document.body.hasAttribute("data-zen")); return; }
-  // A canvas's card dropped on another's on the canvas (CanvasView): put inside it.
-  if (m && m.talaris === "canvas-into" && m.canvas && m.into) { canvasInto(m.canvas, m.into, m.title); return; }
   if (!m || m.talaris !== "open-canvas") return;
   if (m.project && m.project !== here().id) {
     status("Other projects arrive with projects");

@@ -2160,17 +2160,6 @@ export function CanvasView({
       return;
     }
     if (d.kind === "node" && d.moved) {
-      // A canvas's card dropped on another canvas's card: put inside it, as its row dropped on that one's in the
-      // drawer's list does (drawer.js, `canvas-into`), not joined to it by a line.
-      type Held = { kind?: string; canvas?: string; text?: string; seen?: { title?: string } };
-      const itemOf = (nid: string) => (nid.startsWith("n:") ? (document_().items.find((i) => i.id === nid.slice(2)) as Held | undefined) : undefined);
-      const from = itemOf(d.id), to = onto ? itemOf(onto) : undefined;
-      if (from?.kind === "canvas" && to?.kind === "canvas" && from.canvas && to.canvas && from.canvas !== to.canvas) {
-        moveTo(d.id, d.from);
-        setSelected([]);
-        window.parent.postMessage({ talaris: "canvas-into", canvas: from.canvas, into: to.canvas, title: to.seen?.title ?? to.text ?? "" }, "*");
-        return;
-      }
       if (onto) {
         /*
          * Dropped on something, so this is a connection — onto a node or onto a
