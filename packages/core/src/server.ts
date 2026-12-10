@@ -9,6 +9,7 @@ import * as notesM from "./notes.js";
 import { leavesOut, leftOut, shownSettings } from "./shown.js";
 import { describeProjects, projectAbout, projectProfile, setProjectAbout, summarizeProjects } from "./project-describe.js";
 import { DEMO_ROOT, inDemo } from "./demo.js";
+import { nameByWords } from "./titles.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect } from "node:net";
 import { chmodSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -48,6 +49,7 @@ import {
   pagesBelow,
   transferPage,
   movePage,
+  setPageNaming,
   pageTree,
   pageVersion,
   pageVersions,
@@ -508,9 +510,12 @@ route("PUT", "/projects/:id/pages/order", async (req, [id]) => {
 route("GET", "/projects/:id/page", (_r, [id], q) => readPage(id!, need(q, "path")));
 route("PUT", "/projects/:id/page", async (req, [id], q) => {
   const path = need(q, "path");
-  writePage(id!, path, await body(req));
+  const text = await body(req);
+  writePage(id!, path, text);
   notesM.dayWritten(id!, path);
-  return { ok: true };
+  // Not named by you: called by its first sentence (titles.ts) — the page's new path said, for the page open on it.
+  const renamed = nameByWords(id!, path, text);
+  return { ok: true, ...(renamed ? { path: renamed } : {}) };
 });
 route("DELETE", "/projects/:id/page", (_r, [id], q) => {
   deletePage(id!, need(q, "path"), { withChildren: q.get("all") === "1" });
@@ -526,8 +531,11 @@ route("POST", "/projects/:id/page/transfer", async (req, [id]) => {
 route("POST", "/projects/:id/page/move", async (req, [id]) => {
   const b = await json<{ path?: string; parent?: string | null; title?: string; index?: number }>(req);
   if (!b.path) throw new BadRequest("path is required");
+  const was = b.path.slice(b.path.lastIndexOf("/") + 1);
   const moved = movePage(id!, b.path, b.parent ?? null, b.title);
   if (typeof b.index === "number") reorderPage(id!, moved.path, b.index);
+  // Renamed by you: your name stays, no longer its first sentence's to give (titles.ts).
+  if (typeof b.title === "string" && b.title.trim() && b.title.trim() !== was) setPageNaming(id!, moved.path, "you");
   return moved;
 });
 route("GET", "/projects/:id/page/look", (_r, [id], q) => pageLook(id!, need(q, "path")));

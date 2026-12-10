@@ -1277,11 +1277,47 @@ async function setPaper(color) {
   catch (e) { status(String(e.message || e), true); }
 }
 
-async function save() {
+/*
+ * A page not named by you is called by its first sentence (the core's titles.ts): a save may answer the path it has
+ * now. The page open follows it, its heading and its row in the list renamed where they are — not the list drawn
+ * again, which draws the editor again, and the caret with it, in the middle of a sentence. The list is drawn again
+ * once the page is let go of (the editor no longer holding the caret, nothing waiting to be saved).
+ */
+let listStale = null;
+function followRename(was, now) {
+  if (open !== was) return;
+  open = now;
+  const h = $("heading");
+  if (h) h.textContent = pageHeading();
+  const row = document.querySelector(".tree .row.on");
+  const said = row && row.querySelector("span");
+  if (said && said.lastChild && said.lastChild.nodeType === 3) said.lastChild.textContent = now.split("/").pop();
+  if (row) row.title = now.split("/").pop();
+  if (bridge) bridge.seen(JSON.stringify({ page: { path: open } }));
+  if (listStale) return;
+  listStale = setInterval(() => {
+    const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest(".cm-editor");
+    if (typing || saveTimer || state.drawer !== "writing") return;
+    clearInterval(listStale);
+    listStale = null;
+    loadWriting();
+  }, 2000);
+}
+
+// Saves one after another: one sent while another is out would name the page as it was before that one renamed it,
+// and write a second page under the old name.
+let saving = Promise.resolve();
+function save() {
   saveTimer = null;
+  saving = saving.then(saveNow, saveNow);
+  return saving;
+}
+async function saveNow() {
   if (!open) return;
   try {
-    await core("PUT", `/projects/${wpid()}/page?path=${encodeURIComponent(open)}`, text);
+    const was = open;
+    const r = await core("PUT", `/projects/${wpid()}/page?path=${encodeURIComponent(open)}`, text);
+    if (r && typeof r.path === "string" && r.path !== was) followRename(was, r.path);
     status("Saved");
     if (isDaily(open)) drawCalendar();
   } catch (e) {

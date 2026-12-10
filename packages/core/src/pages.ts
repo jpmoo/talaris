@@ -36,7 +36,11 @@ const ORDER = "writing-order.json";
  * time stands in.
  */
 const LOOK = "writing-look.json";
-type Look = Record<string, { paper?: string | null; created?: string; starred?: boolean }>;
+/**
+ * `named`: you gave it its name (Rename…), which then stays; `auto`: its name is its first sentence, kept so as it is
+ * written (titles.ts). A page with neither is named by you unless its name is the stamp it was made with.
+ */
+type Look = Record<string, { paper?: string | null; created?: string; starred?: boolean; named?: boolean; auto?: boolean }>;
 
 function readLook(folder: string): Look {
   try {
@@ -47,6 +51,21 @@ function readLook(folder: string): Look {
 }
 
 /** A page's look: `{ paper }`, a `#rrggbb` or null for the theme's paper. */
+/** Who names a page: you (`named`), or its first sentence (`auto`) — titles.ts. */
+export function pageNaming(projectId: string, path: string): { named: boolean; auto: boolean } {
+  const { folder } = pagesPlace(projectId);
+  const l = readLook(folder)[safe(path)] ?? {};
+  return { named: l.named === true, auto: l.auto === true };
+}
+export function setPageNaming(projectId: string, path: string, by: "you" | "words"): void {
+  const { folder } = pagesPlace(projectId, true);
+  const all = readLook(folder);
+  const key = safe(path);
+  const { named: _n, auto: _a, ...rest } = all[key] ?? {};
+  all[key] = { ...rest, ...(by === "you" ? { named: true } : { auto: true }) };
+  writeJson(join(folder, MACHINERY, LOOK), all);
+}
+
 export function pageLook(projectId: string, path: string): { paper: string | null } {
   const { folder } = pagesPlace(projectId);
   return { paper: readLook(folder)[safe(path)]?.paper ?? null };
@@ -386,7 +405,7 @@ export const DAILY = "Daily";
 export function dailyEnabled(projectId: string): boolean {
   return findProject(projectId).home;
 }
-const isDaily = (projectId: string, path: string) => findProject(projectId).home && (path === DAILY || path.startsWith(`${DAILY}/`));
+export const isDaily = (projectId: string, path: string) => findProject(projectId).home && (path === DAILY || path.startsWith(`${DAILY}/`));
 /** Home's `Pages` folder itself (notes.ts): what is in it can go anywhere; it stays. */
 const isPagesRoot = (projectId: string, path: string) => path === PAGES && findProject(projectId).home;
 function keepPagesRoot(projectId: string, path: string): void {
