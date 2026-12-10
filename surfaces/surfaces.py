@@ -291,6 +291,10 @@ class Desktop(QObject):
         self.apps = Apps()
         self.files = Files(self, self.apps)
         profile.installUrlSchemeHandler(SCHEME, self.files)
+        # Misspelled words underlined as they are typed (the engine's own checker, with `dictionaries/`); what they
+        # might have been is the drawer's menu's, from spelling.py.
+        profile.setSpellCheckEnabled(True)
+        profile.setSpellCheckLanguages(["en-US"])
         self.profile = profile
         sensor_module.TARGET.update(self.config["touch"])
         set_zoom(self.text_sizes())
@@ -1645,6 +1649,8 @@ def main() -> int:
     flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
     if "--expose-gc" not in flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --js-flags=--expose-gc").strip()
+    # The engine's spelling dictionaries (Hunspell's, converted: dictionaries/README.md), read once as it starts.
+    os.environ.setdefault("QTWEBENGINE_DICTIONARIES_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "dictionaries"))
     app = QApplication(sys.argv)
     # The name Hyprland and the dock know Talaris's ordinary windows by (a
     # panel made a window), rather than python3.

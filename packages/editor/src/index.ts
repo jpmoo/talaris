@@ -580,6 +580,8 @@ export interface Editor {
   codeBlock(): void;
   /** Where the cursor is, for a menu to offer what applies: a list item, a quote. */
   readonly at: { list: boolean; quote: boolean };
+  wordAt(x: number, y: number): { word: string; from: number; to: number } | null;
+  replace(from: number, to: number, text: string): void;
   destroy(): void;
 }
 
@@ -760,6 +762,24 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
     list(kind: "bullet" | "number") { toggleList(kind)(view); view.focus(); },
     codeBlock() { toggleCodeBlock(view); view.focus(); },
     get at() { return { list: inList(view.state), quote: quoted(view.state) }; },
+    /** The word under a point on screen (a right-click's), for spelling: letters and inner apostrophes. */
+    wordAt(x: number, y: number): { word: string; from: number; to: number } | null {
+      const pos = view.posAtCoords({ x, y });
+      if (pos == null) return null;
+      const line = view.state.doc.lineAt(pos), text = line.text, at = pos - line.from;
+      const isLetter = (c: string | undefined) => !!c && /[\p{L}']/u.test(c);
+      let a = at, b = at;
+      while (a > 0 && isLetter(text[a - 1])) a--;
+      while (b < text.length && isLetter(text[b])) b++;
+      while (a < b && text[a] === "'") a++;
+      while (b > a && text[b - 1] === "'") b--;
+      return a < b ? { word: text.slice(a, b), from: line.from + a, to: line.from + b } : null;
+    },
+    /** Put text in place of a range (a spelling suggestion for its word). */
+    replace(from: number, to: number, text: string) {
+      view.dispatch({ changes: { from, to, insert: text }, selection: EditorSelection.cursor(from + text.length) });
+      view.focus();
+    },
     destroy() { view.destroy(); },
   };
 }

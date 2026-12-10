@@ -487,6 +487,12 @@ class Bridge(QObject):
             desktop.archive.show("")
 
     @Slot(str, result=str)
+    def spelling(self, word: str) -> str:
+        """A right-clicked word's spelling (spelling.py): `{known, suggestions}`."""
+        import spelling  # noqa: PLC0415
+        return json.dumps(spelling.suggest(word))
+
+    @Slot(str, result=str)
     def archiveProject(self, project: str) -> str:  # noqa: N802 — called from the page by this name
         """A project archived, from Tasks' project sheet: its folder to the archive, out of every list."""
         desktop = getattr(self.owner, "desktop", None)

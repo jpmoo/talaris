@@ -1802,6 +1802,20 @@ addEventListener("contextmenu", (e) => {
   e.preventDefault();
   closeMenu();
   if (!e.target.closest || !e.target.closest(".editor .cm-editor")) return;
+  // A misspelled word under the click: what it might have been, at the top (spelling.py, through the bridge).
+  const word = editor && editor.wordAt ? editor.wordAt(e.clientX, e.clientY) : null;
+  if (word && bridge && typeof bridge.spelling === "function") {
+    bridge.spelling(word.word, (text) => {
+      let got = null;
+      try { got = JSON.parse(text || "null"); } catch { got = null; }
+      wordsMenu(e, got && !got.known ? { ...word, suggestions: got.suggestions || [] } : null);
+    });
+    return;
+  }
+  wordsMenu(e, null);
+});
+/** The writing editor's menu; `spelt`, a misspelled word's suggestions, first. */
+function wordsMenu(e, spelt) {
   const picked = (document.getSelection()?.toString() ?? "").length > 0;
   const item = (label, command, on = true) =>
     el("button", { class: "menu-item" + (on ? "" : " off"), onclick: () => {
@@ -1825,7 +1839,14 @@ addEventListener("contextmenu", (e) => {
   const at = editor ? editor.at : { list: false, quote: false };
   const shape = (label, keys, act, on = true) => el("button", { class: "menu-item", disabled: on ? null : "", onclick: () => { closeMenu(); if (editor && on) act(editor); } },
     el("span", { class: "lbl" }, label), el("span", { class: "n" }, keys));
+  const spelling = !spelt ? [] : [
+    ...(spelt.suggestions.length
+      ? spelt.suggestions.map((s) => el("button", { class: "menu-item spell", onclick: () => { closeMenu(); editor && editor.replace(spelt.from, spelt.to, s); } },
+        el("span", { class: "lbl" }, s)))
+      : [el("div", { class: "hint" }, "No suggestions")]),
+    el("div", { class: "menu-sep" })];
   Kit.pop({ x: e.clientX, y: e.clientY }, el("div", { class: "menu-list" },
+    ...spelling,
     item("Cut", "cut", picked), item("Copy", "copy", picked), item("Paste", "paste"),
     el("div", { class: "menu-sep" }), item("Select all", "selectAll"),
     el("div", { class: "menu-sep" }),
@@ -1839,7 +1860,7 @@ addEventListener("contextmenu", (e) => {
     el("div", { class: "menu-sep" }), el("div", { class: "hint" }, "Text color"), colors,
     el("div", { class: "hint" }, "Paper"), papers,
     ...thisPage({ x: e.clientX, y: e.clientY })));
-});
+}
 /** The page's own items (pageItems) at the foot of its words' menu. */
 function thisPage(at) {
   if (!open) return [];
