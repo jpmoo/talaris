@@ -828,6 +828,9 @@ async function drawEditor() {
       mentions: TalarisMentions(core, null, { ...(window.talarisMentionDefaults || {}), tags: true }),
       // A file dropped or pasted is kept in the project and linked (files.js).
       files: window.talarisFileDefaults,
+      // Misspelled words underlined by the editor, from the desktop's checker (spelling.py), so a word added or
+      // ignored loses its line at once; the web app, with no checker, keeps the browser's own.
+      spelling: bridge && typeof bridge.spellCheck === "function" ? { check: spellCheck } : undefined,
     });
   }
   if (paperOf !== open) paperFor(open);
@@ -1808,12 +1811,22 @@ addEventListener("contextmenu", (e) => {
     bridge.spelling(word.word, (text) => {
       let got = null;
       try { got = JSON.parse(text || "null"); } catch { got = null; }
-      wordsMenu(e, got && !got.known ? { ...word, suggestions: got.suggestions || [] } : null);
+      wordsMenu(e, got && !got.known && !ignoredWords.has(word.word) ? { ...word, suggestions: got.suggestions || [] } : null);
     });
     return;
   }
   wordsMenu(e, null);
 });
+/** Words ignored ("Ignore"): right in this drawer until Talaris starts again. */
+const ignoredWords = new Set();
+/** Of these words, the misspelled ones (spelling.py), less those ignored. */
+function spellCheck(words) {
+  return new Promise((done) => bridge.spellCheck(JSON.stringify(words), (text) => {
+    let wrong = [];
+    try { wrong = JSON.parse(text || "[]"); } catch { wrong = []; }
+    done(wrong.filter((w) => !ignoredWords.has(w)));
+  }));
+}
 /** The writing editor's menu; `spelt`, a misspelled word's suggestions, first. */
 function wordsMenu(e, spelt) {
   const picked = (document.getSelection()?.toString() ?? "").length > 0;
@@ -1844,6 +1857,16 @@ function wordsMenu(e, spelt) {
       ? spelt.suggestions.map((s) => el("button", { class: "menu-item spell", onclick: () => { closeMenu(); editor && editor.replace(spelt.from, spelt.to, s); } },
         el("span", { class: "lbl" }, s)))
       : [el("div", { class: "hint" }, "No suggestions")]),
+    el("div", { class: "menu-sep" }),
+    el("button", { class: "menu-item", onclick: () => {
+      closeMenu();
+      bridge.spellAdd(spelt.word, () => editor && editor.respell([spelt.word]));
+    } }, el("span", { class: "lbl" }, "Add to dictionary")),
+    el("button", { class: "menu-item", onclick: () => {
+      closeMenu();
+      ignoredWords.add(spelt.word);
+      editor && editor.respell([spelt.word]);
+    } }, el("span", { class: "lbl" }, "Ignore")),
     el("div", { class: "menu-sep" })];
   Kit.pop({ x: e.clientX, y: e.clientY }, el("div", { class: "menu-list" },
     ...spelling,

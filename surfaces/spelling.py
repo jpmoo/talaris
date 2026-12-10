@@ -13,6 +13,8 @@ import ctypes
 import ctypes.util
 import os
 
+#: Words added from the menu ("Add to dictionary"), one a line: known on this machine from then on.
+WORDS = os.path.join((os.environ.get("XDG_CONFIG_HOME") or "").strip() or os.path.expanduser("~/.config"), "talaris", "dictionary.txt")
 #: Where the system keeps Hunspell's dictionaries, in the order looked through.
 DIRS = ("/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts")
 LANG = "en_US"
@@ -45,9 +47,42 @@ def _open():
             _lib.Hunspell_spell.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
             _lib.Hunspell_suggest.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(ctypes.c_char_p)), ctypes.c_char_p]
             _lib.Hunspell_free_list.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(ctypes.c_char_p)), ctypes.c_int]
+            _lib.Hunspell_add.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
             _handle = _lib.Hunspell_create(aff.encode(), dic.encode())
+            for w in _own():
+                _lib.Hunspell_add(_handle, w.encode("utf-8"))
             break
     return _handle
+
+
+def _own() -> list[str]:
+    try:
+        with open(WORDS, encoding="utf-8") as f:
+            return [w.strip() for w in f if w.strip()]
+    except OSError:
+        return []
+
+
+def check(words: list[str]) -> list[str]:
+    """Of these words, the misspelled ones; none where there is no dictionary."""
+    h = _open()
+    if h is None:
+        return []
+    return [w for w in words if isinstance(w, str) and 0 < len(w) <= 64 and not _lib.Hunspell_spell(h, w.encode("utf-8"))]
+
+
+def add(word: str) -> bool:
+    """A word known from now on: to the checker, and to `WORDS` for next time."""
+    h = _open()
+    word = (word or "").strip()
+    if h is None or not word or len(word) > 64 or "\n" in word:
+        return False
+    _lib.Hunspell_add(h, word.encode("utf-8"))
+    if word not in _own():
+        os.makedirs(os.path.dirname(WORDS), exist_ok=True)
+        with open(WORDS, "a", encoding="utf-8") as f:
+            f.write(word + "\n")
+    return True
 
 
 def available() -> bool:

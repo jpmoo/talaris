@@ -37,6 +37,8 @@ import { lineTimes, setTimes, timesMargin } from "./times.ts";
 import { inCode, quoteLevel, quoted, toggleCodeBlock } from "./quote.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { COLOR_SPAN, colored, liveSpecs, type Spec } from "./live.ts";
+import { respell, spellingMarks, type Spelling } from "./spelling.ts";
+export type { Spelling } from "./spelling.ts";
 
 class Bullet extends WidgetType {
   toDOM(): HTMLElement {
@@ -510,6 +512,8 @@ export interface EditorOptions {
    * dropped is the browser's to deal with.
    */
   files?: Files;
+  /** Misspelled words underlined by the editor, from this checker (spelling.ts); without it, the browser's own. */
+  spelling?: Spelling;
 }
 
 export interface Files {
@@ -582,6 +586,8 @@ export interface Editor {
   readonly at: { list: boolean; quote: boolean };
   wordAt(x: number, y: number): { word: string; from: number; to: number } | null;
   replace(from: number, to: number, text: string): void;
+  /** Words now right (added, ignored): their underlines gone. None given, everything asked again. */
+  respell(words?: string[]): void;
   destroy(): void;
 }
 
@@ -655,7 +661,8 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
         options.compact ? compactLook : [],
         preview.of(liveOn(live)),
         look,
-        EditorView.contentAttributes.of({ spellcheck: "true" }),
+        EditorView.contentAttributes.of({ spellcheck: options.spelling ? "false" : "true" }),
+        options.spelling ? spellingMarks(options.spelling) : [],
         EditorView.updateListener.of((u) => { if (u.docChanged) options.onChange?.(u.state.doc.toString()); }),
         EditorView.domEventHandlers({
           mousedown: (event, v) => {
@@ -780,6 +787,7 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
       view.dispatch({ changes: { from, to, insert: text }, selection: EditorSelection.cursor(from + text.length) });
       view.focus();
     },
+    respell(words?: string[]) { view.dispatch({ effects: respell.of(words ?? null) }); },
     destroy() { view.destroy(); },
   };
 }

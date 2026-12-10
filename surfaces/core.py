@@ -493,6 +493,22 @@ class Bridge(QObject):
         return json.dumps(spelling.suggest(word))
 
     @Slot(str, result=str)
+    def spellCheck(self, words: str) -> str:  # noqa: N802 — called from the page by this name
+        """Of a JSON list of words, the misspelled ones (spelling.py), as a JSON list: the writing page's underlines."""
+        import spelling  # noqa: PLC0415
+        try:
+            asked = json.loads(words)
+        except ValueError:
+            return "[]"
+        return json.dumps(spelling.check(asked if isinstance(asked, list) else []))
+
+    @Slot(str, result=bool)
+    def spellAdd(self, word: str) -> bool:  # noqa: N802 — called from the page by this name
+        """A word to the dictionary ("Add to dictionary"): known on this machine from now on."""
+        import spelling  # noqa: PLC0415
+        return spelling.add(word)
+
+    @Slot(str, result=str)
     def archiveProject(self, project: str) -> str:  # noqa: N802 — called from the page by this name
         """A project archived, from Tasks' project sheet: its folder to the archive, out of every list."""
         desktop = getattr(self.owner, "desktop", None)
