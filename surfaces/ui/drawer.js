@@ -1569,6 +1569,7 @@ function deletePage(path = open, askFirst = false) {
       if (editor) { editor.destroy(); editor = null; }
       open = null;
       text = "";
+      zenBar();
     }
     goLater(`page:${pid}/${path}`, all ? `${title} and the pages beneath it deleted` : `${title} deleted`,
       () => core("DELETE", `/projects/${pid}/page?path=${encodeURIComponent(path)}${all ? "&all=1" : ""}`), () => loadWriting());
@@ -1656,6 +1657,8 @@ async function load() {
     status("Core not answering", true);
     console.error(e);
   }
+  // The page's count: its own, or none where no page is open (the list, a canvas).
+  zenBar();
 }
 
 // The ways back that live in the page: Escape, and telling the process about
@@ -1765,17 +1768,21 @@ addEventListener("keydown", (e) => {
   if (state.drawer === "writing" && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== "Shift") document.body.dataset.typing = "1";
 });
 addEventListener("pointermove", () => { if (document.body.dataset.typing) delete document.body.dataset.typing; }, { passive: true });
-/** Zen's foot: the page's project and path, and its characters and words — as it is now. */
+/** Zen's foot: the page's project and path, and its characters and words — as it is now. Out of zen, the count alone, in the footer. */
 function zenBar() {
+  const counted = () => {
+    const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu) || []).length;
+    // Characters as a word processor counts them: spaces yes, line breaks no — the file's own last newline was one too many.
+    const chars = [...text.replace(/\r?\n/g, "")].length;
+    return `${words.toLocaleString("en-US")} word${words === 1 ? "" : "s"} · ${chars.toLocaleString("en-US")} character${chars === 1 ? "" : "s"}`;
+  };
+  $("pageCount").textContent = state.drawer === "writing" && open ? counted() : "";
   if (!document.body.hasAttribute("data-zen")) return;
   const daily = scope === "daily" && isDaily(open);
   const path = !open ? "" : daily ? open : (inHome() && open.startsWith(`${PAGES}/`) ? open.slice(PAGES.length + 1) : open);
   // A daily page is Home's, whichever project it is opened from: said by itself.
   $("zenWhere").textContent = [daily ? "" : here().name || "", ...path.split("/")].filter(Boolean).join(" / ");
-  const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu) || []).length;
-  // Characters as a word processor counts them: spaces yes, line breaks no — the file's own last newline was one too many.
-  const chars = [...text.replace(/\r?\n/g, "")].length;
-  $("zenCount").textContent = `${words.toLocaleString("en-US")} word${words === 1 ? "" : "s"} · ${chars.toLocaleString("en-US")} character${chars === 1 ? "" : "s"}`;
+  $("zenCount").textContent = counted();
 }
 
 // The page put away, or another opened in its place: out of zen.

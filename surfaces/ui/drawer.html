@@ -252,6 +252,10 @@ body[data-zen] #zenbar { display: flex; position: absolute; left: 0; right: 0; b
   background: var(--page-paper, var(--paper)); border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
 #zenbar .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #zenbar .count { flex: none; font-variant-numeric: tabular-nums; }
+/* The same count under the page out of zen (drawer.js, zenBar). */
+footer .ends { display: flex; align-items: center; gap: 12px; min-width: 0; }
+footer #pageCount { flex: none; font-size: var(--t-xs); letter-spacing: .3px; color: var(--muted); opacity: .7; font-variant-numeric: tabular-nums; white-space: nowrap; }
+footer #pageCount:empty { display: none; }
 body[data-zen] main { padding-bottom: 26px; }
 body[data-zen] .editor .preview { width: 100%; }
 /* The canvas's: the canvas edge to edge, its own tools with it; no foot, so it has the whole height. */
@@ -295,7 +299,7 @@ body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !impor
   <div id="zenbar"><span class="where" id="zenWhere"></span><span class="count" id="zenCount"></span></div>
   <footer>
     <span id="actions"></span>
-    <span class="kit-msg" id="status"></span>
+    <span class="ends"><span class="kit-msg" id="status"></span><span class="count" id="pageCount"></span></span>
   </footer>
 </div>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
