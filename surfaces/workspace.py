@@ -47,7 +47,9 @@ class DrawerBridge(Bridge):
         # Attach (attach.js): the Library read, and a file moved here or a shortcut made, as the picker asks.
         r"|^/files(\?|$)|^/files/(move|shortcut)$"
         # A daily page's badge: drafts from listening for that day, waiting for review (listen.py).
-        r"|^/listenings\?day=\d{4}-\d\d-\d\d$")
+        r"|^/listenings\?day=\d{4}-\d\d-\d\d$"
+        # Recent (drawer.js): the pages or canvases written in last, in any project.
+        r"|^/recent\?kind=(page|canvas)&limit=\d+$")
 
     @Slot(str)
     def openListening(self, ident: str) -> None:  # noqa: N802 — called from the page by this name

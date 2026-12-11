@@ -18,6 +18,7 @@ import type { CanvasDocument, Health } from "@talaris/model";
 import { FILES, projectsRoot } from "./paths.js";
 import { filedUnder, filingPatch, folderProjectOf, projectIdOf, resolveProject } from "./filing.js";
 import { glance, nearProject } from "./glance.js";
+import { recentlyEdited } from "./recent.js";
 import * as listening from "./listen.js";
 import * as live from "./live.js";
 import { archiveProject, archivedContents, listArchive, restoreProject, searchArchive, type Restore } from "./archive.js";
@@ -813,6 +814,8 @@ route("POST", "/listenings", async (req) => listening.takeHeard(await json<liste
 route("GET", "/listenings", (_r, _p, q) => listening.listListenings(q.get("day") || undefined));
 route("GET", "/listenings/choices", () => listening.listeningChoices());
 route("GET", "/listenings/recent", () => listening.recentListenings());
+// What was written in last, in any project (recent.ts): `kind` page or canvas, newest first.
+route("GET", "/recent", (_r, _p, q) => recentlyEdited(q.get("kind") === "canvas" ? "canvas" : "page", Number(q.get("limit") ?? 5)));
 route("GET", "/listenings/:id", (_r, [id]) => listening.getListening(id!));
 route("PATCH", "/listenings/:id", async (req, [id]) => listening.editListening(id!, await json<Parameters<typeof listening.editListening>[1]>(req)));
 route("POST", "/listenings/:id/approve", (_r, [id]) => listening.approveListening(id!));

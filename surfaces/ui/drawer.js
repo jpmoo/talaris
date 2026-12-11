@@ -565,8 +565,10 @@ async function loadCanvas() {
       async (keys) => { await core("PUT", `/projects/${pid}/starred-order`, { kind: "canvases", keys }); loadCanvas(); }),
     ...tops.map((c) => walk(c, "root", tops.map((x) => x.id))));
   const listKey = `canvas:${pid}`, top = scrolledTo(listKey);
-  $("body").replaceChildren(treePane, el("div", { class: "canvas-pane" }, frame));
-  scrollBack(treePane, listKey, top);
+  // More… from the Recent menu: what is recent, in place of the tree, until it is closed.
+  const side = recentShown ? await recentPane() : treePane;
+  $("body").replaceChildren(side, el("div", { class: "canvas-pane" }, frame));
+  if (side === treePane) scrollBack(treePane, listKey, top);
   $("count").textContent = `${here().code} · ${count} CANVAS${count === 1 ? "" : "ES"}`;
   // Making a canvas belongs with the tree it lands in: shown with it. "New canvas", as Notes' is "New page" (UX-AUDIT
   // 4.8): at the top level; one inside another is made from that one's right-click.
@@ -577,7 +579,7 @@ async function loadCanvas() {
   canvasOnShow = node;
   // What is done to a canvas (rename, move, Glance, delete) is its right-click: on its row, its crumb, or the canvas
   // itself (canvasItems); zen is the canvas's own toolbar's. Here, only what makes one.
-  $("actions").replaceChildren(sideToggle(treePane, TREE_KEY, "tree", [inside]), " ", inside);
+  $("actions").replaceChildren(sideToggle(side, TREE_KEY, "tree", [inside]), " ", inside, recentButton());
   status("");
   // What is on show, for "what is current" (desktop_api.py).
   if (bridge) bridge.seen(JSON.stringify({ canvas: node ? { id: viewing, title: node.title, trail: trail.map((t) => t.title) } : null }));
@@ -1175,11 +1177,15 @@ async function loadWriting() {
   if (mine !== writingSeq) return;
   // Changed here since this began (a file's link put in, a word typed): what is here is newer than what came.
   if (open && open === reading && edits !== editsAtStart) words = text;
-  $("body").replaceChildren(tree, pane);
-  scrollBack(tree, listKey, top);
+  // More… from the Recent menu: what is recent, in place of the list, until it is closed.
+  const side = recentShown ? await recentPane() : tree;
+  if (mine !== writingSeq) return;
+  $("body").replaceChildren(side, pane);
+  if (side === tree) scrollBack(tree, listKey, top);
   $("count").textContent = scope === "daily" ? "HOME · DAILY" : `${here().code} · ${count} PAGE${count === 1 ? "" : "S"}`;
-  const actions = [sideToggle(tree, LIST_KEY, "list")];
+  const actions = [sideToggle(side, LIST_KEY, "list")];
   if (!dailyOn) { const nb = iconBtn(Icons.newPage(), "New page", () => newPage(inHome() ? PAGES : null)); nb.id = "new-page"; actions.push(" ", nb); }
+  actions.push(recentButton());
   // What plugins put on Home's pages (Sync all notes) and on one of them (Sync now): peek.js, as People's and Tasks' are.
   if (scope === "project" && inHome() && window.Peek) {
     actions.push(" ", Peek.actionButtons("notes", null, core, ""));
@@ -1580,6 +1586,71 @@ function pageDragRow(row, n, parent, names) {
       loadWriting();
     },
   });
+}
+
+
+/** Open on a page or a canvas, `{page|canvas, project}`: from another surface (`show`), or the Recent menu. */
+async function showTarget(target) {
+  if (!(state.drawer === "canvas" ? target.canvas : target.page)) return;
+  // Opened where you are: another project's is looked through, the workspace left as it is; whatever was being
+  // looked through gives way. A daily page is the same from every project.
+  const daily = target.page && target.page.startsWith(`${DAILY}/`);
+  const whose = target.project && target.project !== state.project.id && !daily
+    ? (await core("GET", "/projects").catch(() => [])).find((p) => p.id === target.project) : null;
+  browsing = whose ? { id: whose.id, code: whose.code || "", name: whose.name, home: Boolean(whose.home) } : null;
+  if (state.drawer === "canvas" && target.canvas) {
+    canvasTreeCache = null;
+    viewing = target.canvas;
+    if (state.mode !== "filed") loadCanvas();
+  } else if (state.drawer === "writing" && target.page) {
+    $("where").replaceChildren(...heading());
+    const into = daily ? "daily" : "project";
+    if (into !== scope) {
+      if (scope === "project") openIn.project.set(here().id, open);
+      scope = into;
+      try { localStorage.setItem(SCOPE_KEY, scope); } catch { /* fine */ }
+      if (editor) { editor.destroy(); editor = null; }
+    }
+    if (state.mode !== "filed") edit(target.page);
+    else open = target.page;
+  }
+}
+
+// ---------------------------------------------------------------- recent
+//
+// What was written in last, in any project (core, recent.ts): the footer's clock opens the last five, each with
+// where it is; More… shows more of them in place of the list, until it is closed.
+let recentShown = false;
+const recentKind = () => (state.drawer === "canvas" ? "canvas" : "page");
+/** Where one is: its project, and the pages or canvases it is inside (Home's own Pages left unsaid). */
+function recentWhere(r) {
+  const within = r.project.home && r.within[0] === PAGES ? r.within.slice(1) : r.within;
+  return [r.project.name, ...within].join(" / ");
+}
+function openRecent(r) {
+  showTarget(r.kind === "canvas" ? { canvas: r.id, project: r.project.id } : { page: r.path, project: r.project.id });
+}
+const recentOn = (r) => r.project.id === here().id && (r.kind === "canvas" ? r.id === viewing : r.path === open);
+async function recentMenu(e) {
+  const at = e.currentTarget;
+  let got = [];
+  try { got = await core("GET", `/recent?kind=${recentKind()}&limit=5`); } catch (err) { status(String(err.message || err), true); return; }
+  const items = got.map((r) => ({ label: r.title, sub: recentWhere(r), on: recentOn(r), title: `${recentWhere(r)} / ${r.title} — ${Kit.ago(r.modified)}`, act: () => openRecent(r) }));
+  Kit.menu(at, [{ head: "Recent" }, ...(items.length ? items : [{ label: "Nothing yet", disabled: true, act: () => {} }]),
+    "sep", { label: "More…", title: "More of them, in place of the list", act: () => { recentShown = true; load(); } }], { width: 340 });
+}
+function recentButton() {
+  return iconBtn(Icons.recent(), state.drawer === "canvas" ? "Recent canvases" : "Recent pages", recentMenu);
+}
+/** More of what is recent, in the side column, in place of the list: a row each, the × back to the list. */
+async function recentPane() {
+  let got = [];
+  try { got = await core("GET", `/recent?kind=${recentKind()}&limit=40`); } catch { got = []; }
+  const close = xBtn("Back to the list", () => { recentShown = false; load(); });
+  return el("div", { class: "tree recent-list" },
+    el("div", { class: "recent-head" }, el("span", { class: "label" }, "RECENT"), close),
+    ...(got.length ? got.map((r) => el("div", { class: "row" + (recentOn(r) ? " on" : ""), title: `${recentWhere(r)} / ${r.title}`, onclick: () => openRecent(r) },
+      el("span", { class: "starred-t" }, r.title, el("span", { class: "where" }, recentWhere(r))))) : [Kit.empty("Nothing yet")]));
 }
 
 // ---------------------------------------------------------------- undo
@@ -2022,31 +2093,6 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
     console.warn(`attach: ${r.files.length} to link, in ${r.project}; shown ${wpid()}/${open}; editor ${editor ? "on" : "off"}`);
     linkFiles(r.project, open, r.files.map((f) => Attach.pageLink({ name: f.name, project: r.project, path: f.path }, r.project)));
   });
-  bridge.show.connect(async (json) => {
-    const target = JSON.parse(json);
-    if (!(state.drawer === "canvas" ? target.canvas : target.page)) return;
-    // Opened where you are: another project's is looked through, the workspace left as it is; whatever was being
-    // looked through gives way. A daily page is the same from every project.
-    const daily = target.page && target.page.startsWith(`${DAILY}/`);
-    const whose = target.project && target.project !== state.project.id && !daily
-      ? (await core("GET", "/projects").catch(() => [])).find((p) => p.id === target.project) : null;
-    browsing = whose ? { id: whose.id, code: whose.code || "", name: whose.name, home: Boolean(whose.home) } : null;
-    if (state.drawer === "canvas" && target.canvas) {
-      canvasTreeCache = null;
-      viewing = target.canvas;
-      if (state.mode !== "filed") loadCanvas();
-    } else if (state.drawer === "writing" && target.page) {
-      $("where").replaceChildren(...heading());
-      const into = daily ? "daily" : "project";
-      if (into !== scope) {
-        if (scope === "project") openIn.project.set(here().id, open);
-        scope = into;
-        try { localStorage.setItem(SCOPE_KEY, scope); } catch { /* fine */ }
-        if (editor) { editor.destroy(); editor = null; }
-      }
-      if (state.mode !== "filed") edit(target.page);
-      else open = target.page;
-    }
-  });
+  bridge.show.connect((json) => showTarget(JSON.parse(json)));
   bridge.current((json) => update(JSON.parse(json)));
 });
