@@ -1105,7 +1105,7 @@ async function loadWriting() {
       const row = el("div", { class: "row" + (n.path === open ? " on" : ""), title: n.title, onclick: () => edit(n.path), ondblclick: () => renamePage(n),
         oncontextmenu: (e) => rowMenu(e, (at) => pageItems(n, at)) },
         el("span", {}, twist, n.title), star(n));
-      dragRow(row, "writing", parent, n.title, names, async (order) => { await core("PUT", `/projects/${pid}/pages/order`, { parent, names: order }); loadWriting(); });
+      pageDragRow(row, n, parent, names);
       wrap.append(el("div", {}, row, kids));
     }
     return wrap;
@@ -1536,6 +1536,48 @@ async function movePageTo(n, parent) {
   }
   status(parent ? `Moved into ${parent.split("/").pop()}` : "Moved to the top");
   loadWriting();
+}
+
+/*
+ * A page's row, dragged, as a canvas's is: on the middle of another page's row, it goes inside that one; on its top
+ * or bottom edge, beside it — among the same page's, an order; from elsewhere, moved there and put beside it. Never
+ * inside itself, or one beneath it.
+ */
+function pageDragRow(row, n, parent, names) {
+  const pid = wpid();
+  Kit.draggable(row, { list: "writing", parent, key: n.title, path: n.path, title: n.title }, { ignore: "button, input, .tw" });
+  Kit.dropZone(row, {
+    accepts: (p) => p.list === "writing" && p.path && p.path !== n.path && !n.path.startsWith(`${p.path}/`),
+    where: (ev, node) => Kit.halves(ev, node, true),
+    drop: async (p, where) => {
+      if (where === "in") {
+        if (p.parent === n.path) return;
+        // Opened, so the page dropped in shows where it went.
+        const shut = shutSet(WRITING_SHUT);
+        shut.delete(n.path);
+        try { localStorage.setItem(WRITING_SHUT, JSON.stringify([...shut])); } catch { /* fine */ }
+        await movePageTo({ path: p.path }, n.path);
+        return;
+      }
+      try {
+        let title = p.key;
+        if (p.parent !== parent) {
+          if (saveTimer) { clearTimeout(saveTimer); await save(); }
+          const moved = await core("POST", `/projects/${pid}/page/move`, { path: p.path, parent: parent || null });
+          if (open && (open === p.path || open.startsWith(`${p.path}/`))) {
+            if (editor) { editor.destroy(); editor = null; }
+            open = moved.path + open.slice(p.path.length);
+          }
+          title = moved.path.split("/").pop();
+        }
+        const next = names.filter((k) => k !== title);
+        next.splice(next.indexOf(n.title) + (where === "below" ? 1 : 0), 0, title);
+        setSort("writing", "manual");
+        await core("PUT", `/projects/${pid}/pages/order`, { parent, names: next });
+      } catch (e) { status(String(e.message || e), true); }
+      loadWriting();
+    },
+  });
 }
 
 // ---------------------------------------------------------------- undo
