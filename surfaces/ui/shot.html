@@ -42,12 +42,16 @@ body.choose .view-only, body.view .choose-only { display: none !important; }
 header { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
 header .sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; }
 header .spacer { flex: 1; }
-.tool { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--radius-control);
-  background: none; color: var(--text); cursor: pointer; padding: 0; }
-.tool:hover { background: var(--accent-hover); }
+/* Its tools look as every icon button does (controls.css, .icon-btn): the outline, the muted line, lit on hover. */
+.tool { width: var(--control); height: var(--control); display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--control-edge); border-radius: var(--radius-control);
+  background: transparent; color: var(--muted); cursor: pointer; padding: 0; transition: border-color var(--dur), color var(--dur), background var(--dur); }
+.tool:hover { border-color: var(--accent); color: var(--accent-text); }
 .tool.on { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-text); }
-.tool:disabled { opacity: .35; cursor: default; background: none; }
-.tool svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool:active { transform: scale(.95); }
+.tool:disabled { opacity: var(--disabled); cursor: default; background: transparent; border-color: var(--control-edge); color: var(--muted); }
+.tool svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+/* Its own drawings are on a 24 grid: a 2.25 line there is Icons' 1.5 on their 16. */
+.tool svg:not(.ic) { stroke-width: 2.25; }
 .color { width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); } /* look: a swatch's edge, on any color */
 .color.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .widths button { min-width: 26px; }
