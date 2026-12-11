@@ -1126,7 +1126,7 @@ async function loadWriting() {
   // a thing done to the page, so apart from the ways of seeing it.
   // Attach (attach.js): a file of this project's, found by typing; one from another project, moved here or a
   // shortcut made; or one from outside, through the desktop's chooser. Linked where the cursor is, never copied.
-  const attach = el("button", { class: "icon-btn attach", title: "Attach a file (or drop one in)", onclick: (e) => {
+  const attach = el("button", { class: "icon-btn attach", title: open ? "Attach a file (or drop one in)" : "Open a page first", onclick: (e) => {
     if (!open) return;
     const pageProject = wpid(), page = open;
     Attach.open(e.currentTarget, {
@@ -1158,7 +1158,8 @@ async function loadWriting() {
     ]);
   } });
   picture.innerHTML = Icons.picture();
-  if (!open) picture.disabled = true;
+  // Both are a page's: with none open they are shown dimmed, as zen is, and say why.
+  if (!open) { attach.disabled = true; picture.disabled = true; }
   const pane = el("div", { class: "pane" },
     el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading", oncontextmenu: (e) => { if (open) rowMenu(e, (at) => pageItems({ path: open, title: open.split("/").pop() }, at)); } }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
       // Zen is a page's: with none open it is shown dimmed, and says why.
