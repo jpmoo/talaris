@@ -147,6 +147,8 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
 
 .canvas-tree { min-width: 150px; max-width: 200px; }
 .tree.hidden, #actions .hidden { display: none; }
+/* The footer's buttons in a row, centered on one line whatever size their icons are drawn at. */
+#actions { display: flex; align-items: center; gap: 6px; }
 .text-colors { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 6px; max-width: 200px; }
 .text-colors .cv-swatch { width: 16px; height: 16px; padding: 0; }
 .text-colors .plain { background: linear-gradient(135deg, transparent 45%, var(--danger) 45%, var(--danger) 55%, transparent 55%) !important; }
