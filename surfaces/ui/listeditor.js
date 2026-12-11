@@ -420,7 +420,7 @@
           const how = [seg([["live", "Live"], ["snapshot", "Snapshot"]], d.materialized ? "snapshot" : "live", (v) => { d.materialized = v === "snapshot"; paintMembers(); })];
           if (d.materialized) {
             const wasSnapshot = isQuery && list.membership.materialized;
-            if (wasSnapshot) how.push(el("button", { type: "button", class: "t-btn", onclick: refresh }, "Refresh"));
+            if (wasSnapshot) how.push((() => { const b = el("button", { type: "button", class: "icon-btn", title: "Refresh: fill it again now", onclick: refresh }); b.innerHTML = Icons.refresh(); return b; })());
             else how.push(el("small", { class: "le-note" }, "Fill now"));
           }
           kids.push(row("", ...how));

@@ -178,7 +178,31 @@ const Icons = (() => {
   // A timer: a stopwatch. A reminder: a clock face.
   const timer = () => svg('<circle cx="8" cy="9" r="5"/><path d="M8 9V6.5M6.5 2.5h3M8 2.5V4"/>');
   const clock = () => svg('<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>');
+  // What a toolbar does, drawn rather than said (its words are its tip).
+  // Something new: the thing, with a plus at its corner.
+  const newPage = () => svg('<path d="M9 14.2H4V1.8h5l3 3v3.7"/><path d="M9 1.8v3h3M12.5 10.5v4M10.5 12.5h4"/>');
+  const newCanvas = () => svg('<path d="M8.5 14H3.5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 3.5 2h9A1.5 1.5 0 0 1 14 3.5V8"/><path d="M12.5 10.5v4M10.5 12.5h4"/>');
+  const newEvent = () => svg('<path d="M8.5 14H3.5a1.5 1.5 0 0 1-1.5-1.5V4.5A1.5 1.5 0 0 1 3.5 3h9A1.5 1.5 0 0 1 14 4.5V8M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/><path d="M12.5 10.5v4M10.5 12.5h4"/>');
+  const newPerson = () => svg('<circle cx="6.5" cy="5.5" r="2.6"/><path d="M1.8 13.5c.6-2.6 2.4-4 4.7-4 1.2 0 2.2.4 3 1M12.5 8.5v5M10 11h5"/>');
+  const addFiles = () => svg('<path d="M2.5 12.5v-8h4L8 6h5.5v2.5M2.5 12.5H8"/><path d="M12 10v5M9.5 12.5h5"/>');
+  // A day: the calendar with today's dot.
+  const today = () => svg('<rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/><circle cx="8" cy="10.2" r="1.3" fill="currentColor" stroke="none"/>');
+  // A picture: a frame with a hill and the sun.
+  const picture = () => svg('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><circle cx="5.8" cy="6.2" r="1.2"/><path d="m2.5 12 3.8-3.8 2.4 2.4 1.8-1.8 3 3"/>');
+  // Two of a kind: people looked through for one entered twice.
+  const twins = () => svg('<circle cx="5.5" cy="5.5" r="2.2"/><circle cx="10.8" cy="5.5" r="2.2"/><path d="M1.5 13c.5-2.2 2-3.4 4-3.4s3.5 1.2 4 3.4M10 9.7c.3-.1.5-.1.8-.1 2 0 3.5 1.2 4 3.4"/>');
+  const copy = () => svg('<rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/>');
+  // Kept: down into the tray.
+  const save = () => svg('<path d="M8 2v8M4.8 7 8 10.2 11.2 7M2.5 11v2.5h11V11"/>');
+  const send = () => svg('<path d="M14 2 7 9M14 2l-4.5 12L7 9 2 6.5z"/>');
+  const eraser = () => svg('<path d="m9.3 2.6 4.1 4.1a1 1 0 0 1 0 1.4L8.5 13H5.2L2.6 10.4a1 1 0 0 1 0-1.4l5.3-5.3"/><path d="m5.6 6.3 4.1 4.1M8.5 13h5"/>');
+  // Display settings: sliders.
+  const sliders = () => svg('<path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="10" cy="4.5" r="1.6" fill="var(--paper, #fff)"/><circle cx="6" cy="11.5" r="1.6" fill="var(--paper, #fff)"/>');
+  // Back to where it began: a target.
+  const center = () => svg('<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.8"/>');
+  // Everything in view: four corners about the middle.
+  const fit = () => svg('<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>');
   // Talaris's mark, the feather wing (talaria.svg), in the color of what it is on: the Talaris menu's button.
   const talaris = () => '<svg class="ic" width="16" height="16" viewBox="0 0 32 32" fill="currentColor" stroke="none"><path d="M28.665 25.537c-1.966-1.094-3.116-2.962-3.232-4.673-0.619-9.164-15.889-10.357-23.662-19.509l-0 0c0.403 11.661 13.204 11.604 20.744 17.449-4.879-2.113-12.876-1.649-18.664-5.404 2.7 8.775 12.332 5.886 19.406 8.271-4.212-0.411-9.768 1.968-15.020 0.086 4.638 7.31 10.654 2.427 16.483 2.47-2.94 0.749-5.977 4.025-10.036 3.718 4.946 4.76 7.536 0.139 11.079-1.633-0.357 0.425-0.583 0.967-0.61 1.565-0.064 1.443 1.054 2.665 2.497 2.73s2.665-1.054 2.73-2.497c0.052-1.169-0.672-2.193-1.716-2.574z"/></svg>';
-  return { review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display };
+  return { newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display };
 })();

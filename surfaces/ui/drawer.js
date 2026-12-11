@@ -570,7 +570,7 @@ async function loadCanvas() {
   $("count").textContent = `${here().code} · ${count} CANVAS${count === 1 ? "" : "ES"}`;
   // Making a canvas belongs with the tree it lands in: shown with it. "New canvas", as Notes' is "New page" (UX-AUDIT
   // 4.8): at the top level; one inside another is made from that one's right-click.
-  const inside = btn("New canvas", () => newCanvas());
+  const inside = iconBtn(Icons.newCanvas(), "New canvas", () => newCanvas());
   inside.id = "new-canvas";
   inside.title = "A new canvas, at the top level (inside another: right-click it)";
   const node = trail[trail.length - 1] || null;
@@ -1042,7 +1042,7 @@ async function calendarNode() {
       el("span", { class: "label" }, "DAILY"),
       el("span", { class: "cal-nav" },
         iconBtn(Icons.prev(), "Previous day", () => edit(`${DAILY}/${step(openDate ?? today(), -1)}`)),
-        btn("Today", () => { shownMonth = today().slice(0, 7); edit(`${DAILY}/${today()}`); }, "small"),
+        iconBtn(Icons.today(), "Today", () => { shownMonth = today().slice(0, 7); edit(`${DAILY}/${today()}`); }),
         iconBtn(Icons.next(), "Next day", () => edit(`${DAILY}/${step(openDate ?? today(), 1)}`)))),
     el("div", { class: "cal-month" },
       iconBtn(Icons.prev(), "Previous month", month(-1)), el("span", { class: "label" }, name.toUpperCase()),
@@ -1124,7 +1124,7 @@ async function loadWriting() {
   // a thing done to the page, so apart from the ways of seeing it.
   // Attach (attach.js): a file of this project's, found by typing; one from another project, moved here or a
   // shortcut made; or one from outside, through the desktop's chooser. Linked where the cursor is, never copied.
-  const attach = el("button", { class: "t-btn small attach", title: "Attach a file (or drop one in)", onclick: (e) => {
+  const attach = el("button", { class: "icon-btn attach", title: "Attach a file (or drop one in)", onclick: (e) => {
     if (!open) return;
     const pageProject = wpid(), page = open;
     Attach.open(e.currentTarget, {
@@ -1136,9 +1136,10 @@ async function loadWriting() {
         else if (bridge) bridge.attachToProject(pageProject, PAGE_ID);
       },
     });
-  } }, "Attach");
+  } });
+  attach.innerHTML = Icons.clip();
   // A picture, as the canvas's own tool has it: from the clipboard, or a file. Shown where it lands (editor, pictures.ts).
-  const picture = el("button", { class: "t-btn small attach", title: open ? "A picture, from the clipboard or a file" : "Open a page first", onclick: (e) => {
+  const picture = el("button", { class: "icon-btn attach", title: open ? "A picture, from the clipboard or a file" : "Open a page first", onclick: (e) => {
     e.stopPropagation();
     const pageProject = wpid(), page = open;
     Kit.menu(e.currentTarget, [
@@ -1153,7 +1154,8 @@ async function loadWriting() {
         else if (bridge) bridge.attachToProject(pageProject, `picture:${PAGE_ID}`);
       } },
     ]);
-  } }, "Picture");
+  } });
+  picture.innerHTML = Icons.picture();
   if (!open) picture.disabled = true;
   const pane = el("div", { class: "pane" },
     el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading", oncontextmenu: (e) => { if (open) rowMenu(e, (at) => pageItems({ path: open, title: open.split("/").pop() }, at)); } }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
@@ -1177,7 +1179,7 @@ async function loadWriting() {
   scrollBack(tree, listKey, top);
   $("count").textContent = scope === "daily" ? "HOME · DAILY" : `${here().code} · ${count} PAGE${count === 1 ? "" : "S"}`;
   const actions = [sideToggle(tree, LIST_KEY, "list")];
-  if (!dailyOn) { const nb = btn("New page", () => newPage(inHome() ? PAGES : null)); nb.id = "new-page"; actions.push(" ", nb); }
+  if (!dailyOn) { const nb = iconBtn(Icons.newPage(), "New page", () => newPage(inHome() ? PAGES : null)); nb.id = "new-page"; actions.push(" ", nb); }
   // What plugins put on Home's pages (Sync all notes) and on one of them (Sync now): peek.js, as People's and Tasks' are.
   if (scope === "project" && inHome() && window.Peek) {
     actions.push(" ", Peek.actionButtons("notes", null, core, ""));

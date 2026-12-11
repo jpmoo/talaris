@@ -743,7 +743,7 @@ const TaskViews = (() => {
     const modes = el("span", { class: "seg" }, ...[["month", "Month"], ["week", "Week"]].map(([m, label]) =>
       el("button", { class: m === calMode ? "on" : "", onclick: () => setMode(m) }, label)));
     const bar = el("div", { class: "tv-calbar" },
-      el("button", { class: "t-btn", onclick: () => go(today) }, "Today"),
+      (() => { const b = el("button", { class: "icon-btn", title: "Today", onclick: () => go(today) }); b.innerHTML = Icons.today(); return b; })(),
       el("button", { class: "icon-btn", title: "Before", onclick: () => step(-1) }, ICON.prev()),
       el("button", { class: "icon-btn", title: "After", onclick: () => step(1) }, ICON.next()),
       el("span", { class: "tv-caltitle" }, title),

@@ -1946,6 +1946,8 @@
   $("grow").addEventListener("click", () => bridge && bridge.grow());
   $("close").addEventListener("click", () => bridge && bridge.closeWindow());
   $("grow").innerHTML = Icons.grow();
+  $("bring").innerHTML = Icons.addFiles();
+  $("reveal").innerHTML = Icons.folder();
   $("grow").title = "Open as a window";
   $("grow").hidden = WINDOW;
   $("close").innerHTML = Icons.close();

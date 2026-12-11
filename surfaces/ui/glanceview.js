@@ -61,6 +61,8 @@ window.GlanceView = (o) => {
   // ---------------------------------------------------------------- its parts
 
   const part = (tag, cls, attrs = {}) => el(tag, { class: cls, ...attrs });
+  /** A button with one of Icons' drawings in it. */
+  const iconed = (b, name) => { b.innerHTML = Icons[name](); return b; };
   const ui = {
     view: part("span", "seg gv-view"),
     q: part("input", "gv-q", { type: "search", placeholder: "Find", spellcheck: "false" }),
@@ -71,9 +73,9 @@ window.GlanceView = (o) => {
     list: part("section", "gv-list"),
     graph: part("section", "gv-graph", { hidden: "" }),
     cv: part("canvas", "gv-cv"),
-    displayBtn: el("button", { class: "t-btn small", title: "Size, distance, repulsion, gravity, labels" }, "Display"),
-    reset: el("button", { class: "t-btn small", title: "Back to the project" }, "Reset"),
-    fit: el("button", { class: "t-btn small", title: "Everything in view, the one in the middle centred" }, "Fit"),
+    displayBtn: iconed(el("button", { class: "icon-btn gv-gbtn", title: "Display: size, distance, repulsion, gravity, labels" }), "sliders"),
+    reset: iconed(el("button", { class: "icon-btn gv-gbtn", title: "Reset: back to the project" }), "center"),
+    fit: iconed(el("button", { class: "icon-btn gv-gbtn", title: "Fit: everything in view, the one in the middle centered" }), "fit"),
     display: part("div", "gv-display", { hidden: "" }),
     legend: part("div", "gv-legend"),
     gtip: part("div", "gv-gtip kit-tip", { hidden: "" }),

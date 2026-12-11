@@ -257,7 +257,7 @@
     seg("mode", [["org", "By Org"], ["az", "A–Z"], ["new", "Newest"], ["orgs", "Orgs"]], mode, (m) => { mode = m; store.set("talaris.people.mode", m); drawMode(); drawList(); });
     // Whether someone has a name or an organization says nothing of an organization: in Organizations, put away.
     $("named").hidden = $("where").hidden = mode === "orgs";
-    $("add").textContent = mode === "orgs" ? "New organization" : "New person";
+    $("add").title = mode === "orgs" ? "New organization" : "New person";
     $("review").hidden = mode === "orgs";
     seg("where", [["all", "All"], ["edited", "Edited"], ["not", "Not edited"]], where, (w) => { where = w; store.set("talaris.people.where2", w); drawMode(); drawList(); });
     seg("named", [["all", "All"], ["named", "Named"], ["unnamed", "No name"]], named, (n) => { named = n; store.set("talaris.people.named", n); drawMode(); drawList(); });
@@ -981,6 +981,8 @@
   $("grow").addEventListener("click", () => bridge && bridge.grow());
   $("close").addEventListener("click", () => bridge && bridge.closeWindow());
   $("grow").innerHTML = Icons.grow();
+  $("add").innerHTML = Icons.newPerson();
+  $("review").innerHTML = Icons.twins();
   $("grow").title = "Open as a window";
   $("grow").hidden = WINDOW;
   $("close").innerHTML = Icons.close();

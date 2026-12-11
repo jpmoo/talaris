@@ -400,12 +400,13 @@
       el("span", { id: "zoom" }, `${Math.round(z * 100)}%`),
       msgEl,
       el("span", { class: "dim-note", style: "font-size:var(--t-xs);color:var(--muted)" }, W ? `${cropNow().w} × ${cropNow().h}` : ""),
-      el("button", { class: "t-btn", title: "Copy it (Ctrl+C)", onclick: copy }, "Copy"),
-      el("button", { class: "t-btn primary", title: "Keep it in Screenshots (Ctrl+S)", onclick: save }, "Save"),
+      (() => { const b = el("button", { class: "tool", title: "Copy it (Ctrl+C)", onclick: copy }); b.innerHTML = Icons.copy(); return b; })(),
+      (() => { const b = el("button", { class: "tool", title: "Save: keep it in Screenshots (Ctrl+S)", onclick: save }); b.innerHTML = Icons.save(); return b; })(),
       closeButton());
   }
   function closeButton() {
-    const b = el("button", { class: "t-btn", title: "Close without saving (Esc)" }, "Close");
+    const b = el("button", { class: "tool", title: "Close without saving (Esc)" });
+    b.innerHTML = Icons.close();
     b.addEventListener("click", () => close(b));
     closeBtn = b;
     return b;

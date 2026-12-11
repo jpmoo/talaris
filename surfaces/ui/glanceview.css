@@ -60,6 +60,8 @@ A glance as a piece of a page (glanceview.js): its parts, each by its own class.
 .gv-steps .steps-l { font-size: var(--t-xs); color: var(--muted); padding: 0 6px 0 8px; align-self: center; }
 .gv-steps button { min-width: 24px; }
 .gv-gbtns { position: absolute; top: 10px; right: 12px; display: flex; gap: 6px; }
+/* Over the graph: each on a card of its own, so it reads over the lines. */
+.gv-gbtns .gv-gbtn { background: var(--surface) !important; }
 /* The graph's look and pull, changed live: a pop-up over its top right. */
 .gv-display { position: absolute; top: 40px; right: 12px; width: 300px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
   background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent); border: 1px solid var(--frame); border-radius: var(--radius-control);

@@ -62,8 +62,10 @@
     const standing = el("div", { class: "pchat-standing", hidden: true });
     const log = el("div", { class: "pchat-log" });
     const box = el("textarea", { class: "pchat-box", rows: "2", placeholder: `Talk with ${name}…` });
-    const send = el("button", { class: "t-btn small primary pchat-send", title: "Send (Enter)" }, "Send");
-    const clear = el("button", { class: "t-btn small pchat-clear", title: "Forget this conversation" }, "Clear");
+    const send = el("button", { class: "icon-btn pchat-send", title: "Send (Enter)" });
+    send.innerHTML = Icons.send();
+    const clear = el("button", { class: "icon-btn pchat-clear", title: "Clear: forget this conversation" });
+    clear.innerHTML = Icons.eraser();
     const root = el("div", { class: "pchat" },
       el("div", { class: "pchat-head" }, standing, el("span", { class: "spacer" }), clear),
       log,

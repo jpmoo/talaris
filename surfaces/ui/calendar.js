@@ -677,6 +677,8 @@ function say(text, error = false) { Kit.say($("msg"), text, error, 0); }
 
 // Sync again: every account asked to fetch from its server, every feed read again, then what is on show read anew.
 $("resync").innerHTML = Icons.refresh();
+$("today").innerHTML = Icons.today();
+$("new").innerHTML = Icons.newEvent();
 $("resync").addEventListener("click", () => {
   const b = $("resync");
   if (b.disabled) return;
