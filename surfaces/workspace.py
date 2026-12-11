@@ -79,9 +79,22 @@ class DrawerBridge(Bridge):
             found = next((c for c in json.loads(hypr.ask("j/clients") or "[]") if c.get("address") == address), None)
         except ValueError:
             found = None
-        if found and bool(found.get("fullscreen")) != on:
+        if not found:
+            return
+        # Set, never toggled: a window maximized (Super+Shift+F, Hyprland's fullscreen 1) counted as fullscreen, so
+        # zen let it be and the bar stayed, and leaving zen toggled it the wrong way. In zen it is fully fullscreen (2);
+        # out of it, as it was before.
+        now = int(found.get("fullscreen") or 0)
+        if on:
+            if owner.zen_was is None:
+                owner.zen_was = now
+            want = 2
+        else:
+            want = owner.zen_was if owner.zen_was is not None else 0
+            owner.zen_was = None
+        if now != want:
             hypr.ask(f"/dispatch focuswindow address:{address}")
-            hypr.ask("/dispatch fullscreen 0")
+            hypr.ask(f"/dispatch fullscreenstate {want} -1")
 
 class Workspace(Overlay):
     def __init__(self, name: str, profile: QWebEngineProfile, desktop) -> None:
@@ -90,6 +103,8 @@ class Workspace(Overlay):
         super().__init__(profile, desktop, f"talaris-ui://ui/drawer.html?drawer={name}", DrawerBridge(None, None))
         #: In zen (the page or the canvas alone, full screen): an autohiding bar or dock is not brought out.
         self.zen = False
+        #: As a window, its fullscreen before zen (Hyprland's 0, 1 or 2), to go back to after.
+        self.zen_was: int | None = None
         self.bridge.owner = self
         self.bridge.setParent(self)
 
@@ -123,6 +138,7 @@ class Workspace(Overlay):
 
     def closed(self) -> None:
         self.zen = False
+        self.zen_was = None
         self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
 
     def show_target(self, target: dict) -> None:
