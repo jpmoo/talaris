@@ -38,6 +38,7 @@ import { inCode, quoteLevel, quoted, toggleCodeBlock } from "./quote.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { COLOR_SPAN, colored, liveSpecs, type Spec } from "./live.ts";
 import { respell, spellingMarks, type Spelling } from "./spelling.ts";
+import { typewriter } from "./typewriter.ts";
 export type { Spelling } from "./spelling.ts";
 
 class Bullet extends WidgetType {
@@ -560,6 +561,8 @@ export interface Editor {
   readonly times: number[];
   set(text: string): void;
   setLive(live: boolean): void;
+  /** Typewriter mode: the line being written kept in the middle, the rest dimmed. */
+  setTypewriter(on: boolean): void;
   /**
    * The selected words in a color, or plain with `null`. With nothing
    * selected, the colored span the cursor is in takes the color (or loses it).
@@ -619,6 +622,8 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
     v.focus();
   };
   const preview = new Compartment();
+  // Typewriter mode (typewriter.ts): off until the page turns it on (`setTypewriter`).
+  const writer = new Compartment();
   const liveOn = (on: boolean): Extension => (on ? [livePreview, options.files && !options.singleLine ? pictures(options.files) : []] : []);
   let live = options.live !== false;
 
@@ -663,6 +668,7 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
         options.compact ? [] : [foldGutter({ markerDOM: chevron }), listDrag],
         options.compact ? compactLook : [],
         preview.of(liveOn(live)),
+        writer.of([]),
         look,
         EditorView.contentAttributes.of({ spellcheck: options.spelling ? "false" : "true" }),
         options.spelling ? spellingMarks(options.spelling) : [],
@@ -740,6 +746,9 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
       view.dispatch({ changes, userEvent: "input.color" });
       view.focus();
       return true;
+    },
+    setTypewriter(on: boolean) {
+      view.dispatch({ effects: [writer.reconfigure(on ? typewriter() : []), ...(on ? [EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" })] : [])] });
     },
     setLive(on: boolean) {
       live = on;

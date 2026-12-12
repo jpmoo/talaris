@@ -834,6 +834,7 @@ async function drawEditor() {
       // ignored loses its line at once; the web app, with no checker, keeps the browser's own.
       spelling: bridge && typeof bridge.spellCheck === "function" ? { check: spellCheck } : undefined,
     });
+    if (typewriterOn() && editor.setTypewriter) editor.setTypewriter(true);
   }
   if (paperOf !== open) paperFor(open);
   drawPageFiles();
@@ -1163,6 +1164,9 @@ async function loadWriting() {
   const pane = el("div", { class: "pane" },
     el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading", oncontextmenu: (e) => { if (open) rowMenu(e, (at) => pageItems({ path: open, title: open.split("/").pop() }, at)); } }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
       // Zen is a page's: with none open it is shown dimmed, and says why.
+      (() => { const b = el("button", { class: "icon-btn tw-btn" + (typewriterOn() ? " on" : ""), title: open ? "Typewriter: the line you are on kept in the middle, the rest dimmed" : "Open a page first", onclick: () => setTypewriter(!typewriterOn()) });
+        b.innerHTML = Icons.typewriter();
+        if (!open) b.disabled = true; return b; })(),
       (() => { const b = el("button", { class: "icon-btn zen-btn", title: open ? "Zen — just the page, full screen (F11; Esc to leave)" : "Open a page first", onclick: () => zen(true) });
         b.innerHTML = Icons.zen();
         if (!open) b.disabled = true; return b; })(), modes),
@@ -1867,6 +1871,24 @@ function zen(on) {
   if (!on) pageMap.draw();
 }
 $("zenX").innerHTML = Icons.zen();
+/*
+ * Typewriter mode (the editor's typewriter.ts): the line being written kept in the middle and the rest dimmed, in zen
+ * and out. One setting for every page, kept; the toolbar's button and zen's corner one both say it and turn it.
+ */
+const TYPEWRITER_KEY = "talaris.writing.typewriter";
+function typewriterOn() { try { return localStorage.getItem(TYPEWRITER_KEY) === "on"; } catch { return false; } }
+function setTypewriter(on) {
+  try { localStorage.setItem(TYPEWRITER_KEY, on ? "on" : "off"); } catch { /* fine */ }
+  paintTypewriter();
+  if (editor && editor.setTypewriter) { editor.setTypewriter(on); editor.focus(); }
+}
+function paintTypewriter() {
+  const on = typewriterOn();
+  for (const b of document.querySelectorAll(".tw-btn, #zenTw")) b.classList.toggle("on", on);
+}
+$("zenTw").innerHTML = Icons.typewriter();
+$("zenTw").addEventListener("click", () => setTypewriter(!typewriterOn()));
+paintTypewriter();
 $("zenX").addEventListener("click", () => zen(false));
 // Back, in a browser (the phone's list): out of zen with it.
 addEventListener("popstate", unzen);
