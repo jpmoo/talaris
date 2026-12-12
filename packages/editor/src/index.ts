@@ -354,7 +354,10 @@ function paragraphs(view: EditorView): DecorationSet {
         continue;
       }
       if (NOT_PROSE_LINE.test(line.text) || inCodeAt(line.from)) continue;
-      ranges.push(Decoration.line({ class: "cm-para" }).range(line.from));
+      // Followed by more words, not a blank line: marked for the space a page may set between paragraphs (cm-para-gap) —
+      // a blank line is space enough already.
+      const next = line.number < doc.lines ? doc.line(line.number + 1) : null;
+      ranges.push(Decoration.line({ class: next && next.text.trim() ? "cm-para cm-para-gap" : "cm-para" }).range(line.from));
     }
   }
   return Decoration.set(ranges, true);
