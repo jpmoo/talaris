@@ -850,6 +850,11 @@ async function drawEditor() {
 const pageMap = (() => {
   const KEPT = "talaris-page-map";
   let open = (() => { try { return localStorage.getItem(KEPT) !== "closed"; } catch { return true; } })();
+  // In zen, its own: closed unless opened there (zen's corner button, #zenMap).
+  const KEPT_ZEN = "talaris-page-map-zen";
+  let zenOpen = (() => { try { return localStorage.getItem(KEPT_ZEN) === "open"; } catch { return false; } })();
+  const inZen = () => document.body.hasAttribute("data-zen");
+  const isOpen = () => (inZen() ? zenOpen : open);
   let box = null, opener = null, canvas = null, frame = null, scroller = null, lines = [], drawn = { rows: 0, row: 1 };
   const MAX_H = 690, W = 210;
   const scrollerOf = () => {
@@ -891,8 +896,8 @@ const pageMap = (() => {
     return true;
   };
   const set = (on) => {
-    open = on;
-    try { localStorage.setItem(KEPT, on ? "open" : "closed"); } catch { /* fine */ }
+    if (inZen()) zenOpen = on; else open = on;
+    try { localStorage.setItem(inZen() ? KEPT_ZEN : KEPT, on ? "open" : "closed"); } catch { /* fine */ }
     draw();
   };
   const place = () => {
@@ -904,8 +909,9 @@ const pageMap = (() => {
   function draw() {
     const writing = state.drawer === "writing" && !!$("editorHost") && mode !== "preview";
     if (!build()) return;
-    box.hidden = !writing || !open;
-    opener.hidden = !writing || open;
+    box.hidden = !writing || !isOpen();
+    opener.hidden = !writing || isOpen();
+    $("zenMap").classList.toggle("on", zenOpen);
     box.parentElement.classList.toggle("mapped", !box.hidden);
     box.parentElement.classList.toggle("map-shut", !opener.hidden);
     if (box.hidden) return;
@@ -940,7 +946,7 @@ const pageMap = (() => {
     place();
   }
   addEventListener("resize", () => draw());
-  return { draw, toggle: () => set(!open), get open() { return open; } };
+  return { draw, toggle: () => set(!isOpen()), get open() { return isOpen(); } };
 })();
 
 function setMode(next) {
@@ -1868,7 +1874,8 @@ function zen(on) {
   if (bridge && bridge.zen) bridge.zen(on);
   if (state.drawer === "canvas") { const f = document.querySelector(".canvas-frame"); if (f) f.focus(); return; }
   if (editor) editor.focus();
-  if (!on) pageMap.draw();
+  // Zen keeps the map's own open or closed (closed unless opened there).
+  pageMap.draw();
 }
 $("zenX").innerHTML = Icons.zen();
 /*
@@ -1887,6 +1894,9 @@ function paintTypewriter() {
   for (const b of document.querySelectorAll(".tw-btn, #zenTw")) b.classList.toggle("on", on);
 }
 $("zenTw").innerHTML = Icons.typewriter();
+// The page's map in zen: zen's own, closed until opened here (pageMap).
+$("zenMap").innerHTML = Icons.map();
+$("zenMap").addEventListener("click", () => { pageMap.toggle(); if (editor) editor.focus(); });
 $("zenTw").addEventListener("click", () => setTypewriter(!typewriterOn()));
 paintTypewriter();
 $("zenX").addEventListener("click", () => zen(false));

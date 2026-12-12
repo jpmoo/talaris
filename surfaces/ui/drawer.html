@@ -231,7 +231,9 @@ footer { display: flex; justify-content: space-between; align-items: center; mar
 body[data-zen] #panel { inset: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0;
   background: var(--page-paper, var(--paper)) !important; }
 body[data-zen] header, body[data-zen] footer, body[data-zen] .tree, body[data-zen] .pane-bar, body[data-zen] .page-files,
-body[data-zen] .page-tags, body[data-zen] .page-map, body[data-zen] .page-map-open, body[data-zen] .xh, body[data-zen] #tuck { display: none !important; }
+body[data-zen] .page-tags, body[data-zen] .page-map-open, body[data-zen] .xh, body[data-zen] #tuck { display: none !important; }
+/* The map in zen (opened from zen's corner, #zenMap): below the corner's buttons, fixed while the words scroll. */
+body[data-zen] .page-map { position: fixed; top: calc(48px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); }
 body[data-zen] main { gap: 0; }
 body[data-zen] .editor { border: 0; border-radius: 0; font-size: calc(16px * var(--type-scale, 1)); }
 body[data-zen] .editor .cm-content, body[data-zen] .editor .preview { max-width: none; margin: 0; box-sizing: border-box;
@@ -286,6 +288,14 @@ body[data-zen] #zenTw:is(:hover, :focus-visible), body[data-zen] #zenTw.on { opa
 body[data-zen] #zenTw.on { color: var(--accent); }
 @media (hover: hover) { body[data-zen][data-typing] #zenTw { opacity: 0; } }
 #zenTw svg { width: 14px; height: 14px; }
+/* The map's, the same, one further along. */
+#zenMap { display: none !important; }
+body[data-zen][data-drawer="writing"] #zenMap { display: inline-grid !important; position: absolute; z-index: 7; width: 28px; height: 28px;
+  top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(78px + env(safe-area-inset-right, 0px)); opacity: .55; }
+body[data-zen] #zenMap:is(:hover, :focus-visible), body[data-zen] #zenMap.on { opacity: 1; }
+body[data-zen] #zenMap.on { color: var(--accent); }
+@media (hover: hover) { body[data-zen][data-typing] #zenMap { opacity: 0; } }
+#zenMap svg { width: 14px; height: 14px; }
 body[data-zen][data-drawer="canvas"] #zenX { display: none !important; }
 body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !important; }
 /* Drafts from listening waiting for review (drawer.js): in the warning's color, as unreviewed things are. */
@@ -310,6 +320,7 @@ body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !impor
   </header>
   <main id="body"></main>
   <button class="x-btn" id="zenX" title="Leave Zen (Esc, F11)" aria-label="Leave Zen"></button>
+  <button class="x-btn" id="zenMap" title="The page's map" aria-label="Map"></button>
   <button class="x-btn" id="zenTw" title="Typewriter: the line you are on kept in the middle, the rest dimmed" aria-label="Typewriter"></button>
   <div id="zenbar"><span class="where" id="zenWhere"></span><span class="count" id="zenCount"></span></div>
   <footer>
