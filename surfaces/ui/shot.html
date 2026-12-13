@@ -50,6 +50,8 @@ header .spacer { flex: 1; }
 .tool:hover { border-color: var(--accent); color: var(--accent-text); }
 .tool.on { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-text); }
 .tool:active { transform: scale(.95); }
+/* Asking before it acts (Close's "Discard it?", kit.js ask): as wide as the question, which a square button cannot hold. */
+.tool.armed { width: auto; padding: 0 9px; gap: 6px; white-space: nowrap; font-size: var(--t-sm); }
 .tool:disabled { opacity: var(--disabled); cursor: default; background: transparent; border-color: var(--control-edge); color: var(--muted); }
 /* Its own drawings (shot.js, class sh) at 16 px, a 2.25 line on their 24 grid being Icons' 1.5 on its 16. Icons' own (Copy,
    Save, Close) keep the size and weight they have on every toolbar: forcing these on them drew the close button's ×, which is

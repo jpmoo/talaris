@@ -150,6 +150,8 @@ button.bar-item:hover:not(.on) { border-color: transparent; }
 .x-btn svg { width: 10px; height: 10px; display: block; }
 /* Asking (Kit.ask): it says what a second press will do, so it widens to say it. */
 .x-btn.armed { width: auto; padding: 0 5px !important; font-size: var(--t-xs); }
+/* An icon button asking before it acts (kit.js ask): its question beside its icon, as wide as they need, not cut off in a square. */
+.icon-btn.armed { width: auto !important; padding: 0 9px !important; gap: 6px; white-space: nowrap; font-size: var(--t-sm); }
 
 /* ---- chips: a small pill for a thing, maybe with its × ------------------ */
 
