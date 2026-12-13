@@ -54,8 +54,16 @@ def built_in(mons: list[dict] | None = None) -> dict | None:
 
 
 def external(mons: list[dict] | None = None) -> list[dict]:
-    """The displays plugged in: every one but the built-in screen."""
-    return [m for m in (mons if mons is not None else outputs()) if not BUILT_IN.match(m.get("name", ""))]
+    """
+    The displays plugged in: every one but the built-in screen. A machine with no built-in screen (the deck, a Pi on an
+    HDMI panel) has its first display as its own screen, not one plugged in beside it: only those after it count.
+    """
+    mons = mons if mons is not None else outputs()
+    others = [m for m in mons if not BUILT_IN.match(m.get("name", ""))]
+    if others and not built_in(mons):
+        first = min(others, key=lambda m: m.get("id", 0))
+        others = [m for m in others if m is not first]
+    return others
 
 
 def mirror_mode(ext: dict, inside: dict) -> str:
