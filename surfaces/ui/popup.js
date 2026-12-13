@@ -59,6 +59,30 @@ document.querySelectorAll("#talaris-panels [data-panel]").forEach((b) => {
   if (Icons[b.dataset.icon]) b.insertAdjacentHTML("afterbegin", Icons[b.dataset.icon]());
   b.addEventListener("click", () => bridge && bridge.openPanel(b.dataset.panel));
 });
+/** The Talaris menu's open applications (bar.py, openApps): each window, the one in front first; chosen, brought forward. */
+function drawOpenApps() {
+  bridge.openApps((text) => {
+    let apps = [];
+    try { apps = JSON.parse(text || "[]"); } catch { apps = []; }
+    const box = $("open-apps");
+    box.replaceChildren(...(apps.length ? apps.map((a) => {
+      const b = document.createElement("button");
+      b.className = "menu-item" + (a.front ? " front" : "");
+      b.title = a.hidden ? `${a.title || a.app} (hidden)` : (a.title || a.app);
+      if (a.icon) {
+        const img = Object.assign(document.createElement("img"), { className: "app-ic", src: `talaris-ui://icon/?n=${encodeURIComponent(a.icon)}`, alt: "" });
+        b.append(img);
+      }
+      const t = Object.assign(document.createElement("span"), { className: "app-t" });
+      t.append(Object.assign(document.createElement("span"), { className: "nm", textContent: a.app }));
+      if (a.title && a.title !== a.app) t.append(Object.assign(document.createElement("small"), { textContent: a.title }));
+      b.append(t);
+      b.addEventListener("click", () => bridge.focusApp(a.address));
+      return b;
+    }) : [Object.assign(document.createElement("div"), { className: "none", textContent: "None open" })]));
+    refit();
+  });
+}
 // The archive's browser: archived projects, out of every list but this one.
 document.getElementById("archive-open").addEventListener("click", () => bridge && bridge.archive());
 
@@ -255,6 +279,7 @@ function onState(s) {
   // and a list kept from before marks the project that was current then.
   // On one desktop this is the Talaris menu: the panels alone, no projects (DESIGN, One desktop), and as tall as they are.
   if (s.popup === "projects") { $("talaris-panels").hidden = !s.oneDesktop; $("project-part").hidden = !!s.oneDesktop; }
+  if (s.popup === "projects" && s.oneDesktop && bridge && bridge.openApps) drawOpenApps();
   if (s.popup === "projects" && !s.oneDesktop && bridge && s.shown !== projectsShown) { projectsShown = s.shown; drawProjects(); }
   if (s.popup === "clipboard" && bridge && s.shown !== clipsShown) { clipsShown = s.shown; document.body.dataset.popup = s.popup; Clips.open(); }
   if (s.popup === "notifications") drawSnooze(s.snoozed);

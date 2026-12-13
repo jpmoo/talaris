@@ -159,6 +159,28 @@ class BarBridge(Bridge):
         self.owner.desktop.machine.bluetooth(json.loads(request))
 
     @Slot(result=str)
+    def openApps(self) -> str:  # noqa: N802 — called from the page by this name
+        """
+        The Talaris menu's open applications (one desktop): every window, its application's name and icon, and its
+        title, the one in front first and then most recent — as the launcher's Open windows has them (hypr.windows).
+        """
+        desktop = getattr(self.owner, "desktop", None)
+        now = hypr.windows()
+        out = []
+        for w in sorted(now["windows"], key=lambda w: (w["address"] != now.get("focused"), w.get("recent", 0))):
+            app = desktop.apps.lookup(w["class"]) if desktop else {"name": w["class"], "icon": ""}
+            out.append({"address": w["address"], "app": app.get("name") or w["class"], "title": w["title"],
+                        "icon": app.get("icon", ""), "hidden": w["hidden"], "front": w["address"] == now.get("focused")})
+        return json.dumps(out)
+
+    @Slot(str)
+    def focusApp(self, address: str) -> None:  # noqa: N802 — called from the page by this name
+        """One of the menu's open applications chosen: brought forward (hypr.focus), the menu put away."""
+        hypr.focus(address)
+        if hasattr(self.owner, "close"):
+            self.owner.close()
+
+    @Slot(result=str)
     def projects(self) -> str:
         """
         Every project, and which is the current one: for the bar's list to
@@ -539,7 +561,8 @@ class Popup(QObject):
         w, h = POPUPS[kind]
         # The Talaris menu (one desktop): five rows, no projects' pictures — narrower, and as tall as they are (fit).
         if kind == "projects" and self.desktop.one_desktop():
-            w, h = 212, 200
+            # Wider than its five rows need, for the open applications' titles under them (openApps).
+            w, h = 260, 240
         anchor = ANCHOR_BOTTOM if self.bar.edge == "bottom" else ANCHOR_TOP
         keys = KEYBOARD_ON_DEMAND
         # Respecting other surfaces' reserved space puts it just clear of the bar.

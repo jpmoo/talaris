@@ -102,6 +102,14 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 #power > .sys { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 /* The power menu's items, each with its icon. */
 #power .menu-item .ic, #talaris-panels .menu-item .ic { width: 15px; height: 15px; flex: none; }
+/* The Talaris menu's open applications: the app's icon, its name, and the window's title under it, cut short. */
+#open-apps .menu-item { gap: 8px; justify-content: flex-start; }
+#open-apps .app-ic { width: 18px; height: 18px; flex: none; object-fit: contain; }
+#open-apps .app-t { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+#open-apps .app-t .nm, #open-apps .app-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#open-apps .app-t small { color: var(--muted); font-size: var(--t-xs); }
+#open-apps .menu-item.front .nm { color: var(--accent-text); }
+#open-apps .none { padding: 4px 10px; color: var(--muted); font-size: var(--t-sm); }
 .list .menu-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list .menu-item .meta { font-size: var(--t-xs); letter-spacing: 2px; color: var(--muted); text-transform: uppercase; flex: none; }
 .list .menu-item.busy { opacity: .6; cursor: progress; }
@@ -253,6 +261,10 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
     <button class="menu-item" data-panel="files" data-icon="library">Library</button>
     <button class="menu-item" data-panel="canvas" data-icon="canvas">Canvas</button>
     <button class="menu-item" data-panel="writing" data-icon="writing">Notes</button>
+    <!-- What is open (bar.py, openApps): a row each, the one in front first; chosen, brought forward. -->
+    <div class="menu-sep"></div>
+    <div class="hint"><span>Open applications</span></div>
+    <div id="open-apps"></div>
   </div>
   <div id="project-part">
     <button class="menu-item" id="glance-here">Glance at current project</button>
