@@ -56,8 +56,13 @@ FILE_LIMIT = 3000
 def _flatten(nodes: list, key: str, trail: str = "") -> list[dict]:
     out = []
     for n in nodes:
-        where = f"{trail} › {n['title']}" if trail else n["title"]
-        out.append({key: n[key], "title": n["title"], "where": trail, **({"empty": True} if n.get("empty") else {})})
+        if not isinstance(n, dict) or key not in n:
+            continue
+        # A canvas or page with no title (one synced in short, 2026-12-13) is listed as untitled, never the end of the
+        # whole catalog: a KeyError here left the launcher empty, apps and all.
+        title = n.get("title") or "Untitled"
+        where = f"{trail} › {title}" if trail else title
+        out.append({key: n[key], "title": title, "where": trail, **({"empty": True} if n.get("empty") else {})})
         out.extend(_flatten(n.get("children", []), key, where))
     return out
 
