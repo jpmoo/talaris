@@ -14,7 +14,8 @@
   let bridge = null;
   let surface = { up: false };
 
-  const svg = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+  // Its own drawings, on a 24 grid: marked (sh), so its sizing and line weight touch these and not Icons' (shot.html).
+  const svg = (d) => `<svg class="sh" viewBox="0 0 24 24">${d}</svg>`;
   const ICON = {
     region: svg('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>'),
     scroll: svg('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 8v8M9.5 13.5 12 16l2.5-2.5M9.5 10.5 12 8l2.5 2.5"/>'),
