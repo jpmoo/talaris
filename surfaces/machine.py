@@ -76,7 +76,35 @@ def chime_opening() -> None:
     if _hyprlock():
         _open_on_unlock = True
         return
-    threading.Thread(target=_run, args=("pw-play", "--volume", "0.7", OPEN_SOUND), kwargs={"timeout": 5.0}, daemon=True).start()
+    threading.Thread(target=_play_opening, daemon=True).start()
+
+
+#: How long the opening waits for somewhere to be heard (`_play_opening`), and how often it looks.
+OPEN_WAIT_S, OPEN_LOOK_S = 20.0, 0.5
+
+
+def _speaker_ready() -> bool:
+    """Whether the sound has a real output to go to: not PipeWire's silent stand-in (auto_null, "Dummy Output")."""
+    out = _run("wpctl", "inspect", "@DEFAULT_AUDIO_SINK@")
+    return bool(out.strip()) and "auto_null" not in out and "Dummy Output" not in out
+
+
+def _play_opening() -> None:
+    """
+    The opening, once it can be heard. On a machine whose sound goes out over HDMI (the deck's screen) the output
+    appears only once the screen has woken and said it takes sound, seconds after Talaris starts: played at once,
+    the chime went to the silent stand-in. Waited for, then a moment more, as a screen's speakers take that to wake.
+    """
+    waited = 0.0
+    if not _speaker_ready():
+        while waited < OPEN_WAIT_S and not _speaker_ready():
+            time.sleep(OPEN_LOOK_S)
+            waited += OPEN_LOOK_S
+        if not _speaker_ready():
+            log("opening chime: no speaker came up; not played")
+            return
+        time.sleep(1.0)
+    _run("pw-play", "--volume", "0.7", OPEN_SOUND, timeout=5.0)
 
 
 #: The session's opening chime held for the first unlock (chime_opening).
