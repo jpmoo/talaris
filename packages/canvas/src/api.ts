@@ -266,11 +266,15 @@ export async function keepResized(file: Blob & { name?: string }): Promise<{ nam
 
 /* ------------------------------------------------------------- the routing */
 
+import { rebase } from "./merge.ts";
+import { tellDrawer } from "./protocol.ts";
+
 import {
   endIn,
   isNoteId,
   noteIdOf,
   noteOf,
+  getDocument,
   putDocument,
   type CanvasDocument,
   type CanvasItem,
@@ -280,29 +284,45 @@ import {
 } from "./document.ts";
 
 /**
- * The document everything below edits.
+ * The document everything below edits, and the one the canvas draws.
  *
- * Held in one place and replaced whole. `main.tsx` loads it, this mutates it,
- * and `flush` writes it back — there is no second copy anywhere, which is the
- * property the daemon's own note asks for.
+ * Held in one place: `main.tsx` loads it, this edits it, `flush` writes it back, and the component reads it with
+ * `useSyncExternalStore` (`subscribe`, `document_`). The component kept a copy of its own in React state, with its own
+ * debounce, and took this one back by comparing JSON strings — two copies of every edit, and undo knowing only one of
+ * them (spaghetti audit, 2026-12-14).
  */
 let held: CanvasDocument = { items: [], links: [], regions: [] };
-let onWritten: (() => void) | null = null;
+const readers = new Set<() => void>();
+/** Told whenever the document changes: a store for `useSyncExternalStore`. */
+export function subscribe(f: () => void): () => void { readers.add(f); return () => { readers.delete(f); }; }
+/**
+ * The document changed: a new object, so a reader comparing by identity sees it, though some edits are made in place
+ * (a card moved, `patchMember`) — and every reader told.
+ */
+function changed() {
+  held = { ...held };
+  for (const f of readers) f();
+}
+/** Bumped as the document is read anew or put back by undo: what was drawn over it is about the one before. */
+let readings = 0;
+export const reading = () => readings;
 
-export function hold(doc: CanvasDocument, written: () => void) {
+export function hold(doc: CanvasDocument) {
   held = doc;
-  onWritten = written;
-  // Read anew: what the next change is undone back to. The steps before it stay (a read follows every change).
+  kept = structuredClone(doc);
+  readings++;
+  // Read anew: what the next change is undone back to. The steps before it stay.
   if (pending === null) settled = structuredClone(doc);
+  changed();
 }
 
 /*
  * **Undo, for the whole canvas.** The canvas is one document, and every change to it — a stroke, a card moved, a
  * note written or deleted, a scribble taking things off — comes through `save`. So a step is the document as it
  * was before a change, and a burst of changes (a drag's hundred moves; a scribble's notes, links and cards) is one
- * step: it closes when the write goes out. Undo writes the document back as it was and has the canvas read it
- * again (`onRestored`, main.tsx). Kept while the canvas is open; leaving it, or another's change to it (Morgan's;
- * a sync's), which reads it afresh, starts it over.
+ * step: it closes after a second's quiet. Undo writes the document back as it was, and the canvas draws it (`changed`).
+ * Kept while the canvas is open, and over another's change to it (Morgan's; a sync's) as far as it can be
+ * (`adopt`); leaving it starts it over.
  */
 const MOST_STEPS = 200;
 const past: CanvasDocument[] = [];
@@ -335,9 +355,6 @@ function closeStep() {
   historyChanged();
 }
 const historyListeners = new Set<() => void>();
-let restored: (() => void) | null = null;
-/** What reads the canvas again after an undo or redo (main.tsx). */
-export function onRestored(f: () => void) { restored = f; }
 /** Told when there is more or less to undo or redo (the toolbars' buttons). */
 export function onHistory(f: () => void): () => void { historyListeners.add(f); return () => historyListeners.delete(f); }
 const historyChanged = () => { for (const f of historyListeners) f(); };
@@ -352,9 +369,10 @@ function restore(to: CanvasDocument, from: CanvasDocument[], onto: CanvasDocumen
   // The count the core gave the last save is the one to write over, not the one the old document had.
   held = { ...structuredClone(to), "talaris:rev": (held as Record<string, unknown>)["talaris:rev"] } as CanvasDocument;
   settled = structuredClone(held);
-  writing = writing.then(() => putDocument(held)).then(adoptRev, () => location.reload());
+  readings++;
+  void write();
   historyChanged();
-  restored?.();
+  changed();
 }
 // The step still open closed first: so undo takes back what was just done, and never lands on a step that did nothing.
 export function undo() { closeStep(); const to = past[past.length - 1]; if (to) restore(to, past, future); }
@@ -395,11 +413,12 @@ export function setBackground(color: string | null) {
  * panel closed a tenth of a second after a move still saves it.
  */
 let pending: number | null = null;
-/** The component was shown something other than what is being saved (a child canvas kept): read back once it is. */
-let rereadAfterSave = false;
 let writing: Promise<unknown> = Promise.resolve();
+/** The document as the core last kept it from here (read, or answered to a save): what this page's changes are from. */
+let kept: CanvasDocument = structuredClone(held);
 
 function save() {
+  changed();
   if (!inBurst) {
     inBurst = true;
     past.push(settled);
@@ -412,38 +431,83 @@ function save() {
   if (pending !== null) clearTimeout(pending);
   pending = window.setTimeout(() => {
     pending = null;
-    // Chained rather than parallel: two whole-document writes racing is exactly
-    // the problem the single-document design exists to avoid.
-    writing = writing.then(() => putDocument(held)).then(
-      (kept) => {
-        adoptRev(kept);
-        if (rereadAfterSave) { rereadAfterSave = false; location.reload(); return; }
-        onWritten?.();
-      },
-      (err) => {
-        // Changed elsewhere since it was read (Morgan, through the MCP): read again.
-        if (String((err as Error).message || err).includes("stale")) { location.reload(); return; }
-        /*
-         * The core refuses a save that would take a child canvas off its
-         * parent — that is a delete, and deletes are asked for in the drawer.
-         * So the drawer says why, and the canvas reads itself back, which puts
-         * the card where it was.
-         */
-        const host = window.parent as unknown as { talarisStatus?: (s: string) => void };
-        host.talarisStatus?.(String((err as Error).message || err));
-        console.error("canvas: could not save —", err);
-        // Not saved, so not shown: what is on screen is read back from what was kept.
-        location.reload();
-      },
-    );
+    void write();
   }, 250);
+}
+
+/**
+ * The document written, after any write before it — chained rather than parallel: two whole-document writes racing is
+ * exactly the problem the single-document design exists to avoid. A write refused is recovered from here, before the
+ * next goes.
+ */
+function write(): Promise<unknown> {
+  writing = writing.then(() => putDocument(held).then((answer) => {
+    kept = structuredClone(answer);
+    adoptRev(answer);
+  }, refused));
+  return writing;
+}
+
+/**
+ * A save the core would not take, recovered from without reloading the page — which lost the undo history and any
+ * edit made since (spaghetti audit, 2026-12-14). Changed elsewhere since it was read (Morgan, through the MCP; another
+ * machine): the newer document is taken and this page's changes laid over it where they do not meet another's.
+ * Refused for what it says (the core will not take a child canvas's card off its parent — that is a delete, asked for
+ * in the drawer): what the core kept is shown again, which puts the card back, and the drawer says why.
+ */
+async function refused(err: unknown) {
+  const why = String((err as Error)?.message || err);
+  console.error("canvas: could not save —", err);
+  const stale = why.includes("stale");
+  let theirs: CanvasDocument;
+  try {
+    theirs = await getDocument();
+  } catch (again) {
+    // Nothing to show instead: what is on screen stays, unsaved, and the next change tries again.
+    tellDrawer({ talaris: "status", text: `Not saved: ${String((again as Error)?.message || again)}` });
+    return;
+  }
+  const mine = adopt(theirs, stale);
+  tellDrawer({
+    talaris: "status",
+    text: !stale ? why : mine ? "Changed elsewhere meanwhile: your changes are on the newer canvas" : "Changed elsewhere meanwhile: this is the newer canvas",
+  });
+}
+
+/**
+ * The core's document now (`theirs`) taken as the one held: with this page's unwritten changes laid over it
+ * (`keepMine`), or without them. The steps to undo and redo are laid over it the same way, so undo takes back what
+ * was done here and leaves what was done elsewhere. Whether any of this page's changes were kept, to be written.
+ */
+function adopt(theirs: CanvasDocument, keepMine: boolean): boolean {
+  const base = kept;
+  const over = (d: CanvasDocument) => rebase(base, d, theirs);
+  if (pending !== null) { clearTimeout(pending); pending = null; }
+  if (stepTimer !== null) { clearTimeout(stepTimer); stepTimer = null; }
+  inBurst = false;
+  held = keepMine ? over(held) : structuredClone(theirs);
+  kept = structuredClone(theirs);
+  settled = structuredClone(held);
+  // Each stack's last step is the one next to what is held: a step that would now change nothing is dropped.
+  for (const steps of [past, future]) {
+    const laid: CanvasDocument[] = [];
+    let next = held;
+    for (const d of steps.map(over).reverse()) if (!sameDoc(d, next)) laid.unshift(next = d);
+    steps.splice(0, steps.length, ...laid);
+  }
+  readings++;
+  changed();
+  historyChanged();
+  const mine = !sameDoc(held, theirs);
+  if (mine) void write();
+  return mine;
 }
 
 export function flush() {
   if (pending !== null) {
     clearTimeout(pending);
     pending = null;
-    writing = writing.then(() => putDocument(held)).then(adoptRev, () => undefined);
+    void write();
   }
   return writing;
 }
@@ -462,10 +526,10 @@ export function commit(next?: CanvasDocument): Promise<unknown> {
   return flush();
 }
 
-/** The count the core gave the save, kept for the next one. */
+/** The count the core gave the save, kept for the next one. In place: nothing drawn changes, so no reader is told. */
 function adoptRev(kept: CanvasDocument | undefined) {
   const rev = (kept as Record<string, unknown> | undefined)?.["talaris:rev"];
-  if (typeof rev === "number") held = { ...held, "talaris:rev": rev } as CanvasDocument;
+  if (typeof rev === "number") (held as Record<string, unknown>)["talaris:rev"] = rev;
 }
 addEventListener("pagehide", () => void flush());
 
@@ -627,8 +691,8 @@ function patchProperties(props: Record<string, unknown>) {
      * refused, and the canvas looked cleared until it was opened again.
      */
     const listed = new Set(notes.map((i) => i.id));
+    // Drawn from the document, so the card is back on screen as soon as this is held.
     const children = held.items.filter((i) => !i.blockId && i.kind === "canvas" && !listed.has(i.id));
-    if (children.length) rereadAfterSave = true;
     // Ink is never among the notes (document.ts, `notesOf`): kept as it is, or every note's save dropped it.
     const ink = held.items.filter((i) => i.kind === "ink");
     held.items = [...blocks, ...notes.filter((i) => i.kind !== "ink"), ...children, ...ink];

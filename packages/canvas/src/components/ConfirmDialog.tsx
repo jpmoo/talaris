@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import { createPortal } from "react-dom";
+import { useKey } from "../keys.ts";
 
 /**
  * On-theme confirmation modal. Backdrop click and Escape cancel; the Cancel
@@ -52,12 +53,13 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!open) return;
     cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onCancel]);
+  }, [open]);
+  // Escape cancels (keys.ts): a dialog hears it before anything else.
+  useKey("dialog", (e) => {
+    if (e.key !== "Escape") return;
+    onCancel();
+    return true;
+  }, open);
 
   if (!open) return null;
 

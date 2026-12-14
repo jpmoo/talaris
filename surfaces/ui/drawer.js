@@ -614,13 +614,13 @@ function scrollBack(tree, key, top) {
   if (top) tree.scrollTop = top;
 }
 
-// The canvas's own theme follows the drawer's: mode, accent and typeface.
+// The canvas's own theme follows the drawer's: mode, accent and typeface. The mode is told (protocol.ts, ToCanvas);
+// the canvas decides what it wears (mode.ts), since it may have a mode of its own.
 function shareTheme(frame) {
   try {
     const mine = document.documentElement;
     const theirs = frame.contentDocument.documentElement;
-    // The canvas's own light or dark, chosen on its toolbar (CanvasView), over the desktop's.
-    theirs.dataset.mode = theirs.dataset.ownMode || mine.dataset.mode || "dark";
+    if (frame.contentWindow) frame.contentWindow.postMessage({ talaris: "mode", mode: mine.dataset.mode === "light" ? "light" : "dark" }, "*");
     for (const v of ["--accent", "--accent-wash", "--font"]) {
       const value = mine.style.getPropertyValue(v);
       if (value) theirs.style.setProperty(v, value);

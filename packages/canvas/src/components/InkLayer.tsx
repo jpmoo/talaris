@@ -9,16 +9,9 @@
 
 import { useEffect, useReducer, useRef } from "react";
 import { inkOf } from "../api.ts";
+import { onCanvas } from "../signals.ts";
+import { inField, useKey } from "../keys.ts";
 import { begin, cancel, centerline, end, erasingByEnd, extend, inkState, onInk, outline, paint, setInk } from "../ink.ts";
-
-/** Where a point on the screen is on the canvas, and the zoom: from the layer's own transform (as CanvasTools does). */
-function toCanvas(wrap: HTMLElement, clientX: number, clientY: number): { x: number; y: number; z: number } {
-  const layer = wrap.querySelector(".cv-layer") as HTMLElement | null;
-  const m = new DOMMatrix(layer ? getComputedStyle(layer).transform : "none");
-  const box = wrap.getBoundingClientRect();
-  const z = m.a || 1;
-  return { x: (clientX - box.left - m.e) / z, y: (clientY - box.top - m.f) / z, z };
-}
 
 export function InkLayer({ span }: { span: number }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -46,7 +39,8 @@ export function InkLayer({ span }: { span: number }) {
     // a light stroke in a blob. One that never says any is drawn at the middle throughout.
     let pressed = 0.5;
     const point = (e: PointerEvent) => {
-      const c = toCanvas(wrap, e.clientX, e.clientY);
+      // Where it is on the canvas, and the zoom: from the view as the canvas keeps it (signals.ts).
+      const c = onCanvas(e.clientX, e.clientY);
       // A mouse says no pressure (0, or 0.5 while pressed): drawn at the middle.
       const pr = e.pointerType === "pen" ? (pressed = e.pressure || pressed) : 0.5;
       return { p: [c.x, c.y, pr] as [number, number, number], z: c.z };
@@ -109,20 +103,14 @@ export function InkLayer({ span }: { span: number }) {
     };
   }, []);
 
-  // Keys: Escape puts the pen down.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest?.("input, textarea, [contenteditable=true]")) return;
-            // Ctrl+Z is the canvas's own (CanvasView): ink's steps are the canvas's.
-      if (e.key === "Escape" && inkState().on) {
-        cancel();
-        setInk(false);
-      }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
+  // Escape puts the pen down — a tool in hand (keys.ts). Ctrl+Z is the canvas's own (CanvasView): ink's steps are
+  // the canvas's.
+  useKey("tool", (e) => {
+    if (e.key !== "Escape" || !inkState().on || inField(e, "input, textarea, [contenteditable=true]")) return;
+    cancel();
+    setInk(false);
+    return true;
+  });
 
   const strokes = inkOf();
   const live = inkState().live;

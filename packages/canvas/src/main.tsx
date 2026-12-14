@@ -8,83 +8,73 @@
  * matters: read `canvas.json`, ask the mirror about every block it places,
  * render, and hand edits back to the same file.
  */
-import { Component, StrictMode, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Component, StrictMode, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { CanvasView } from "./components/CanvasView.tsx";
 import { CanvasTools } from "./components/CanvasTools.tsx";
-import { api, document_, flush, hold, loadPictures, onRestored, where, type BlockType, type Collection, type Member } from "./api.ts";
+import { api, document_, hold, loadPictures, reading, subscribe, where, type BlockType } from "./api.ts";
 import { tellDrawer } from "./protocol.ts";
-import { getDocument, getLinked, toCollection, toMembers } from "./document.ts";
+import { getDocument, getLinked, toCollection, toMembers, type Linked } from "./document.ts";
 import "./canvas-forked.css";
 import "./canvas.css";
 import { wearTheme } from "./talaris-theme.ts";
 import { refreshCards } from "./cards.ts";
 import { longPressIsRightClick } from "./longpress.ts";
+import { inField, onKey } from "./keys.ts";
 
 longPressIsRightClick();
 
 function Canvas() {
-  const [state, setState] = useState<{
-    collection: Collection;
-    members: Member[];
-    types: BlockType[];
-  } | null>(null);
+  const [read, setRead] = useState(false);
+  const [types, setTypes] = useState<BlockType[]>([]);
+  const [linked, setLinked] = useState<Linked[]>([]);
+  // Pictures come after the document, drawn in as they arrive: a note's picture is its URL, made as it is drawn.
+  const [pictures, picturesCame] = useReducer((n: number) => n + 1, 0);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const read = useCallback(async () => {
-    try {
-      /*
-       * **Anything pending goes out first.**
-       *
-       * Edits are written on a pause, and `onChanged` fires the moment the
-       * component has finished changing things — well inside that pause. Reading
-       * then hands back the document as it was *before* the edit and `hold`
-       * replaces the live one with it, so the pending write lands on a document
-       * that has forgotten what it was about to say.
-       *
-       * Converting a note showed it plainly: the note was removed, the block was
-       * placed, both were thrown away by the re-read, and the canvas came back
-       * empty.
-       */
-      await flush();
-      const doc = await getDocument();
-      const linked = await getLinked(
-        doc.items.map((i) => i.blockId).filter((id): id is string => Boolean(id)),
-      );
-      // The document is held by the api module and edited in place; this only
-      // ever hands out a rendering of it.
-      hold(doc, () => {});
-      // Entity cards ask the core again — once per reading, never on a timer.
-      refreshCards();
-      const types = await api.get<BlockType[]>("/types").catch(() => [] as BlockType[]);
-      const draw = () => setState({ collection: toCollection(document_()), members: toMembers(document_(), linked), types });
-      draw();
-      // Its pictures after, drawn in as they come: a canvas of many is not kept waiting for them.
-      void loadPictures(doc.items.flatMap((i) => [i.image ?? "", ...(i.images ?? [])])).then((came) => { if (came) draw(); });
-    } catch (err) {
-      setFailure(String((err as Error).message || err));
-    }
-  }, []);
+  // The document, from the one place it is held (api.ts); drawn again as it changes.
+  const doc = useSyncExternalStore(subscribe, document_);
+  const collection = useMemo(() => toCollection(doc), [doc, pictures]);
+  const members = useMemo(() => toMembers(doc, linked), [doc, linked, pictures]);
 
   useEffect(() => {
-    void read();
-  }, [read]);
-  // An undo or redo (api.ts) wrote the canvas back as it was: read it again, so what is drawn is that.
-  useEffect(() => onRestored(() => void read()), [read]);
+    void (async () => {
+      try {
+        const doc = await getDocument();
+        setLinked(await getLinked(doc.items.map((i) => i.blockId).filter((id): id is string => Boolean(id))));
+        hold(doc);
+        // Entity cards ask the core again — once per reading, never on a timer.
+        refreshCards();
+        setTypes(await api.get<BlockType[]>("/types").catch(() => [] as BlockType[]));
+        setRead(true);
+      } catch (err) {
+        setFailure(String((err as Error).message || err));
+      }
+    })();
+  }, []);
+
+  /*
+   * Its pictures after, drawn in as they come: a canvas of many is not kept waiting for them. Each name asked once
+   * per reading — a canvas loaded from a file, or put back by undo, names some it has not asked for — and again when
+   * the canvas is read anew, for one that was still coming from another machine.
+   */
+  const asked = useRef({ reading: -1, names: new Set<string>() });
+  useEffect(() => {
+    if (asked.current.reading !== reading()) asked.current = { reading: reading(), names: new Set() };
+    const names = [...new Set(doc.items.flatMap((i) => [i.image ?? "", ...(i.images ?? [])]))].filter((n) => n && !asked.current.names.has(n));
+    if (!names.length) return;
+    for (const n of names) asked.current.names.add(n);
+    void loadPictures(names).then((came) => { if (came) picturesCame(); });
+  }, [doc]);
 
   if (failure) return <div className="canvas-waiting">{failure}</div>;
-  if (!state) return <div className="canvas-waiting">Reading the canvas…</div>;
+  if (!read) return <div className="canvas-waiting">Reading the canvas…</div>;
   return (
     <>
-      <CanvasView
-        collection={state.collection}
-        members={state.members}
-        types={state.types}
-        onChanged={() => void read()}
-      />
+      <CanvasView collection={collection} members={members} types={types} />
       {/* The strip sits over the canvas rather than inside it: the surface
           knows about items, links and regions, and the strip is none of those. */}
-      {!forExport && <CanvasTools onPlaced={() => read()} />}
+      {!forExport && <CanvasTools />}
     </>
   );
 }
@@ -172,19 +162,19 @@ if (forExport) {
 
 /*
  * Zen (the drawer's, ui/drawer.js): the keys are heard here, in the frame, so F11 is passed on, and an Escape nothing
- * here wants — no pen or select mode in hand, no menu, dialog or field open. Looked at before anything acts on it.
+ * else took (keys.ts: no dialog, menu or tool in hand) and not pressed in a field.
  */
-addEventListener("keydown", (e) => {
+onKey("page", (e) => {
   if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     tellDrawer({ talaris: "zen" });
-  } else if (e.key === "Escape" && !e.defaultPrevented) {
-    const t = e.target as HTMLElement;
-    const wanted = t.closest?.("input, textarea, [contenteditable=true], .cm-editor")
-      || document.querySelector(".tool.armed, .cv-region-add.on, .menu, .tool-menu, .modal-backdrop");
-    if (!wanted) tellDrawer({ talaris: "zen", leave: true });
+    return true;
   }
-}, true);
+  if (e.key === "Escape" && !e.defaultPrevented && !inField(e)) {
+    tellDrawer({ talaris: "zen", leave: true });
+    return true;
+  }
+});
 
 /*
  * Canvas cards — a child canvas, or a link to any canvas — open on a
@@ -217,19 +207,6 @@ addEventListener("dblclick", (e) => {
   e.stopPropagation();
   tellDrawer({ talaris: "open-canvas", canvas: item.canvas, project: item.project ?? where.project });
 }, true);
-// Which nodes are canvas cards and entity cards, for the stylesheet — re-marked
-// as the canvas redraws, and as a node's own classes are set again: selecting one
-// has React write its class list whole, which took the mark off (2026-12-09). A
-// toggle that changes nothing is no change, so marking does not wake it again.
-const markCards = () => {
-  for (const node of document.querySelectorAll(".cv-node")) {
-    const item = itemOf(node);
-    node.classList.toggle("cv-canvascard", Boolean(item?.kind?.startsWith("canvas")));
-    node.classList.toggle("cv-entitycard", item?.kind === "card");
-  }
-};
-new MutationObserver(markCards).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
-
 createRoot(document.getElementById("canvas-root")!).render(
   <StrictMode>
     <Boundary>

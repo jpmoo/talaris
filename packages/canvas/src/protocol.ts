@@ -23,6 +23,7 @@ export type ToDrawer =
 
 /** From the drawer, to the canvas. */
 export type ToCanvas =
+  | { talaris: "mode"; mode: "light" | "dark" }
   | { talaris: "zen-state"; on: boolean }
   | { talaris: "pen-end"; end: string }
   | { talaris: "find" }

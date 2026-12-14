@@ -14,6 +14,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useKey } from "../keys.ts";
 import { PointerMenu } from "./PointerMenu.tsx";
 import {
   cardKind,
@@ -154,14 +155,15 @@ function StatusMenu({
     const away = (e: PointerEvent) => {
       if (!(e.target as HTMLElement).closest?.(".cv-card-menu")) onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", key);
-    };
+    return () => document.removeEventListener("pointerdown", away);
   }, [onClose]);
+  // Escape puts it away (keys.ts), as any open menu.
+  useKey("menu", (e) => {
+    if (e.key !== "Escape") return;
+    onClose();
+    return true;
+  });
   /*
    * A portal still bubbles through React's tree, so a press here would reach
    * the node underneath and pick it up, and a double-click would open it for
