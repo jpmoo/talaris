@@ -24,6 +24,7 @@
 // and is one step to undo. Over nothing, it is ink like any other.
 
 import { changeInk, inkOf } from "./api.ts";
+import { hearDrawer } from "./protocol.ts";
 import { boxOf, covers, isScribble, scribblesInk, type Box } from "./scribble.ts";
 import type { InkItem } from "./document.ts";
 
@@ -81,10 +82,7 @@ export function penEnd(end: string) {
   document.documentElement.dataset.inkEnd = now ? "eraser" : "";
   changed();
 }
-addEventListener("message", (e) => {
-  const end = (e.data as { talarisPenEnd?: string } | null)?.talarisPenEnd;
-  if (typeof end === "string") penEnd(end);
-});
+hearDrawer("pen-end", (m) => penEnd(String(m.end || "")));
 export function onInk(f: () => void): () => void {
   listeners.add(f);
   return () => listeners.delete(f);

@@ -644,44 +644,53 @@ function shareTheme(frame) {
   } catch { /* not loaded yet */ }
 }
 
-// A canvas card double-clicked inside the frame.
-addEventListener("message", (e) => {
-  const m = e.data;
-  if (m && m.talaris === "open-url" && /^https?:/.test(m.url || "")) { bridge && bridge.openUrl(m.url); return; }
-  // A mention clicked in a canvas note: the peek opens over the panel.
-  // A card's double-click (open-entity) too: a page or a canvas opens where it is, anything else peeks.
-  // A card sends both, one after the other: the second is the same opening.
-  if (m && (m.talaris === "peek" || m.talaris === "open-entity") && typeof m.id === "string") {
-    const now = Date.now();
-    if (lastOpened.id !== m.id || now - lastOpened.at > 500) TalarisMentions(core).open(m.id);
-    lastOpened = { id: m.id, at: now };
-    return;
-  }
-  if (m && m.talaris === "status") { status(String(m.text || "")); return; }
-  if (m && m.talaris === "exported") {
+// What the canvas says (packages/canvas/src/protocol.ts, ToDrawer), by name: every message is {talaris: <name>, ...}.
+// A message added there is handled here.
+const fromCanvas = {
+  "open-url": (m) => { if (/^https?:/.test(m.url || "")) bridge && bridge.openUrl(m.url); },
+  // A mention clicked in a canvas note: the peek opens over the panel. A card's double-click (open-entity) too: a page
+  // or a canvas opens where it is, anything else peeks. A card sends both, one after the other: the second is the same.
+  "peek": (m) => openedFromCanvas(m.id),
+  "open-entity": (m) => openedFromCanvas(m.id),
+  "status": (m) => status(String(m.text || "")),
+  "exported": (m) => {
     // Where it went, said once, and a click away from opening.
     const full = `${m.folder}/${m.path}`;
-    const said = $("status");
-    said.replaceChildren(el("span", { class: "exported", title: "Open it", onclick: () => bridge && bridge.openPath(full) },
-      `SAVED TO ${m.path.toUpperCase()} — OPEN ↗`));
-    return;
-  }
-  if (m && m.talaris === "this-canvas" && canvasOnShow) {
+    $("status").replaceChildren(el("span", { class: "exported", title: "Open it", onclick: () => bridge && bridge.openPath(full) },
+      `SAVED TO ${String(m.path).toUpperCase()} — OPEN ↗`));
+  },
+  "this-canvas": (m) => {
     // The canvas's own right-click (CanvasView): what its row's would do, at the point it was asked.
+    if (!canvasOnShow) return;
     const f = document.querySelector(".canvas-frame"), r = f ? f.getBoundingClientRect() : { left: 0, top: 0 };
     const at = { x: r.left + (Number(m.x) || 0), y: r.top + (Number(m.y) || 0) };
     const item = canvasItems(canvasOnShow, at).find((it) => it !== "sep" && it.key === m.act);
     if (item) item.act();
-    return;
-  }
-  if (m && m.talaris === "zen") { zen(m.leave ? false : !document.body.hasAttribute("data-zen")); return; }
-  if (!m || m.talaris !== "open-canvas") return;
-  if (m.project && m.project !== here().id) {
-    status("Other projects arrive with projects");
-    return;
-  }
-  view(m.canvas);
+  },
+  "zen": (m) => zen(m.leave ? false : !document.body.hasAttribute("data-zen")),
+  "open-canvas": (m) => {
+    if (m.project && m.project !== here().id) { status("Other projects arrive with projects"); return; }
+    view(m.canvas);
+  },
+};
+function openedFromCanvas(id) {
+  if (typeof id !== "string") return;
+  const now = Date.now();
+  if (lastOpened.id !== id || now - lastOpened.at > 500) TalarisMentions(core).open(id);
+  lastOpened = { id, at: now };
+}
+addEventListener("message", (e) => {
+  const frame = document.querySelector(".canvas-frame");
+  // Only the canvas's: a message from any other window is not this protocol's.
+  if (!frame || e.source !== frame.contentWindow || !e.data || typeof e.data.talaris !== "string") return;
+  const act = fromCanvas[e.data.talaris];
+  if (act) act(e.data);
 });
+/** A message to the canvas (protocol.ts, ToCanvas), if one is showing. */
+function tellCanvas(m) {
+  const frame = document.querySelector(".canvas-frame");
+  if (frame && frame.contentWindow) frame.contentWindow.postMessage(m, "*");
+}
 
 // A new name for a canvas, the top one too; its cards everywhere follow (the core).
 function renameCanvas(node) {
@@ -1798,15 +1807,14 @@ function touched() {
 }
 // Which end of the pen is near (the pen helper, through surfaces.py): to the canvas, which erases with the eraser end.
 window.talarisPenEnd = (end) => {
-  const frame = document.querySelector(".canvas-frame");
-  if (frame && frame.contentWindow) frame.contentWindow.postMessage({ talarisPenEnd: String(end || "") }, "*");
+  tellCanvas({ talaris: "pen-end", end: String(end || "") });
 };
 
 // Find in the page open, wherever the focus is (the editor hears it first when it has it).
 addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && !e.defaultPrevented) {
     const frame = document.querySelector(".canvas-frame");
-    if (frame && frame.contentWindow) { e.preventDefault(); frame.contentWindow.focus(); frame.contentWindow.postMessage({ talarisFind: true }, "*"); }
+    if (frame && frame.contentWindow) { e.preventDefault(); frame.contentWindow.focus(); tellCanvas({ talaris: "find" }); }
     else if (editor && document.querySelector(".editor .cm-editor")) { e.preventDefault(); editor.find(); }
   }
 });
@@ -1868,8 +1876,7 @@ function zen(on) {
   if (on) document.body.dataset.zen = "1"; else { delete document.body.dataset.zen; delete document.body.dataset.typing; }
   if (on) zenBar();
   // The canvas's own zen button, lit while it is on (CanvasView).
-  const cf = document.querySelector(".canvas-frame");
-  if (cf && cf.contentWindow) cf.contentWindow.postMessage({ talaris: "zen-state", on }, "*");
+  tellCanvas({ talaris: "zen-state", on });
   // Told as a panel too: an autohiding bar or dock stays away while in zen (workspace.py).
   if (bridge && bridge.zen) bridge.zen(on);
   if (state.drawer === "canvas") { const f = document.querySelector(".canvas-frame"); if (f) f.focus(); return; }
@@ -2118,8 +2125,7 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
     if (r.asker === `picture:${PAGE_ID}` && state.drawer === "canvas") {
       if (r.error) status(r.error, true);
       picked.paths.push(...(r.files || []).map((f) => f.path));
-      const frame = document.querySelector(".canvas-frame");
-      if (frame && frame.contentWindow) frame.contentWindow.postMessage({ talarisPictures: true }, "*");
+      tellCanvas({ talaris: "pictures" });
       return;
     }
     if (r.asker && r.asker !== PAGE_ID && r.asker !== `picture:${PAGE_ID}`) return;

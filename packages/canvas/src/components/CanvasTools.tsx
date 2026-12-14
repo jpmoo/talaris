@@ -22,6 +22,7 @@ import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as Im
 import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, undo } from "../ink.ts";
 import { CustomColor } from "./CustomColor.tsx";
 import { ask, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
+import { hearDrawer, tellDrawer } from "../protocol.ts";
 import { exportCanvas } from "../export.ts";
 import { putDocument, type CanvasItem } from "../document.ts";
 import { newMap } from "../mindmap.ts";
@@ -308,7 +309,7 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
     });
   }
 
-  const say = (text: string) => window.parent.postMessage({ talaris: "status", text }, "*");
+  const say = (text: string) => tellDrawer({ talaris: "status", text });
   const isLocked = () => !!window.document.querySelector(".cv-wrap.locked");
   const [pictureOpen, setPictureOpen] = useState(false);
   const onWeb = !!(window.parent as unknown as { TALARIS_WEB?: unknown }).TALARIS_WEB;
@@ -348,10 +349,9 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
   }
   useEffect(() => {
     const take = async () => { for (const path of drawer.talarisTakePictures?.(where.canvas) ?? []) await add.current(path); };
-    const came = (e: MessageEvent) => { if ((e.data as { talarisPictures?: boolean } | null)?.talarisPictures) void take(); };
-    addEventListener("message", came);
+    const unhear = hearDrawer("pictures", () => void take());
     void take();
-    return () => removeEventListener("message", came);
+    return unhear;
   }, []);
 
   /** Pasted by a press, with no keyboard: the page asks for the clipboard itself (an iPad asks you first, with its own Paste). */
@@ -389,12 +389,12 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
   async function exportAs(kind: "png" | "pdf") {
     setFileOpen(false);
     setExporting(true);
-    window.parent.postMessage({ talaris: "status", text: `EXPORTING ${kind.toUpperCase()}…` }, "*");
+    tellDrawer({ talaris: "status", text: `EXPORTING ${kind.toUpperCase()}…` });
     try {
       const { path, folder } = await exportCanvas(kind);
-      window.parent.postMessage({ talaris: "exported", path, folder }, "*");
+      tellDrawer({ talaris: "exported", path, folder });
     } catch (err) {
-      window.parent.postMessage({ talaris: "status", text: String((err as Error).message || err) }, "*");
+      tellDrawer({ talaris: "status", text: String((err as Error).message || err) });
     } finally {
       setExporting(false);
     }

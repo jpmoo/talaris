@@ -10,6 +10,7 @@
  * because a note has no room for a fold margin or drag grips.
  */
 import { useEffect, useRef } from "react";
+import { tellDrawer } from "../protocol.ts";
 
 interface Field {
   text: string;
@@ -35,7 +36,7 @@ function canvasMentions() {
     TalarisMentions?: (api: unknown, open: (id: string) => void) => unknown;
   };
   if (!host.talarisCore || !host.TalarisMentions) return undefined;
-  return host.TalarisMentions(host.talarisCore, (id) => window.parent.postMessage({ talaris: "peek", id }, "*"));
+  return host.TalarisMentions(host.talarisCore, (id) => tellDrawer({ talaris: "peek", id }));
 }
 
 export function LongTextField({
@@ -72,7 +73,7 @@ export function LongTextField({
         live: true,
         compact: true,
         onChange: (text: string) => latest.current(text),
-        onOpenUrl: (url: string) => window.parent.postMessage({ talaris: "open-url", url }, "*"),
+        onOpenUrl: (url: string) => tellDrawer({ talaris: "open-url", url }),
         // @ names anything, asked of the core through the panel's door; a
         // mention clicked is peeked at by the panel, over the canvas.
         mentions: canvasMentions(),

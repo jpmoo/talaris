@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { readableOn } from "../lib/display.ts";
 import { canRedo, canUndo, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
+import { hearDrawer, tellDrawer } from "../protocol.ts";
 import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
 import { putDocument } from "../document.ts";
 import { fieldEditor } from "./LongTextField.tsx";
@@ -1721,10 +1722,9 @@ export function CanvasView({
       openFind();
     };
     // The drawer round the canvas asks when the focus is out there.
-    const onAsked = (e: MessageEvent) => { if (e.data && e.data.talarisFind === true) openFind(); };
+    const unhear = hearDrawer("find", () => openFind());
     window.addEventListener("keydown", onKey);
-    window.addEventListener("message", onAsked);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("message", onAsked); };
+    return () => { window.removeEventListener("keydown", onKey); unhear(); };
   }, []);
 
   const zoomTo = (nz: number, sx: number, sy: number) => {
@@ -2825,10 +2825,9 @@ export function CanvasView({
   // Zen, as the drawer has it (drawer.js, zen): told by it, so the button is lit while it is on.
   const [zenOn, setZenOn] = useState(false);
   useEffect(() => {
-    const heard = (e: MessageEvent) => { if (e.data && e.data.talaris === "zen-state") setZenOn(Boolean(e.data.on)); };
-    addEventListener("message", heard);
+    const unhear = hearDrawer("zen-state", (m) => setZenOn(Boolean(m.on)));
     try { setZenOn(window.parent.document.body.hasAttribute("data-zen")); } catch { /* another origin */ }
-    return () => removeEventListener("message", heard);
+    return unhear;
   }, []);
 
   // Undo and Redo on the toolbar: drawn again as there is more or less to take back.
@@ -3980,7 +3979,7 @@ export function CanvasView({
         <span className="cv-tb-sep" />
         {/* Zen: the canvas alone, full screen — the drawer's to do (drawer.js, zen), asked as F11 asks it. */}
         <button className={`icon-btn cv-zen${zenOn ? " on" : ""}`} title="Zen — just the canvas, full screen; again to leave (F11, Esc)"
-          onClick={() => window.parent.postMessage({ talaris: "zen" }, "*")}>
+          onClick={() => tellDrawer({ talaris: "zen" })}>
           {/* A yin-yang (icons.js, zen, the same): its light dot a hole, the background's color in either theme. */}
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.3">
             <circle cx="8" cy="8" r="6.5" />
@@ -4620,7 +4619,7 @@ export function CanvasView({
             {([["rename", "Rename…"], ["move", "Move…"], ["glance", "Glance"], ["delete", "Delete…"]] as const).map(([act, label]) => (
               <button key={act} className="menu-item" onClick={() => {
                 setPaneMenu(null);
-                window.parent.postMessage({ talaris: "this-canvas", act, x: paneMenu.x, y: paneMenu.y }, "*");
+                tellDrawer({ talaris: "this-canvas", act, x: paneMenu.x, y: paneMenu.y });
               }}>{label}</button>
             ))}
             <div className="cv-menu-hint">Background</div>

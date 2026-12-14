@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { CanvasView } from "./components/CanvasView.tsx";
 import { CanvasTools } from "./components/CanvasTools.tsx";
 import { api, document_, flush, hold, loadPictures, onRestored, where, type BlockType, type Collection, type Member } from "./api.ts";
+import { tellDrawer } from "./protocol.ts";
 import { getDocument, getLinked, toCollection, toMembers } from "./document.ts";
 import "./canvas-forked.css";
 import "./canvas.css";
@@ -176,12 +177,12 @@ if (forExport) {
 addEventListener("keydown", (e) => {
   if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
-    window.parent.postMessage({ talaris: "zen" }, "*");
+    tellDrawer({ talaris: "zen" });
   } else if (e.key === "Escape" && !e.defaultPrevented) {
     const t = e.target as HTMLElement;
     const wanted = t.closest?.("input, textarea, [contenteditable=true], .cm-editor")
       || document.querySelector(".tool.armed, .cv-region-add.on, .menu, .tool-menu, .modal-backdrop");
-    if (!wanted) window.parent.postMessage({ talaris: "zen", leave: true }, "*");
+    if (!wanted) tellDrawer({ talaris: "zen", leave: true });
   }
 }, true);
 
@@ -207,14 +208,14 @@ addEventListener("dblclick", (e) => {
   if (item?.kind === "card" && item.entity) {
     e.preventDefault();
     e.stopPropagation();
-    if (item.seen?.kind === "note") window.parent.postMessage({ talaris: "open-entity", id: item.entity }, "*");
-    window.parent.postMessage({ talaris: "peek", id: item.entity }, "*");
+    if (item.seen?.kind === "note") tellDrawer({ talaris: "open-entity", id: item.entity });
+    tellDrawer({ talaris: "peek", id: item.entity });
     return;
   }
   if (!item || !item.kind?.startsWith("canvas") || !item.canvas) return;
   e.preventDefault();
   e.stopPropagation();
-  window.parent.postMessage({ talaris: "open-canvas", canvas: item.canvas, project: item.project ?? where.project }, "*");
+  tellDrawer({ talaris: "open-canvas", canvas: item.canvas, project: item.project ?? where.project });
 }, true);
 // Which nodes are canvas cards and entity cards, for the stylesheet — re-marked
 // as the canvas redraws, and as a node's own classes are set again: selecting one
