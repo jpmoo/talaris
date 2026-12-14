@@ -13,19 +13,7 @@
 "use strict";
 
 (() => {
-  function el(tag, attrs = {}, ...kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
-      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-      else if (k === "class") e.className = v;
-      else if (k === "style") e.setAttribute("style", v);
-      else if (k === "value") e.value = v;
-      else e.setAttribute(k, v === true ? "" : v);
-    }
-    for (const k of kids.flat()) if (k != null && k !== "") e.append(k);
-    return e;
-  }
+  const el = Kit.el; // kit.js: one for every page
   const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const pretty = (k) => { const s = String(k).replace(/[_-]+/g, " ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); };

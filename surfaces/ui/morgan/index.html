@@ -924,6 +924,8 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
   TalkTo.init(bridge);
   // The on-screen keyboard's button on its fields, as every other page has it (surface.js).
   Surface.keyboard(bridge);
+  // "Open in…" on a link in what Morgan says, as every other page has it.
+  Surface.links(bridge);
   // `bridge.call(line, then)` as it always was, answered later off the process's own thread (morgan.py, callLater).
   const waiting = new Map();
   let calls = 0;

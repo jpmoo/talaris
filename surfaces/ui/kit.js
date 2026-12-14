@@ -19,15 +19,28 @@
 
 "use strict";
 const Kit = (() => {
+  /**
+   * An element: `attrs` (handlers by `on…`, `class`, the rest as attributes) and its children, flattened, with
+   * null, undefined and false left out. Every page's — 18 copies of it had drifted apart (spaghetti audit, 2026-12-14).
+   *
+   * Null and undefined are no attribute. A true/false attribute that is text — `aria-*`, `draggable`, `spellcheck`,
+   * `contenteditable` — is written "true" or "false"; a `data-*` one "true", or not at all (styles ask `[data-x]`);
+   * any other is there (true) or not (false), since `disabled="false"` disables. `value` and `checked` are set as what the element holds, which is the only way a
+   * textarea's or a select's value is set.
+   */
+  const SAID_AS_TEXT = /^aria-|^(draggable|spellcheck|contenteditable)$/;
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v === null || v === undefined || v === false) continue;
-      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined) continue;
+      if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
       else if (k === "class") e.className = v;
-      else e.setAttribute(k, v === true ? "" : v);
+      else if (k === "value") e.value = v;
+      else if (k === "checked") e.checked = !!v;
+      else if (typeof v === "boolean") { if (SAID_AS_TEXT.test(k)) e.setAttribute(k, String(v)); else if (v) e.setAttribute(k, k.startsWith("data-") ? "true" : ""); }
+      else e.setAttribute(k, v);
     }
-    e.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+    e.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
     return e;
   };
 

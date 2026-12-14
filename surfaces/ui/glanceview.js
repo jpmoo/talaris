@@ -34,19 +34,7 @@ window.GlanceView = (o) => {
   const enc = encodeURIComponent;
   const failed = (e) => say(e.message, true);
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || Boolean(o.still && o.still());
-  function el(tag, attrs = {}, ...kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
-      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-      else if (k === "class") e.className = v;
-      else if (k === "style") e.setAttribute("style", v);
-      else if (k === "value") e.value = v;
-      else e.setAttribute(k, v);
-    }
-    for (const k of kids.flat()) if (k != null && k !== "" && k !== false) e.append(k);
-    return e;
-  }
+  const el = Kit.el; // kit.js: one for every page
   // A small ×'s mark (icons.js).
   const xBtn = (b) => { b.innerHTML = Icons.close(); return b; };
   function seg(host, choices, current, pick) {

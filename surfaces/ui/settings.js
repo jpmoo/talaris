@@ -16,17 +16,7 @@ let fonts = [];
 const ACCENTS = Palette.ACCENTS;
 const EDGE_NAMES = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
 
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === undefined) continue; // not written as "null" (as Kit.el)
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k === "class") e.className = v;
-    else e.setAttribute(k, v);
-  }
-  e.append(...kids);
-  return e;
-}
+const el = Kit.el; // kit.js: one for every page
 
 // Said as every page says it (kit.js): one line, sentence case, an error in the danger color.
 

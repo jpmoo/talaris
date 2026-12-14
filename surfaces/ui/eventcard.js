@@ -21,18 +21,7 @@
 
 window.EventCard = (() => {
   const enc = encodeURIComponent;
-  function el(tag, attrs = {}, ...kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
-      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-      else if (k === "class") e.className = v;
-      else if (k === "value") e.value = v;
-      else e.setAttribute(k, v);
-    }
-    for (const k of kids.flat()) if (k != null && k !== "" && k !== false) e.append(k);
-    return e;
-  }
+  const el = Kit.el; // kit.js: one for every page
   const DAY_MS = 86400000, MIN = 60000;
   const pad = (n) => String(n).padStart(2, "0");
   // The day helpers are Kit's (kit.js): copies kept here had drifted.

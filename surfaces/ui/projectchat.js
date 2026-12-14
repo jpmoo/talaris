@@ -46,15 +46,7 @@
   let markdown = null;
   const rendering = () => (markdown ??= import("./markdown.js").then((m) => m.render).catch(() => null));
 
-  const el = (tag, attrs = {}, ...kids) => {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-      else if (v !== undefined && v !== null && v !== false) node.setAttribute(k, v === true ? "" : v);
-    }
-    for (const kid of kids.flat()) if (kid !== null && kid !== undefined) node.append(kid);
-    return node;
-  };
+  const el = Kit.el; // kit.js: one for every page
 
   const WHEN = { now: "Today", soon: "This week", later: "Can wait" };
 

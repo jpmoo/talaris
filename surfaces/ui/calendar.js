@@ -9,17 +9,9 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k === "class") e.className = v;
-    else if (k === "style") e.setAttribute("style", v);
-    else e.setAttribute(k, v);
-  }
-  for (const k of kids) if (k != null && k !== "") e.append(k);
-  return e;
-}
+const el = Kit.el; // kit.js: one for every page
+// The day helpers are Kit's (kit.js): copies kept here had drifted.
+const { startOfDay, addDays, sameDay, startOfWeek } = Kit;
 function seg(host, choices, current, pick) {
   $(host).replaceChildren(...choices.map(([value, label]) =>
     el("button", { class: value === current ? "on" : "", onclick: () => pick(value) }, label)));
@@ -84,8 +76,6 @@ function mute(id) {
 try { mode = localStorage.getItem("talaris.calendar.mode") || "month"; } catch { /* fine */ }
 
 const DAY_MS = 86400000;
-// The day helpers are Kit's (kit.js): copies kept here had drifted.
-const { startOfDay, addDays, sameDay, startOfWeek } = Kit;
 // Weeks start on Sunday, as the bar's clock reads in en-US.
 const clock = (ms) => Kit.clock(ms);
 const colorOf = (id) => (calendars.find((c) => c.id === id) || {}).color || "var(--accent)";

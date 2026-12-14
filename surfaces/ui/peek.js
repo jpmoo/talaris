@@ -27,17 +27,7 @@ window.Peek = (() => {
   const OUT = { organization: "at", parent: "part of", mentions: "mentioned", attendees: "invited", organizer: "organizer", invitees: "invited", project: "project" };
   let card = null;
 
-  function el(tag, attrs = {}, ...kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
-      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-      else if (k === "class") e.className = v;
-      else e.setAttribute(k, v);
-    }
-    for (const k of kids.flat()) if (k != null && k !== false) e.append(k);
-    return e;
-  }
+  const el = Kit.el; // kit.js: one for every page
   // An icon button's or a small ×'s mark: icons.js's, where the page has it.
   function marked(button, icon) {
     if (window.Icons) button.innerHTML = Icons[icon](); else button.textContent = "×";

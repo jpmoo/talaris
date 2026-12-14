@@ -17,18 +17,7 @@
 // and two top-level `const $` in one page is a syntax error, not a shadow.
 (() => {
   const $ = (id) => document.getElementById(id);
-  function el(tag, attrs = {}, ...kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
-      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-      else if (k === "class") e.className = v;
-      else if (k === "style") e.setAttribute("style", v);
-      else e.setAttribute(k, v);
-    }
-    for (const k of kids.flat()) if (k != null && k !== "" && k !== false) e.append(k);
-    return e;
-  }
+  const el = Kit.el; // kit.js: one for every page
   /** The small × that takes a thing off (controls.css .x-btn). */
   function xBtn(title, act) {
     const b = el("button", { type: "button", class: "x-btn", title, onclick: (e) => { e.stopPropagation(); act(); } });

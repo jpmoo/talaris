@@ -16,18 +16,7 @@
 "use strict";
 
 const TaskViews = (() => {
-  function el(tag, attrs = {}, ...kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
-      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-      else if (k === "class") e.className = v;
-      else if (k === "style") e.setAttribute("style", v);
-      else e.setAttribute(k, v === true ? "" : v);
-    }
-    for (const k of kids.flat()) if (k != null && k !== "" && k !== false) e.append(k);
-    return e;
-  }
+  const el = Kit.el; // kit.js: one for every page
   const svg = (body, size = 12) => {
     const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     s.setAttribute("viewBox", "0 0 14 14"); s.setAttribute("width", size); s.setAttribute("height", size);

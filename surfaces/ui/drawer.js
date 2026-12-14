@@ -23,19 +23,7 @@ function core(method, path, body) { return asked.call(method, path, body); }
 const onReply = (id, status, text) => asked.reply(id, status, text);
 
 const $ = (id) => document.getElementById(id);
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    // Null is no attribute at all: `disabled: null`, written as "null", was disabled all the same.
-    if (v == null) continue;
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k === "class") e.className = v;
-    else e.setAttribute(k, v);
-  }
-  // Nothing (a top canvas's star, say) is left out, not written as "null".
-  for (const k of kids) if (k != null && k !== false) e.append(k);
-  return e;
-}
+const el = Kit.el; // kit.js: one for every page
 // A button of a few: a text one (.t-btn, `cls` adding small, primary or danger), or an icon one with Icons' drawing and a tip.
 const btn = (label, onclick, cls = "") => el("button", { class: ("t-btn " + cls).trim(), onclick }, label);
 function iconBtn(icon, title, onclick) {
