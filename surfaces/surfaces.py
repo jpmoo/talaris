@@ -448,7 +448,7 @@ class Desktop(QObject):
             lambda on: self.power.keep_awake("Sharing the screen", key="sharing") if on else self.power.let_sleep("sharing"))
         # Where you are, and what is done with it — all off until Settings, Location says (location.py).
         self.location = Location(self)
-        self.location.changed.connect(lambda: self.bar.bridge.state.emit(json.dumps(self.bar.describe())))
+        self.location.changed.connect(lambda: self.bar.changed())
         self.location.forecast_ready.connect(self.bar.popup.bridge.panel.emit)
         self.location.calendar_weather.connect(lambda text: self.calendar.bridge.weather.emit(text) if getattr(self, "calendar", None) else None)
         # The desktop display: a clock over a picture, by hand or after a while idle (deskclock.py).
@@ -584,7 +584,7 @@ class Desktop(QObject):
         self._retile(was)
         for w in getattr(self, "workspaces", {}).values():
             w.bridge.state.emit(json.dumps(w.describe()))
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         self.dock.refresh()
         self.desk.changed()
         log(f"project: {home.get('name', 'Home')}, once the core could say")
@@ -1025,7 +1025,7 @@ class Desktop(QObject):
 
     def _displays_changed(self) -> None:
         """The bar's display button, and its popup if it is out, told what is plugged in now."""
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         if self.bar.popup.kind == "display":
             self.bar.popup.bridge.state.emit(json.dumps(self.bar.popup.describe()))
 
@@ -1057,7 +1057,7 @@ class Desktop(QObject):
         """The screen is another shape: the bar and the dock, which span it, placed again, and what was open over it put away."""
         self.bar.close_popup()
         self.bar.place()
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         self.dock.place()
         log("screen: placed again at its new size")
 
@@ -1202,7 +1202,7 @@ class Desktop(QObject):
         if not hasattr(self, "launcher"):
             return  # still starting: what is made after this reads it
         self._bind()
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         for panel in (self.launcher, self.settings, *self.overlays()):
             if getattr(panel, "up", False):
                 panel.bridge.state.emit(json.dumps(panel.describe()))
@@ -1237,7 +1237,7 @@ class Desktop(QObject):
         self.jump.went(found["id"])
         for w in self.workspaces.values():
             w.bridge.state.emit(json.dumps(w.describe()))
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         # The dock: what is pinned in this project; the wallpaper: its own, or the default.
         self.dock.refresh()
         wallpaper.show(self.config, found["id"])

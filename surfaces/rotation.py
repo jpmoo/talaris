@@ -314,7 +314,7 @@ class Rotation(QObject):
             screen.pop("heldFrom", None)
         save_config(self.desktop.config)
         self._set(transform)
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
 
     def _release(self) -> None:
         """The button's hold let go: following the device's own way up again."""
@@ -329,7 +329,7 @@ class Rotation(QObject):
         """Following the device's own way up again (the button's long press, while Turn with the device is on)."""
         self._release()
         self._turn()
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
 
     def describe(self) -> dict:
         """

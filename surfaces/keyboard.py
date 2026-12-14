@@ -233,7 +233,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
     def _tell_bar(self) -> None:
         bar = getattr(self.desktop, "bar", None)
         if bar is not None:
-            bar.bridge.state.emit(json.dumps(bar.describe()))
+            bar.changed()
 
     def _measure(self) -> None:
         try:

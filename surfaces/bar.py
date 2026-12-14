@@ -676,7 +676,7 @@ class Popup(QObject):
         self.view.hide()
         # Gone, so the next `apply` makes it anew rather than thinking it is up.
         self.surface.placement = None
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
 
     # What a page's bridge calls on its owner.
     def toggle(self) -> None:
@@ -859,8 +859,8 @@ class Bar(QObject):
             "health": self.health,
             # Displays plugged in, and how they are shown (displays.py): the display button, while there is one.
             "displays": self.desktop.displays.describe() if getattr(self.desktop, "displays", None) else {"external": []},
-            "morganOpen": bool(getattr(self.desktop, "morgan", None) and self.desktop.morgan.up),
-            "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.up),
+            "morganOpen": bool(getattr(self.desktop, "morgan", None) and self.desktop.morgan.is_open),
+            "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.is_open),
             # A weekly review open and not done: its button's dot (review_panel.py).
             "reviewWaiting": bool(getattr(getattr(self.desktop, "review", None), "waiting", False)),
             # Listening (listen.py): on, since when, being distilled; and drafts waiting for review.
@@ -871,13 +871,13 @@ class Bar(QObject):
                           "continues": str(getattr(getattr(self.desktop, "listener", None), "continues", "")),
                           "held": int(getattr(getattr(self.desktop, "listener", None), "held_s", 0)),
                           "waiting": int(getattr(getattr(self.desktop, "listen_panel", None), "waiting", 0))},
-            "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.up),
-            "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.up),
+            "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.is_open),
+            "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.is_open),
             # Every panel by its name (surfaces.py, PANELS): out as a panel, or open as a window.
-            "panelsOpen": {**{n: w.up for n, w in getattr(self.desktop, "workspaces", {}).items()},
-                           **{n: bool(p and (p.up or getattr(p, "windowed", False)))
+            "panelsOpen": {**{n: w.is_open for n, w in getattr(self.desktop, "workspaces", {}).items()},
+                           **{n: bool(p and p.is_open)
                               for n, p in ((n, self.desktop.panel(n)) for n in self._panel_names())},
-                           "shot": bool(getattr(self.desktop, "shot", None) and self.desktop.shot.up)},
+                           "shot": bool(getattr(self.desktop, "shot", None) and self.desktop.shot.is_open)},
             # Morgan's timers and reminders, soonest first: the bell counts the next one down within the hour.
             "timers": getattr(self, "timers", []),
             # The bell's dot: how many notifications have not been seen in its list.

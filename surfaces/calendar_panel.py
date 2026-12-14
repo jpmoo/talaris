@@ -730,7 +730,7 @@ class Calendar(Overlay):
         service.status.connect(self.bridge.status.emit)
 
     def opened(self) -> None:
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
 
     def closed(self) -> None:
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()

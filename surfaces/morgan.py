@@ -250,7 +250,7 @@ class Panel(Overlay):
         self._chooser: QProcess | None = None
 
     def opened(self) -> None:
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
         self.desktop.voice.file_away()
 
     def open(self) -> None:
@@ -258,7 +258,7 @@ class Panel(Overlay):
         self.view.page().runJavaScript("window.focusDraft && focusDraft()")
 
     def closed(self) -> None:
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
 
     def busy(self) -> bool:
         # Not in the middle of an answer: wait for Morgan to finish first.

@@ -153,6 +153,11 @@ class Overlay(QObject):
         else:
             hypr.refocus_pointer()
 
+    @property
+    def is_open(self) -> bool:
+        """Out as a panel or open as a window: one meaning of open, for the bar's lights and anything else asking."""
+        return self.up or self.windowed
+
     def describe(self) -> dict:
         # The clock as Settings has it (12 or 24 hours), so any time a page shows reads the same as the bar's.
         return {"up": self.up, "theme": self.desktop.config["theme"], "windowed": self.windowed,

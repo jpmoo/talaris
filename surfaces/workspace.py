@@ -131,16 +131,16 @@ class Workspace(Overlay):
         }
 
     def opened(self) -> None:
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
 
     def closed(self) -> None:
         self.zen = False
         self.zen_was = None
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
 
     def show_target(self, target: dict) -> None:
         """Open on one canvas or one page (the launcher asked)."""
-        if not self.up and not self.windowed:
+        if not self.is_open:
             self.open()
         elif self.windowed:
             self.focus_window()

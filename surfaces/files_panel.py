@@ -201,7 +201,7 @@ class FilesPanel(Overlay):
     def open_on(self, key: str) -> None:
         """Out, with this thing's card on show."""
         self.start = {"key": key, "n": int(self.start.get("n", 0)) + 1}
-        if self.up or self.windowed:
+        if self.is_open:
             self.bridge.state.emit(json.dumps(self.describe()))
         self.open()
 
