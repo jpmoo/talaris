@@ -46,6 +46,7 @@ const adapter = {
 };
 const MEASURED = new Set(["profilesOf", "read", "isComplete", "patch", "create", "follow", "file"]);
 
+// Where the format's checkout is: PKM_SPEC, else where it is on the machine Talaris was made on.
 const spec = process.env.PKM_SPEC ?? join(homedir(), "Documents/Scripts/hermesnotes/pkm-interchange");
 if (!existsSync(join(spec, "fixtures"))) {
   console.error(`no pkm-interchange at ${spec} (set PKM_SPEC)`);

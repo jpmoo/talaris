@@ -32,6 +32,8 @@ export interface DataSettings {
   backupFolder?: string;
   schedule?: "off" | "daily" | "weekly";
   keep?: number;
+  /** The pkm-interchange checker's `cli.js`, where this machine has it: each backup is checked with it. */
+  checker?: string;
 }
 
 export interface BackupRecord {
@@ -53,7 +55,11 @@ export interface BackupStatus {
 const STATUS = join(STATE_DIR, "backups.json");
 const SUFFIX = ".talaris-backup";
 const FALLBACK = join(DATA_DIR, "backups");
-const CHECKER = process.env.PKM_CHECK ?? join(homedir(), "Documents/Scripts/hermesnotes/pkm-interchange/check/src/cli.js");
+/**
+ * The checker: as config.json's `data.checker` or `PKM_CHECK` says; else where the format's own checkout puts it on the
+ * machine Talaris was made on — a guess, said to be one when it is not there.
+ */
+const checker = () => dataSettings().checker ?? process.env.PKM_CHECK ?? join(homedir(), "Documents/Scripts/hermesnotes/pkm-interchange/check/src/cli.js");
 const DAY = 24 * 60 * 60 * 1000;
 
 export function dataSettings(): DataSettings {
@@ -101,8 +107,8 @@ export function backupStatus(): BackupStatus {
  * Node gives a child), so nothing unsealed is written anywhere.
  */
 function check(env: Envelope): { check: BackupRecord["check"]; detail?: string } {
-  const assess = join(dirname(CHECKER), "assess.js");
-  if (!existsSync(assess)) return { check: "not checked", detail: "the pkm-interchange checker is not on this machine" };
+  const assess = join(dirname(checker()), "assess.js");
+  if (!existsSync(assess)) return { check: "not checked", detail: `the pkm-interchange checker is not at ${dirname(checker())}: set data.checker in config.json, or PKM_CHECK, to its check/src/cli.js` };
   const script = `import { assess } from ${JSON.stringify(assess)}; import { readFileSync } from "node:fs";
     process.stdout.write(JSON.stringify(assess(JSON.parse(readFileSync(0, "utf8")))));`;
   try {
