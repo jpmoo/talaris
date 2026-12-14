@@ -397,11 +397,11 @@ function starButton(starred, set) {
 }
 
 /*
- * A row dragged among its siblings: a line shows where it will land, and the
- * siblings' new order, as shown, is handed to `commit`. Only within the same
- * parent — moving a page or a canvas to another parent is its own act.
+ * A row dragged among its siblings, as every list's are (kit.js): by pointer, a
+ * copy following it, the one drop line; the siblings' new order, as shown, is
+ * handed to `commit`. Only within the same parent — moving a page or a canvas
+ * to another parent is its own act.
  */
-// Dragged as every list's are (kit.js): by pointer, a copy following it, the one drop line.
 function dragRow(row, list, parent, key, keys, commit) {
   Kit.draggable(row, { list, parent, key }, { ignore: "button, input, .tw" });
   Kit.dropZone(row, {
@@ -465,12 +465,12 @@ let canvasTreeCache = null;
 // What the canvas frame asks for, it asks through these: only this frame can
 // reach the process, so the canvas borrows its door.
 window.talarisCore = (method, path, body) => core(method, path, body);
-// What every @ in the drawer works from (mentions.js): this project's things
-// first, and a page or a canvas opened where it lives.
-// Files dropped into a page or a canvas note are this project's (files.js).
-// Files go with the page's project: Home's for a daily page, whatever project is being browsed.
+// Files dropped into a page or a canvas note go with its project (files.js): Home's for a daily page, whatever
+// project is being browsed.
 window.talarisFileDefaults = TalarisFiles(core, () => (state.drawer === "writing" ? wpid() : here().id), () => bridge);
 let lastOpened = { id: "", at: 0 };
+// What every @ in the drawer works from (mentions.js): this project's things
+// first, and a page or a canvas opened where it lives.
 window.talarisMentionDefaults = {
   project: () => here().id,
   openPlace: (p) => bridge && bridge.openPlace(p.kind, p.project, p.where),
@@ -1169,7 +1169,7 @@ async function loadWriting() {
       (() => { const b = el("button", { class: "icon-btn tw-btn" + (typewriterOn() ? " on" : ""), title: open ? "Typewriter: the line you are on kept in the middle, the rest dimmed" : "Open a page first", onclick: () => setTypewriter(!typewriterOn()) });
         b.innerHTML = Icons.typewriter();
         if (!open) b.disabled = true; return b; })(),
-      (() => { const b = el("button", { class: "icon-btn zen-btn", title: open ? "Zen — just the page, full screen (F11; Esc to leave)" : "Open a page first", onclick: () => zen(true) });
+      (() => { const b = el("button", { class: "icon-btn", title: open ? "Zen — just the page, full screen (F11; Esc to leave)" : "Open a page first", onclick: () => zen(true) });
         b.innerHTML = Icons.zen();
         if (!open) b.disabled = true; return b; })(), modes),
     el("div", { class: "editor", id: "editorHost" }),
@@ -1224,13 +1224,6 @@ async function loadWriting() {
   zenBar();
 }
 
-/*
- * A page or a canvas changed from outside — by Morgan, through Talaris's MCP
- * (desktop_api.py) — while this drawer shows it: read again. A page's words
- * typed in the last moment and not yet saved give way to the change; a
- * canvas's are refused by the core as stale (`rev`) and the canvas reads
- * itself back.
- */
 // Changes from another machine (surface.js): the canvas or page shown read again — unless you are in the middle of
 // writing it, which the next save would merge with what came (sync-apply.ts) rather than be thrown away.
 addEventListener("talaris:synced", (e) => {
@@ -1247,6 +1240,13 @@ addEventListener("talaris:synced", (e) => {
   }
 });
 
+/*
+ * A page or a canvas changed from outside — by Morgan, through Talaris's MCP
+ * (desktop_api.py) — while this drawer shows it: read again. A page's words
+ * typed in the last moment and not yet saved give way to the change; a
+ * canvas's are refused by the core as stale (`rev`) and the canvas reads
+ * itself back.
+ */
 window.talarisChanged = (c) => {
   if (!c) return;
   if (c.kind === "canvas" && c.project === here().id && state.drawer === "canvas" && c.where === viewing) loadCanvas();
@@ -1369,7 +1369,6 @@ function renamePage(n) {
   });
 }
 
-/** The open page, and all beneath it, moved or copied across: to Home, or into this project. */
 // ---------------------------------------------------------------- a page's projects
 
 /** The projects there are, but Home and the archived, with the entities standing for them (tasks.ts, taskProjects). */
@@ -1654,7 +1653,7 @@ async function recentPane() {
   let got = [];
   try { got = await core("GET", `/recent?kind=${recentKind()}&limit=40`); } catch { got = []; }
   const close = xBtn("Back to the list", () => { recentShown = false; load(); });
-  return el("div", { class: "tree recent-list" },
+  return el("div", { class: "tree" },
     el("div", { class: "recent-head" }, el("span", { class: "label" }, "RECENT"), close),
     ...(got.length ? got.map((r) => el("div", { class: "row" + (recentOn(r) ? " on" : ""), title: `${recentWhere(r)} / ${r.title}`, onclick: () => openRecent(r) },
       el("span", { class: "starred-t" }, r.title, el("span", { class: "where" }, recentWhere(r))))) : [Kit.empty("Nothing yet")]));
@@ -1940,16 +1939,16 @@ $("grow").addEventListener("click", () => { if (saveTimer) save(); if (bridge) (
 const offPanel = (target) => !WINDOW && state.mode === "expanded" && target && !target.closest("#panel, .kit-pop, .kit-scrim, .menu");
 document.addEventListener("pointerdown", (e) => { if (bridge && offPanel(e.target)) { if (saveTimer) save(); bridge.file(); } });
 window.pressedAt = (x, y) => { if (bridge && offPanel(document.elementFromPoint(x, y))) { if (saveTimer) save(); bridge.file(); } };
-/*
- * Right-click in the writing editor: the drawer's own small menu, never the
- * engine's. Everywhere else in the drawer a right-click does nothing; the
- * canvas, in its own frame, has its own menu.
- */
 // The colors words may take: Google's and Outlook's own, and the accents (as calendars).
 const TEXT_COLORS = Palette.COLORS;
 // One pop-up at a time, the kit's (kit.js): placed, kept on screen, put away by a press elsewhere, a scroll or Escape.
 const closeMenu = () => Kit.popAway();
 
+/*
+ * Right-click in the writing editor: the drawer's own small menu, never the
+ * engine's. Everywhere else in the drawer a right-click does nothing; the
+ * canvas, in its own frame, has its own menu.
+ */
 addEventListener("contextmenu", (e) => {
   e.preventDefault();
   closeMenu();

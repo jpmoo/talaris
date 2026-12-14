@@ -18,7 +18,6 @@ let fonts = [];
 
 // The accents of the approved theme (palette.js); any other by its hex.
 const ACCENTS = Palette.ACCENTS;
-const EDGE_NAMES = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
 
 const el = Kit.el; // kit.js: one for every page
 

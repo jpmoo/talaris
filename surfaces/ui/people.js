@@ -61,9 +61,8 @@
   const titleKey = () => (typeof contact().title === "string" ? contact().title : "title");
   const emailKey = () => (typeof contact().email === "string" ? contact().email : null);
   const phoneKey = () => (typeof contact().phone === "string" ? contact().phone : null);
-  // The picture is the one-file attachment; the files, the many.
+  // The picture is the one-file attachment.
   const imageField = () => (ptype ? ptype.fields.find((f) => f.kind === "attachment" && !f.many) : null) || null;
-  const filesField = () => (ptype ? ptype.fields.find((f) => f.kind === "attachment" && f.many) : null) || null;
   // A card's organization and role land in the type's fields of those names, if it has them — vCard's words.
   const cardKey = (k) => (field(k) ? k : null);
 
@@ -434,7 +433,7 @@
     }
     return el("div", { class: "card" },
       el("div", { class: "c-main" },
-        el("div", { class: "label c-book" }, c.bookName || c.book),
+        el("div", { class: "label" }, c.bookName || c.book),
         el("div", { class: "c-name" }, c.name || "No name"),
         cardLines(c), also),
       el("div", { class: "c-acts" },
@@ -749,7 +748,7 @@
         } catch (err) { failed(err); }
       };
       const other = it.kind === "pair" ? who(it.b) : el("div", { class: "c-main" },
-        el("div", { class: "label c-book" }, it.card.bookName || it.card.book),
+        el("div", { class: "label" }, it.card.bookName || it.card.book),
         el("div", { class: "c-name" }, it.card.name || "No name"), cardLines(it.card),
         it.others.length ? el("div", { class: "c-line c-also" }, `Also tied to ${it.others.map((o) => o.title).join(", ")}: made one too`) : null);
       const line = el("div", { class: "r-item" },

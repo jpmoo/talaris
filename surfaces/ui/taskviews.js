@@ -248,8 +248,8 @@ const TaskViews = (() => {
   function card(ctx, sh, row, opts = {}) {
     // Its title on one line (the whole of it on hover); under it, when it is available and when due.
     const meta = [];
-    if (row.start) meta.push(el("span", { class: "tv-avail" }, `From ${shortDate(row.start)}`));
-    if (row.due) meta.push(el("span", { class: "tv-due" + (row.overdue ? " late" : "") }, `Due ${shortDate(row.due)}`));
+    if (row.start) meta.push(el("span", {}, `From ${shortDate(row.start)}`));
+    if (row.due) meta.push(el("span", { class: row.overdue ? "late" : null }, `Due ${shortDate(row.due)}`));
     if (row.projects && row.projects.length) meta.push(el("span", { class: "tv-proj" }, row.projects.flatMap((p, i) => [i ? ", " : null,
       // A finger's tap on the project's name is a tap on the card: on a small card it is where most taps land.
       el("span", { class: "to-card", title: "Open its card", onclick: (e) => { if (e.pointerType === "touch") return; e.stopPropagation(); if (window.Peek) Peek.openCard(`e:${p.id}`); } }, p.title)]).filter(Boolean)));
@@ -663,7 +663,7 @@ const TaskViews = (() => {
     const side = ["left", "right", "top", "bottom"].includes((list["talaris:view"] || {}).drawer) ? list["talaris:view"].drawer : "right";
     const redraw = () => drawMatrix(root, shown, ctx, sh);
     const drawer = el("aside", { class: "tv-drawer" }, el("header", {}, el("span", { class: "tv-col-label" }, "Drawer"), count,
-      xBtn({ class: "x-btn tv-shut", title: "Put the drawer away", onclick: () => { setDrawer(list.id, true); redraw(); } })));
+      xBtn({ class: "x-btn", title: "Put the drawer away", onclick: () => { setDrawer(list.id, true); redraw(); } })));
     if (byHand) {
       const q = Kit.searchBox(el("input", { type: "search", placeholder: "Find tasks", spellcheck: "false" }));
       q.value = searches.get(list.id) || "";
@@ -692,7 +692,7 @@ const TaskViews = (() => {
       // Away: a tab at its edge to bring it out, with how many wait in it — and still a place to drop a card.
       const tab = el("button", { class: "tv-drawer-tab", title: "Bring out the drawer", onclick: () => { setDrawer(list.id, false); redraw(); } }, "Drawer ", el("span", { class: "tv-count" }, String(waiting.length)));
       zone(tab, (p) => { if (p.from === "region") toDrawer(p.id); });
-      root.replaceChildren(el("div", { class: `tv-matrix drawer-${side} drawer-away` }, grid, tab));
+      root.replaceChildren(el("div", { class: `tv-matrix drawer-${side}` }, grid, tab));
       return;
     }
     root.replaceChildren(el("div", { class: `tv-matrix drawer-${side}` }, grid, drawer));

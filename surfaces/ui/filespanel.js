@@ -228,7 +228,7 @@
         if (saidOff.size) saidOff.clear(); else for (const [k] of SAID_TYPES) saidOff.add(k);
         drawSaid();
       } }, saidOff.size ? "All" : "None"));
-    const pick = el("button", { class: "t-btn kpick" + (shown < total ? " on" : ""), "aria-haspopup": "true", title: "Which kinds of thing are shown" },
+    const pick = el("button", { class: "t-btn" + (shown < total ? " on" : ""), "aria-haspopup": "true", title: "Which kinds of thing are shown" },
       shown === total ? "Kinds ▾" : `${shown} of ${total} kinds ▾`);
     pick.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -656,7 +656,7 @@
     const key = `project:${id}`;
     const p = projects.find((x) => x.id === id) || {};
     const c = counts || { projects: {} };
-    const aboutHost = el("div", { class: "d-read" });
+    const aboutHost = el("div");
     api("GET", `/projects/${enc(id)}/about`).then((t) => {
       if (project !== id || chosen) return;
       if (!t.can) { aboutHost.replaceChildren(el("div", { class: "d-sub" }, p.home ? "Home: what is in no other project" : "")); return; }
@@ -668,7 +668,7 @@
     if (!p.home && id !== surface.project) acts.push(el("button", { class: "t-btn small", "data-verb": "goProject", onclick: () => bridge.goProject(id) }, "Go to this project"));
     // Shown as a whole, its glance is here already.
     if (window.Peek && bridge.glanceAt && !whole()) acts.push(Peek.glanceButton(key, glanceAt, "t-btn small"));
-    const linkedHost = el("div", { class: "d-linked" });
+    const linkedHost = el("div");
     drawLinked(id, linkedHost);
     // What Talaris has come to know of it: read from what is in it, as that changes (project-profile.ts).
     const knownHost = el("div", {});
@@ -688,7 +688,7 @@
     // Drawn again (the Library reloads): the same chat kept, with what is being typed and a reply on its way.
     if (libraryChat && libraryChat.id !== id) { libraryChat.chat.destroy(); libraryChat = null; }
     if (!libraryChat && window.ProjectChat && p.name) {
-      const host = el("div", { class: "d-chat" });
+      const host = el("div");
       libraryChat = { id, host, chat: ProjectChat.mount(host, { bridge, id, name: p.name }) };
     }
     const chatHost = libraryChat ? libraryChat.host : null;
@@ -1005,7 +1005,7 @@
     // document, the start of its words. The description is what it is found by first; saved, it is read again with it.
     // A shortcut is known to Glance by its entity; its file, by its row.
     const textKey = s.includes("shortcut") ? `att:${r.key}` : gkey;
-    const readHost = rs === "read" && gkey ? el("div", { class: "d-read" }) : null;
+    const readHost = rs === "read" && gkey ? el("div") : null;
     // A page: its description alone (its words are Writing's to show), as written by Morgan or by you.
     if (readHost && (s.includes("page") || r.thing)) {
       api("GET", `/files/page-about?key=${enc(gkey)}`).then((t) => {
@@ -1502,11 +1502,11 @@
     // As Find's and a glance's: a chip for each kind it has, pressed to leave that kind out; shown once there are two.
     const present = COLL_KINDS.filter(([k]) => kinds[k]);
     const chips = present.length > 1 ? el("div", { class: "gv-kinds" }, present.map(([k, name]) =>
-      el("button", { class: `chip kchip${collOff.has(k) ? "" : " on"}`, title: `${collOff.has(k) ? "Show" : "Hide"} ${name.toLowerCase()}`,
+      el("button", { class: `chip${collOff.has(k) ? "" : " on"}`, title: `${collOff.has(k) ? "Show" : "Hide"} ${name.toLowerCase()}`,
         onclick: () => { if (collOff.has(k)) collOff.delete(k); else collOff.add(k); draw(); } },
         el("span", { class: "dot", style: `background: var(--k-${k === "journal" ? "page" : k})` }), name, el("span", { class: "n" }, String(kinds[k]))))) : null;
     const shown = collRows();
-    const body = el("div", { class: "c-rows" });
+    const body = el("div");
     if (!all.length) body.append(Kit.empty(hand ? "Nothing in it yet. Add… finds something to put in, and any card's Add to a collection puts that thing in." : "Nothing matches its rule just now"));
     else if (!shown.length) body.append(Kit.empty("Every kind in it is hidden"));
     else if (collShown.groups && collShown.groups.length) {

@@ -618,7 +618,7 @@ async function mgMemory() {
   // As Library's Find: the topics in their colors, each with how many, pressed to leave it out.
   function drawPicker(counts) {
     picker.replaceChildren(el("div", { class: "gv-kinds" }, ...topics.map((t) =>
-      el("button", { class: `chip kchip${mgTopicsOff.has(t.name) ? "" : " on"}${counts.get(t.name) ? "" : " none"}`, title: `${mgTopicsOff.has(t.name) ? "Show" : "Hide"} ${t.name}`,
+      el("button", { class: `chip${mgTopicsOff.has(t.name) ? "" : " on"}${counts.get(t.name) ? "" : " none"}`, title: `${mgTopicsOff.has(t.name) ? "Show" : "Hide"} ${t.name}`,
         onclick: () => { if (mgTopicsOff.has(t.name)) mgTopicsOff.delete(t.name); else mgTopicsOff.add(t.name); drawNotes(); } },
         el("span", { class: "dot", style: `background: ${topicTint(t.name)}` }), t.name, el("span", { class: "n" }, String(counts.get(t.name) || 0)))),
       el("button", { class: "t-btn small kall", title: mgTopicsOff.size ? "Show every topic" : "Hide every topic", onclick: () => {

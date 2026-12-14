@@ -129,7 +129,7 @@ window.EventCard = (() => {
 
     // ---- what it holds: the calendar, the days, the minutes after midnight
 
-    const title = dis(el("input", { type: "text", class: "field ev-title", value: e.title || "", placeholder: "Title" }));
+    const title = dis(el("input", { type: "text", class: "field", value: e.title || "", placeholder: "Title" }));
     const where = dis(el("input", { type: "text", class: "field", value: e.location || "" }));
     // Its place with what can be opened in it — a meeting's link, a map — pressable (kit.js): read-only (a feed's, an
     // account's that cannot be written to), the words with their links; else the field, a button for each link under it.

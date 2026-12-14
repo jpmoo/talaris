@@ -212,7 +212,7 @@ window.GlanceView = (o) => {
   }
   function drawKinds() {
     const shown = GROUPS.length - GROUPS.filter(([k]) => off.has(k)).length;
-    const pick = el("button", { class: "t-btn kpick" + (shown < GROUPS.length ? " on" : ""), "aria-haspopup": "true",
+    const pick = el("button", { class: "t-btn" + (shown < GROUPS.length ? " on" : ""), "aria-haspopup": "true",
       title: "Which kinds of thing are shown" },
       shown === GROUPS.length ? "Kinds ▾" : `${shown} of ${GROUPS.length} kinds ▾`);
     pick.addEventListener("click", (e) => {
