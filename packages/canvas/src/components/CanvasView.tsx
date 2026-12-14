@@ -8,10 +8,9 @@ import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVe
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { readableOn } from "../lib/display.ts";
-import { canRedo, canUndo, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
+import { canRedo, canUndo, commit, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
 import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
-import { putDocument } from "../document.ts";
 import { fieldEditor } from "./LongTextField.tsx";
 import { CustomColor } from "./CustomColor.tsx";
 import {
@@ -702,32 +701,14 @@ export function CanvasView({
   const [linkPairs, setLinkPairs] = useState<{ from: string; to: string }[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
-  const persistTimer = useRef<ReturnType<typeof setTimeout>>();
-  const pendingPatch = useRef<Record<string, unknown>>({});
-  // Merge patches: notes/edges/regions often save back-to-back within one
-  // debounce window, and a replacing patch would drop the earlier one.
-  const persistProps = (patch: Record<string, unknown>) => {
-    Object.assign(pendingPatch.current, patch);
-    if (persistTimer.current) clearTimeout(persistTimer.current);
-    persistTimer.current = setTimeout(() => {
-      const p = pendingPatch.current;
-      pendingPatch.current = {};
-      void api.patch(`/collections/${cid}`, p);
-    }, 500);
-  };
-  /**
-   * What waits in the debounce, handed to the document now. Undo and redo go through this first: an edit from the last
-   * half-second, still waiting, was written after the undo and put back part of what it took away (2026-12-14).
+  /*
+   * An edit handed to the document at once (api.ts): its one debounce writes it, and makes a burst of edits one step
+   * to undo. This had a debounce of its own in front of that one — two holding the same edits, and undo knowing only
+   * the second, so an edit from the last half-second landed after the undo (spaghetti audit, 2026-12-14).
    */
-  const flushPersist = () => {
-    if (persistTimer.current) { clearTimeout(persistTimer.current); persistTimer.current = undefined; }
-    const p = pendingPatch.current;
-    if (Object.keys(p).length === 0) return;
-    pendingPatch.current = {};
-    void api.patch(`/collections/${cid}`, p);
-  };
-  const undoNow = () => { flushPersist(); undo(); };
-  const redoNow = () => { flushPersist(); redo(); };
+  const persistProps = (patch: Record<string, unknown>) => { void api.patch(`/collections/${cid}`, patch); };
+  const undoNow = undo;
+  const redoNow = redo;
   const saveNotes = (next: CanvasNote[]) => {
     setNotes(next);
     persistProps({ canvas_notes: next });
@@ -4136,7 +4117,7 @@ export function CanvasView({
                     const size = (step: number) => {
                       const next = TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, at + step))]!;
                       if (next === 1) delete item.textSize; else item.textSize = next;
-                      void putDocument(document_()).then(() => onChanged());
+                      void commit().then(() => onChanged());
                     };
                     return (
                       <div className="cv-menu-row">

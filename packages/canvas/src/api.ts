@@ -424,6 +424,19 @@ export function flush() {
   return writing;
 }
 
+/**
+ * A change made to the document (`document_()`, edited in place), or a whole new one (`next`: a canvas loaded from a
+ * file), written now — through the queue every save takes, so it is a step to undo, it waits for any write before
+ * it, and the count the core gives it is kept. Writing the document straight (`putDocument`) did none of the three:
+ * the change could not be undone, could race a save, and the next save, holding the old count, was refused as stale
+ * and the page reloaded (spaghetti audit, 2026-12-14).
+ */
+export function commit(next?: CanvasDocument): Promise<unknown> {
+  if (next) held = { ...next, "talaris:rev": (held as Record<string, unknown>)["talaris:rev"] } as CanvasDocument;
+  save();
+  return flush();
+}
+
 /** The count the core gave the save, kept for the next one. */
 function adoptRev(kept: CanvasDocument | undefined) {
   const rev = (kept as Record<string, unknown> | undefined)?.["talaris:rev"];

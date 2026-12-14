@@ -20,8 +20,8 @@
  * A node whose parent is gone (deleted) is the root of what hangs from it.
  */
 
-import { document_ } from "./api.ts";
-import { putDocument, type CanvasDocument, type CanvasItem } from "./document.ts";
+import { commit, document_ } from "./api.ts";
+import { type CanvasDocument, type CanvasItem } from "./document.ts";
 
 export type Flow = "right" | "left" | "down" | "up";
 export interface Mind { parent?: string; order?: number; flow?: Flow }
@@ -133,7 +133,7 @@ function renumber(doc: CanvasDocument, parent: string) {
 /** Written, and laid out first. Says the new node's id, for it to be written in. */
 async function done(doc: CanvasDocument, item: MindItem, made: string | null): Promise<string | null> {
   layout(doc, rootOf(doc, item));
-  await putDocument(doc);
+  await commit();
   return made;
 }
 
@@ -273,7 +273,7 @@ export async function colorDescendants(id: string): Promise<void> {
     if (it.fill === undefined) delete d.fill; else d.fill = it.fill;
     if (it.textColor === undefined) delete d.textColor; else d.textColor = it.textColor;
   }
-  await putDocument(doc);
+  await commit();
 }
 
 /** Whether it may have brothers and sisters: only under a parent. */

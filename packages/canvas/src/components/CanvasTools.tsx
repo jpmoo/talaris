@@ -21,10 +21,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
 import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, undo } from "../ink.ts";
 import { CustomColor } from "./CustomColor.tsx";
-import { ask, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
+import { ask, commit, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
 import { exportCanvas } from "../export.ts";
-import { putDocument, type CanvasItem } from "../document.ts";
+import { type CanvasItem } from "../document.ts";
 import { newMap } from "../mindmap.ts";
 import { createPortal } from "react-dom";
 import { BringIn, type BringKind } from "./BringIn.tsx";
@@ -161,7 +161,7 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
   async function place(item: CanvasItem) {
     const doc = document_();
     doc.items = [...doc.items, item];
-    await putDocument(doc);
+    await commit();
     // Awaited, so whoever placed it can act on the node once it is drawn.
     await onPlaced();
   }
@@ -515,7 +515,7 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
         }
       }
     }
-    await putDocument(doc as never);
+    await commit(doc as never);
     onPlaced();
   }
 
@@ -555,7 +555,7 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
       const h = kind === "task" ? 72 : kind === "event" ? 96 : kind === "contact" ? 76 : H;
       return { id: id(), kind: "card", entity: t.id, x: left + (i % cols) * (W + GAP), y: top + Math.floor(i / cols) * (H + GAP), w: W, h, seen: { title: t.title, kind } } as CanvasItem;
     })];
-    await putDocument(doc);
+    await commit();
     await onPlaced();
   }
 
