@@ -9,8 +9,7 @@ import * as review from "./review.js";
 import { publish as publishView, viewRange } from "./calendar-view.js";
 import * as calendarFeeds from "./calendar-feeds.js";
 import * as notesM from "./notes.js";
-import { describeProjects, projectAbout, projectProfile, setProjectAbout, summarizeProjects } from "./project-describe.js";
-import { DEMO_ROOT, inDemo } from "./demo.js";
+import { projectAbout, projectProfile, setProjectAbout } from "./project-describe.js";
 import { nameByWords } from "./titles.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect } from "node:net";
@@ -51,7 +50,6 @@ import {
   dailyMonth,
   deletePage,
   pagesBelow,
-  transferPage,
   movePage,
   setPageNaming,
   pageTree,
@@ -226,12 +224,13 @@ route("POST", "/sync/prefs", async (req) => {
   setPrefs(set, unset);
   return { ok: true };
 });
+// The machine others join, made so by hand (docs/SYNC.md, *Joining*): its whole Talaris seeded as records, and the mark
+// that only it may give its settings as where the others start (surfaces/prefsync.py). No page calls it.
 route("POST", "/sync/first", async (req) => {
   const { folder } = await json<{ folder?: string }>(req);
-  if (!folder) throw new Conflict("a sync folder is needed");
+  if (!folder) throw new BadRequest("a sync folder is needed");
   setSyncing(true);
   setSyncFolder(folder);
-  // The machine others join: only it may give its settings as where they start (surfaces/prefsync.py).
   writeFileSync(join(DATA_DIR, "sync", "first"), new Date().toISOString());
   const seeded = seed();
   syncTick();
@@ -358,11 +357,6 @@ route("POST", "/files/thing-shortcut", async (req) => {
   if (!b.project || !b.key) throw new BadRequest("a project, and the canvas or thread to bring into it");
   return files.makeThingShortcut(b.project, b.key);
 });
-// Morgan's threads (threads.ts): asked for again now, and how the copy stands.
-route("POST", "/threads/sync", () => threads.syncThreads());
-// Projects with no description given one by Morgan from their tasks, now (project-describe.ts).
-route("POST", "/projects/describe", () => describeProjects());
-route("POST", "/projects/summarize", () => summarizeProjects());
 route("GET", "/projects/:id/profile", (_r, [id]) => projectProfile(id!));
 // A project's description, as the Library shows and edits it (project-describe.ts).
 route("GET", "/projects/:id/about", (_r, [id]) => projectAbout(id!));
@@ -431,10 +425,8 @@ route("POST", "/files/folder/refresh", async (req) => {
   if (!files.foldersLinked(b.project).some((f) => f.folder === b.path)) throw new NotFound("not a folder linked into that project");
   return { changed: await files.syncFolder(b.project, b.path) };
 });
-route("GET", "/files/folders", (_r, _p, q) => files.foldersLinked(q.get("project") || undefined));
 // What a project has linked from elsewhere: its folders and its files linked on their own (the Library's project pane).
 route("GET", "/files/linked", (_r, _p, q) => files.linkedInto(need(q, "project")));
-route("GET", "/files/ignored", (_r, _p, q) => files.ignoredIn(need(q, "project")));
 route("POST", "/files/rename", async (req) => {
   const b = await json<{ project?: string; path?: string; name?: string }>(req);
   if (!b.project || !b.path || !b.name) throw new BadRequest("the project, the file's path, and its new name");
@@ -549,12 +541,6 @@ route("DELETE", "/projects/:id/page", (_r, [id], q) => {
   return { ok: true };
 });
 route("GET", "/projects/:id/page/below", (_r, [id], q) => ({ pages: pagesBelow(id!, need(q, "path")) }));
-// Moved or copied between a project and the undated notes (`notes`), either way.
-route("POST", "/projects/:id/page/transfer", async (req, [id]) => {
-  const b = await json<{ path?: string; to?: string; parent?: string | null; copy?: boolean }>(req);
-  if (!b.path || !b.to) throw new BadRequest("which page, and to where?");
-  return transferPage(id!, b.path, b.to, b.parent ?? null, b.copy === true);
-});
 route("POST", "/projects/:id/page/move", async (req, [id]) => {
   const b = await json<{ path?: string; parent?: string | null; title?: string; index?: number }>(req);
   if (!b.path) throw new BadRequest("path is required");
@@ -771,8 +757,6 @@ route("POST", "/entities/:id/files", async (req, [id]) => {
 route("GET", "/entity-types", () => entities.types());
 route("GET", "/interchange/export", () => exportEnvelope());
 // Plugins (plugins.ts): installed, enabled, set, supervised; their tools, for Talaris's MCP.
-// Whether this is the demo world (demo.ts): the surfaces say so, and Settings offers the way back.
-route("GET", "/demo", () => ({ on: inDemo, root: inDemo ? DEMO_ROOT : null }));
 route("GET", "/plugins", () => plugins.listPlugins());
 route("GET", "/plugins/tools", () => plugins.pluginTools());
 route("GET", "/plugins/apps", () => plugins.pluginApps());
@@ -822,11 +806,6 @@ route("GET", "/calendar/view", (_r, _p, q) => viewRange(Number(q.get("from") ?? 
 // The weekly review (review.ts): its state, its schedule, its steps; adopting a task already there as its task.
 route("GET", "/review", () => review.state());
 route("PUT", "/review/config", async (req) => review.configure(await json<Parameters<typeof review.configure>[0]>(req)));
-route("POST", "/review/adopt", async (req) => {
-  const b = await json<{ task?: string; dueWeekday?: number; availableDaysPrior?: number; project?: string[] }>(req);
-  review.adopt(String(b.task ?? ""), b);
-  return review.state();
-});
 route("POST", "/review/steps", async (req) => review.addStep(await json<Parameters<typeof review.addStep>[0]>(req)));
 route("PUT", "/review/steps/order", async (req) => review.order((await json<{ ids?: string[] }>(req)).ids ?? []));
 route("PATCH", "/review/steps/:id", async (req, [id]) => review.changeStep(id!, await json<Parameters<typeof review.changeStep>[1]>(req)));
