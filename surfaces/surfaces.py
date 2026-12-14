@@ -53,7 +53,7 @@ import hypr
 from apps import Apps
 from bar import Bar
 from bar import margins as bar_margins
-from config import load_config, pace, save_config
+from config import CONFIG, load_config, pace, save_config
 from dock import Dock
 from launcher import Launcher
 from morgan import Link, Panel, Voice
@@ -104,6 +104,7 @@ import sensor as sensor_module
 import settings as settings_module
 from settings import Settings
 from machine import Machine
+import spawn
 from views import AREAS, log, set_zoom, zoom
 import core
 from core import call
@@ -1611,7 +1612,7 @@ class Desktop(QObject):
             "osd": lambda a: self.osd.show(a),
             "app": lambda a: self.webapps.open(a),
             # By hand (a key, the power menu): up or away. From hypridle (power.py): "idle", and "back" on waking.
-            "display": lambda a: {"idle": self.deskclock.idle, "back": self.deskclock.back}.get(a, self.deskclock.toggle)(),
+            "display": lambda a: {"idle": self.deskclock.idle, "back": self.screen_back}.get(a, self.deskclock.toggle)(),
             "review-remind": lambda _a: self.review.look(now=True),
             # On or off; "review": the drafts waiting (the daily note's badge, the bar's dot).
             "listen": lambda a: {"review": lambda: self.listen_panel.open_on(""), "page": self.meeting.open}.get(a, self.listener.toggle)(),
@@ -1620,6 +1621,18 @@ class Desktop(QObject):
             "popup": lambda a: self.bar.toggle_popup(a),
             "quit": lambda _a: self.leave(),
         }
+
+    def screen_back(self) -> None:
+        """
+        The screen given back after idling: the desk clock goes, and this machine's own `on-screen-back`, if it has one
+        (beside config.json, executable), runs — for what its hardware needs then, which Talaris does not know: a
+        touchpad that comes back from the screen going dark unable to scroll, say.
+        """
+        self.deskclock.back()
+        script = os.path.join(os.path.dirname(CONFIG), "on-screen-back")
+        if os.access(script, os.X_OK):
+            spawn.start(script)
+            log("display: on-screen-back run")
 
     def _command(self) -> None:
         conn = self.control.nextPendingConnection()
