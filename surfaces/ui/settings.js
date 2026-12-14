@@ -5,7 +5,7 @@
 // process checks them and moves whatever they move. Morgan's go to Morgan
 // together, on Save, because saving some of them restarts it.
 //
-// This file: what every section shares, and the Look, Desktop and Power pages. The rest are a file each
+// This file: what every section shares, and the Look and Desktop pages. The rest are a file each
 // (settings-*.js, in settings.html's order), and settings-main.js — moving between pages and the connection —
 // comes last.
 
@@ -59,7 +59,7 @@ function draw() {
   if (!cfg) return;
   const t = cfg.theme;
   // Appearance.
-  seg("mode", [["dark", "Dark"], ["light", "Light"]], t.mode, (mode) => { accentFor = mode; save({ theme: { mode } }); });
+  seg("mode", [["dark", "Dark"], ["light", "Light"]], t.mode, (mode) => { accentMode(mode); save({ theme: { mode } }); });
   // A text size for each area; one never set follows the single size there was before.
   const sizes = [["small", "Small"], ["medium", "Medium"], ["large", "Large"], ["xlarge", "Extra large"]];
   for (const area of ["interface", "bar", "launcher", "morgan", "writing", "canvas"]) {
@@ -68,29 +68,7 @@ function draw() {
     const choices = typeof now === "number" ? [...sizes, [now, `${Math.round(now * 100)}%`]] : sizes;
     seg(`text-${area}`, choices, now, (size) => save({ text: { ...(cfg.text || {}), [area]: size } }));
   }
-  // Which mode's accent is being set: the one in use, unless the other is asked for.
-  if (!accentFor) accentFor = t.mode === "light" ? "light" : "dark";
-  // Each mode's accent on a row of its own, "Accent in dark" and "Accent in light" (UX-AUDIT 6): two rows of
-  // swatches, where a Dark · Light pick one row under Mode's own Dark · Light chose which was being set. The tuner's
-  // five, then the picker for any other — wearing the custom accent once one is chosen. The hex field and the picker
-  // go with the row last pressed.
-  for (const m of ["dark", "light"]) {
-    const now = editedAccent(m);
-    const custom = !ACCENTS.includes(now);
-    const pick = el("button", { class: "cv-swatch any" + (custom ? " custom is-on" : ""), title: "Any color", style: custom ? `--custom:${now}` : "",
-      onclick: () => {
-        const again = accentFor === m && $("picker").classList.contains("open");
-        accentFor = m;
-        draw();
-        $("picker").classList.toggle("open", !again);
-        if (!again) picker.set(editedAccent());
-      } });
-    $(`swatches-${m}`).replaceChildren(...ACCENTS.map((c) => el("button", { class: "cv-swatch" + (c === now ? " is-on" : ""), style: `background:${c}`, title: c,
-      onclick: () => { accentFor = m; $("picker").classList.remove("open"); saveAccent(c); } })), pick);
-  }
-  $(`accent-${accentFor}`).querySelector(".what").append($("hex"));
-  $(`accent-${accentFor}`).after($("picker"));
-  if (document.activeElement !== $("hex")) $("hex").value = editedAccent();
+  drawAccents();
   seg("motion", [["slide", "Slide"], ["chaos", "Draw"], ["none", "None"]], t.motion === "draw" ? "chaos" : t.motion || "slide", (motion) => save({ theme: { motion } }));
   const SPEEDS = [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"], ["fastest", "Very fast"]];
   seg("speed", SPEEDS, t.motionSpeed || "normal", (motionSpeed) => save({ theme: { motionSpeed } }));
@@ -168,33 +146,7 @@ function draw() {
   $("bar-hide").classList.toggle("on", !!cfg.bar.autohide);
   $("dock-hide").classList.toggle("on", !!cfg.dock.autohide);
   $("dock-on").classList.toggle("on", cfg.dock.enabled !== false);
-  // Power: minutes on the page, seconds in the settings; 0 is never.
-  const pw = cfg.power;
-  const mins = (v) => (Number(v) === 0 ? "Never" : `${v} min`);
-  $("power-on").classList.toggle("on", !!pw.managed);
-  $("auto-bright").classList.toggle("on", pw.autoBright !== false);
-  $("auto-content").classList.toggle("on", !!pw.autoBrightContent);
-  slider("auto-dim", pw.autoBrightDim ?? 35, (v) => `${v}% dimmer`, (v) => save({ power: { autoBrightDim: v } }));
-  // What counts as in use (power.py, ACTIVE): each switch its own, the rest kept as they are.
-  const active = { listening: false, meeting: true, sharing: true, ...(pw.active || {}) };
-  for (const k of ["listening", "meeting", "sharing"]) $(`active-${k}`).classList.toggle("on", !!active[k]);
-  // One set of times on show at a time — plugged in or on battery — each saved whole.
-  seg("power-profile", [["ac", "Plugged in"], ["battery", "On battery"]], powerProfile, (which) => { powerProfile = which; draw(); });
-  const tm = pw[powerProfile] || {};
-  const setTime = (key) => (v) => save({ power: { [powerProfile]: { ...tm, [key]: v * 60 } } });
-  slider("power-display", Math.round((tm.display || 0) / 60), mins, setTime("display"));
-  slider("power-dim", Math.round((tm.dim || 0) / 60), mins, setTime("dim"));
-  slider("power-dimto", pw.dimTo, (v) => `${v}%`, (v) => save({ power: { dimTo: v } }));
-  slider("power-lock", Math.round((tm.lock || 0) / 60), mins, setTime("lock"));
-  slider("power-off", Math.round((tm.screenOff || 0) / 60), mins, setTime("screenOff"));
-  slider("power-suspend", Math.round((tm.suspend || 0) / 60), mins, setTime("suspend"));
-  const LID = [["suspend", "Suspend"], ["lock", "Lock"], ["screen-off", "Screen off"], ["nothing", "Nothing"]];
-  const lid = pw.lid || {};
-  for (const which of ["ac", "battery", "docked"]) {
-    seg(`lid-${which}`, LID, lid[which] || (which === "docked" ? "nothing" : "suspend"), (v) => save({ power: { lid: { ...lid, [which]: v } } }));
-  }
-  for (const id of ["power-display", "power-dim", "power-dimto", "power-lock", "power-off", "power-suspend"]) $(id).disabled = !pw.managed;
-  if (bridge && $("power").classList.contains("on")) powerNote();
+  drawPower();
   drawNotifications();
   drawClipboard();
   drawDisplay();
@@ -206,8 +158,6 @@ function draw() {
   needs(["bar-m-top"], cfg.bar.shape === "floating");
   needs(["dock-hide", "dock-icon", "dock-mag", "dock-scope", "dock-groups", "dock-outline", "dock-shadow", "dock-op"], cfg.dock.enabled !== false);
   needs(["dock-motion", "dock-speed"], cfg.dock.enabled !== false && !!cfg.dock.autohide);
-  needs(["power-profile", "power-dim", "power-lock", "power-off", "power-suspend", "lid-ac", "lid-battery", "lid-docked"], !!pw.managed);
-  needs(["power-dimto"], !!pw.managed && (pw.ac?.dim > 0 || pw.battery?.dim > 0));
   // Projects on their own desktops, or all on one (DESIGN, One desktop): there, chosen rather than gone to, and always the carousel.
   const one = (cfg.projects || {}).desktops === "one";
   seg("win-desktops", [["own", "Own desktops"], ["one", "One desktop"]], one ? "one" : "own", (desktops) => save({ projects: { desktops } }),
@@ -275,13 +225,4 @@ function trayRows() {
   });
 }
 
-$("power-on").addEventListener("click", () => save({ power: { managed: !cfg.power.managed } }));
-$("auto-bright").addEventListener("click", () => save({ power: { autoBright: cfg.power.autoBright === false } }));
-$("auto-content").addEventListener("click", () => save({ power: { autoBrightContent: !cfg.power.autoBrightContent } }));
-for (const k of ["listening", "meeting", "sharing"]) {
-  $(`active-${k}`).addEventListener("click", () => {
-    const active = { listening: false, meeting: true, sharing: true, ...(cfg.power.active || {}) };
-    save({ power: { active: { ...active, [k]: !active[k] } } });
-  });
-}
 $("rotate-on").addEventListener("click", () => save({ screen: { ...(cfg.screen || {}), rotate: !(cfg.screen || {}).rotate } }));

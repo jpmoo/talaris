@@ -116,25 +116,3 @@ function drawReplaced(gone) {
         : [el("span", {}, "What it was"), el("b", {}, "kept, but not something to show as words")])));
   }) : [el("p", { class: "note" }, "Nothing has been replaced.")]));
 }
-
-function show(page) {
-  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.page === page);
-  for (const s of document.querySelectorAll("section")) s.classList.toggle("on", s.id === page);
-  say("");
-  if (page === "morgan") loadMorgan();
-  if (page === "accounts") { drawAccounts(); drawCalendars(); }
-  if (page === "wifi") { working("wifi-msg", "Reading…"); bridge.panelRead("network", false); }
-  if (page === "bluetooth") { working("bt-msg", "Reading…"); bridge.panelRead("bluetooth", false); }
-  if (page === "power") {
-    bridge.power((text) => { powerProfile = JSON.parse(text).plugged ? "ac" : "battery"; draw(); });
-    powerNote();
-  }
-  if (page === "data") loadData();
-  if (page === "sync-page") loadSync();
-  if (page === "plugins") loadPlugins();
-  if (page === "types") loadTypes();
-  if (page === "look") bridge.wallpaper(wallScope || "", (text) => drawWallpaper(JSON.parse(text)));
-  if (page === "updates-page") loadUpdates();
-  if (page === "apps-page") loadSoftware();
-  if (page === "keys") bridge.keys((text) => $("keylist").replaceChildren(...JSON.parse(text).map((k) => el("tr", {}, el("td", {}, k.keys), el("td", {}, k.does)))));
-}

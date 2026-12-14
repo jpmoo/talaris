@@ -17,8 +17,28 @@ addEventListener("pointerdown", (e) => {
 });
 for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, () => bridge && bridge.activity(), { capture: true, passive: true });
 
+// A page of Settings shown, and what it shows asked for.
+function show(page) {
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.page === page);
+  for (const s of document.querySelectorAll("section")) s.classList.toggle("on", s.id === page);
+  say("");
+  if (page === "morgan") loadMorgan();
+  if (page === "accounts") { drawAccounts(); drawCalendars(); }
+  if (page === "wifi") { working("wifi-msg", "Reading…"); bridge.panelRead("network", false); }
+  if (page === "bluetooth") { working("bt-msg", "Reading…"); bridge.panelRead("bluetooth", false); }
+  if (page === "power") showPower();
+  if (page === "data") loadData();
+  if (page === "sync-page") loadSync();
+  if (page === "plugins") loadPlugins();
+  if (page === "types") loadTypes();
+  if (page === "look") showWallpaper();
+  if (page === "updates-page") loadUpdates();
+  if (page === "apps-page") loadSoftware();
+  if (page === "keys") bridge.keys((text) => $("keylist").replaceChildren(...JSON.parse(text).map((k) => el("tr", {}, el("td", {}, k.keys), el("td", {}, k.does)))));
+}
+
 function reload(page) {
-  accentFor = "";
+  forgetAccent();
   bridge.config((text) => { const c = JSON.parse(text); cfg = c.config; fonts = c.fonts; draw(); show(page); });
 }
 
@@ -73,29 +93,24 @@ Surface.connect({
     const going = Motion.leave($("win"), how());
     if (going) going.onfinish = () => bridge.left(); else bridge.left();
   });
-  // Only the wallpaper on show is redrawn by a change to it; another scope's answer is for its own showing.
   b.displayPicked.connect((text) => {
     const r = JSON.parse(text);
     if (r.error) { say(r.error, true); return; }
     if (!r.changed) return;
-    displayStamp = Date.now();
+    displayPictured();
     bridge.config((t) => { cfg = JSON.parse(t).config; draw(); });
     say("Saved");
   });
-  b.wallpaperChanged.connect((text) => { const w = JSON.parse(text); if ((w.scope || "") === (wallScope || "")) drawWallpaper({ ...w, changed: !w.error }); });
+  b.wallpaperChanged.connect(wallpaperChanged);
   b.panel.connect((text) => onRadio(JSON.parse(text)));
   b.accountsChanged.connect(() => { if ($("accounts").classList.contains("on")) drawAccounts(); });
   b.morganReply.connect(onMorganReply);
   b.coreReply.connect((text) => asked.reply(JSON.parse(text)));
   if (b.activityState) b.activityState.connect(showActivity);
   if (b.locationFound) b.locationFound.connect(showFound);
-  if (b.softwareListed) b.softwareListed.connect((text) => { swList = JSON.parse(text); drawSoftware(); });
-  if (b.softwarePlanned) b.softwarePlanned.connect((text) => { const p = JSON.parse(text); if (swAsk && swAsk.id === p.id) { swAsk.plan = p; drawSoftware(); } });
-  if (b.softwareRemoved) b.softwareRemoved.connect((text) => {
-    const r = JSON.parse(text);
-    say(r.ok ? `${r.title} removed` : `${r.title} not removed: ${r.error}`, !r.ok);
-    if (r.ok) loadSoftware(); else { swAsk = null; drawSoftware(); }
-  });
+  if (b.softwareListed) b.softwareListed.connect(softwareListed);
+  if (b.softwarePlanned) b.softwarePlanned.connect(softwarePlanned);
+  if (b.softwareRemoved) b.softwareRemoved.connect(softwareRemoved);
   b.picked.connect((text) => onPicked(JSON.parse(text)));
   reload("look");
 });

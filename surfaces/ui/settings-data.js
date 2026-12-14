@@ -18,7 +18,6 @@ const asked = Kit.core((id, method, path, body) => !!bridge && (bridge.core(id, 
 function core(method, path, body) { return asked.call(method, path, body); }
 
 let vaultNow = null;
-let reviving = null; // the backup chosen to revive
 
 const when = (iso) => {
   const d = new Date(iso);

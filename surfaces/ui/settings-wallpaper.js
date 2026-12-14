@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 //
-// Settings: The wallpaper, and the pages and ways back. Loaded after settings.js, as one of its sections (settings.html); they share the page's names
+// Settings: The wallpaper. Loaded after settings.js, as one of its sections (settings.html); they share the page's names
 // — `$`, `bridge`, `cfg`, `save`, `say`, `seg` — as one file did before (spaghetti audit, 2026-12-14).
 
 "use strict";
-
-// ---------------------------------------------------------------- pages and ways back
 
 // ---------------------------------------------------------------- wallpaper
 //
@@ -49,6 +47,10 @@ function drawWallpaper(w) {
   if (w.error) say(w.error, true);
   else if (w.changed) say("Wallpaper set");
 }
+/** Look shown: the wallpaper of the scope on show, asked for. */
+function showWallpaper() { bridge.wallpaper(wallScope || "", (text) => drawWallpaper(JSON.parse(text))); }
+/** A wallpaper changed (settings-main.js): drawn again only when it is the scope on show; another's is for its showing. */
+function wallpaperChanged(text) { const w = JSON.parse(text); if ((w.scope || "") === (wallScope || "")) drawWallpaper({ ...w, changed: !w.error }); }
 const wallPicker = makePicker($("wall-picker"), {
   live: (c) => { $("wall-hex").value = c; },
   done: (c) => bridge && bridge.colorWallpaper(wallScope || "", c),
@@ -62,57 +64,3 @@ $("wall-hex").addEventListener("keydown", (e) => {
 });
 $("wall-choose").addEventListener("click", () => bridge && bridge.chooseWallpaper(wallScope || ""));
 $("wall-default").addEventListener("click", () => bridge && bridge.defaultWallpaper(wallScope || ""));
-
-// Which set of idle times is on show; the page opens on the one in use.
-let powerProfile = "ac";
-
-// Charging is the battery's own, not hypridle's: it works whether or not
-// Talaris manages power, once the udev rule lets it write.
-function chargingRows() {
-  bridge.charging((text) => {
-    const ch = JSON.parse(text);
-    const rows = ["charge-mode", "charge-start", "charge-stop"];
-    if (!ch.present) { $("charge-note").textContent = "No battery."; needs(rows, false); return; }
-    $("charge-level").textContent = `Now ${ch.level}%`;
-    $("charge-note").textContent = ch.writable ? "" :
-      "To change these, install the rule once: sudo cp systemd/90-talaris-battery.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=power_supply";
-    const setCh = (change) => bridge.setCharging(JSON.stringify({ mode: ch.mode, start: ch.start, stop: ch.stop, ...change }), (error) => {
-      if (error) say(error, true); else say("Saved");
-      chargingRows();
-    });
-    seg("charge-mode", ch.modes.map((m) => [m, m]), ch.mode, (mode) => setCh({ mode }));
-    slider("charge-start", ch.start ?? 75, (v) => `${v}%`, (start) => setCh({ start }));
-    slider("charge-stop", ch.stop ?? 90, (v) => `${v}%`, (stop) => setCh({ stop }));
-    needs(["charge-mode"], ch.writable);
-    needs(["charge-start", "charge-stop"], ch.writable && ch.mode === "Custom");
-    for (const id of ["charge-start", "charge-stop"]) $(id).disabled = !(ch.writable && ch.mode === "Custom");
-  });
-}
-
-// Two idle managers fight; say so, and what to take out.
-function powerNote() {
-  chargingRows();
-  bridge.power((text) => {
-    const st = JSON.parse(text);
-    $("power-now").textContent = st.plugged ? "Plugged in now" : "On battery now";
-    // Following the light: only where there is a light sensor and a backlight (autobright.py).
-    const ab = st.autoBright || {};
-    $("auto-bright-row").hidden = !ab.available;
-    // Dimming for a bright screen is part of following the light: shown only while that is on.
-    $("auto-content-row").hidden = !ab.available || cfg.power.autoBright === false;
-    // Its severity, while it is on.
-    $("auto-dim-row").hidden = $("auto-content-row").hidden || !cfg.power.autoBrightContent;
-    // What it does, and what your own changes have made of it: kept that much brighter or dimmer than the room calls for.
-    if (ab.available) $("auto-bright-note").textContent = ab.lean
-      ? `Brighter in a bright room, dimmer in a dim one. Kept ${Math.abs(ab.lean)} points ${ab.lean > 0 ? "brighter" : "dimmer"}, as you set it`
-      : "Brighter in a bright room, dimmer in a dim one. Change it yourself and it stays that much brighter or dimmer";
-    const n = $("power-note");
-    if (st.managed && st.others.length) {
-      n.textContent = `Another hypridle is running too (${st.others.length}), and screens would lock and turn off twice. Remove "exec-once = hypridle" from hyprland.conf and turn off the hypridle service: systemctl --user disable --now hypridle`;
-    } else if (st.managed) {
-      n.textContent = "Talaris's hypridle is running with these settings.";
-    } else {
-      n.textContent = st.others.length ? "Your own hypridle setup is running; Talaris is leaving it alone." : "";
-    }
-  });
-}

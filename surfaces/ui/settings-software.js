@@ -9,6 +9,15 @@
 // ---- Applications (software.py): what is installed, from where, and Remove — asked of the process, which checks first.
 const SW_KIND = { deb: "Package", snap: "Snap", flatpak: "Flatpak", appimage: "AppImage", own: "Your launcher entry", other: "Installed by hand" };
 let swList = null, swAsk = null; // the list; the one being asked about: {id, plan, busy}
+// What the process says as it works (software.py), connected by settings-main.js: the list, what removing one would
+// take with it, and whether it went.
+function softwareListed(text) { swList = JSON.parse(text); drawSoftware(); }
+function softwarePlanned(text) { const p = JSON.parse(text); if (swAsk && swAsk.id === p.id) { swAsk.plan = p; drawSoftware(); } }
+function softwareRemoved(text) {
+  const r = JSON.parse(text);
+  say(r.ok ? `${r.title} removed` : `${r.title} not removed: ${r.error}`, !r.ok);
+  if (r.ok) loadSoftware(); else { swAsk = null; drawSoftware(); }
+}
 const swSize = (b) => !b ? "" : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
 function loadSoftware() {
   swList = null; swAsk = null;

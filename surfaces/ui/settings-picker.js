@@ -19,6 +19,36 @@ function editedAccent(mode = accentFor) {
 function saveAccent(c) {
   save({ theme: inUse() ? { accent: c } : { [accentFor === "light" ? "accentLight" : "accentDark"]: c } });
 }
+/** The mode chosen (Look, Mode): its accent is the one being set. */
+function accentMode(mode) { accentFor = mode; }
+/** Settings opened again: the accent being set is the mode in use's, as at first. */
+function forgetAccent() { accentFor = ""; }
+/** Look's accent rows (drawn with the rest of the page, draw()). */
+function drawAccents() {
+  // Which mode's accent is being set: the one in use, unless the other is asked for.
+  if (!accentFor) accentFor = cfg.theme.mode === "light" ? "light" : "dark";
+  // Each mode's accent on a row of its own, "Accent in dark" and "Accent in light" (UX-AUDIT 6): two rows of
+  // swatches, where a Dark · Light pick one row under Mode's own Dark · Light chose which was being set. The tuner's
+  // five, then the picker for any other — wearing the custom accent once one is chosen. The hex field and the picker
+  // go with the row last pressed.
+  for (const m of ["dark", "light"]) {
+    const now = editedAccent(m);
+    const custom = !ACCENTS.includes(now);
+    const pick = el("button", { class: "cv-swatch any" + (custom ? " custom is-on" : ""), title: "Any color", style: custom ? `--custom:${now}` : "",
+      onclick: () => {
+        const again = accentFor === m && $("picker").classList.contains("open");
+        accentFor = m;
+        draw();
+        $("picker").classList.toggle("open", !again);
+        if (!again) picker.set(editedAccent());
+      } });
+    $(`swatches-${m}`).replaceChildren(...ACCENTS.map((c) => el("button", { class: "cv-swatch" + (c === now ? " is-on" : ""), style: `background:${c}`, title: c,
+      onclick: () => { accentFor = m; $("picker").classList.remove("open"); saveAccent(c); } })), pick);
+  }
+  $(`accent-${accentFor}`).querySelector(".what").append($("hex"));
+  $(`accent-${accentFor}`).after($("picker"));
+  if (document.activeElement !== $("hex")) $("hex").value = editedAccent();
+}
 
 // Hue, saturation and value, in a picker of its own wherever a color is chosen
 // (the accent, the wallpaper): `live` hears the color as you drag, `done` when

@@ -65,7 +65,7 @@ function onPicked(p) {
   if (p.kind === "export") { exported(p.path); return; }
   if (p.kind === "import") { importing(p.path); return; }
   if (p.kind === "folder") save({ data: { backupFolder: p.path } });
-  else { reviving = p.path; drawRevive(); }
+  else revive(p.path);
 }
 
 $("backup-choose").addEventListener("click", () => bridge.choose("folder"));

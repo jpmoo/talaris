@@ -10,6 +10,8 @@
 
 /** Settings, Desktop display: its picture, the clock's face and color, and what shows with it. */
 let displayStamp = Date.now();
+/** A new picture chosen for it (settings-main.js, displayPicked): its preview read afresh. */
+function displayPictured() { displayStamp = Date.now(); }
 function drawDisplay() {
   const d = cfg.display || {};
   const put = (change) => save({ display: { ...d, ...change } });
@@ -45,6 +47,9 @@ $("dp-choose").addEventListener("click", () => bridge && bridge.chooseDisplayPic
 $("dp-default").addEventListener("click", () => save({ display: { ...(cfg.display || {}), picture: "" } }));
 $("dp-show").addEventListener("click", () => bridge && bridge.showDisplay());
 
+let reviving = null; // the backup chosen to revive
+/** A backup chosen to revive (settings-io.js): asked about here. */
+function revive(path) { reviving = path; drawRevive(); }
 function drawRevive() {
   if (!reviving) { $("revive").replaceChildren(); return; }
   const key = el("input", { spellcheck: "false", autocomplete: "off", placeholder: "Its recovery key" });
