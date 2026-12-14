@@ -16,7 +16,7 @@ taken as what you like here, kept from then on (and across restarts), not undone
 **It steps aside** while the idle dimming has the screen (power.py's hypridle says "--bright idle", and "back" as it
 restores the level), and for any change it did not make and was not told of: that is yours, and learned.
 
-Changes are made a few points at a time, so the screen eases rather than jumps.
+Changes are faded a point at a time (`FADE_MS` apart), so the screen eases rather than jumps.
 
 **What is on the screen** (Settings, Power, "Dim for bright screens"; off until it is): a screen mostly white — a page,
 a document — is dimmed in proportion to the level it would otherwise have, up to `CONTENT_MOST` of it for a screen all
@@ -42,10 +42,10 @@ from views import log
 EVERY_MS = 2000
 #: How much of each reading goes into the smoothed light (on a log scale): the rest is what it was.
 SMOOTH = 0.25
-#: Left alone unless the level wanted is this many points away; and eased toward it this many points a step. Small: the
+#: Left alone unless the level wanted is this many points away. Small: the
 #: light is smoothed already, and a bright screen's dimming at a low level is only a few points (2026-12-14: at 34%, a
 #: deadband of 4 swallowed it whole).
-DEADBAND, STEP = 2, 5
+DEADBAND = 2
 #: The lowest and highest it sets, in percent: never dark, and all of it if the light calls for it.
 LOWEST, HIGHEST = 3, 100
 #: How far your lean may take it from the curve, either way.
@@ -53,7 +53,9 @@ LEAN_MOST = 45
 #: Dimmed for a bright screen: from this mean brightness of what is shown (0 black, 1 white) up, by as much as
 #: `CONTENT_MOST` of the level for a screen all white — a share, not points, so it feels the same at any level. Looked at
 #: every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
-CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.15, 1, 0.6
+CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.25, 1, 0.6
+#: Each change faded a point at a time, this far apart, rather than set at once: seen as a dimming, not a jump.
+FADE_MS = 300
 #: The lean, kept across restarts (this machine's: its screen and its sensor).
 STATE = os.path.join(os.environ.get("TALARIS_STATE_DIR") or os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "talaris"), "brightness.json")
@@ -119,6 +121,11 @@ class AutoBright(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(EVERY_MS)
         self.timer.timeout.connect(self._tick)
+        # The fade toward the level wanted, a point at a time (`_fade`).
+        self.goal: int | None = None
+        self.fader = QTimer(self)
+        self.fader.setInterval(FADE_MS)
+        self.fader.timeout.connect(self._fade)
         self.apply()
 
     # ------------------------------------------------------------ on or off
@@ -185,6 +192,7 @@ class AutoBright(QObject):
                 log(f"brightness: following the light (lean {self.lean:+d})")
         elif self.timer.isActive():
             self.timer.stop()
+            self.fader.stop()
             self._unclaim()
             log("brightness: no longer following the light")
 
@@ -210,7 +218,9 @@ class AutoBright(QObject):
     def dimming(self, idle: bool) -> None:
         """The idle dimming took the screen ("idle"), or gave it back ("back", as it restored the level)."""
         self.idle = idle
-        if not idle:
+        if idle:
+            self.fader.stop()
+        else:
             # The level as it was put back is where it stands now: not a change of yours to learn.
             QTimer.singleShot(600, lambda: setattr(self, "made", level()))
 
@@ -243,15 +253,32 @@ class AutoBright(QObject):
             self._learn(now)
             return
         want = self._target()
+        if self.fader.isActive():
+            # Fading already: toward where it is wanted now.
+            self.goal = want
+            return
         if abs(want - now) < DEADBAND:
-            # An adjustment finished: said once, in the log, from where to where and for what light.
+            return
+        self.moving_from, self.goal = now, want
+        self.fader.start()
+
+    def _fade(self) -> None:
+        """A point toward the level wanted; there, the fade stops and the change is said once, in the log."""
+        now = level()
+        if now is None or self.goal is None or self.idle:
+            self.fader.stop()
+            return
+        # Changed by something else mid-fade (your keys, the idle dimming): the fade gives way.
+        if self.made is not None and abs(now - self.made) > 1:
+            self.fader.stop()
+            return
+        if now == self.goal:
+            self.fader.stop()
             if self.moving_from is not None and self.moving_from != now:
-                log(f"brightness: room {round(10 ** self.smoothed - 1)} lux, {self.moving_from}% → {now}%")
+                log(f"brightness: room {round(10 ** (self.smoothed or 0) - 1)} lux, {self.moving_from}% → {now}%")
             self.moving_from = None
             return
-        if self.moving_from is None:
-            self.moving_from = now
-        step = now + max(-STEP, min(STEP, want - now))
+        step = now + (1 if self.goal > now else -1)
         if subprocess.run(["brightnessctl", "-q", "-n2", "set", f"{step}%"], capture_output=True).returncode == 0:
             self.made = level()
 
