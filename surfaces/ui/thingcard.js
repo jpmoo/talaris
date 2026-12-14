@@ -529,5 +529,5 @@ window.ThingCard = (() => {
     return drawn(got, types, ctx);
   }
 
-  return { draw, drawn, connected, putAway, keepEditor, withEditor, avatar, forgetPictures: () => pictures.clear() };
+  return { draw, drawn, connected, putAway, keepEditor, withEditor, avatar, lower, forgetPictures: () => pictures.clear() };
 })();

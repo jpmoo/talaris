@@ -438,7 +438,7 @@
         cardLines(c), also),
       el("div", { class: "c-acts" },
         // Only when it has something this person doesn't.
-        Object.keys(newFrom(c)).length ? el("button", { class: "t-btn", title: `Add what Talaris doesn't have yet (${Object.keys(newFrom(c)).map(lower).join(", ")}); nothing is overwritten`, onclick: () => copyCard(c) }, "Copy into Talaris") : null,
+        Object.keys(newFrom(c)).length ? el("button", { class: "t-btn", title: `Add what Talaris doesn't have yet (${Object.keys(newFrom(c)).map(ThingCard.lower).join(", ")}); nothing is overwritten`, onclick: () => copyCard(c) }, "Copy into Talaris") : null,
         el("button", { class: "t-btn", onclick: () => tie(key, false) }, "Disconnect")));
   }
   function likelyCard(c) {
