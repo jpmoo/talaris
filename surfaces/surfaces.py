@@ -401,6 +401,11 @@ class Desktop(QObject):
         self.shot = Shot(profile, self)
         # A window focused on another project's desktop slides in as any change of project does (`_slide_toward`).
         hypr.on_focus(self._slide_toward)
+        #: Hyprland's own workspace animations while a slide is ours, and when they are put back (`_slide_once`).
+        self._slide_kept = None
+        self._slide_back = QTimer(self)
+        self._slide_back.setSingleShot(True)
+        self._slide_back.timeout.connect(self._slide_restore)
         # Notifications: Talaris's own, in place of mako; the bar's bell lists them.
         self.notifications = Notifications(self, profile)
         self.notifications.changed.connect(self.bar.changed)
@@ -452,7 +457,7 @@ class Desktop(QObject):
         self.location = Location(self)
         self.location.changed.connect(lambda: self.bar.changed())
         self.location.forecast_ready.connect(self.bar.popup.bridge.panel.emit)
-        self.location.calendar_weather.connect(lambda text: self.calendar.bridge.weather.emit(text) if getattr(self, "calendar", None) else None)
+        self.location.calendar_weather.connect(self.calendar.bridge.weather.emit)
         # The desktop display: a clock over a picture, by hand or after a while idle (deskclock.py).
         self.deskclock = DeskClock(profile, self)
         self.location.changed.connect(lambda: self.settings.up and self.settings.bridge.state.emit(json.dumps(self.settings.describe())))
@@ -584,7 +589,7 @@ class Desktop(QObject):
         was = self.tiling_mode()
         self.project = home
         self._retile(was)
-        for w in getattr(self, "workspaces", {}).values():
+        for w in self.workspaces.values():
             w.bridge.state.emit(json.dumps(w.describe()))
         self.bar.changed()
         self.dock.refresh()
@@ -603,8 +608,9 @@ class Desktop(QObject):
 
     def overlays(self) -> list:
         """What opens from the bar, as a panel or a window: Morgan, the calendar, the canvas, the writing surface."""
-        return [p for p in (getattr(self, "morgan", None), getattr(self, "calendar", None), getattr(self, "tasks", None), getattr(self, "people", None), getattr(self, "files_panel", None), getattr(self, "glance", None), getattr(self, "archive", None), getattr(self, "review", None), getattr(self, "listen_panel", None), getattr(self, "meeting", None), getattr(self, "new", None), getattr(self, "jump", None),
-                            getattr(self, "shot", None), *getattr(self, "workspaces", {}).values()) if p]
+        # Asked only once the Desktop is made (a command, a page, a change of settings or screens): every one is there.
+        return [self.morgan, self.calendar, self.tasks, self.people, self.files_panel, self.glance, self.archive, self.review,
+                self.listen_panel, self.meeting, self.new, self.jump, self.shot, *self.workspaces.values()]
 
     #: How far the dock's panel stops short of the space it reserves (dock.html:
     #: a 44px panel and a 3px margin in a 50px surface). The gap on the dock's
@@ -753,11 +759,9 @@ class Desktop(QObject):
             return
         gap = round(int(self.config["windows"]["gap"]) / QT_SCALE)
         holds = {}
-        bar_edge = getattr(getattr(self, "bar", None), "edge", "top")
-        dock = getattr(self, "dock", None)
-        holds[bar_edge] = not self.hides("bar")
-        if dock is not None:
-            holds[dock.edge] = bool(self.config["dock"].get("enabled", True)) and not self.hides("dock") and not getattr(dock, "empty", False)
+        # First asked by the dock's first listing (`_edges`, the bar made before it), then once open (`_bind`).
+        holds[self.bar.edge] = not self.hides("bar")
+        holds[self.dock.edge] = bool(self.config["dock"].get("enabled", True)) and not self.hides("dock") and not self.dock.empty
         spacers.hold({edge: 0 if holds.get(edge) else gap for edge in ("top", "bottom", "left", "right")})
 
     def one_desktop(self) -> bool:
@@ -818,8 +822,7 @@ class Desktop(QObject):
         self.style_compositor()
         self.bar.place()
         self.dock.place()
-        if getattr(self, "centering", None):
-            self.centering.soon()
+        self.centering.soon()
         log(f"tiling: {self.tiling_mode()} in {self.project.get('name', 'Home')}")
 
     def _carousel_clicks(self) -> None:
@@ -832,8 +835,8 @@ class Desktop(QObject):
             hypr.keyword("input:follow_mouse", "0")
         else:
             hypr.keyword("input:follow_mouse", str(self._follow_mouse))
-        if getattr(self, "sides", None):
-            self.sides.soon()
+        # First reached from `_bind`, in `_open`: the sides are made by then (`_touch`).
+        self.sides.soon()
 
     def edge_gap(self, which: str) -> int:
         """
@@ -849,7 +852,7 @@ class Desktop(QObject):
 
     def in_zen(self) -> bool:
         """Whether a page or a canvas is in zen, its panel up or its window open: an autohiding bar or dock stays away."""
-        return any(w.zen and (w.up or (w.window is not None and w.window.isVisible())) for w in getattr(self, "workspaces", {}).values())
+        return any(w.zen and (w.up or (w.window is not None and w.window.isVisible())) for w in self.workspaces.values())
 
     def zen_changed(self) -> None:
         """Zen begun: a bar or dock out from its edge goes at once."""
@@ -970,8 +973,7 @@ class Desktop(QObject):
         hypr.bind(", switch:off:Lid Switch", f"{LAUNCHER} --lid open", flags="l")
         self.osd.bind(LAUNCHER)
         # A reload dropped plugins' window keys too.
-        if hasattr(self, "webapps"):
-            self.webapps.rebind()
+        self.webapps.rebind()
 
     def leave(self, code: int = 0) -> None:
         """
@@ -987,8 +989,7 @@ class Desktop(QObject):
         except Exception as e:  # noqa: BLE001 — leaving regardless
             log(f"leaving: keys not given back ({e})")
         # The night light taken off: Talaris gone, the screen is not left tinted by it.
-        if getattr(self, "location", None) is not None:
-            self.location.stop()
+        self.location.stop()
         log("down")
         sys.stdout.flush()
         sys.stderr.flush()
@@ -1127,8 +1128,7 @@ class Desktop(QObject):
         if any(after["windows"].get(k) != before["windows"].get(k) for k in ("tiling", "tilingIn", "gap")):
             self.bar.place()
             self.dock.place()
-            if getattr(self, "centering", None):
-                self.centering.soon()
+            self.centering.soon()
         changed = set_zoom(self.text_sizes())
         if "bar" in changed:
             self.bar.place()
@@ -1223,8 +1223,8 @@ class Desktop(QObject):
             return
         self.morgan_here = here
         log(f"morgan: {'installed' if here else 'not installed'}; its pieces {'shown' if here else 'hidden'}")
-        if not hasattr(self, "launcher"):
-            return  # still starting: what is made after this reads it
+        # Never while the Desktop is made: Morgan is found by its stream's first reading or by a timer, both heard
+        # once the event loop runs.
         self._bind()
         self.bar.changed()
         for panel in (self.launcher, self.settings, *self.overlays()):
@@ -1324,20 +1324,16 @@ class Desktop(QObject):
         if not found:
             return
         # Kept from the first slide of a run, so a second before the first is put back does not keep the slide as "theirs".
-        if not getattr(self, "_slide_kept", None):
+        if not self._slide_kept:
             self._slide_kept = {a["name"]: a for a in found}
         hypr.keyword("bezier", self.SLIDE_CURVE)
         curve = self.SLIDE_CURVE.split(",", 1)[0]
         for name in self._slide_kept:
             hypr.keyword("animation", f"{name},1,{self.SLIDE_SPEED},{curve},{self.SLIDE_STYLE.format(side=side)}")
-        if not hasattr(self, "_slide_back"):
-            self._slide_back = QTimer(self)
-            self._slide_back.setSingleShot(True)
-            self._slide_back.timeout.connect(self._slide_restore)
         self._slide_back.start(self.SLIDE_BACK_MS)
 
     def _slide_restore(self) -> None:
-        for name, a in (getattr(self, "_slide_kept", None) or {}).items():
+        for name, a in (self._slide_kept or {}).items():
             style = f",{a['style']}" if a.get("style") else ""
             on = 1 if a.get("enabled") else 0
             hypr.keyword("animation", f"{name},{on},{a.get('speed', 4)},{a.get('bezier', 'default')}{style}")
@@ -1499,8 +1495,8 @@ class Desktop(QObject):
 
     def panel(self, name: str):
         """A panel by its name (PANELS), or None — Morgan only where Morgan is."""
-        # getattr: the bar asks while the Desktop is still being made.
-        if name not in PANELS or (name == "morgan" and not getattr(self, "morgan_here", False)):
+        # getattr: the bar asks while the Desktop is still being made (`_edges`), before the panels are.
+        if name not in PANELS or (name == "morgan" and not self.morgan_here):
             return None
         return getattr(self, PANELS[name], None)
 
