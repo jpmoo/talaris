@@ -98,6 +98,7 @@ class AutoBright(QObject):
         self.smoothed: float | None = None   # the light, smoothed, as log10(lux + 1)
         self.made: int | None = None         # the level it last set, to tell its changes from anyone else's
         self.idle = False                    # the idle dimming has the screen
+        self.moving_from: int | None = None  # the level an adjustment began at, while it is under way (said once done)
         self.lean = self._kept_lean()
         self.claim: QProcess | None = None
         self.timer = QTimer(self)
@@ -174,7 +175,13 @@ class AutoBright(QObject):
             return
         want = self._target()
         if abs(want - now) < DEADBAND:
+            # An adjustment finished: said once, in the log, from where to where and for what light.
+            if self.moving_from is not None and self.moving_from != now:
+                log(f"brightness: room {round(10 ** self.smoothed - 1)} lux, {self.moving_from}% → {now}%")
+            self.moving_from = None
             return
+        if self.moving_from is None:
+            self.moving_from = now
         step = now + max(-STEP, min(STEP, want - now))
         if subprocess.run(["brightnessctl", "-q", "-n2", "set", f"{step}%"], capture_output=True).returncode == 0:
             self.made = level()
