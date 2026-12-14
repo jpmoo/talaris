@@ -116,7 +116,7 @@ def _checked(c: dict) -> str:
         return area in TYPE_AREAS and isinstance(v, (int, float)) and not isinstance(v, bool) and TYPE_MIN <= v <= TYPE_MAX
     if t.get("fontSize", "medium") not in ZOOMS or not all(_size_ok(a, v) for a, v in c.get("text", {}).items()):
         return "Text is small, medium, large or extra large"
-    BAR_ITEMS = ("where", "ask", "new", "morgan", "people", "files", "tasks", "canvas", "writing", "day", "time", "weather", "loc", "theme", "net", "bt", "vol", "bat", "bat-n", "shot", "clipboard", "bell", "power", "net-n", "vol-n", "bright", "bright-n", "rotate")
+    BAR_ITEMS = ("where", "ask", "new", "morgan", "people", "files", "tasks", "canvas", "writing", "review", "day", "time", "weather", "loc", "theme", "net", "bt", "vol", "bat", "bat-n", "shot", "clipboard", "bell", "power", "net-n", "vol-n", "bright", "bright-n", "rotate")
     # What is off until asked for (ui/barlayout.js, OPT_IN): the turn button too, where no sensor turns the screen.
     if not all(x in BAR_ITEMS for x in c["bar"].get("hidden", [])) or not all(x in ("bright", "net-n", "rotate") for x in c["bar"].get("shown", [])):
         return "Not something the bar shows"
@@ -127,7 +127,7 @@ def _checked(c: dict) -> str:
     if c["bar"].get("badge", "dot") not in ("dot", "count", "none"):
         return "The notifications' badge is a dot, a dot and a number, or none"
     # The order of each region (ui/barlayout.js): only its own items, each once.
-    regions = {"start": ("where", "ask", "morgan", "new", "tasks", "people", "files", "canvas", "writing"), "middle": ("clock", "weather"),
+    regions = {"start": ("where", "ask", "morgan", "new", "tasks", "people", "files", "canvas", "writing", "review"), "middle": ("clock", "weather"),
                "end": ("loc", "tray", "shot", "clipboard", "theme", "net", "bt", "vol", "bright", "rotate", "bat", "settings", "bell", "power")}
     order = c["bar"].get("order") or {}
     if not isinstance(order, dict) or any(r not in regions or not isinstance(ids, list) or len(set(ids)) != len(ids)
@@ -867,7 +867,9 @@ class Settings(Overlay):
         """Take a whole configuration, check it, keep it, and make the screen match it."""
         before = self.desktop.config
         after = copy.deepcopy(before)
-        for key in ("theme", "bar", "dock", "launcher", "overlays", "calendar", "windows", "clock", "panels", "touch", "text", "power", "data", "notifications", "clipboard", "screen", "activity", "meaning", "shown", "location", "projects", "display"):
+        # Every section the configuration has (config.py, DEFAULTS), not a list of them kept here: one kept here fell
+        # behind, and Updates' changes were thrown away while the page was told they were saved (2026-12-14).
+        for key in (k for k, v in DEFAULTS.items() if isinstance(v, dict)):
             after.setdefault(key, copy.deepcopy(DEFAULTS.get(key, {})))
             after[key].update(wanted.get(key, {}))
         if "idleSeconds" in wanted:
