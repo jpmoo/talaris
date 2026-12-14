@@ -54,8 +54,11 @@ LEAN_MOST = 45
 #: `CONTENT_MOST` of the level for a screen all white (unless Settings, Power's slider says otherwise: `autoBrightDim`, %) — a share, not points, so it feels the same at any level. Looked at
 #: every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
 CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.35, 1, 0.6
+#: Where a screen counts as all white: a page of text with its bars and borders reads about 0.84, so the full dimming
+#: comes by here, not at pure white (2026-12-14: at 1.0, a white page had two thirds of it).
+CONTENT_FULL = 0.85
 #: Each change faded a point at a time, this far apart, rather than set at once: seen as a dimming, not a jump.
-FADE_MS = 300
+FADE_MS = 80
 #: The lean, kept across restarts (this machine's: its screen and its sensor).
 STATE = os.path.join(os.environ.get("TALARIS_STATE_DIR") or os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "talaris"), "brightness.json")
@@ -179,7 +182,7 @@ class AutoBright(QObject):
             return 0.0
         most = self.desktop.config.get("power", {}).get("autoBrightDim")
         most = max(0.05, min(0.8, int(most) / 100)) if isinstance(most, (int, float)) and not isinstance(most, bool) else CONTENT_MOST
-        return most * min(1.0, (self.shown - CONTENT_FROM) / (1 - CONTENT_FROM))
+        return most * min(1.0, (self.shown - CONTENT_FROM) / (CONTENT_FULL - CONTENT_FROM))
 
     def wanted(self) -> bool:
         return bool(self.desktop.config.get("power", {}).get("autoBright", True)) and bool(self.folder) and available()

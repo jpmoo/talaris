@@ -177,7 +177,7 @@ def _checked(c: dict) -> str:
             or not (dp.get("color", "") == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", str(dp.get("color")))) or not isinstance(dp.get("picture", ""), str):
         return "Not a desktop display setting"
     if not isinstance(pw.get("autoBright", True), bool) or not isinstance(pw.get("autoBrightContent", False), bool) \
-            or not 10 <= int(pw.get("autoBrightDim", 35)) <= 60:
+            or not 10 <= int(pw.get("autoBrightDim", 35)) <= 80:
         return "Following the light is on or off"
     if not all(k in ("listening", "meeting", "sharing") and isinstance(v, bool) for k, v in (pw.get("active") or {}).items()):
         return "What counts as in use is listening, a video call or sharing, each on or off"
