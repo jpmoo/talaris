@@ -380,6 +380,25 @@ question. The Shortcut then listens once more and sends what it hears the same
 way; "yes" carries the change out (2026-12-06). Without that step a
 confirmation could not be answered from the phone.
 
+### Supercanvas, sending a canvas (2026-12-08)
+
+Supercanvas (jpmoo/supercanvas) is Talaris's canvas on its own, on the
+Supernote Nomad, where the pen is. Its Canvases panel has **Send to Talaris**:
+the canvas goes into a project chosen as it is sent, as a canvas inside that
+project's top canvas, a card on it like any Talaris makes
+(`supercanvas.mjs`). Sent again from the same file, it offers to update that
+canvas: what is on it is replaced, since Supercanvas is where it is drawn, and
+Talaris's versions keep what was there. The canvases made inside it in
+Talaris, and its title here, are kept. Its pictures, carried inside the file,
+are saved once each in the project's `Files/`.
+
+**Paired by a code**, as a passkey is added: `talaris-web pair supercanvas`
+prints one, good for ten minutes and once, which Supercanvas exchanges at
+`POST /talaris/supercanvas/pair` for a key of its own (client `supercanvas`,
+listed and revoked like the MCP keys). A code rather than the key because the
+Nomad's keyboard is an e-ink one. Only `/talaris/supercanvas/projects` and
+`/talaris/supercanvas/send` take that key.
+
 ## Retiring Hermes
 
 What reaches Hermes besides you must have a Talaris way first, or it breaks:

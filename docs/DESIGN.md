@@ -2026,8 +2026,14 @@ of their own after what listening made of it, outside its markers, so nothing re
 heard*, by the core, sealed, turn by turn: Talaris restarted mid-meeting loses none of it, and offers to go on listening
 or to make the draft. It is never gone on with by itself.
 
-Planned for the page (2026-12-02), Morgan down the side of it: running notes by section, asked questions and answering
-them in its own words (never quotes), and speaking up only for a new voice, a change of subject, or something left open.
+*Morgan down the side* (heymorgan's `meeting`, protocol 1.21; live.ts). At the top, while someone is speaking, *Who is
+speaking now?* with the likeliest guess, Yes or No…, until you say; then just who it is. Below, *Morgan*: running notes
+by section, brought up to date about once a minute with what was said since (*So far*); speaking up by itself only for a
+change of subject, something left hanging, something settled or taken on — never while it is *Quiet*, though it still
+answers; and a box to ask it anything, answered from its notes and the last five minutes. It paraphrases who said what,
+never quotes: it is told so, and the core drops any line of its that repeats eight words running of what was said. The
+agenda's items are checked off as it hears them come up. All of it is the meeting's, sealed with it, and let go of when
+it stops: none of it goes into the daily note.
 
 **Stopped**, the turns go to the core (listen.ts), which:
 - gathers them into voices (voices.ts), the likeliest first, until no two are alike enough; how many the event says

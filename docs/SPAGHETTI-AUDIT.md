@@ -207,8 +207,16 @@ tuning constants (autobright, scribble).
   Hermes features gone. Not done: moving React state onto `useSyncExternalStore` — with one queue it no longer causes
   a bug, and it is the largest change left. `lib/block-events.ts` (Hermes' live-sync bus, nothing listening) gone.
 - **6 — core wiring**: `keys.ts` and `errors.ts` leaves; routes matched most particular first; state files written
-  whole (`writeState`). Not done, deliberately: `startCore()` (one entry point loads every hook already), a shared
-  cache helper, and moving business logic out of server.ts's handlers — speed and tidiness, not faults.
+  whole (`writeState`). Then: `startCore()` (start.ts) starts what keeps the store consistent — mentions as edges, what
+  completing a task does, sync told of this machine's writes — where before each began when its module happened to be
+  imported; cache-only hooks stay with their module. A request missing or wrong is a 400 (`BadRequest`), not a 409 or a
+  500. One cache helper (`cache.ts`) for the timed caches — not for the project list, which is looked for on purpose
+  each time outside a call (`withProjectsKept`): a cached one would miss what sync or a hand moved into place. An
+  entity's read and edit (`entity-edit.ts`), where you are (`whereabouts.ts`), the catalog (`catalog.ts`) and a task
+  landing in its list (`lists.landIn`) out of server.ts. Seven dead exports and eight uncalled routes gone;
+  `/sync/first` kept — it is run by hand (SYNC.md). The backup's checker where `data.checker` says. Not done:
+  entities.ts split — people, cards and the event mirror reach into the store's private `load`/`changed`/`sourcesOf`,
+  and the store calls back into them; splitting would widen the store's surface for no behavior gained.
 - **7 — the big splits**: Settings is a file per section (`settings-*.js`, `settings-main.js` last) — a straight split,
   so the sections still share the page's names; giving each its own state is a second pass. The Desktop is made in
   eight named phases (`_environment` … `_open`), each saying what it needs; the same statements in the same order.
