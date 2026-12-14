@@ -852,3 +852,9 @@ export function findTasks(q: TaskQuery): Row[] {
   if (overdueOnly) rows = rows.filter((r) => isOverdue(r.due, asOf));
   return rows.slice(0, q.limit ?? 50);
 }
+
+/** A thing made from inside a list by hand (or a board's column): it lands there, where the list holds what it is given. */
+export function landIn(listId: string, id: string, region?: string): void {
+  const l = getList(listId);
+  if (l.membership.mode === "explicit" || l.kind === "matrix" || l["talaris:bind"]) addMember(listId, id, region ? { region } : {});
+}

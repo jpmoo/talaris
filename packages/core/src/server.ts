@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { attachFile, editEntity, readEntity } from "./entity-edit.js";
+import { getWhereabouts, setWhereabouts } from "./whereabouts.js";
+import { setCatalog } from "./catalog.js";
 import * as clock from "./clock.js";
 import * as review from "./review.js";
 import { publish as publishView, viewRange } from "./calendar-view.js";
 import * as calendarFeeds from "./calendar-feeds.js";
 import * as notesM from "./notes.js";
-import { leavesOut, leftOut, shownSettings } from "./shown.js";
 import { describeProjects, projectAbout, projectProfile, setProjectAbout, summarizeProjects } from "./project-describe.js";
 import { DEMO_ROOT, inDemo } from "./demo.js";
 import { nameByWords } from "./titles.js";
@@ -16,7 +18,7 @@ import { chmodSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync }
 import { dirname, join } from "node:path";
 import type { CanvasDocument, Health } from "@talaris/model";
 import { FILES, projectsRoot } from "./paths.js";
-import { filedUnder, filingPatch, folderProjectOf, projectIdOf, resolveProject } from "./filing.js";
+import { filedUnder, filingPatch, folderProjectOf, resolveProject } from "./filing.js";
 import { allGlance, glance, glanceCounts, nearProject } from "./glance.js";
 import { recentlyEdited } from "./recent.js";
 import * as listening from "./listen.js";
@@ -75,7 +77,7 @@ import * as files from "./files.js";
 import * as filelists from "./filelists.js";
 import * as threads from "./threads.js";
 import * as meaning from "./meaning.js";
-import { contextFor, eventTimes, projectsNamedIn } from "./context.js";
+import { contextFor, projectsNamedIn } from "./context.js";
 import { mergeEntities, mergedInto } from "./merge.js";
 import * as suggest from "./suggest.js";
 import { aboutIsYours, keptAbout, saveFileText } from "./filetext.js";
@@ -250,19 +252,7 @@ route("GET", "/projects/catalog", () => {
   const p = prefs();
   return { starred: Array.isArray(p["catalog.starred"]) ? p["catalog.starred"] : [], order: (p["catalog.order"] && typeof p["catalog.order"] === "object") ? p["catalog.order"] : {} };
 });
-route("PUT", "/projects/catalog", async (req) => {
-  const b = await json<{ starred?: string[]; order?: Record<string, string[]> }>(req);
-  const set: Record<string, unknown> = {};
-  if (Array.isArray(b.starred)) set["catalog.starred"] = [...new Set(b.starred.filter((k) => typeof k === "string"))];
-  if (b.order && typeof b.order === "object") {
-    const was = prefs()["catalog.order"];
-    const order: Record<string, string[]> = { ...((was && typeof was === "object") ? was as Record<string, string[]> : {}) };
-    for (const [k, v] of Object.entries(b.order)) if (Array.isArray(v)) order[k] = v.filter((x) => typeof x === "string"); else delete order[k];
-    set["catalog.order"] = order;
-  }
-  if (Object.keys(set).length) setPrefs(set, []);
-  return { ok: true };
-});
+route("PUT", "/projects/catalog", async (req) => { setCatalog(await json<Parameters<typeof setCatalog>[0]>(req)); return { ok: true }; });
 route("GET", "/projects/resolve", (_r, _p, q) => {
   tasks.syncProjectEntities(); // every project in use has its entity, so a task can be filed under the one found
   return resolveProject(q.get("name") ?? "");
@@ -699,24 +689,7 @@ route("POST", "/entities/people/known", async (req) => {
   }
   return out;
 });
-route("GET", "/entities/:id", (_r, [asked], q) => {
-  // One merged away (merge.ts) is read as the one it became.
-  let id = asked!;
-  try { entities.getEntity(id); } catch (e) { const to = mergedInto(id); if (!to) throw e; id = to; }
-  // Its linked files looked at as it is opened: changed or gone since, said (links.ts).
-  links.refreshLinks([id]);
-  const { entity, out, in: incoming } = entities.connections(id);
-  // Asked with `?shown=1`, the ones Settings leaves out of a list of connections (shown.ts): the list leaves them out,
-  // and says how many. Everything is still here, for what shows its fields.
-  const s = q.get("shown") ? shownSettings() : {};
-  const hidden = leavesOut(s) ? [...new Set([...out, ...incoming].map((c) => c.entity.id))].filter((x) => { try { return leftOut(entities.getEntity(x), s); } catch { return false; } }) : [];
-  // An event's start and whether it is all day, read through its type's profile (context.ts): what asks over the
-  // socket (the desktop's tools) need not know the type's field names.
-  const kinds = entities.profilesOf(entity);
-  const when = kinds.includes("event") ? eventTimes(entity) : null;
-  // Its links that are another machine's, said so (links.ts, `shownHere`): shown as there, not opened here.
-  return { entity: links.shownHere(entity), title: entities.titleOf(entity), kinds, out, in: incoming, ...(when ? { when } : {}), ...(hidden.length ? { hidden } : {}), ...(id !== asked ? { mergedFrom: asked } : {}) };
-});
+route("GET", "/entities/:id", (_r, [id], q) => readEntity(id!, q.has("shown")));
 // Two of one kind made one (merge.ts): this one into `into`.
 route("POST", "/entities/:id/merge", async (req, [id]) => {
   const b = await json<{ into?: string }>(req);
@@ -772,26 +745,7 @@ route("GET", "/files/text", async (_r, _p, q) => {
   saveFileText();
   return { name: t.file.name, project: t.file.project, text, about: keptAbout(t.meaning!) ?? "", aboutByYou: aboutIsYours(t.meaning!) };
 });
-route("PATCH", "/entities/:id", async (req, [id]) => {
-  const patch = await json<entities.Patch>(req);
-  // A project's entity archived (Tasks' Archive): the project itself is, folder and all.
-  const ws = projectIdOf(entities.getEntity(id!));
-  if (ws && patch.archived !== undefined) {
-    if (patch.archived) archiveProject(ws);
-    else {
-      const back = restoreProject(ws);
-      if (!back.done) throw new Conflict(`a project called ${back.clash.name} is in use: bring this one back from the archive, to keep both or merge them`);
-    }
-    const { archived: _a, ...rest } = patch;
-    return Object.keys(rest).length ? entities.updateEntity(id!, rest) : entities.getEntity(id!);
-  }
-  // A person changed by hand here (People, a card, Morgan): edited in Talaris, whatever came from an address book.
-  const person = entities.kindOfEntity(entities.getEntity(id!)) === "person";
-  // Their name only turned round ("Cruz, Melissa" made Melissa Cruz) is how it is written, nothing said of them.
-  const keys = Object.keys(patch), props = (patch as { properties?: Record<string, unknown> }).properties ?? {};
-  const turned = person && keys.length === 1 && Object.keys(props).length === 1 && Object.values(props)[0] === spokenName(entities.titleOf(entities.getEntity(id!)));
-  return entities.updateEntity(id!, person && !turned ? { ...patch, "talaris:edited": new Date().toISOString() } as entities.Patch : patch);
-});
+route("PATCH", "/entities/:id", async (req, [id]) => editEntity(id!, await json<entities.Patch>(req)));
 route("DELETE", "/entities/:id", (_r, [id]) => {
   // A person who came from a contact card is not made again from it.
   entities.forgetCardsOf(id!);
@@ -812,16 +766,7 @@ route("DELETE", "/entities/:id/connect/:to", (_r, [id, to]) => {
 route("POST", "/entities/:id/files", async (req, [id]) => {
   const b = await json<{ filename?: string; mediaType?: string; data?: string; field?: string }>(req);
   if (!b.filename || !b.data) throw new BadRequest("a file has a name and data (base64)");
-  const value = entities.putFile(Buffer.from(b.data, "base64"), b.filename, b.mediaType);
-  if (b.field) {
-    // A field of many files gains this one (once, by its hash); a field of one is this one.
-    const o = entities.getEntity(id!);
-    const many = entities.types().find((t) => t.id === o.type)?.fields.find((f) => f.key === b.field)?.many;
-    const now = Array.isArray(o.properties[b.field]) ? (o.properties[b.field] as { sha256: string }[]) : [];
-    if (!many) entities.updateEntity(id!, { properties: { [b.field]: value } });
-    else if (!now.some((a) => a.sha256 === value.sha256)) entities.updateEntity(id!, { properties: { [b.field]: [...now, value] } });
-  }
-  return value;
+  return attachFile(id!, Buffer.from(b.data, "base64"), b.filename, b.mediaType, b.field);
 });
 route("GET", "/entity-types", () => entities.types());
 route("GET", "/interchange/export", () => exportEnvelope());
@@ -994,10 +939,7 @@ route("POST", "/tasks", async (req) => {
   if (!b.title) throw new BadRequest("a task has a title");
   const t = tasks.createTask(b);
   // Made from inside a list by hand (or a board's column): it lands there.
-  if (b.list) {
-    const l = lists.getList(b.list);
-    if (l.membership.mode === "explicit" || l.kind === "matrix" || l["talaris:bind"]) lists.addMember(b.list, t.id, b.region ? { region: b.region } : {});
-  }
+  if (b.list) lists.landIn(b.list, t.id, b.region);
   return entities.getEntity(t.id);
 });
 route("GET", "/tasks/days", (_r, _p, q) => {
@@ -1179,19 +1121,9 @@ route("POST", "/activity/dismissed", async (req) => { const b = await json<{ key
  * only while Settings, Location lets Morgan know — rounded to about a
  * kilometre — and held in memory only, never written. Null: not to be known.
  */
-interface Whereabouts { lat: number; lon: number; accuracy?: number; name?: string; zone?: string; weather?: Record<string, unknown> }
-let whereabouts: (Whereabouts & { at: string }) | null = null;
-route("PUT", "/location", async (req) => {
-  const b = await json<Whereabouts | null>(req);
-  whereabouts = b && typeof b.lat === "number" && typeof b.lon === "number"
-    ? { lat: Math.round(b.lat * 100) / 100, lon: Math.round(b.lon * 100) / 100, accuracy: Number(b.accuracy) || 0,
-      ...(typeof b.name === "string" && b.name ? { name: b.name.slice(0, 120) } : {}),
-      ...(typeof b.zone === "string" ? { zone: b.zone } : {}), ...(b.weather && typeof b.weather === "object" ? { weather: b.weather } : {}), at: new Date().toISOString() }
-    : null;
-  return { ok: true };
-});
+route("PUT", "/location", async (req) => { setWhereabouts(await json<Parameters<typeof setWhereabouts>[0]>(req)); return { ok: true }; });
 // Wrapped: a bare null would go out as {ok: true}.
-route("GET", "/location", () => ({ location: whereabouts }));
+route("GET", "/location", () => ({ location: getWhereabouts() }));
 // The machine's time zone changed (location.py keeps it where you are): this process's dates follow it.
 // The zone where the user is (clock.ts): this machine's changed (location.py), taken up here — Node reads the zone
 // again when TZ is set — and shared, for the machines without a screen to answer in it.
