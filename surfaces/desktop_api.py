@@ -18,6 +18,7 @@ asking is never a second way of doing a thing.
 from __future__ import annotations
 
 import json
+import sys
 
 import hypr
 
@@ -105,29 +106,26 @@ def windows(desktop, everywhere: bool) -> list:
     return out
 
 
-PANELS = ("tasks", "calendar", "people", "glance", "morgan", "new")
-
-
 def show(desktop, panel: str) -> dict:
+    """A panel out, by its name: a workspace's, Settings' (at a page: "settings/<page>"), or one of the Desktop's
+    panels (surfaces.PANELS)."""
+    # The table of the module the Desktop came from: surfaces.py runs as __main__, and importing it by name would load
+    # it a second time.
+    panels = sys.modules[type(desktop).__module__].PANELS
     if panel in desktop.workspaces:
         ws = desktop.workspaces[panel]
         if not ws.up:
             ws.toggle()
         return {"ok": True}
-    if panel == "files":
-        if not desktop.files_panel.up:
-            desktop.files_panel.open()
-        return {"ok": True}
-    # Settings, at one of its pages: "settings" or "settings/<page>".
     if panel == "settings" or panel.startswith("settings/"):
         desktop.settings.open(panel.partition("/")[2])
         return {"ok": True}
-    if panel in PANELS:
-        thing = getattr(desktop, panel)
+    thing = desktop.panel(panel)
+    if thing:
         if not thing.up:
             thing.open()
         return {"ok": True}
-    return {"ok": False, "error": f"no panel called {panel}: one of canvas, writing, files, settings, {', '.join(PANELS)}"}
+    return {"ok": False, "error": f"no panel called {panel}: one of {', '.join([*desktop.workspaces, 'settings', *panels])}"}
 
 
 def opened(desktop, req: dict) -> dict:

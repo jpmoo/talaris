@@ -150,6 +150,10 @@ CLIP_KEYS = "SUPER, V"
 DISPLAY_KEYS = "SUPER SHIFT, D"
 PANEL_KEYS = (("tasks", "SUPER SHIFT, T", "Tasks"), ("people", "SUPER SHIFT, P", "People"), ("files", "SUPER SHIFT, L", "The Library"),
               ("calendar", "SUPER SHIFT, K", "The calendar"), ("review", "SUPER SHIFT, R", "The weekly review"))
+#: The panels, by the one name every caller uses — a command, a launcher verb, the MCP, the bar — and the Desktop's
+#: attribute that holds each. Said once: each caller kept its own mapping, and they drifted.
+PANELS = {"calendar": "calendar", "tasks": "tasks", "people": "people", "files": "files_panel", "glance": "glance",
+          "archive": "archive", "review": "review", "new": "new", "morgan": "morgan"}
 #: Listening to a meeting, on or off.
 LISTEN_KEYS = "SUPER ALT, L"
 #: What Super+Alt was once bound to — the project jump, its letters, the old way
@@ -1407,14 +1411,29 @@ class Desktop(QObject):
         if w:
             w.show_target(target)
 
+    def panel(self, name: str):
+        """A panel by its name (PANELS), or None — Morgan only where Morgan is."""
+        if name not in PANELS or (name == "morgan" and not self.morgan_here):
+            return None
+        return getattr(self, PANELS[name], None)
+
+    def file_all(self) -> None:
+        """Every panel out, put away (windows stay: they are put away as windows are). A window fullscreen in front
+        comes back first: the screen is yours again (fullscreen.py). The key's and the launcher's, one way."""
+        self.fullscreen.leave()
+        self.bar.close_popup()
+        self.launcher.file_away()
+        self.settings.file_away()
+        for panel in self.overlays():
+            panel.file_away()
+        self.voice.file_away()
+
     #: What the launcher's verbs do. The power ones were asked twice in the page.
     def verb(self, name: str) -> str:
         if name in self.workspaces:
             self.workspaces[name].toggle()
         elif name == "file-all":
-            # Every panel out, put away (windows stay: they are put away as windows are).
-            for thing in (self.launcher, self.settings, *self.overlays()):
-                thing.file_away()
+            self.file_all()
         elif name in ("lock", "suspend", "logout", "restart", "shutdown"):
             self.machine.power(name)
         elif name in ("network", "bluetooth"):
@@ -1437,6 +1456,88 @@ class Desktop(QObject):
             return "No such thing to do"
         return ""
 
+    def _commands(self) -> dict:
+        """What each line on the control socket does with its argument (`talaris-surfaces --<verb> [arg]`, main()).
+        The panels' names (PANELS) toggle their panel, and are not here."""
+        def toggle(arg: str) -> None:
+            if arg in self.workspaces:
+                self.workspaces[arg].toggle()
+
+        def grow(arg: str) -> None:
+            if arg in self.workspaces:
+                self.workspaces[arg].grow()
+
+        def away(_arg: str) -> None:
+            # A left click somewhere while something listens for one (away.py).
+            self.notifications.toasts.clicked()
+            self.voice.clicked()
+            # The dock and the bar, out from hiding: put away again (sensor.py, Autohide).
+            self.dock.hider.clicked()
+            self.bar.hider.clicked()
+
+        def slide(arg: str) -> None:
+            # Super+Shift and Left or Right in the carousel (bin/move-or-split): Talaris's own move, centered.
+            if arg in ("l", "r"):
+                import tiling  # noqa: PLC0415
+                tiling.slide(1 if arg == "r" else -1)
+
+        def bright(arg: str) -> None:
+            # From hypridle (power.py): the idle dimming has the screen ("idle"), or gave it back ("back").
+            if arg in ("idle", "back"):
+                self.autobright.dimming(arg == "idle")
+
+        def screenshot(arg: str) -> None:
+            # Print: the panel. "done" or "cancel": Enter or Escape while it scrolls a region.
+            if arg in ("done", "cancel"):
+                self.shot.scroll_key(arg)
+            else:
+                self.shot.start()
+
+        def projects(_arg: str) -> None:
+            # On one desktop there is no switching between places: projects are chosen from the Talaris menu.
+            if not self.one_desktop():
+                self.jump.carousel()
+
+        def window(arg: str) -> None:
+            # A panel as a window, or a window back to a panel: `--window calendar`.
+            panel = {p.NAME: p for p in self.overlays()}.get(arg)
+            if panel:
+                panel.grow()
+
+        def mem(arg: str) -> None:
+            # Finding a leak (memdebug.py): `mem start`, then `mem report` after whatever grows it.
+            import memdebug  # noqa: PLC0415
+            {"start": memdebug.start, "stop": memdebug.stop}.get(arg, memdebug.report)()
+
+        return {
+            "toggle": toggle, "grow": grow, "away": away, "slide": slide, "bright": bright,
+            "screenshot": screenshot, "projects": projects, "window": window, "mem": mem,
+            # Your settings, from another machine (prefsync.py): taken as Settings would.
+            "prefs": lambda _a: prefsync.arrived(self),
+            # Changes from another machine (the core's sync): every page out reads what it shows again (surface.js).
+            "synced": self.synced,
+            # Back from sleep (hypridle's after_sleep_cmd): a fold or unfold while asleep is never sent.
+            "woke": lambda _a: QTimer.singleShot(1500, self.rotation.recheck),
+            # The firmware's tablet-mode switch (rotation.py): folded back, or a laptop again.
+            "tablet": lambda a: self.rotation.tablet_mode(a == "on"),
+            # As the dock's Hide does, for the one with focus.
+            "hide-window": lambda _a: hypr.hide(str(hypr.windows()["focused"] or "")),
+            "send-window": lambda a: self.send_window(a == "follow"),
+            "file-all": lambda _a: self.file_all(),
+            "settings": lambda a: self.settings.open(a),
+            "osd": lambda a: self.osd.show(a),
+            "app": lambda a: self.webapps.open(a),
+            # By hand (a key, the power menu): up or away. From hypridle (power.py): "idle", and "back" on waking.
+            "display": lambda a: {"idle": self.deskclock.idle, "back": self.deskclock.back}.get(a, self.deskclock.toggle)(),
+            "review-remind": lambda _a: self.review.look(now=True),
+            # On or off; "review": the drafts waiting (the daily note's badge, the bar's dot).
+            "listen": lambda a: {"review": lambda: self.listen_panel.open_on(""), "page": self.meeting.open}.get(a, self.listener.toggle)(),
+            "lid": lambda a: self.power.lid(a),
+            "launcher": lambda a: self.launcher.toggle(a),
+            "popup": lambda a: self.bar.toggle_popup(a),
+            "quit": lambda _a: self.leave(),
+        }
+
     def _command(self) -> None:
         conn = self.control.nextPendingConnection()
 
@@ -1454,116 +1555,25 @@ class Desktop(QObject):
                 conn.disconnectFromServer()
                 return
             verb, _, arg = line.partition(" ")
-            if verb == "toggle" and arg in self.workspaces:
-                self.workspaces[arg].toggle()
-            elif verb in ("away", "toasts-away"):
-                # A left click somewhere while something listens for one (away.py); toasts-away is the old name.
-                self.notifications.toasts.clicked()
-                self.voice.clicked()
-                # The dock and the bar, out from hiding: put away again (sensor.py, Autohide).
-                self.dock.hider.clicked()
-                self.bar.hider.clicked()
-            elif verb == "prefs":
-                # Your settings, from another machine (prefsync.py): taken as Settings would.
-                prefsync.arrived(self)
-            elif verb == "synced":
-                # Changes from another machine (the core's sync): every page out reads what it shows again (surface.js).
-                self.synced(arg)
-            elif verb == "woke":
-                # Back from sleep (hypridle's after_sleep_cmd): a fold or unfold while asleep is never sent.
-                QTimer.singleShot(1500, self.rotation.recheck)
-            elif verb == "tablet":
-                # The firmware's tablet-mode switch (rotation.py): folded back, or a laptop again.
-                self.rotation.tablet_mode(arg == "on")
-            elif verb == "hide-window":
-                # As the dock's Hide does, for the one with focus.
-                hypr.hide(str(hypr.windows()["focused"] or ""))
-            elif verb == "send-window":
-                self.send_window(arg == "follow")
-            elif verb == "file-all":
-                # A window fullscreen in front comes back first: the screen is yours again (fullscreen.py).
-                self.fullscreen.leave()
-                self.bar.close_popup()
-                self.launcher.file_away()
-                self.settings.file_away()
-                for panel in self.overlays():
-                    panel.file_away()
-                self.voice.file_away()
-                self.settings.file_away()
-            elif verb == "grow" and arg in self.workspaces:
-                self.workspaces[arg].grow()
-            elif verb == "settings":
-                self.settings.open(arg)
-            elif verb == "slide" and arg in ("l", "r"):
-                # Super+Shift and Left or Right in the carousel (bin/move-or-split): Talaris's own move, centered.
-                import tiling  # noqa: PLC0415
-                tiling.slide(1 if arg == "r" else -1)
-            elif verb == "osd":
-                self.osd.show(arg)
-            elif verb == "morgan" and self.morgan_here:
-                self.morgan.toggle()
-            elif verb == "calendar":
-                self.calendar.toggle()
-            elif verb == "tasks":
-                self.tasks.toggle()
-            elif verb == "people":
-                self.people.toggle()
-            elif verb == "files":
-                self.files_panel.toggle()
-            elif verb == "glance":
-                self.glance.toggle()
-            elif verb == "app":
-                self.webapps.open(arg)
-            elif verb == "archive":
-                self.archive.toggle()
-            elif verb == "review":
-                self.review.toggle()
-            elif verb == "display":
-                # By hand (a key, the power menu): up or away. From hypridle (power.py): "idle", and "back" on waking.
-                {"idle": self.deskclock.idle, "back": self.deskclock.back}.get(arg, self.deskclock.toggle)()
-            elif verb == "bright":
-                # From hypridle (power.py): the idle dimming has the screen ("idle"), or gave it back ("back").
-                if arg in ("idle", "back"):
-                    self.autobright.dimming(arg == "idle")
-            elif verb == "review-remind":
-                self.review.look(now=True)
-            elif verb == "new":
-                self.new.toggle()
-            elif verb == "listen":
-                # On or off; "review": the drafts waiting (the daily note's badge, the bar's dot).
-                {"review": lambda: self.listen_panel.open_on(""), "page": self.meeting.open}.get(arg, self.listener.toggle)()
-            elif verb == "screenshot":
-                # Print: the panel. "done" or "cancel": Enter or Escape while it scrolls a region.
-                if arg in ("done", "cancel"):
-                    self.shot.scroll_key(arg)
-                else:
-                    self.shot.start()
-            elif verb == "projects":
-                # On one desktop there is no switching between places: projects are chosen from the Talaris menu.
-                if not self.one_desktop():
-                    self.jump.carousel()
-            elif verb == "window":
-                # A panel as a window, or a window back to a panel: `--window calendar`.
-                panel = {p.NAME: p for p in self.overlays()}.get(arg)
+            if verb in PANELS:
+                panel = self.panel(verb)
                 if panel:
-                    panel.grow()
-            elif verb == "lid":
-                self.power.lid(arg)
-            elif verb == "launcher":
-                self.launcher.toggle(arg)
-            elif verb == "popup":
-                self.bar.toggle_popup(arg)
-            elif verb == "quit":
-                self.leave()
-            elif verb == "mem":
-                # Finding a leak (memdebug.py): `mem start`, then `mem report` after whatever grows it.
-                import memdebug  # noqa: PLC0415
-                {"start": memdebug.start, "stop": memdebug.stop}.get(arg, memdebug.report)()
+                    panel.toggle()
+            else:
+                act = self._commands().get(verb)
+                if act:
+                    act(arg)
             conn.write(b"ok\n")
             conn.flush()
             conn.disconnectFromServer()
 
         conn.readyRead.connect(read)
+
+
+#: The control socket's verbs besides the panels' names: what main() sends on (Desktop._commands has their actions).
+COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "woke",
+            "tablet", "hide-window", "send-window", "file-all", "settings", "osd", "app", "display", "review-remind", "listen",
+            "lid", "launcher", "popup", "quit")
 
 
 def send(command: str) -> int:
@@ -1581,72 +1591,11 @@ def send(command: str) -> int:
 
 def main() -> int:
     args = sys.argv[1:]
-    if args[:1] == ["--toggle"] and len(args) == 2:
-        return send(f"toggle {args[1]}")
-    if args[:1] == ["--grow"] and len(args) == 2:
-        return send(f"grow {args[1]}")
-    if args[:1] == ["--settings"]:
-        return send("settings " + (args[1] if len(args) > 1 else ""))
-    if args[:1] == ["--woke"]:
-        return send("woke")
-    if args[:1] == ["--tablet"] and len(args) == 2:
-        return send(f"tablet {args[1]}")
-    if args[:1] == ["--slide"] and len(args) == 2:
-        return send(f"slide {args[1]}")
-    if args[:1] == ["--osd"] and len(args) == 2:
-        return send(f"osd {args[1]}")
-    if args[:1] == ["--morgan"]:
-        return send("morgan")
-    if args[:1] == ["--calendar"]:
-        return send("calendar")
-    if args[:1] == ["--tasks"]:
-        return send("tasks")
-    if args[:1] == ["--people"]:
-        return send("people")
-    if args[:1] == ["--files"]:
-        return send("files")
-    if args[:1] == ["--glance"]:
-        return send("glance")
-    if args[:1] == ["--bright"] and len(args) == 2:
-        return send(f"bright {args[1]}")
-    if args[:1] == ["--display"]:
-        return send(f"display {args[1] if len(args) > 1 else ''}".strip())
-    if args[:1] == ["--app"] and len(args) == 2:
-        return send(f"app {args[1]}")
-    if args[:1] == ["--archive"]:
-        return send("archive")
-    if args[:1] == ["--review"]:
-        return send("review")
-    if args[:1] == ["--review-remind"]:
-        return send("review-remind")
-    if args[:1] == ["--new"]:
-        return send("new")
-    if args[:1] == ["--listen"]:
-        return send("listen")
-    if args[:1] == ["--listen-review"]:
-        return send("listen review")
-    if args[:1] == ["--screenshot"]:
-        return send("screenshot " + (args[1] if len(args) > 1 else ""))
-    if args[:1] == ["--projects"]:
-        return send("projects")
-    if args[:1] == ["--window"] and len(args) == 2:
-        return send(f"window {args[1]}")
-    if args[:1] == ["--lid"] and len(args) == 2:
-        return send(f"lid {args[1]}")
-    if args[:1] == ["--launcher"]:
-        return send("launcher " + (args[1] if len(args) > 1 else ""))
-    if args[:1] == ["--popup"] and len(args) == 2:
-        return send(f"popup {args[1]}")
-    if args[:1] == ["--file-all"]:
-        return send("file-all")
-    if args[:1] == ["--hide-window"]:
-        return send("hide-window")
-    if args[:1] == ["--send-window"]:
-        return send(f"send-window {args[1] if len(args) > 1 else ''}")
-    if args[:1] in (["--away"], ["--toasts-away"]):
-        return send("away")
-    if args[:1] == ["--quit"]:
-        return send("quit")
+    # A command for the running process: `--<verb> [arg]` sent as "<verb> [arg]" (Desktop._commands, PANELS).
+    if args[:1] and args[0].startswith("--"):
+        verb = {"listen-review": "listen review"}.get(args[0][2:], args[0][2:])
+        if verb in PANELS or verb.split(" ")[0] in COMMANDS:
+            return send(" ".join([verb, *args[1:2]]))
 
     register_scheme()
     # Where there is an on-screen keyboard: Talaris's surfaces never say to it "a field has the keys" (Wayland's
