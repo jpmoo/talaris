@@ -33,7 +33,8 @@
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { allRecords, bySource, createEntity, deleteEntity, slotted, getEntity, getFile, typeFor, types, updateEntity, type Entity } from "./entities.js";
-import { Conflict, PAGES, UNDATED, allProjects, attachedFile, ensureHome, findProject, pagesPlace, putProjectFile } from "./projects.js";
+import { PAGES, UNDATED, allProjects, attachedFile, ensureHome, findProject, pagesPlace, putProjectFile } from "./projects.js";
+import { Conflict } from "./errors.js";
 import { DAILY, createPage, fileLinkText, linkOf, movePage, pageFiles, pageTree, readPage, transferPage, withoutFileLink, writePage } from "./pages.js";
 import { linkedBytes, setPageLinks } from "./links.js";
 import { movedText } from "./mentions.js";

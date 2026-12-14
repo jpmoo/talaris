@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { allRecords, getEntity, profilesOf, sealedDrop, sealedList, sealedOnce, sealedPut, titleOf, typeFor, types, updateEntity, type Entity, type EntityType } from "./entities.js";
-import { Conflict, NotFound } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { newId } from "./store.js";
 import { filedUnder } from "./filing.js";
 import { addDays, isOverdue, localDate, localMinute } from "./localtime.js";

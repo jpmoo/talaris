@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { bySource, createEntity, findEntities, getEntity, profilesOf, typeFor, types, updateEntity, type Entity, type EntityType } from "./entities.js";
-import { NotFound, ensureHome, listProjects } from "./projects.js";
+import { ensureHome, listProjects } from "./projects.js";
+import { NotFound } from "./errors.js";
 
 /**
  * What is filed under which project, decided once.

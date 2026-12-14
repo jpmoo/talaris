@@ -22,7 +22,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MACHINERY } from "./paths.js";
-import { Conflict, NotFound, findProject, listProjects } from "./projects.js";
+import { findProject, listProjects } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { newId, readJson, writeJson } from "./store.js";
 
 export interface FileList {

@@ -13,7 +13,7 @@ import { restoreLinks, unbacked } from "./links.js";
 import { createObject, defineCollection, getInterchangeFile, liveManifest, makeCollection, patchObject, putInterchangeFile, readEnvelope, writeMember, type WritePatch } from "./interchange.js";
 import { notifyDesktop } from "./desktop-notify.js";
 import { CONFIG_DIR, STATE_DIR } from "./paths.js";
-import { Conflict, NotFound } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { readJson, writeJson } from "./store.js";
 import { parseToml } from "./toml.js";
 import { forgetSecret, getSecret, setSecret } from "./vault.js";

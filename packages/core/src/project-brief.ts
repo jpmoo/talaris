@@ -19,7 +19,8 @@ import { findTasks, showProject, type Row } from "./lists.js";
 import { localDate } from "./localtime.js";
 import { mentionsIn, plain } from "./mentions.js";
 import { projectAbout, projectProfile } from "./project-describe.js";
-import { NotFound, listProjects } from "./projects.js";
+import { listProjects } from "./projects.js";
+import { NotFound } from "./errors.js";
 import { notesOf } from "./tasks.js";
 
 /** A task's notes, at most this long in the brief. */

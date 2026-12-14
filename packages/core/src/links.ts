@@ -31,12 +31,12 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { allRecords, forgetFiles, getEntity, getFile, putFile, trusted, types, updateEntity as storeUpdate, type Entity } from "./entities.js";
 /** Every write here makes or keeps links, which only this file and its callers may (entities.ts, `trusted`). */
 const updateEntity: typeof storeUpdate = (id, patch) => trusted(() => storeUpdate(id, patch));
-import { Conflict, NotFound } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { machine, syncing } from "./records.js";
 import { DATA_DIR } from "./vault.js";
 
-export const LINK = "talaris:link";
-const MISSING = "talaris:missing";
+import { LINK, MISSING } from "./keys.js";
+export { LINK } from "./keys.js";
 
 /** Where a linked file is: its path, size and time, and the machine it is on (its id, and its name to show). */
 type Link = { path: string; size: number; mtime: number; machine?: string; on?: string };

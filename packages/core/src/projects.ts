@@ -15,8 +15,8 @@ import { isSealedFile, newId, readBytes, readJson, writeAtomic, writeJson } from
  * adopted from *outside* the projects root, which looking cannot find.
  */
 
-export class NotFound extends Error {}
-export class Conflict extends Error {}
+import { Conflict, NotFound } from "./errors.js";
+export { Conflict, NotFound } from "./errors.js";
 
 const ADOPTED = () => join(CONFIG_DIR, "adopted.json");
 

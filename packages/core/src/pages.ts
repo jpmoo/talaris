@@ -5,7 +5,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import { dirname, join, relative, resolve } from "node:path";
 import type { PageNode } from "@talaris/model";
 import { MACHINERY, WRITING, stamp } from "./paths.js";
-import { Conflict, NotFound, PAGES, attachedFile, findProject, pagesPlace } from "./projects.js";
+import { PAGES, attachedFile, findProject, pagesPlace } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { readBytes, readJson, readText, writeAtomic, writeJson } from "./store.js";
 import { movedText, syncText } from "./mentions.js";
 import { copiedTree, movedTree, removedTree } from "./project-records.js";

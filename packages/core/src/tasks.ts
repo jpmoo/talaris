@@ -23,7 +23,8 @@ import { forgetFiles,
 import { ensureProjectEntity, filedUnder, filingKey, filingPatch, projectEntity, projectIdOf, unfile } from "./filing.js";
 import { addDays, localMinute } from "./localtime.js";
 import { isCompleteBy, readSlot, slotOf, type Slot } from "./profile.js";
-import { Conflict, NotFound, createProject, listProjects } from "./projects.js";
+import { createProject, listProjects } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { nextSpan, ruleErrors, summary, type Rule, type Span } from "./recurrence.js";
 // Mentions in a task's words are kept as edges wherever tasks are used, not only through the server.
 import "./mentions.js";

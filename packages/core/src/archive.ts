@@ -8,7 +8,8 @@ import { allRecords, deleteEntity, profilesOf, updateEntity, type Entity } from 
 import { filedUnder, projectEntity } from "./filing.js";
 import { rememberMerge, repoint } from "./merge.js";
 import { MACHINERY, WRITING, projectsRoot } from "./paths.js";
-import { Conflict, NotFound, archiveRoot, archivedProjects, findProject, folderName, listProjects, projectFile, readProject } from "./projects.js";
+import { archiveRoot, archivedProjects, findProject, folderName, listProjects, projectFile, readProject } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { readJson, readText, writeJson } from "./store.js";
 import { pageTree } from "./pages.js";
 import { encryptedProjects, setProjectEncrypted } from "./sealed-projects.js";

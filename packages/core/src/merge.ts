@@ -24,7 +24,7 @@ import {
 } from "./entities.js";
 import { placeOf } from "./mentionables.js";
 import { readPage, writePage } from "./pages.js";
-import { Conflict, NotFound } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { seal, unseal } from "./seal.js";
 import { writeAtomic } from "./store.js";
 import { DATA_DIR, storeKey } from "./vault.js";

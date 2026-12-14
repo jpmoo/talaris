@@ -38,6 +38,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
+import { SHORTCUT_TO } from "./keys.js";
 import { join } from "node:path";
 import { allRecords, bySource, deleteEntity, type Entity } from "./entities.js";
 import { inDemo } from "./demo.js";
@@ -45,7 +46,8 @@ import { membersMoved } from "./filelists.js";
 import { mergeEntities } from "./merge.js";
 import { placeEntity, placeSource } from "./mentionables.js";
 import { morganCommand } from "./morgan-describe.js";
-import { Conflict, ensureHome, NotFound } from "./projects.js";
+import { ensureHome } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { seal, unseal } from "./seal.js";
 import { writeAtomic } from "./store.js";
 import { DATA_DIR, storeKey } from "./vault.js";
@@ -62,8 +64,6 @@ export interface Thread {
 
 interface Kept { threads: Thread[]; unfiled?: Thread[]; moved: Record<string, string>; at: string; error?: string; /** What Morgan calls the person (its `userName`): in every summary, and no one else. */ user?: string }
 const FILE = () => join(DATA_DIR, "threads.sealed");
-/** files.ts's SHORTCUT_TO: that file imports this one. */
-const SHORTCUT_TO = "talaris:shortcutTo";
 let kept: Kept | null = null;
 let version = 0;
 /** Goes up whenever the threads change: Files and the index look again. */

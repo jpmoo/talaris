@@ -25,7 +25,8 @@ import { archiveProject, archivedContents, listArchive, restoreProject, searchAr
 import { setStarredOrder, starredOrder } from "./starred.js";
 import { findMentionables, placeEntity, placeOf } from "./mentionables.js";
 import { spokenName } from "./names.js";
-import { Conflict, NotFound, adoptFolder, createProject, ensureHome, findProject, listProjects, withProjectsKept, attachedFile, putProjectFile, readProject, renameProject, readProjectFile, writeExport } from "./projects.js";
+import { adoptFolder, createProject, ensureHome, findProject, listProjects, withProjectsKept, attachedFile, putProjectFile, readProject, renameProject, readProjectFile, writeExport } from "./projects.js";
+import { BadRequest, Conflict, NotFound } from "./errors.js";
 import {
   backlinks,
   canvasTree,
@@ -107,7 +108,6 @@ export const VERSION = "0.0.0";
 /** A request body larger than this is refused rather than read. */
 const MAX_BODY = 64 * 1024 * 1024;
 
-class BadRequest extends Error {}
 
 /** A request's body as bytes, as they came: a file handed over (*Files*). */
 function bodyBytes(req: IncomingMessage): Promise<Buffer> {
@@ -169,10 +169,23 @@ class Bytes {
   constructor(readonly data: Buffer, readonly type = "application/octet-stream") {}
 }
 
-const routes: Array<[string, RegExp, Handler]> = [];
+/**
+ * The routes, most particular first: where two could answer a path, a fixed segment wins over a `:param` at the first
+ * place they differ (`/projects/counts` before `/projects/:id`), and otherwise the one declared first. Kept so as they
+ * are added — the first match answers — rather than by the order they are written in, which nineteen pairs depended
+ * on and one comment guarded (spaghetti audit, 2026-12-14).
+ */
+const routes: Array<[string, RegExp, Handler, number[]]> = [];
+const particular = (pattern: string) => pattern.split("/").map((seg) => (seg.startsWith(":") ? 1 : 0));
+const before = (a: number[], b: number[]) => {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! < b[i]!;
+  return a.length < b.length;
+};
 function route(method: string, pattern: string, handler: Handler): void {
   const re = new RegExp("^" + pattern.replace(/:[a-z]+/g, "([^/]+)") + "$");
-  routes.push([method, re, handler]);
+  const key = particular(pattern);
+  const at = routes.findIndex((r) => before(key, r[3]));
+  routes.splice(at === -1 ? routes.length : at, 0, [method, re, handler, key]);
 }
 
 function need(query: URLSearchParams, key: string): string {

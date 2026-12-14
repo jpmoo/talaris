@@ -36,7 +36,8 @@ import { seal, unseal } from "./seal.js";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { FILES, MACHINERY, WRITING } from "./paths.js";
 import { filesReached, folderReached } from "./reach.js";
-import { Conflict, NotFound, ensureHome, findProject, listProjects, withProjectsKept } from "./projects.js";
+import { ensureHome, findProject, listProjects, withProjectsKept } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { folderProjectOf } from "./filing.js";
 import { isSealedFile, readBytes, writeAtomic } from "./store.js";
 import { cleanTags } from "./tags.js";
@@ -46,11 +47,9 @@ import { placeSource } from "./mentionables.js";
 import { members, membersMoved } from "./filelists.js";
 import type { CanvasNode } from "@talaris/model";
 
-const MISSING = "talaris:missing";
+import { MISSING, SHORTCUT, SHORTCUT_TO } from "./keys.js";
+export { SHORTCUT, SHORTCUT_TO } from "./keys.js";
 const FROM_HERMES = "hermes-sync:origin";
-export const SHORTCUT = "talaris:shortcut";
-/** A shortcut to a canvas or a thread rather than a file: what it leads to, by its glance key. */
-export const SHORTCUT_TO = "talaris:shortcutTo";
 /** More folders than this in one project, and it is read when asked rather than watched. */
 const MOST_WATCHED = 4000;
 const home = () => resolve(process.env.TALARIS_LINK_HOME ?? homedir());

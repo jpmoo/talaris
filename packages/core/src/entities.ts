@@ -6,7 +6,7 @@ import { readSlot, writeSlots } from "./profile.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Conflict, NotFound } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { seal, unseal } from "./seal.js";
 import { newId, writeAtomic } from "./store.js";
 import { ENTITIES_DIR, storeKey } from "./vault.js";

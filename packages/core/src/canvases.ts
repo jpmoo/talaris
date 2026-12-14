@@ -12,7 +12,8 @@ import {
   type Project,
 } from "@talaris/model";
 import { MACHINERY, stamp } from "./paths.js";
-import { Conflict, NotFound, findProject, listProjects, readProject, writableProject, writeProjectFile } from "./projects.js";
+import { findProject, listProjects, readProject, writableProject, writeProjectFile } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { newId, readJson, writeJson } from "./store.js";
 import { listVersions, readVersion, saveVersion, versionDir } from "./versions.js";
 import { movedText, syncText } from "./mentions.js";

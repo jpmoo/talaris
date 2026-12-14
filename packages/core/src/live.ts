@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { seal, unseal } from "./seal.js";
 import { newId, writeAtomic } from "./store.js";
-import { Conflict, NotFound } from "./projects.js";
+import { Conflict, NotFound } from "./errors.js";
 import { listPeople } from "./entities.js";
 import { spokenName } from "./names.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";

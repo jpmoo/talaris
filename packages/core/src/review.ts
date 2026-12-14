@@ -20,7 +20,8 @@ import { randomBytes } from "node:crypto";
 import { sealedList, sealedPut, getEntity, updateEntity } from "./entities.js";
 import { createTask, isComplete, recurrenceOf, seriesOf, setRecurrence, shapeOf, spanOf, updateTask } from "./tasks.js";
 import { getList } from "./lists.js";
-import { Conflict as BadRequest, NotFound } from "./projects.js";
+import { Conflict as BadRequest } from "./projects.js";
+import { NotFound } from "./errors.js";
 import { WEEKDAYS } from "./recurrence.js";
 
 const STORE = "review";
