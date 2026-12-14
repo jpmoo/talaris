@@ -161,22 +161,32 @@ class _Ear:
 #: A Zoom meeting's own window, by its title: the app's (class zoom) "Zoom Meeting" or "Zoom Webinar" — not its home
 #: window ("Zoom Workplace"), its settings, or a chat.
 ZOOM_MEETING = re.compile(r"\bZoom (Meeting|Webinar)\b", re.I)
+#: A meeting in a browser, by the window's title while its tab is in front: Google Meet's ("Meet - abc-defg-hij",
+#: "Meet – Weekly sync") and Teams on the web's ("… | Microsoft Teams").
+WEB_MEETINGS = (("Google Meet", re.compile(r"^Meet\s[-–]\s")), ("Teams meeting", re.compile(r"\bMicrosoft Teams\b")))
+#: The browsers it may be in, by a word in the window's class and in the program PipeWire names.
+BROWSERS = ("chrome", "chromium", "firefox", "brave", "edge", "vivaldi", "opera")
 #: How often the windows are looked at for one.
 ZOOM_EVERY_MS = 4000
 
 
-def _zoom_on_mic() -> bool:
-    """Zoom recording from the microphone (PipeWire): in a meeting, whatever its window is called."""
+def _on_mic() -> set[str]:
+    """What is recording from a microphone now (PipeWire): each by its application's name and program, lowercased."""
     try:
         nodes = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=3).stdout or "[]")
     except (OSError, ValueError, subprocess.SubprocessError):
-        return False
+        return set()
+    out = set()
     for o in nodes:
         p = (o.get("info") or {}).get("props") or {}
-        if str(o.get("type", "")).endswith("Node") and str(p.get("media.class", "")).startswith("Stream/Input/Audio") \
-                and "zoom" in f"{p.get('application.name', '')} {p.get('application.process.binary', '')}".lower():
-            return True
-    return False
+        if str(o.get("type", "")).endswith("Node") and str(p.get("media.class", "")).startswith("Stream/Input/Audio"):
+            out.add(f"{p.get('application.name', '')} {p.get('application.process.binary', '')}".lower())
+    return out
+
+
+def _zoom_on_mic() -> bool:
+    """Zoom recording from the microphone (PipeWire): in a meeting, whatever its window is called."""
+    return any("zoom" in a for a in _on_mic())
 
 
 def zoom_meeting(clients: list, on_mic=_zoom_on_mic) -> str:
@@ -191,17 +201,48 @@ def zoom_meeting(clients: list, on_mic=_zoom_on_mic) -> str:
     return str(zoom[0].get("address", "")) if zoom and on_mic() else ""
 
 
+def web_meeting(clients: list, on_mic=_on_mic, going: str = "") -> tuple[str, str]:
+    """
+    A meeting in a browser: (its window's address, what it is) — or ("", "") if none. Begun when a browser window's
+    title says so (its meeting tab in front) and that browser is on the microphone, so an open Meet home page is not one.
+    Going on (`going`, the window it began in) while that browser stays on the microphone, whichever tab is in front:
+    over when it lets go of it.
+    """
+    browsers = [c for c in clients if any(b in str(c.get("class", "")).lower() for b in BROWSERS)]
+    if not browsers:
+        return "", ""
+    mic = None
+    def browser_on_mic(c) -> bool:
+        nonlocal mic
+        if mic is None:
+            mic = on_mic()
+        word = next((b for b in BROWSERS if b in str(c.get("class", "")).lower()), "")
+        return any(word in a for a in mic)
+    if going:
+        c = next((c for c in browsers if str(c.get("address", "")) == going), None)
+        if c is not None and browser_on_mic(c):
+            return going, "going"
+        return "", ""
+    for c in browsers:
+        title = str(c.get("title", ""))
+        for what, pattern in WEB_MEETINGS:
+            if pattern.search(title) and browser_on_mic(c):
+                return str(c.get("address", "")), what
+    return "", ""
+
+
 class ZoomWatch(QObject):
     """
-    A Zoom meeting begun: listening offered, never started by itself — a notification with Listen on it. Ended while
-    listening that began with it: Stop offered the same way. Each meeting offered once; the offer taken away if the
-    meeting ends unanswered.
+    A meeting begun — a Zoom meeting, or a Google Meet or Teams call in a browser: listening offered, never started by
+    itself — a notification with Listen on it. Ended while listening that began with it: Stop offered the same way.
+    Each meeting offered once; the offer taken away if the meeting ends unanswered.
     """
 
     def __init__(self, desktop, listener: "Listener") -> None:
         super().__init__(desktop)
         self.desktop, self.listener = desktop, listener
         self.meeting = ""         # the meeting window's address, while one is open
+        self.what = ""            # what it is: "Zoom meeting", "Google Meet", "Teams meeting"
         self.offered = 0          # the notification offering to listen, while it is up
         self.with_it = False      # listening started from that offer (or while the meeting was on)
         self._timer = QTimer(self)
@@ -209,20 +250,30 @@ class ZoomWatch(QObject):
         self._timer.timeout.connect(self._look)
         self._timer.start()
 
+    def _find(self, clients: list) -> tuple[str, str]:
+        """The meeting on now, if any: (window, what) — the one already on kept while it lasts."""
+        if self.meeting and self.what != "Zoom meeting":
+            now, _ = web_meeting(clients, going=self.meeting)
+            return (now, self.what) if now else ("", "")
+        zoom = zoom_meeting(clients)
+        if zoom:
+            return zoom, "Zoom meeting"
+        return web_meeting(clients)
+
     def _look(self) -> None:
         import hypr
         try:
-            now = zoom_meeting(json.loads(hypr.ask("j/clients") or "[]"))
+            now, what = self._find(json.loads(hypr.ask("j/clients") or "[]"))
         except ValueError:
             return
         if now and not self.meeting:
-            self.meeting = now
+            self.meeting, self.what = now, what
             self.with_it = self.listener.up
             if not self.listener.up:
                 self.offered = self.desktop.notifications.own(
-                    "Zoom meeting started", "Listen to it? A summary, decisions and todos for your review; nothing recorded.",
+                    f"{what} started", "Listen to it? A summary, decisions and todos for your review; nothing recorded.",
                     [("listen", "Listen")], self._answer, prominent=True, through=True)
-            log("listen: a Zoom meeting began")
+            log(f"listen: a {what} began")
         elif now and self.listener.up and not self.with_it:
             # Listening started some other way during the meeting: it is this meeting's too.
             self.with_it = True
@@ -230,13 +281,14 @@ class ZoomWatch(QObject):
                 self.desktop.notifications.dismiss(self.offered)
                 self.offered = 0
         elif not now and self.meeting:
-            self.meeting = ""
-            log("listen: the Zoom meeting ended")
+            what = self.what
+            self.meeting, self.what = "", ""
+            log(f"listen: the {what} ended")
             if self.offered:
                 self.desktop.notifications.dismiss(self.offered)
                 self.offered = 0
             if self.listener.up and self.with_it:
-                self.desktop.notifications.own("Zoom meeting ended", "Still listening.", [("stop", "Stop listening")],
+                self.desktop.notifications.own(f"{what} ended", "Still listening.", [("stop", "Stop listening")],
                                                lambda key: self.listener.stop() if key == "stop" and self.listener.up else None,
                                                prominent=True, through=True)
             self.with_it = False
