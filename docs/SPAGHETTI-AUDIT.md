@@ -187,3 +187,19 @@ tuning constants (autobright, scribble).
    matching by specificity, one cache helper.
 7. **The big splits**, last and only where they pay: Desktop's construction phases, settings.js and filespanel.js by
    feature, CanvasView into hooks.
+
+---
+
+## 6. Progress
+
+- **1 — live bugs**: all fixed.
+- **2 — by slot, not field name**: done. `entities.slotted()` / `slotValue()`; every create in core, the canvas's Bring in
+  and the pages' mentions; the own calendar's reads.
+- **3 — one table per list**: done for the bar's items (`ui/barlist.js`, read by the pages and `settings.bar_list()`),
+  the panels and commands (`PANELS`, `COMMANDS`, `Desktop._commands`, held together by `test_commands.py`) and the
+  canvas ↔ drawer messages (`packages/canvas/src/protocol.ts`, the drawer's `fromCanvas`). Not yet: the bar's
+  `panelsOpen` and the key list reading `PANELS`.
+- **4 — pages onto Kit**: the day helpers and the drawer's connection done. Left: `el()` ×18 (mind `aria-*: true`,
+  which Kit writes as an empty attribute), the segmented control, `Kit.store`, `failed`/`pressedAt`.
+- **5, 6, 7**: not started.
+
