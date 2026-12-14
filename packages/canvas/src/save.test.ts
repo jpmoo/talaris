@@ -37,7 +37,14 @@ const ink = (id: string) => ({ id, kind: "ink", x: 0, y: 0, w: 1, h: 1, points: 
 const ids = () => (api.document_() as CanvasDocument).items.map((i: { id: string }) => i.id);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-api.hold({ items: [], links: [], regions: [], "talaris:rev": 1 }, () => {});
+// The document is a store (useSyncExternalStore): told of every change, a new object for each, the same between.
+let told = 0;
+const unsubscribe = api.subscribe(() => { told++; });
+api.hold({ items: [], links: [], regions: [], "talaris:rev": 1 });
+check("holding a document tells its readers", told, 1);
+const seen = api.document_();
+check("and reading it twice gives the same object", api.document_() === seen, true);
+const readingAtStart = api.reading();
 
 // An edit made in place and committed: written at once, through the queue, its count kept.
 (api.document_() as CanvasDocument).items.push(ink("a") as never);
@@ -76,6 +83,29 @@ await wait(10);
 check("and one step to undo", ids(), ["a"]);
 check("still nothing reloads", reloads, 0);
 
+// Every edit tells the readers and gives a new object; a write's count coming back does neither.
+told = 0;
+const was = api.document_();
+api.changeInk([ink("x")], []);
+check("an edit tells the readers", told, 1);
+check("with a new object", api.document_() !== was, true);
+const after = api.document_();
+await api.flush();
+check("its write coming back tells no one", told, 1);
+check("and leaves the object as it was", api.document_() === after, true);
+check("though its count is kept", (api.document_() as Record<string, unknown>)["talaris:rev"], rev);
+const readingBefore = api.reading();
+api.undo();
+await wait(10);
+check("undo tells the readers", told, 2);
+check("and is a new reading: what was drawn over the document is about the one before", api.reading(), readingBefore + 1);
+check("which was not so before it", readingBefore > readingAtStart, true);
+api.redo();
+await wait(10);
+api.undo();
+await wait(10);
+await api.flush();
+
 // Edits with short pauses between them — typing — are one step; a second's quiet ends it.
 api.changeInk([ink("f")], []);
 await wait(400);
@@ -101,5 +131,11 @@ api.undo();
 await wait(10);
 check("undo after a save that changed nothing takes back the change", ids(), ["a"]);
 check("and nothing reloads", reloads, 0);
+
+unsubscribe();
+told = 0;
+api.changeInk([ink("k")], []);
+check("a reader that has stopped listening is not told", told, 0);
+await api.flush();
 
 (globalThis as unknown as { process: { exit(code: number): void } }).process.exit(failed ? 1 : 0);

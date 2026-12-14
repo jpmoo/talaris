@@ -280,28 +280,43 @@ import {
 } from "./document.ts";
 
 /**
- * The document everything below edits.
+ * The document everything below edits, and the one the canvas draws.
  *
- * Held in one place and replaced whole. `main.tsx` loads it, this mutates it,
- * and `flush` writes it back — there is no second copy anywhere, which is the
- * property the daemon's own note asks for.
+ * Held in one place: `main.tsx` loads it, this edits it, `flush` writes it back, and the component reads it with
+ * `useSyncExternalStore` (`subscribe`, `document_`). The component kept a copy of its own in React state, with its own
+ * debounce, and took this one back by comparing JSON strings — two copies of every edit, and undo knowing only one of
+ * them (spaghetti audit, 2026-12-14).
  */
 let held: CanvasDocument = { items: [], links: [], regions: [] };
-let onWritten: (() => void) | null = null;
+const readers = new Set<() => void>();
+/** Told whenever the document changes: a store for `useSyncExternalStore`. */
+export function subscribe(f: () => void): () => void { readers.add(f); return () => { readers.delete(f); }; }
+/**
+ * The document changed: a new object, so a reader comparing by identity sees it, though some edits are made in place
+ * (a card moved, `patchMember`) — and every reader told.
+ */
+function changed() {
+  held = { ...held };
+  for (const f of readers) f();
+}
+/** Bumped as the document is read anew or put back by undo: what was drawn over it is about the one before. */
+let readings = 0;
+export const reading = () => readings;
 
-export function hold(doc: CanvasDocument, written: () => void) {
+export function hold(doc: CanvasDocument) {
   held = doc;
-  onWritten = written;
-  // Read anew: what the next change is undone back to. The steps before it stay (a read follows every change).
+  readings++;
+  // Read anew: what the next change is undone back to. The steps before it stay.
   if (pending === null) settled = structuredClone(doc);
+  changed();
 }
 
 /*
  * **Undo, for the whole canvas.** The canvas is one document, and every change to it — a stroke, a card moved, a
  * note written or deleted, a scribble taking things off — comes through `save`. So a step is the document as it
  * was before a change, and a burst of changes (a drag's hundred moves; a scribble's notes, links and cards) is one
- * step: it closes when the write goes out. Undo writes the document back as it was and has the canvas read it
- * again (`onRestored`, main.tsx). Kept while the canvas is open; leaving it, or another's change to it (Morgan's;
+ * step: it closes after a second's quiet. Undo writes the document back as it was, and the canvas draws it (`changed`).
+ * Kept while the canvas is open; leaving it, or another's change to it (Morgan's;
  * a sync's), which reads it afresh, starts it over.
  */
 const MOST_STEPS = 200;
@@ -335,9 +350,6 @@ function closeStep() {
   historyChanged();
 }
 const historyListeners = new Set<() => void>();
-let restored: (() => void) | null = null;
-/** What reads the canvas again after an undo or redo (main.tsx). */
-export function onRestored(f: () => void) { restored = f; }
 /** Told when there is more or less to undo or redo (the toolbars' buttons). */
 export function onHistory(f: () => void): () => void { historyListeners.add(f); return () => historyListeners.delete(f); }
 const historyChanged = () => { for (const f of historyListeners) f(); };
@@ -352,9 +364,10 @@ function restore(to: CanvasDocument, from: CanvasDocument[], onto: CanvasDocumen
   // The count the core gave the last save is the one to write over, not the one the old document had.
   held = { ...structuredClone(to), "talaris:rev": (held as Record<string, unknown>)["talaris:rev"] } as CanvasDocument;
   settled = structuredClone(held);
+  readings++;
   writing = writing.then(() => putDocument(held)).then(adoptRev, () => location.reload());
   historyChanged();
-  restored?.();
+  changed();
 }
 // The step still open closed first: so undo takes back what was just done, and never lands on a step that did nothing.
 export function undo() { closeStep(); const to = past[past.length - 1]; if (to) restore(to, past, future); }
@@ -400,6 +413,7 @@ let rereadAfterSave = false;
 let writing: Promise<unknown> = Promise.resolve();
 
 function save() {
+  changed();
   if (!inBurst) {
     inBurst = true;
     past.push(settled);
@@ -418,7 +432,6 @@ function save() {
       (kept) => {
         adoptRev(kept);
         if (rereadAfterSave) { rereadAfterSave = false; location.reload(); return; }
-        onWritten?.();
       },
       (err) => {
         // Changed elsewhere since it was read (Morgan, through the MCP): read again.
@@ -462,10 +475,10 @@ export function commit(next?: CanvasDocument): Promise<unknown> {
   return flush();
 }
 
-/** The count the core gave the save, kept for the next one. */
+/** The count the core gave the save, kept for the next one. In place: nothing drawn changes, so no reader is told. */
 function adoptRev(kept: CanvasDocument | undefined) {
   const rev = (kept as Record<string, unknown> | undefined)?.["talaris:rev"];
-  if (typeof rev === "number") held = { ...held, "talaris:rev": rev } as CanvasDocument;
+  if (typeof rev === "number") (held as Record<string, unknown>)["talaris:rev"] = rev;
 }
 addEventListener("pagehide", () => void flush());
 

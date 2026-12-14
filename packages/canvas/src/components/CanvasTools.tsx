@@ -111,7 +111,7 @@ function atPoint(clientX: number, clientY: number): { x: number; y: number } {
 
 const LATER = false as boolean;
 
-export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void> }) {
+export function CanvasTools() {
   const [shape, setShape] = useState("postIt");
   const [shapesOpen, setShapesOpen] = useState(false);
   const [fileOpen, setFileOpen] = useState(false);
@@ -157,13 +157,11 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
   const loader = useRef<HTMLInputElement>(null);
   const picture = useRef<HTMLInputElement>(null);
 
-  /** Write one item into the document and tell the page to read it again. */
+  /** Write one item into the document: drawn as the document changes, written now. */
   async function place(item: CanvasItem) {
     const doc = document_();
     doc.items = [...doc.items, item];
     await commit();
-    // Awaited, so whoever placed it can act on the node once it is drawn.
-    await onPlaced();
   }
 
   /*
@@ -516,7 +514,6 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
       }
     }
     await commit(doc as never);
-    onPlaced();
   }
 
   /*
@@ -556,7 +553,6 @@ export function CanvasTools({ onPlaced }: { onPlaced: () => void | Promise<void>
       return { id: id(), kind: "card", entity: t.id, x: left + (i % cols) * (W + GAP), y: top + Math.floor(i / cols) * (H + GAP), w: W, h, seen: { title: t.title, kind } } as CanvasItem;
     })];
     await commit();
-    await onPlaced();
   }
 
   const searchMiddle = (kind: BringKind) => {

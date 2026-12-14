@@ -8,7 +8,8 @@ import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVe
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { readableOn } from "../lib/display.ts";
-import { canRedo, canUndo, commit, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
+import { canRedo, canUndo, commit, document_, keepResized, onHistory, pictureAt, reading, redo, setBackground, undo } from "../api.ts";
+import { toCollection } from "../document.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
 import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
 import { fieldEditor } from "./LongTextField.tsx";
@@ -395,12 +396,10 @@ export function CanvasView({
   collection,
   members,
   types,
-  onChanged,
 }: {
   collection: Collection;
   members: Member[];
   types: BlockType[];
-  onChanged: () => void;
 }) {
   const cid = collection.id;
   const props = collection.properties as Record<string, unknown>;
@@ -621,40 +620,42 @@ export function CanvasView({
         }
       : null;
   };
-  // Local position overrides (during + after drags) layered over member context.
+  /*
+   * What a gesture has moved and not yet written, over the document: a note's box while it is dragged or resized
+   * (written, and let go, as the gesture ends), and a placed block's look as last set.
+   */
   const [local, setLocal] = useState<Record<string, NodeCtx>>({});
-  const [notes, setNotes] = useState<CanvasNote[]>(() =>
-    Array.isArray(props.canvas_notes)
-      ? // Backfill a color on any note lacking one (e.g. an older AI-created
-        // note) so it renders as a solid sticky, never transparent.
-        /*
-         * No default color here, which is the Mac's rule rather than Hermes'.
-         *
-         * Hermes makes every ephemeral note a sticky — `NOTE_COLOR` — because
-         * on that canvas a note *is* a sticky. On this one a node's look comes
-         * from its shape: a post-it is paper, everything else is a line round
-         * the outside with the canvas showing through. Defaulting here painted
-         * a cream rectangle behind text that was supposed to have nothing
-         * behind it, before `paperFill` ever saw the node.
-         */
-        (props.canvas_notes as CanvasNote[]).map((n) => ({ ...n }))
+  /*
+   * The notes, connections and regions: read from the document (api.ts) as it is now, never kept here. A note being
+   * dragged is drawn where the gesture has it (`local`).
+   *
+   * No default color on a note, which is the Mac's rule rather than Hermes': on this canvas a node's look comes from
+   * its shape — a post-it is paper, everything else a line round the outside with the canvas showing through.
+   */
+  const stored = useMemo(() => ({
+    notes: Array.isArray(props.canvas_notes) ? (props.canvas_notes as CanvasNote[]) : [],
+    // A link made over MCP may come without an id: given one from its place and ends, the same at every reading, so
+    // choosing and changing it keys correctly. Missing sides are worked out as it is drawn (see edgePath).
+    edges: Array.isArray(props.canvas_edges)
+      ? (props.canvas_edges as CanvasEdge[]).map((e, i) => (e.id ? e : { ...e, id: `link-${i}-${e.from}-${e.to}` }))
       : [],
+    regions: Array.isArray(props.canvas_regions) ? (props.canvas_regions as CanvasRegion[]) : [],
+  }), [props.canvas_notes, props.canvas_edges, props.canvas_regions]);
+  const notes = useMemo(
+    () => stored.notes.map((n) => {
+      const l = local[n.id];
+      return l ? { ...n, x: l.x, y: l.y, w: l.w, h: l.h } : n;
+    }),
+    [stored.notes, local],
   );
-  const [edges, setEdges] = useState<CanvasEdge[]>(() =>
-    Array.isArray(props.canvas_edges)
-      ? // Edges from canvas_create (MCP) are bare {from,to}; backfill an id so
-        // edge selection/patching keys correctly. Missing sides are resolved
-        // geometrically at render time (see edgePath).
-        (props.canvas_edges as CanvasEdge[]).map((e) => (e.id ? e : { ...e, id: uid() }))
-      : [],
-  );
-  const [regions, setRegions] = useState<CanvasRegion[]>(() =>
-    Array.isArray(props.canvas_regions) ? (props.canvas_regions as CanvasRegion[]) : [],
-  );
-  // "Show existing connections": overlay a solid directional arrow between any
-  // two boxes whose underlying blocks already link (persisted per-canvas).
-  const [showLinks, setShowLinks] = useState<boolean>(() => props.canvas_show_links === true);
-  const [linkPairs, setLinkPairs] = useState<{ from: string; to: string }[]>([]);
+  const edges = stored.edges;
+  const regions = stored.regions;
+  // A note's box over the document only for as long as a gesture holds it.
+  const letGoOfNotes = () =>
+    setLocal((p) => (Object.keys(p).some((k) => k.startsWith("n:")) ? Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith("n:"))) : p));
+  // The document read anew, or put back by undo: what was held over it was about the one before.
+  const readingNow = reading();
+  useEffect(() => setLocal({}), [readingNow]);
   const [selected, setSelected] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   /*
@@ -665,14 +666,8 @@ export function CanvasView({
   const persistProps = (patch: Record<string, unknown>) => { void api.patch(`/collections/${cid}`, patch); };
   const undoNow = undo;
   const redoNow = redo;
-  const saveNotes = (next: CanvasNote[]) => {
-    setNotes(next);
-    persistProps({ canvas_notes: next });
-  };
-  const saveEdges = (next: CanvasEdge[]) => {
-    setEdges(next);
-    persistProps({ canvas_edges: next });
-  };
+  const saveNotes = (next: CanvasNote[]) => persistProps({ canvas_notes: next });
+  const saveEdges = (next: CanvasEdge[]) => persistProps({ canvas_edges: next });
   /**
    * Regions with dead members dropped, and regions left holding nothing dropped
    * in turn.
@@ -701,49 +696,10 @@ export function CanvasView({
   };
 
   const saveRegions = (next: CanvasRegion[]) => {
-    const kept = pruneRegions(next);
-    setRegions(kept);
-    persistProps({ canvas_regions: kept });
+    persistProps({ canvas_regions: pruneRegions(next) });
   };
   const patchRegion = (id: string, patch: Partial<CanvasRegion>) =>
     saveRegions(regions.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-
-  const toggleShowLinks = () => {
-    const next = !showLinks;
-    setShowLinks(next);
-    persistProps({ canvas_show_links: next });
-  };
-  // Fetch the directed links among the current member set (re-scans on add).
-  useEffect(() => {
-    if (!showLinks) {
-      setLinkPairs([]);
-      return;
-    }
-    const ids = members.map((m) => m.id);
-    if (ids.length < 2) {
-      setLinkPairs([]);
-      return;
-    }
-    let canceled = false;
-    void api
-      .post<{ pairs: { from: string; to: string }[] }>("/blocks/links", { ids })
-      .then((r) => !canceled && setLinkPairs(r.pairs))
-      .catch(() => !canceled && setLinkPairs([]));
-    return () => {
-      canceled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLinks, members]);
-  // Pairs already joined by a user-drawn (live) edge — don't double-draw them.
-  const drawnPairs = useMemo(() => {
-    const s = new Set<string>();
-    for (const e of edges) {
-      if (e.live === false || e.from.startsWith("n:") || e.to.startsWith("n:")) continue;
-      s.add(`${e.from} ${e.to}`);
-      s.add(`${e.to} ${e.from}`);
-    }
-    return s;
-  }, [edges]);
 
   const rectOf = (id: string, seen: Set<string> = new Set()): Rect | null => {
     if (id.startsWith("n:")) {
@@ -876,10 +832,8 @@ export function CanvasView({
   /** Put a node back where a drag started. Notes and blocks are moved the same
    *  way everywhere else in this file; this is that, in one place. */
   const moveTo = (id: string, at: { x: number; y: number }) => {
-    if (id.startsWith("n:")) {
-      setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, x: at.x, y: at.y } : n)));
-      return;
-    }
+    // A note was never written where it was dragged: let go of (`letGoOfNotes`), it is where it was.
+    if (id.startsWith("n:")) return;
     setLocal((prev) => {
       const was = prev[id] ?? rectOf(id);
       return was ? { ...prev, [id]: { ...(was as NodeCtx), x: at.x, y: at.y } } : prev;
@@ -975,37 +929,6 @@ export function CanvasView({
     }
   };
 
-
-  /*
-   * The document can change while this is mounted, which it cannot in Hermes.
-   *
-   * There, the canvas is the only thing that writes a canvas: state is seeded
-   * from props once and every later change is one this component made. Talaria
-   * has a second writer — Canvas Chat edits `canvas.json` through the daemon —
-   * so a turn that adds three nodes updates the file, the page re-reads it, and
-   * without this the component carries on drawing the document it was born
-   * with. It looked exactly like the chat lying about what it had done.
-   *
-   * Compared by content rather than by identity: `main.tsx` hands over a fresh
-   * object on every read, including the reads that follow this component's own
-   * edits, and adopting on identity would put the caret-time state back a beat
-   * on every one of them.
-   */
-  const adopted = useRef("");
-  useEffect(() => {
-    const said = JSON.stringify([props.canvas_notes, props.canvas_edges, props.canvas_regions]);
-    if (said === adopted.current) return;
-    adopted.current = said;
-    if (Array.isArray(props.canvas_notes)) setNotes((props.canvas_notes as CanvasNote[]).map((n) => ({ ...n })));
-    if (Array.isArray(props.canvas_edges)) {
-      setEdges((props.canvas_edges as CanvasEdge[]).map((e) => (e.id ? e : { ...e, id: uid() })));
-    }
-    if (Array.isArray(props.canvas_regions)) setRegions(props.canvas_regions as CanvasRegion[]);
-    // Anything held locally over the top of a member's stored geometry is about
-    // the document that has just been replaced.
-    setLocal({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.canvas_notes, props.canvas_edges, props.canvas_regions]);
 
   /*
    * Fit everything into the window — for a picture of the canvas.
@@ -1897,8 +1820,7 @@ export function CanvasView({
       setSpacings(marks);
       setGuides(others.length ? guidesFor(snapped, others) : []);
       const ctx = { ...cur, x: snapped.x, y: snapped.y } as NodeCtx;
-      if (d.id.startsWith("n:")) setNotes((ns) => ns.map((n) => (n.id === d.id ? { ...n, x: ctx.x, y: ctx.y } : n)));
-      else setLocal((prev) => ({ ...prev, [d.id]: ctx }));
+      setLocal((prev) => ({ ...prev, [d.id]: ctx }));
     } else if (d.kind === "marquee") {
       const p = toCanvas(e.clientX, e.clientY);
       setMarquee((m) => (m ? { ...m, x2: p.x, y2: p.y } : m));
@@ -1915,13 +1837,10 @@ export function CanvasView({
       const dx = p.x - d.sx;
       const dy = p.y - d.sy;
       for (const [mid, start] of Object.entries(d.starts)) {
-        if (mid.startsWith("n:"))
-          setNotes((ns) => ns.map((n) => (n.id === mid ? { ...n, x: start.x + dx, y: start.y + dy } : n)));
-        else
-          setLocal((prev) => ({
-            ...prev,
-            [mid]: { ...((prev[mid] ?? rectOf(mid)) as NodeCtx), x: start.x + dx, y: start.y + dy },
-          }));
+        setLocal((prev) => ({
+          ...prev,
+          [mid]: { ...((prev[mid] ?? rectOf(mid)) as NodeCtx), x: start.x + dx, y: start.y + dy },
+        }));
       }
     } else if (d.kind === "resize") {
       const dx = (e.clientX - d.sx) / view.z;
@@ -1943,15 +1862,16 @@ export function CanvasView({
         Object.assign(r, snapped);
         setGuides(guidesFor(r, others));
       }
-      if (d.id.startsWith("n:"))
-        setNotes((ns) => ns.map((n) => (n.id === d.id ? { ...n, ...r } : n)));
-      else setLocal((prev) => ({ ...prev, [d.id]: { ...(prev[d.id] ?? (r as NodeCtx)), ...r } }));
+      setLocal((prev) => ({ ...prev, [d.id]: { ...(prev[d.id] ?? (r as NodeCtx)), ...r } }));
     }
   };
   const onPointerUp = () => {
     holding(false);
     const d = drag.current;
     drag.current = null;
+    // Whatever the gesture did to a note is written below (from `notes`, as drawn now) or undone: either way the
+    // document says it from here.
+    letGoOfNotes();
     setGuides([]);
     setSpacings([]);
     // Read before it is cleared: the branch below acts on it, and clearing it
@@ -2140,7 +2060,7 @@ export function CanvasView({
   const [regionMenu, setRegionMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // A right-click on the canvas itself: its background.
   const [paneMenu, setPaneMenu] = useState<{ x: number; y: number } | null>(null);
-  const [background, setBackgroundNow] = useState<string | null>(() => (document_() as { background?: string }).background ?? null);
+  const background = (document_() as { background?: string }).background ?? null;
   /** The node menu's second page for an entity: finding one, or its connections. */
   const [entityPanel, setEntityPanel] = useState<{
     id: string;
@@ -2175,7 +2095,6 @@ export function CanvasView({
       saveNotes(notes.filter((n) => n.id !== id));
     } else {
       await api.del(`/collections/${cid}/members/${id}`);
-      onChanged();
     }
     saveEdges(edges.filter((e) => e.from !== id && e.to !== id));
   };
@@ -2280,12 +2199,12 @@ export function CanvasView({
   const choosePicture = (id: string, name: string) => {
     const r = rectOf(id) as NodeCtx | null;
     if (!r) return;
-    const ctx = { ...r, imageName: name, image: pictureAt(name), showImage: true };
-    setLocal((p) => ({ ...p, [id]: ctx }));
     if (id.startsWith("n:")) {
       saveNotes(notes.map((n) => (n.id === id ? { ...n, imageName: name, image: { name, mime: "", data: pictureAt(name) } } : n)));
       return;
     }
+    const ctx = { ...r, imageName: name, image: pictureAt(name), showImage: true };
+    setLocal((p) => ({ ...p, [id]: ctx }));
     persistMemberCtx(id, ctx);
   };
 
@@ -2359,10 +2278,7 @@ export function CanvasView({
     setNodeTextColor(id, color);
   };
 
-  const pickBackground = (color: string | null) => {
-    setBackground(color);
-    setBackgroundNow(color);
-  };
+  const pickBackground = setBackground;
 
   const setNodeAlign = (id: string, align: { hAlign?: string; vAlign?: string }) => {
     if (id.startsWith("n:")) {
@@ -2450,13 +2366,10 @@ export function CanvasView({
     try {
       const made = await makeEntity(role, note.text);
       learn(made);
-      // Read again by id rather than from the closure: the create took a round
-      // trip, and the note may have been typed into meanwhile.
-      setNotes((ns) => {
-        const next = ns.map((n) => (n.id === id ? { ...n, entity: made.id } : n));
-        persistProps({ canvas_notes: next });
-        return next;
-      });
+      // Read again from the document rather than from the closure: the create
+      // took a round trip, and the note may have been typed into meanwhile.
+      const now = toCollection(document_()).properties.canvas_notes as CanvasNote[];
+      saveNotes(now.map((n) => (n.id === id ? { ...n, entity: made.id } : n)));
     } catch (err) {
       console.error("canvas: could not make the entity —", err);
       showToast(String((err as Error).message || err));
@@ -2634,7 +2547,6 @@ export function CanvasView({
     saveEdges(edges.filter((e) => !nodeIds.includes(e.from) && !nodeIds.includes(e.to)));
     for (const b of blockIds) await api.del(`/collections/${cid}/members/${b}`).catch(() => {});
     setSelected([]);
-    if (blockIds.length) onChanged();
   };
   /**
    * A scribble with the pen (ink.ts, scribble.ts): the cards and notes it covers taken off, as the Delete key takes
@@ -2665,7 +2577,6 @@ export function CanvasView({
     saveRegions([]);
     for (const m of members) await api.del(`/collections/${cid}/members/${m.id}`).catch(() => {});
     setSelected([]);
-    onChanged();
   };
 
   /*
@@ -3328,6 +3239,7 @@ export function CanvasView({
       onPointerUp={onPointerUp}
       onPointerCancel={() => {
         drag.current = null;
+        letGoOfNotes();
         setGuides([]);
         setSpacings([]);
       }}
@@ -3520,26 +3432,6 @@ export function CanvasView({
               </g>
             );
           })}
-          {showLinks &&
-            linkPairs.map((pr) => {
-              // Skip a pair the user has already drawn an edge for, and any pair
-              // whose endpoints aren't both on the canvas.
-              if (drawnPairs.has(`${pr.from} ${pr.to}`)) return null;
-              if (!rectOf(pr.from) || !rectOf(pr.to)) return null;
-              // Reuse the edge geometry with no explicit sides (facingSide picks).
-              const p = edgePath({ id: "lk", from: pr.from, to: pr.to, arrow: "forward" } as unknown as CanvasEdge);
-              if (!p) return null;
-              return (
-                <path
-                  key={`lk-${pr.from}-${pr.to}`}
-                  d={p.d}
-                  className="cv-edge cv-edge-link"
-                  stroke="#5fa4b5"
-                  strokeWidth={2}
-                  markerEnd="url(#cv-arrow-link)"
-                />
-              );
-            })}
         </svg>
 
         {members.map((m) => {
@@ -3551,7 +3443,6 @@ export function CanvasView({
             <BlockCard
               block={m as unknown as Block}
               type={m.blockTypeId ? typeById.get(m.blockTypeId) : undefined}
-              onConflict={onChanged}
               onDeleted={() => void removeNode(m.id)}
               compact
             />,
@@ -3795,7 +3686,6 @@ export function CanvasView({
                 setEditingNode(null);
                 (window.document.activeElement as HTMLElement | null)?.blur();
                 void run().then((made) => {
-                  onChanged();
                   // Written in at once, as a new note is, once it is drawn.
                   if (typeof made === "string") {
                     let tries = 120;
@@ -4049,7 +3939,7 @@ export function CanvasView({
                     const size = (step: number) => {
                       const next = TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, at + step))]!;
                       if (next === 1) delete item.textSize; else item.textSize = next;
-                      void commit().then(() => onChanged());
+                      void commit();
                     };
                     return (
                       <div className="cv-menu-row">
@@ -4342,12 +4232,12 @@ export function CanvasView({
         menuEdge &&
         createPortal(
           <PointerMenu x={edgeMenu.x} y={edgeMenu.y}>
-            <input
-              className="cv-edge-label-input"
-              placeholder="Label…"
-              value={menuEdge.label ?? ""}
-              onChange={(e) => patchEdge(menuEdge.id, { label: e.target.value })}
-            />
+            {/*
+              * **No label and no arrow choice here.** A line in `canvas.json` keeps neither — every line is an arrow from
+              * the first to the second, with no words on it (the MCP's canvas tools say the same). They were shown while
+              * the component kept a copy of the document of its own, and lost with it; read from the document, a label
+              * typed here was gone at the next key (spaghetti audit, 2026-12-14).
+              */}
             {/*
               * **No Live/Ephemeral here.**
               *
@@ -4382,17 +4272,6 @@ export function CanvasView({
                   onClick={() => patchEdge(menuEdge.id, { width: w })}
                 >
                   {w}px
-                </button>
-              ))}
-            </div>
-            <div className="cv-menu-row">
-              {(["none", "forward", "back", "both"] as const).map((a) => (
-                <button
-                  key={a}
-                  className={`seg${(menuEdge.arrow ?? "forward") === a ? " active" : ""}`}
-                  onClick={() => patchEdge(menuEdge.id, { arrow: a })}
-                >
-                  {a === "none" ? "—" : a === "forward" ? "→" : a === "back" ? "←" : "↔"}
                 </button>
               ))}
             </div>
