@@ -34,7 +34,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { bodyFieldKey, type FilterGroup } from "@hermes/shared";
 import {
   api,
   apiBase,
@@ -46,17 +45,13 @@ import {
   type Member,
 } from "../api.ts";
 import { oneLineText } from "../lib/display.ts";
-import { emptyGroup } from "../lib/filter.ts";
-import { BlockIcon } from "../lib/icons.tsx";
 import { emitBlockChange, useBlockDeleted } from "../lib/block-events.ts";
 import { captureField, runFieldClipboard, type FieldSelection } from "../lib/field-clipboard.ts";
 import { EphemeralNote } from "./EphemeralNote.tsx";
 import { EntityCard } from "./EntityCard.tsx";
 import { PointerMenu } from "./PointerMenu.tsx";
-import { usePanels } from "../lib/right-panel.tsx";
 import { BlockCard } from "./BlockCard.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { QueryBuilder } from "./QueryBuilder.tsx";
 
 /**
  * Infinite canvas collection: members are boxes placed at membership context
@@ -411,7 +406,6 @@ export function CanvasView({
 }) {
   const cid = collection.id;
   const props = collection.properties as Record<string, unknown>;
-  const { selectBlock, bottomSlotEl, selectedBlockId } = usePanels();
   const nav = useNavigate();
   const isMobile = useIsMobile();
 
@@ -1595,41 +1589,6 @@ export function CanvasView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [members]);
 
-  // ── query: build in the panel, Apply → preview modal → Accept adds ──
-  const [filter, setFilter] = useState<FilterGroup>(emptyGroup());
-  const [tags, setTags] = useState<string[]>([]);
-  const [preview, setPreview] = useState<Block[] | null>(null);
-  const [accepting, setAccepting] = useState(false);
-  useEffect(() => {
-    void api.get<{ name: string }[]>("/tags").then((t) => setTags(t.map((x) => x.name))).catch(() => {});
-  }, []);
-  const applyQuery = async () => {
-    const have = new Set(members.map((m) => m.id));
-    const matches = await api.post<Block[]>("/blocks/query", { filterQuery: filter });
-    setPreview(matches.filter((b) => b.id !== cid && !have.has(b.id)));
-  };
-  const acceptPreview = async () => {
-    if (!preview) return;
-    setAccepting(true);
-    try {
-      const taken = allRects();
-      const center = viewCenter();
-      for (const b of preview) {
-        const spot = findSpot(center.x, center.y, DEFAULT_W, DEFAULT_H, taken);
-        taken.push({ ...spot, w: DEFAULT_W, h: DEFAULT_H });
-        await api.post(`/collections/${cid}/members`, {
-          blockId: b.id,
-          context: { x: spot.x, y: spot.y, w: DEFAULT_W, h: DEFAULT_H },
-        });
-      }
-      setFilter(emptyGroup()); // accepted — the builder resets
-      setPreview(null);
-      onChanged();
-    } finally {
-      setAccepting(false);
-    }
-  };
-
   // ── pan / zoom ──
   const drag = useRef<
     | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean }
@@ -2641,9 +2600,6 @@ export function CanvasView({
 
   // Bulk removal (Delete key / Clear): regions dissolve (blocks stay unless
   // themselves selected); block removal is membership-only, never deletion.
-  // Focusing an ephemeral note edits it in the panel too — without touching
-  // selectBlock, so it never lands in the recents history.
-  const [ephSel, setEphSel] = useState<string | null>(null);
   // A note just made, waiting for the editor that will hold it to exist. The
   // editor takes the caret when it mounts, so the request is spent by then.
   const [focusNote, setFocusNote] = useState<string | null>(null);
@@ -2862,34 +2818,6 @@ export function CanvasView({
     return () => window.removeEventListener("keydown", onKey);
   }, [members, notes, selected]);
 
-  // ── inline add: dynamic search, results with icons, Add on click ──
-  const [addQ, setAddQ] = useState("");
-  const [addResults, setAddResults] = useState<BlockSearchResult[]>([]);
-  const [addOpen, setAddOpen] = useState(false);
-  useEffect(() => {
-    if (!addOpen || !addQ.trim()) {
-      setAddResults([]);
-      return;
-    }
-    const t = setTimeout(() => {
-      void api
-        .get<BlockSearchResult[]>(`/blocks/search?q=${encodeURIComponent(addQ)}`)
-        .then(setAddResults)
-        .catch(() => setAddResults([]));
-    }, 200);
-    return () => clearTimeout(t);
-  }, [addQ, addOpen]);
-  const addFromSearch = async (b: BlockSearchResult) => {
-    const taken = allRects();
-    const center = viewCenter();
-    const spot = findSpot(center.x, center.y, DEFAULT_W, DEFAULT_H, taken);
-    await api.post(`/collections/${cid}/members`, {
-      blockId: b.id,
-      context: { x: spot.x, y: spot.y, w: DEFAULT_W, h: DEFAULT_H },
-    });
-    onChanged();
-    showToast(`Added “${b.label}”.`);
-  };
 
   // A block deleted anywhere: its edges and region memberships evaporate
   // (the member list itself shrinks via CollectionView's subscription).
@@ -2966,101 +2894,6 @@ export function CanvasView({
     ]);
   };
 
-  const convertNote = async (note: CanvasNote, type: BlockType) => {
-    // A picture has no words. Its filename is the only thing it brought with
-    // it, and a block called "Untitled" tells somebody less than one called
-    // "roof-damage.jpg" — which they can rename in the field that is now theirs
-    // to fill in.
-    const text = note.text.trim() || (note.image ? note.image.name.replace(/\.[^.]+$/, "") : "");
-    const rawFirst = text.split("\n")[0] ?? "";
-    // A note is markdown, so its first line may be a heading or a list item.
-    // A title field holds plain text, so the marks come off — the body keeps
-    // the line as it was written.
-    const firstLine = rawFirst
-      .replace(/^\s{0,3}(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/, "")
-      .trim();
-    // Everything after the first line is the note's body. It used to be dropped:
-    // a typed block took the first line as its title and nothing else, so
-    // converting a sticky with anything written under its heading threw that
-    // away without saying so.
-    const rest = text.slice(rawFirst.length).replace(/^\n+/, "");
-    const key = bodyFieldKey(type.propertySchema);
-    // The picture goes with the create rather than after it. `api.ts` turns this
-    // into an interchange attachment value; see the note there.
-    const picture = note.image ? { image: note.image.name } : {};
-    const body = type.isText
-      ? { blockTypeId: type.id, content: text, ...picture }
-      : {
-          ...picture,
-          blockTypeId: type.id,
-          properties: {
-            title: firstLine || "Untitled",
-            ...(rest && key ? { [key]: rest } : {}),
-          },
-          // A type with no long-text field has nowhere to put prose. Keeping it
-          // on the block's own content is a poor second — the card won't show
-          // it — but it stays with the block, searchable and readable, rather
-          // than being discarded on the way through.
-          ...(rest && !key ? { content: rest } : {}),
-        };
-    /*
-     * The picture becomes a real attachment, now that there is something to
-     * attach it to — and now that the format can carry a file.
-     *
-     * This is the whole point of converting an image note rather than leaving
-     * it: the picture stops being visible on this canvas, on this machine and
-     * nowhere else, and becomes a file on the block. It travels *with* the
-     * create rather than in a second upload afterwards, which is what makes it
-     * atomic: there is no window in which a block exists without the picture it
-     * was made from, and nothing to undo when the write is refused.
-     *
-     * The node keeps showing it, because that is what it looked like a moment
-     * ago and a conversion that changed the drawing as well as the substance
-     * would read as having done something else.
-     */
-    const b = await api.post<Block>("/blocks", body);
-    await api.post(`/collections/${cid}/members`, {
-      blockId: b.id,
-      context: {
-        x: note.x,
-        y: note.y,
-        w: note.w,
-        h: note.h,
-        color: note.color ?? null,
-        /*
-         * And the node goes on showing it.
-         *
-         * Both halves hold now. This comment used to say Talaria could do only
-         * the second — that the format's `attachment` value was a file name
-         * carrying no bytes, so the picture stayed on the canvas and nowhere
-         * else. The format carries files, so it is an attachment on the block
-         * *and* still the picture on this node.
-         */
-        ...(note.image ? { showImage: true, image: note.image.name } : {}),
-      },
-    });
-    // Remap edges AND region memberships from the ephemeral id to the real
-    // block — conversion must not eject the note from its region.
-    saveEdges(edges.map((e) => ({
-      ...e,
-      from: e.from === note.id ? b.id : e.from,
-      to: e.to === note.id ? b.id : e.to,
-    })));
-    if (regions.some((r) => r.memberIds.includes(note.id))) {
-      saveRegions(
-        regions.map((r) => {
-          if (!r.memberIds.includes(note.id)) return r;
-          // The block takes the note's place in the region, and that is the
-          // whole of it — a region is an arrangement on this canvas and has no
-          // collection behind it to tell.
-          return { ...r, memberIds: r.memberIds.map((m) => (m === note.id ? b.id : m)) };
-        }),
-      );
-    }
-    saveNotes(notes.filter((n) => n.id !== note.id));
-    onChanged();
-    selectBlock(b.id);
-  };
 
   // ── edge rendering helpers ──
   const edgePath = (e: CanvasEdge): { d: string; mid: { x: number; y: number } } | null => {
@@ -3889,9 +3722,8 @@ export function CanvasView({
             ) : (
             <EphemeralNote
               text={n.text}
-              placeholder="Ephemeral note — right-click to convert"
+              placeholder="Note"
               autofocus={focusNote === n.id}
-              onFocusChange={(f) => f && setEphSel(n.id)}
               onChange={(v) => saveNotes(notes.map((x) => (x.id === n.id ? { ...x, text: v } : x)))}
             />
             ),
@@ -4443,99 +4275,6 @@ export function CanvasView({
               })()
             )}
           </PointerMenu>,
-          document.body,
-        )}
-
-      {/* ephemeral note editor in the panel (no recents entry) */}
-      {bottomSlotEl &&
-        ephSel &&
-        (() => {
-          const note = notes.find((n) => n.id === ephSel);
-          if (!note) return null;
-          return createPortal(
-            <>
-              <div className="panel-divider" />
-              <div className="panel-h">Ephemeral note</div>
-              <EphemeralNote
-                key={note.id}
-                text={note.text}
-                onChange={(v) => saveNotes(notes.map((x) => (x.id === note.id ? { ...x, text: v } : x)))}
-              />
-            </>,
-            bottomSlotEl,
-          );
-        })()}
-
-      {/* query builder in the right panel: Apply-driven, never live */}
-      {bottomSlotEl &&
-        selectedBlockId === cid &&
-        createPortal(
-          <>
-            <div className="panel-divider" />
-            <div className="panel-h">Connections</div>
-            <label className="cv-showlinks">
-              <input type="checkbox" checked={showLinks} onChange={toggleShowLinks} />
-              <span>Show existing connections</span>
-            </label>
-            <p className="hint" style={{ margin: "4px 0 0" }}>
-              Draws an arrow between boxes whose blocks already link to each other.
-            </p>
-            <div className="panel-divider" />
-            <div className="panel-h">Add by query</div>
-            <QueryBuilder value={filter} onChange={setFilter} types={types} tags={tags} />
-            <button
-              className="primary"
-              style={{ marginTop: 10 }}
-              disabled={filter.items.length === 0}
-              onClick={() => void applyQuery()}
-            >
-              Apply…
-            </button>
-          </>,
-          bottomSlotEl,
-        )}
-
-      {/* preview modal */}
-      {preview &&
-        createPortal(
-          <div className="modal-backdrop" onClick={() => setPreview(null)}>
-            <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-              <h2 className="modal-title">
-                Add {preview.length} block{preview.length === 1 ? "" : "s"} to the canvas?
-              </h2>
-              {preview.length === 0 ? (
-                <p className="modal-message">Every match is already on the canvas.</p>
-              ) : (
-                <div className="cv-preview-list">
-                  {preview.map((b) => {
-                    const t = b.blockTypeId ? typeById.get(b.blockTypeId) : undefined;
-                    return (
-                      <div className="cv-preview-row" key={b.id}>
-                        <BlockIcon
-                          iconKey={!t || t.isText ? "type" : t.iconKey}
-                          color={!t || t.isText ? null : t.iconColor}
-                          size={15}
-                        />
-                        <span className="cv-preview-label">
-                          {oneLineText(b.properties, b.content) || "Untitled"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="modal-actions">
-                <button className="ghost" onClick={() => setPreview(null)}>
-                  Cancel
-                </button>
-                {preview.length > 0 && (
-                  <button className="primary" disabled={accepting} onClick={() => void acceptPreview()}>
-                    {accepting ? "Adding…" : "Accept"}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>,
           document.body,
         )}
 
