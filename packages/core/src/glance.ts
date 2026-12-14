@@ -12,7 +12,7 @@ import { mentionsIn } from "./mentions.js";
 import { filedUnder, projectEntity } from "./filing.js";
 import { pageModified, pageTree, readPage } from "./pages.js";
 import { MACHINERY, WRITING } from "./paths.js";
-import { archivedProjects, findProject } from "./projects.js";
+import { archivedProjects, findProject, listProjects } from "./projects.js";
 import { taskProjects } from "./tasks.js";
 import { SHORTCUT, listFiles, type FileRow } from "./files.js";
 import { leavesOut, leftOut, shownSettings, tooOld, type Shown } from "./shown.js";
@@ -479,6 +479,33 @@ export function nearProject(projectId: string): Set<string> {
  * A glance: from a project (`from` empty), its own things and `steps` out from
  * them; from any thing's key, `steps` out from it.
  */
+/*
+ * How many things each project's glance holds — the Library's Catalog, "All" — for its side list: everything a project
+ * holds or touches, tasks and people too, not only its files. And across them all, each thing counted once. A glance
+ * of every project takes a few seconds (Home's is most of it), so the answer is kept for a minute.
+ */
+const COUNTS_KEEP_MS = 60_000;
+let countsKept: { at: number; counts: { all: number; projects: Record<string, number> } } | null = null;
+
+export function glanceCounts(): { all: number; projects: Record<string, number> } {
+  if (countsKept && Date.now() - countsKept.at < COUNTS_KEEP_MS) return countsKept.counts;
+  const projects: Record<string, number> = {};
+  const everything = new Set<string>();
+  for (const p of listProjects()) {
+    try {
+      const g = glance(p.id, 1);
+      const keys = g.nodes.map((n) => n.key).filter((k) => k !== g.root);
+      projects[p.id] = keys.length;
+      for (const k of keys) if (!k.startsWith("project:")) everything.add(k);
+    } catch {
+      // A project that cannot be read now: counted as nothing, not the end of the others.
+    }
+  }
+  const counts = { all: everything.size, projects };
+  countsKept = { at: Date.now(), counts };
+  return counts;
+}
+
 export function glance(projectId: string, steps = 1, from = ""): Glance {
   steps = Math.max(1, Math.min(MOST_STEPS, Math.floor(steps) || 1));
   const p = findProject(projectId);

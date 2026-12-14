@@ -71,6 +71,18 @@
   let anchor = null;
   let order = [];   // the keys as drawn, top to bottom: what Shift picks between
   let counts = null;  // how many of each thing the left side lists (/files/counts)
+  // How many things each project holds or touches, its Catalog's All (the core's /projects/counts): the projects' numbers
+  // in Overview and Suggestions, where a project is everything it holds, not only its files. Asked apart, since it is slow
+  // the first time, and drawn in when it comes.
+  let everything = null;
+  let everythingAsked = 0;
+  function askEverything() {
+    if (Date.now() - everythingAsked < 30_000) return;
+    everythingAsked = Date.now();
+    api("GET", "/projects/counts").then((got) => { everything = got; drawSide(); }).catch(() => {});
+  }
+  /** A project's number in the side list: everything in it, or its files when Files is what is shown. */
+  const projectCount = (id) => (shape !== "files" && everything ? everything.projects[id] ?? 0 : (counts || { projects: {} }).projects[id] ?? 0);
   // How far search has read each file (the core's meaning.ts): `waiting` until it has; and whether it reads at all.
   let readState = {};
   let readAbout = {};   // what each read file is about (its description, or its first words): the book's tip
@@ -280,6 +292,7 @@
       collection ? api("GET", `/lists/${enc(collection)}`).catch(() => null) : null]);
     if (mine !== loadSeq) return;
     counts = c; lists = (l || []).filter((x) => !goingAway.has(`list:${x.id}`));
+    askEverything();
     collections = (cl || []).filter((x) => !goingAway.has(`coll:${x.id}`));
     if (collection) {
       collShown = shownNow;
@@ -401,8 +414,8 @@
     if (oneProject()) walkLists(lists, 0);
     $("side").replaceChildren(...[
       ...section("projects", "Projects", [
-        item("All projects", project === "" && !collection, () => setProject(""), null, c.all),
-        ...orderedProjects().map((p) => item(p.name, project === p.id && !collection, () => setProject(p.id), p.id === here ? el("span", { class: "here" }, "here") : null, c.projects[p.id] ?? 0)),
+        item("All projects", project === "" && !collection, () => setProject(""), null, shape !== "files" && everything ? everything.all : c.all),
+        ...orderedProjects().map((p) => item(p.name, project === p.id && !collection, () => setProject(p.id), p.id === here ? el("span", { class: "here" }, "here") : null, projectCount(p.id))),
         // The archived ones, at the foot (UX-AUDIT 5.3): the Archive panel, the desktop's (not on the web: data-verb).
         bridge && bridge.openArchive ? (() => { const a = item("Archived projects", false, () => bridge.openArchive(), null, undefined); a.dataset.verb = "openArchive"; a.classList.add("archived-foot"); a.title = "Browse them, search them, bring one back"; return a; })() : null].filter(Boolean),
         el("button", { class: "add order", onclick: (e) => {

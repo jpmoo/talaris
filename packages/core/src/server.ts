@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import type { CanvasDocument, Health } from "@talaris/model";
 import { FILES, projectsRoot } from "./paths.js";
 import { filedUnder, filingPatch, folderProjectOf, projectIdOf, resolveProject } from "./filing.js";
-import { glance, nearProject } from "./glance.js";
+import { glance, glanceCounts, nearProject } from "./glance.js";
 import { recentlyEdited } from "./recent.js";
 import * as listening from "./listen.js";
 import * as live from "./live.js";
@@ -227,6 +227,8 @@ route("GET", "/health", (): Health => ({ ok: true, name: "talaris-core", version
 
 route("GET", "/projects", () => listProjects());
 // A project as it is named — by Morgan's tools, both sets alike (filing.ts, resolveProject). Before /projects/:id, which would take "resolve" for an id.
+// How many things each project holds or touches (glance.ts, glanceCounts): the Library's side list, as its Catalog counts.
+route("GET", "/projects/counts", () => glanceCounts());
 route("GET", "/projects/resolve", (_r, _p, q) => {
   tasks.taskProjects(); // every project in use has its entity, so a task can be filed under the one found
   return resolveProject(q.get("name") ?? "");
