@@ -33,7 +33,7 @@ $("clipboard").innerHTML = Icons.clipboard();
 $("shot").innerHTML = Icons.camera();
 
 /** What can be left off the bar (Settings, Bar). Settings itself cannot: it is the way back. */
-const BAR_ITEMS = ["where", "ask", "morgan", "new", "tasks", "people", "files", "canvas", "writing", "review", "day", "time", "weather", "loc", "theme", "net", "bt", "vol", "bat", "bat-n", "shot", "clipboard", "bell", "power", "net-n", "vol-n", "bright", "bright-n", "rotate"];
+const BAR_ITEMS = BAR_LIST.items; // barlist.js
 
 function onState(s) {
   const folded = !!(state.look || {}).trayFold;

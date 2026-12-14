@@ -12,18 +12,14 @@
 // default, after the one it follows there.
 
 const BarLayout = (() => {
-  const REGIONS = {
-    start: ["where", "ask", "morgan", "new", "tasks", "people", "files", "canvas", "writing", "review"],
-    middle: ["clock", "weather"],
-    end: ["loc", "tray", "shot", "clipboard", "theme", "net", "bt", "vol", "bright", "rotate", "bat", "settings", "bell", "power"],
-  };
+  const REGIONS = BAR_LIST.regions; // barlist.js
 
   /**
    * What is off until it is asked for: shown only when the bar's `shown` names it, whatever `hidden` says — so
    * one new since the settings were saved does not turn up uninvited. Everything else is shown unless `hidden`
    * names it.
    */
-  const OPT_IN = ["bright", "net-n"];
+  const OPT_IN = BAR_LIST.optIn;
   /**
    * Turning the screen (rotation.py) is off until asked for, except where a sensor turns it already (`sensor`): there
    * it was always on the bar, and stays so until hidden.

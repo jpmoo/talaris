@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 import subprocess
 import base64
 import os
@@ -43,7 +44,7 @@ import settings_io
 import rotation
 import wallpaper
 from power import LID_ACTIONS
-from config import DEFAULTS, save_config, settle_accent, settle_opacity, single_window
+from config import DEFAULTS, PACE, save_config, settle_accent, settle_opacity, single_window
 from core import Bridge, call, get_json, projects as core_projects
 from machine import wifi_addressing
 from layershell import OVERLAY, Placement
@@ -87,6 +88,19 @@ MORGAN_OPS = {
 MORGAN_SLOW = {"memory.garden.run", "client.set", "config.set", "ollama.models", "mcp.add", "mcp.reconnect", "client.mcp.add", "client.mcp.remove"}
 
 
+
+_BAR_LIST: dict | None = None
+
+
+def bar_list() -> dict:
+    """What the bar can show (ui/barlist.js), read as the pages read it: the JSON after its "=". One list, so Settings
+    cannot refuse an item the bar has."""
+    global _BAR_LIST
+    if _BAR_LIST is None:
+        text = (Path(__file__).parent / "ui" / "barlist.js").read_text()
+        _BAR_LIST = json.loads(text[text.index("=", text.index("const BAR_LIST")) + 1:text.rindex(";")])
+    return _BAR_LIST
+
 def _checked(c: dict) -> str:
     """Why a configuration cannot be, or empty when it can."""
     t = c["theme"]
@@ -108,7 +122,7 @@ def _checked(c: dict) -> str:
     if c["bar"]["edge"] == c["dock"]["edge"]:
         return "The bar and the dock need an edge each"
     p, b, d = c["panels"], c["bar"], c["dock"]
-    speeds = ("slow", "normal", "fast", "fastest")
+    speeds = tuple(PACE)  # config.py: the speeds there are, and what each is
     # Writing's and the canvas's type may also be a scale of its own (Ctrl+= and Ctrl+- on the page), within reason.
     def _size_ok(area: str, v) -> bool:
         if v in ZOOMS:
@@ -116,9 +130,9 @@ def _checked(c: dict) -> str:
         return area in TYPE_AREAS and isinstance(v, (int, float)) and not isinstance(v, bool) and TYPE_MIN <= v <= TYPE_MAX
     if t.get("fontSize", "medium") not in ZOOMS or not all(_size_ok(a, v) for a, v in c.get("text", {}).items()):
         return "Text is small, medium, large or extra large"
-    BAR_ITEMS = ("where", "ask", "new", "morgan", "people", "files", "tasks", "canvas", "writing", "review", "day", "time", "weather", "loc", "theme", "net", "bt", "vol", "bat", "bat-n", "shot", "clipboard", "bell", "power", "net-n", "vol-n", "bright", "bright-n", "rotate")
-    # What is off until asked for (ui/barlayout.js, OPT_IN): the turn button too, where no sensor turns the screen.
-    if not all(x in BAR_ITEMS for x in c["bar"].get("hidden", [])) or not all(x in ("bright", "net-n", "rotate") for x in c["bar"].get("shown", [])):
+    bar = bar_list()
+    # What is off until asked for (ui/barlist.js, optIn): the turn button too, where no sensor turns the screen.
+    if not all(x in bar["items"] for x in c["bar"].get("hidden", [])) or not all(x in (*bar["optIn"], "rotate") for x in c["bar"].get("shown", [])):
         return "Not something the bar shows"
     if c["bar"].get("weatherShows", "both") not in ("sky", "temp", "both"):
         return "The weather shows its conditions, its temperature, or both"
@@ -126,9 +140,8 @@ def _checked(c: dict) -> str:
         return "The weekly review's button shows always, or while a review is open"
     if c["bar"].get("badge", "dot") not in ("dot", "count", "none"):
         return "The notifications' badge is a dot, a dot and a number, or none"
-    # The order of each region (ui/barlayout.js): only its own items, each once.
-    regions = {"start": ("where", "ask", "morgan", "new", "tasks", "people", "files", "canvas", "writing", "review"), "middle": ("clock", "weather"),
-               "end": ("loc", "tray", "shot", "clipboard", "theme", "net", "bt", "vol", "bright", "rotate", "bat", "settings", "bell", "power")}
+    # The order of each region (ui/barlist.js): only its own items, each once.
+    regions = bar["regions"]
     order = c["bar"].get("order") or {}
     if not isinstance(order, dict) or any(r not in regions or not isinstance(ids, list) or len(set(ids)) != len(ids)
                                           or not all(i in regions[r] for i in ids) for r, ids in order.items()):
