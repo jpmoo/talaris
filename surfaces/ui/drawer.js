@@ -824,7 +824,7 @@ async function drawEditor() {
       onOpenUrl: (url) => bridge && bridge.openUrl(url),
       // @ names anything; a mention clicked opens it, or peeks at it (mentions.js, peek.js).
       // `#` offers tags here: a writing page takes each `#word` as a tag when saved (core, tags.ts).
-      mentions: TalarisMentions(core, null, { ...(window.talarisMentionDefaults || {}), tags: true }),
+      mentions: TalarisMentions(core, null, { tags: true }),
       // A file dropped or pasted is kept in the project and linked (files.js).
       files: window.talarisFileDefaults,
       // Misspelled words underlined by the editor, from the desktop's checker (spelling.py), so a word added or
