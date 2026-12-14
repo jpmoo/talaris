@@ -145,8 +145,11 @@ function table(rows) {
 
   // Tables are the one thing here that legitimately exceeds the panel's width,
   // and a panel that scrolls sideways as a whole is a broken panel.
+  // Its own scrolling, not a stylesheet's: the pages that render this have none for it, and none gave it any.
   const scroller = el("div");
   scroller.className = "table-scroll";
+  scroller.style.overflowX = "auto";
+  scroller.style.maxWidth = "100%";
   scroller.appendChild(node);
   return scroller;
 }
