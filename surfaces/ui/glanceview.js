@@ -309,6 +309,8 @@ window.GlanceView = (o) => {
   let tab = store.get("talaris.glance.tab", "all");
   let orderAll = store.get("talaris.glance.orderAll", "type");
   let orderKind = store.get("talaris.glance.orderKind", {});
+  // Done tasks left out of the catalog — All and Tasks alike — while this is on; kept on this machine.
+  let hideDone = store.get("talaris.glance.hideDone", false);
   let catalog = { starred: new Set(), order: {} };
   const everyProject = () => (project() || {}).id === "*";
   /** Where a hand-made order is kept: this project's (or all's), for one kind. */
@@ -358,7 +360,9 @@ window.GlanceView = (o) => {
     if (!data) { ui.list.replaceChildren(); return; }
     if (!things().length) { ui.list.replaceChildren(Kit.empty(everyProject() ? "Nothing in any project yet" : "Nothing in this project yet")); return; }
     // The tabs count what the search leaves; the kinds' pick (the graph's) does not narrow the catalog.
-    const rows = things().filter((n) => matches(n, q));
+    const found = things().filter((n) => matches(n, q));
+    const doneCount = found.filter((n) => n.done).length;
+    const rows = hideDone ? found.filter((n) => !n.done) : found;
     const by = new Map();
     for (const n of rows) by.set(groupOf(n), [...(by.get(groupOf(n)) || []), n]);
     const kinds = LIST_ORDER.filter((k) => by.has(k));
@@ -372,7 +376,7 @@ window.GlanceView = (o) => {
       : Kit.choice(kindOrders(tab), kindOrder(tab), (v) => { orderKind = { ...orderKind, [tab]: v }; store.set("talaris.glance.orderKind", orderKind); drawList(); },
         { cls: "gv-order", title: "In what order" });
     const tabs = el("div", { class: "gv-tabs", role: "tablist" },
-      tabBtn("all", "All", rows.length), ...kinds.map((k) => tabBtn(k, NAME[k], by.get(k).length)), el("span", { class: "gv-tabs-sp" }), orderPick);
+      tabBtn("all", "All", rows.length), ...kinds.map((k) => tabBtn(k, NAME[k], by.get(k).length)), el("span", { class: "gv-tabs-sp" }), doneToggle(doneCount), orderPick);
     if (!rows.length) { ui.list.replaceChildren(tabs, Kit.empty("Nothing matches")); return; }
     let body;
     if (tab !== "all") {
@@ -387,6 +391,15 @@ window.GlanceView = (o) => {
       body = [masonry("all", starredFirst([...rows].sort(sorter(orderAll, "all"))), FIRST * 3, false)];
     }
     ui.list.replaceChildren(tabs, ...body.filter(Boolean));
+  }
+
+  /** Hide done: shown only while there are done tasks to hide (or they are hidden), saying how many. */
+  function doneToggle(count) {
+    if (!count) return null;
+    return el("button", { class: "t-btn small gv-done" + (hideDone ? " on" : ""), "aria-pressed": String(hideDone),
+      title: hideDone ? "Show done tasks again" : "Leave done tasks out",
+      onclick: () => { hideDone = !hideDone; store.set("talaris.glance.hideDone", hideDone); drawList(); } },
+      hideDone ? `${count} done hidden` : "Hide done");
   }
 
   function kindIcon(k) {

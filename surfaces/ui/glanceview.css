@@ -142,6 +142,8 @@ A glance as a piece of a page (glanceview.js): its parts, each by its own class.
 .gv-tab .ki svg { width: 13px; height: 13px; }
 .gv-tab .n { font-size: var(--t-xs); opacity: .75; font-variant-numeric: tabular-nums; }
 .gv-order { font-size: var(--t-sm); }
+.gv-done { white-space: nowrap; }
+.gv-done.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-wash); }
 .gv-section + .gv-section { margin-top: 4px; }
 .gv-main .ghead .ki { display: inline-flex; width: 13px; height: 13px; color: var(--kc); }
 .gv-main .ghead .ki svg { width: 13px; height: 13px; }
