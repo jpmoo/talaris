@@ -257,11 +257,13 @@ window.GlanceView = (o) => {
   }
 
   function drawView() {
-    seg(ui.view, [["list", "List"], ["graph", "Glance"]], view, (v) => {
+    seg(ui.view, [["list", "Catalog"], ["graph", "Glance"]], view, (v) => {
       view = v; store.set("talaris.glance.view", v); drawView(); drawBody();
     });
     ui.list.hidden = view !== "list";
     ui.graph.hidden = view !== "graph";
+    // The Catalog has its own tabs for kinds: the Kinds pick is the graph's.
+    ui.kinds.hidden = view === "list";
   }
 
   // What changing a filter does: the chips, and the view on show, drawn again.
@@ -290,49 +292,78 @@ window.GlanceView = (o) => {
     if (n.id) opener.peek(n.id);
   }
 
-  // ---------------------------------------------------------------- the list
+  // ---------------------------------------------------------------- the catalog
+  //
+  // Everything in the project as cards in columns that fill by height (a masonry), newest first: a tab for all of it,
+  // in sections by kind, and a tab for each kind alone. The tab, and which sections are folded, are kept.
 
   const FIRST = 20;
   let showing = new Map();   // how many of each group are out, this load
+  let tab = store.get("talaris.glance.tab", "all");
 
   // Drawn again where it was scrolled to (kit.js), as every list is.
   function drawList() { return Kit.keepScroll(ui.list, drawListNow); }
   function drawListNow() {
     const q = query();
-    const rows = things().filter((n) => shown(n) && matches(n, q));
     if (!data) { ui.list.replaceChildren(); return; }
     if (!things().length) { ui.list.replaceChildren(Kit.empty("Nothing in this project yet")); return; }
-    if (!rows.length) { ui.list.replaceChildren(Kit.empty(q ? "Nothing matches" : "Nothing of those kinds")); return; }
+    // The tabs count what the search leaves; the kinds' pick (the graph's) does not narrow the catalog.
+    const rows = things().filter((n) => matches(n, q));
     const by = new Map();
     for (const n of rows) by.set(groupOf(n), [...(by.get(groupOf(n)) || []), n]);
     // Newest first; nothing dated sorts after everything dated.
     for (const list of by.values()) list.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
-    ui.list.replaceChildren(...LIST_ORDER.filter((k) => by.has(k)).map((k) => group(k, by.get(k))));
+    const kinds = LIST_ORDER.filter((k) => by.has(k));
+    if (tab !== "all" && !by.has(tab) && !q) tab = "all";
+    const tabBtn = (k, label, n) => el("button", { class: "gv-tab" + (tab === k ? " on" : ""), role: "tab", "aria-selected": String(tab === k),
+      onclick: () => { tab = k; store.set("talaris.glance.tab", k); drawList(); ui.list.scrollTop = 0; } },
+      k === "all" ? null : kindIcon(k), el("span", {}, label), el("span", { class: "n" }, String(n)));
+    const tabs = el("div", { class: "gv-tabs", role: "tablist" },
+      tabBtn("all", "All", rows.length), ...kinds.map((k) => tabBtn(k, NAME[k], by.get(k).length)));
+    if (!rows.length) { ui.list.replaceChildren(tabs, Kit.empty("Nothing matches")); return; }
+    const body = tab === "all"
+      ? kinds.map((k) => section(k, by.get(k)))
+      : [masonry(tab, by.get(tab) || [], FIRST * 3)];
+    ui.list.replaceChildren(tabs, ...body);
   }
 
-  function group(k, rows) {
+  function kindIcon(k) {
+    const ki = el("span", { class: "ki" });
+    ki.innerHTML = KIND_ICON[k] || KIND_ICON.other;
+    return ki;
+  }
+
+  /** All's section for one kind: its heading (folds it) and its cards. */
+  function section(k, rows) {
     const folded = shut.has(k);
     const head = el("div", { class: "ghead" + (folded ? " folded" : ""), onclick: () => {
       if (shut.has(k)) shut.delete(k); else shut.add(k);
       store.set("talaris.glance.shut", [...shut]); drawList();
     } }, Kit.caret(!folded), el("span", {}, NAME[k]), el("span", { class: "n" }, String(rows.length)));
-    if (folded) return el("div", {}, head);
-    const out = Math.min(rows.length, showing.get(k) || FIRST);
-    const left = rows.length - out;
-    const more = el("div", { class: "more" }, left > 0 ? [
-      el("button", { class: "t-btn small", onclick: () => { showing.set(k, out + FIRST); drawList(); } }, `${Math.min(FIRST, left)} more`),
-      left > FIRST ? el("button", { class: "t-btn small", onclick: () => { showing.set(k, rows.length); drawList(); } }, `All ${rows.length}`) : null,
-    ] : []);
-    return el("div", {}, head, rows.slice(0, out).map(row), more);
+    return el("div", { class: "gv-section" }, head, folded ? null : masonry(k, rows, FIRST));
   }
 
-  function row(n) {
-    const ki = el("span", { class: "ki" });
-    ki.innerHTML = KIND_ICON[groupOf(n)];
-    // A double-click opens it where it lives (the page's `opener.place`), where the page offers that; a click, its card.
-    return el("button", { class: "grow-row" + (n.own ? " own" : "") + (n.key === marked ? " on" : ""), onclick: () => open(n),
+  /** A kind's cards, `first` of them at once and more as asked. */
+  function masonry(k, rows, first) {
+    const out = Math.min(rows.length, showing.get(k) || first);
+    const left = rows.length - out;
+    const more = el("div", { class: "more" }, left > 0 ? [
+      el("button", { class: "t-btn small", onclick: () => { showing.set(k, out + first); drawList(); } }, `${Math.min(first, left)} more`),
+      left > first ? el("button", { class: "t-btn small", onclick: () => { showing.set(k, rows.length); drawList(); } }, `All ${rows.length}`) : null,
+    ] : []);
+    return el("div", {}, el("div", { class: "gv-masonry" }, rows.slice(0, out).map(card)), more);
+  }
+
+  /** One thing as a card: its kind, its title whole, how it is tied to the project, and when it last changed. */
+  function card(n) {
+    const when = n.updated && Kit.ago ? Kit.ago(n.updated) : "";
+    // A click opens its card in the Library; a double-click opens it where it lives (the page's `opener.place`).
+    return el("button", { class: "gv-card" + (n.own ? " own" : "") + (n.key === marked ? " on" : ""), onclick: () => open(n),
       ondblclick: () => { if (opener.place) opener.place(n); } },
-      ki, el("span", { class: "mine" }), el("span", { class: "t" }, n.title || "Untitled"), n.how ? el("span", { class: "how" }, n.how) : null);
+      el("span", { class: "top" }, kindIcon(groupOf(n)), el("span", { class: "mine", title: n.own ? "This project's own" : "" }),
+        when ? el("span", { class: "when" }, when) : null),
+      el("span", { class: "t" }, n.title || "Untitled"),
+      n.how ? el("span", { class: "how" }, n.how) : null);
   }
 
   // ---------------------------------------------------------------- the graph
