@@ -364,8 +364,6 @@ const Kit = (() => {
 
   // ------------------------------------------------------------ choosing a day, a time
 
-  const ICON_PREV = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>';
-  const ICON_NEXT = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
   /**
    * A month to choose a day in: Sunday first, today ringed, the chosen one
    * lit; ‹ › by the month. `chips`: quick choices under it, each
@@ -391,7 +389,7 @@ const Kit = (() => {
       const first = addDays(month0, -month0.getDay());
       const step = (n) => (e) => { e.stopPropagation(); month0 = new Date(month0.getFullYear(), month0.getMonth() + n, 1); draw(); };
       const prev = el("button", { class: "icon-btn", title: "The month before", onclick: step(-1) }), next = el("button", { class: "icon-btn", title: "The month after", onclick: step(1) });
-      prev.innerHTML = ICON_PREV; next.innerHTML = ICON_NEXT;
+      prev.innerHTML = Icons.prev(); next.innerHTML = Icons.next();
       // A year at a time too, for a day long ago (a birthday).
       const back = years ? el("button", { class: "icon-btn", title: "The year before", onclick: step(-12) }, "«") : null;
       const on = years ? el("button", { class: "icon-btn", title: "The year after", onclick: step(12) }, "»") : null;

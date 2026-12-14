@@ -869,12 +869,11 @@ const pageMap = (() => {
     canvas = document.createElement("canvas");
     frame = el("div", { class: "page-map-frame" });
     const shut = el("button", { class: "page-map-close", title: "Hide the map", onclick: (e) => { e.stopPropagation(); set(false); } });
-    // The canvas map's X (lucide's, at 12), not a typed ×, which sits off center.
-    shut.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+    shut.innerHTML = Icons.close();
     box.append(el("div", { class: "page-map-inner" }, canvas, frame), shut);
-    // Closed, the map is a button in its corner (the canvas's Map icon, drawn here as lucide draws it).
+    // Closed, the map is a button in its corner: Icons' map, drawn as the canvas's is.
     opener = el("button", { class: "page-map-open", title: "Show the map", onclick: () => set(true) });
-    opener.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg>';
+    opener.innerHTML = Icons.map();
     host.append(box, opener);
     let dragging = false;
     const go = (e) => {

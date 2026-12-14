@@ -564,7 +564,7 @@
   }
 
   // A folder, drawn as one: the twist before it is what opens it.
-  const dirIcon = () => { const i = el("span", { class: "ic dir-ic" }); i.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>'; return i; };
+  const dirIcon = () => { const i = el("span", { class: "ic dir-ic" }); i.innerHTML = Icons.folder(); return i; };
   function drawTree() {
     const out = [];
     order = [];
