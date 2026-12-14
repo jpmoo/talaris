@@ -198,14 +198,14 @@ tuning constants (autobright, scribble).
   and the pages' mentions; the own calendar's reads.
 - **3 — one table per list**: done for the bar's items (`ui/barlist.js`, read by the pages and `settings.bar_list()`),
   the panels and commands (`PANELS`, `COMMANDS`, `Desktop._commands`, held together by `test_commands.py`) and the
-  canvas ↔ drawer messages (`packages/canvas/src/protocol.ts`, the drawer's `fromCanvas`). Not yet: the bar's
-  `panelsOpen` and the key list reading `PANELS`.
+  canvas ↔ drawer messages (`packages/canvas/src/protocol.ts`, the drawer's `fromCanvas`); the bar's `panelsOpen` from
+  `PANELS`, and the Keys page from the constants that bind each key.
 - **4 — pages onto Kit**: done. One `Kit.el` (booleans said as each attribute means them), `Kit.seg`, `Kit.store`, the
-  day helpers; the drawer on `Surface.connect`. Left: `failed`/`pressedAt` copies, icons drawn locally.
+  day helpers; the drawer on `Surface.connect`; `Surface.outside` for the panels' put-away press. `failed` stays per
+  page: one line over each page's own `say`. Left: icons drawn locally.
 - **5 — canvas**: one debounce and one queue for every write (`commit()`, `save.test.ts`); ~320 lines of unreachable
   Hermes features gone. Not done: moving React state onto `useSyncExternalStore` — with one queue it no longer causes
-  a bug, and it is the largest change left. `lib/block-events.ts` is still imported; whether it is dead needs a closer
-  look.
+  a bug, and it is the largest change left. `lib/block-events.ts` (Hermes' live-sync bus, nothing listening) gone.
 - **6 — core wiring**: `keys.ts` and `errors.ts` leaves; routes matched most particular first; state files written
   whole (`writeState`). Not done, deliberately: `startCore()` (one entry point loads every hook already), a shared
   cache helper, and moving business logic out of server.ts's handlers — speed and tidiness, not faults.
