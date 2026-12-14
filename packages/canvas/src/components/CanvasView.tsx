@@ -5,34 +5,29 @@ import { flipMode, modeNow, onMode } from "../mode.ts";
 import { covers, type Box } from "../scribble.ts";
 import { Minimap } from "./Minimap.tsx";
 import { InkLayer } from "./InkLayer.tsx";
-import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Grid3x3, Grip, GripHorizontal, Square, Image as ImageIcon, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser, Sun, Moon } from "lucide-react";
-import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { Grid3x3, Grip, GripHorizontal, Square, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser, Sun, Moon } from "lucide-react";
 import { readableOn } from "../lib/display.ts";
-import { canRedo, canUndo, commit, document_, keepResized, onHistory, pictureAt, reading, redo, setBackground, undo } from "../api.ts";
+import { canRedo, canUndo, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
 import { toCollection } from "../document.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
-import { onSignal, photographing, selectArmed, signal, viewport } from "../signals.ts";
+import { onSignal, photographing, selectArmed, signal } from "../signals.ts";
 import { inField, useKey } from "../keys.ts";
-import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
+import { descendantIds, mapOf, mindLine } from "../mindmap.ts";
 import { fieldEditor } from "./LongTextField.tsx";
-import { CustomColor } from "./CustomColor.tsx";
 import {
   connectEntities,
   firstLine,
   makeEntity,
   remember,
-  ROLES,
   summaryOf,
   type Role,
   type Summary,
 } from "../entities.ts";
-import { EntityConnections, EntitySearch, KindMark, type Placement } from "./EntityPanel.tsx";
+import { KindMark, type Placement } from "./EntityPanel.tsx";
 import { useIsMobile } from "../lib/useIsMobile.ts";
 import {
   useEffect,
   useMemo,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -41,36 +36,33 @@ import {
 } from "react";
 import {
   api,
-  apiBase,
   type Attachment,
   type Block,
-  type BlockSearchResult,
   type BlockType,
   type Collection,
   type Member,
 } from "../api.ts";
-import { oneLineText } from "../lib/display.ts";
-import { captureField, runFieldClipboard, type FieldSelection } from "../lib/field-clipboard.ts";
+import { captureField, type FieldSelection } from "../lib/field-clipboard.ts";
 import { EphemeralNote } from "./EphemeralNote.tsx";
 import { EntityCard } from "./EntityCard.tsx";
-import { PointerMenu } from "./PointerMenu.tsx";
 import { BlockCard } from "./BlockCard.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useViewport } from "./view/useViewport.ts";
 import { useCanvasDoc } from "./view/useCanvasDoc.ts";
 import { FindBar, useFind } from "./view/useFind.tsx";
 import { useMenus } from "./view/useMenus.ts";
+import { NodeMenu } from "./view/NodeMenu.tsx";
+import { EntityPanelMenu } from "./view/EntityPanelMenu.tsx";
+import { PaneMenu } from "./view/PaneMenu.tsx";
+import { RegionMenu } from "./view/RegionMenu.tsx";
+import { EdgeMenu } from "./view/EdgeMenu.tsx";
 import {
   type Side,
   type Rect,
   type NodeCtx,
   outlinePath,
-  BORDER_STYLES,
-  BORDER_WIDTHS,
   OUTLINE_DASH,
-  SHAPE_CHOICES,
   SHAPES,
-  TEXT_SIZES,
   type CanvasEdge,
   type CanvasNote,
   type CanvasRegion,
@@ -79,15 +71,9 @@ import {
   EDGE_SPAN,
   MIN_W,
   MIN_H,
-  TEXT_COLORS,
-  CANVAS_BACKGROUNDS,
-  NODE_COLORS,
-  NODE_COLORS_MUTED,
   REGION_COLORS,
-  REGION_COLORS_MUTED,
   REGION_PAD,
   REGION_TOP,
-  EDGE_COLORS,
   uid,
   anchor,
   facingSide,
@@ -112,8 +98,6 @@ export function CanvasView({
   types: BlockType[];
 }) {
   const cid = collection.id;
-  const props = collection.properties as Record<string, unknown>;
-  const nav = useNavigate();
   const isMobile = useIsMobile();
 
   // Locked: pan/zoom + selecting and editing block contents stay live, but no
@@ -977,7 +961,6 @@ export function CanvasView({
    */
   const wouldNest = (member: string, region: string): boolean =>
     member === region || nestedIn(member).has(region);
-  const inRect = (r: Rect, x: number, y: number) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
 
 
@@ -1405,9 +1388,6 @@ export function CanvasView({
     if (id.startsWith("n:")) return notes.find((n) => n.id === id)?.color ?? null;
     return (local[id] ?? ctxOf(members.find((m) => m.id === id) ?? ({} as Member)))?.color ?? null;
   };
-  /** <input type="color"> only speaks #rrggbb; a region's tints are rgba(). */
-  const hexOf = (c: string | null | undefined): string | null =>
-    c && /^#[0-9a-f]{6}$/i.test(c.trim()) ? c.trim() : null;
 
   const setNodeColor = (id: string, color: string | null) => {
     if (id.startsWith("n:")) {
@@ -1922,18 +1902,6 @@ export function CanvasView({
 
 
 
-  /** Bigger than a sticky, because a picture in a sticky is a thumbnail. */
-  const IMAGE_W = 260;
-  const IMAGE_H = 200;
-  /**
-   * How large a picture may be before conversion.
-   *
-   * It rides on the collection until then, so this is a limit on how much of
-   * somebody's canvas file is base64 rather than canvas. Generous enough for a
-   * screenshot and a photograph, and short of the point where the document
-   * stops being one anybody can open.
-   */
-  const IMAGE_CAP = 4 * 1024 * 1024;
 
   /**
    * A picture, pasted or dropped.
@@ -2133,11 +2101,6 @@ export function CanvasView({
 
   // ── render ──
   const zoomPct = Math.round(view.z * 100);
-  const menuEdge = edgeMenu ? edges.find((e) => e.id === edgeMenu.id) : null;
-  const menuNote = nodeMenu?.id.startsWith("n:") ? notes.find((n) => n.id === nodeMenu.id) : null;
-  const orderedTypes = [...types].sort((a, b) =>
-    a.isText === b.isText ? a.name.localeCompare(b.name) : a.isText ? -1 : 1,
-  );
 
   /**
    * Where the words sit, as CSS.
@@ -2905,449 +2868,36 @@ export function CanvasView({
         )}
       </div>
 
-      {/* node menu */}
-      {nodeMenu &&
-        createPortal(
-          <PointerMenu x={nodeMenu.x} y={nodeMenu.y}>
-            {nodeMenu.field && (nodeMenu.field.text || nodeMenu.field.writable) && (
-              <>
-                {(
-                  [
-                    ["Cut", "cut", Boolean(nodeMenu.field.text) && nodeMenu.field.writable],
-                    ["Copy", "copy", Boolean(nodeMenu.field.text)],
-                    ["Paste", "paste", nodeMenu.field.writable],
-                  ] as const
-                )
-                  .filter(([, , on]) => on)
-                  .map(([label, action]) => (
-                    <button
-                      key={action}
-                      className="menu-item"
-                      onClick={() => {
-                        const f = nodeMenu.field;
-                        setNodeMenu(null);
-                        if (f) void runFieldClipboard(f, action);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                <div className="menu-sep" />
-              </>
-            )}
-            {(() => {
-              /*
-               * A node of a mind map (mindmap.ts): a parent, a child, a brother
-               * or sister before or after — only under a parent — and the way
-               * the whole map flows. First, being what a map's node is for; everything after is as for any note.
-               */
-              const itemId = nodeMenu.id.startsWith("n:") ? nodeMenu.id.slice(2) : null;
-              const doc = document_();
-              const item = itemId ? doc.items.find((i) => i.id === itemId) : null;
-              if (!itemId || !item || !mindOf(item)) return null;
-              const under = hasParent(itemId);
-              const flow = flowOf(doc, item);
-              const act = (run: () => Promise<string | null | void>) => () => {
-                setNodeMenu(null);
-                // Nothing is typed into the node that was being written in while the new one is made.
-                setEditingNode(null);
-                (window.document.activeElement as HTMLElement | null)?.blur();
-                void run().then((made) => {
-                  // Written in at once, as a new note is, once it is drawn.
-                  if (typeof made === "string") {
-                    let tries = 120;
-                    const wait = () => {
-                      if (window.document.querySelector(`[data-block-id="${CSS.escape(`n:${made}`)}"]`)) {
-                        signal("edit-node", { id: made });
-                      } else if (tries-- > 0) requestAnimationFrame(wait);
-                    };
-                    requestAnimationFrame(wait);
-                  }
-                });
-              };
-              const flows: [Flow, string, typeof ArrowRight][] = [["right", "Flows right", ArrowRight], ["down", "Flows down", ArrowDown], ["left", "Flows left", ArrowLeft], ["up", "Flows up", ArrowUp]];
-              return (
-                <>
-                  <div className="hint" style={{ padding: "4px 10px" }}>Mind map</div>
-                  <button className="menu-item" onClick={act(() => addChild(itemId))}>Add a child</button>
-                  <button className="menu-item" onClick={act(() => addParent(itemId))}>Add a parent</button>
-                  {under && <button className="menu-item" onClick={act(() => addSibling(itemId, false))}>Add a sibling before</button>}
-                  {under && <button className="menu-item" onClick={act(() => addSibling(itemId, true))}>Add a sibling after</button>}
-                  {hasChildren(itemId) && <button className="menu-item" onClick={act(() => colorDescendants(itemId))}>Send color down</button>}
-                  <div className="cv-menu-row">
-                    {flows.map(([key, name, Icon]) => (
-                      <button key={key} className={`cv-swatch cv-align${flow === key ? " is-on" : ""}`} title={name}
-                        onClick={act(() => setFlow(rootOf(doc, item).id, key))}>
-                        <Icon size={13} />
-                      </button>
-                    ))}
-                  </div>
-                  <div className="menu-sep" />
-                </>
-              );
-            })()}
-            <div className="cv-menu-row">
-              {NODE_COLORS.map((c) => (
-                <button
-                  key={c}
-                  className="cv-swatch"
-                  style={{ background: c }}
-                  onClick={() => {
-                    setNodeColor(nodeMenu.id, c === "#ffffff" ? null : c);
-                    setNodeMenu(null);
-                  }}
-                />
-              ))}
-            </div>
-            <div className="cv-menu-row">
-              {NODE_COLORS_MUTED.map((c) => (
-                <button
-                  key={c}
-                  className="cv-swatch"
-                  style={{ background: c }}
-                  onClick={() => {
-                    setNodeColor(nodeMenu.id, c);
-                    setNodeMenu(null);
-                  }}
-                />
-              ))}
-              {/* Anything else: the system's own picker, which on a Mac is the
-                  one with the eyedropper and the palettes people already keep.
-                  The menu stays open while it's up — closing it would take the
-                  input away and the picker with it. */}
-              <CustomColor title="Custom color…" value={colorOf(nodeMenu.id) ?? "#ffffff"} onPick={(c) => setNodeColor(nodeMenu.id, c)} />
-            </div>
-            {/* The words' color: what is selected, or the whole note. */}
-            <div className="cv-menu-hint">{fieldEditor(nodeMenu.field?.el)?.selecting ? "Selected text" : "Text"}</div>
-            <div className="cv-menu-row cv-text-colors">
-              {TEXT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  className="cv-swatch"
-                  style={{ background: c }}
-                  title={c}
-                  onClick={() => {
-                    const f = nodeMenu.field;
-                    const id = nodeMenu.id;
-                    setNodeMenu(null);
-                    colorWords(id, f, c);
-                  }}
-                />
-              ))}
-              <button
-                className="cv-swatch cv-swatch-plain"
-                title="The note's own color"
-                onClick={() => {
-                  const f = nodeMenu.field;
-                  const id = nodeMenu.id;
-                  setNodeMenu(null);
-                  colorWords(id, f, null);
-                }}
-              />
-            </div>
-            {(() => {
-              /*
-               * Picture, or words — and which picture.
-               *
-               * The switch is Hermes' and so is its reasoning; what is new is
-               * the list under it. A node can carry several pictures and only
-               * one can be the face of it, so the others are named rather than
-               * lost: choosing one is choosing what this node *looks like*,
-               * which is a fact about the node and not about anything in the
-               * library.
-               */
-              /*
-               * The node itself, not just its box.
-               *
-               * `rectOf` answers the question every line and every drag asks —
-               * where is this — and for a note it answers with four numbers.
-               * The pictures are on the note, so a menu built from a rectangle
-               * finds none and quietly offers nothing.
-               */
-              const nr = (nodeMenu.id.startsWith("n:")
-                ? notes.find((n) => n.id === nodeMenu.id)
-                : rectOf(nodeMenu.id)) as NodeCtx | null;
-              const all = nr?.images ?? [];
-              if (!all.length) return null;
-              const showing = nr?.showImage === true;
-              return (
-                <>
-                  <div className="menu-sep" />
-                  <button
-                    className="menu-item menu-item-icon"
-                    onClick={() => {
-                      setShowImage(nodeMenu.id, !showing);
-                      setNodeMenu(null);
-                    }}
-                  >
-                    <ImageIcon size={14} />
-                    <span>{showing ? "Show text instead of the picture" : "Show the picture instead of text"}</span>
-                  </button>
-                  <button
-                    className="menu-item menu-item-icon"
-                    onClick={() => {
-                      addPictureTo(nodeMenu.id);
-                      setNodeMenu(null);
-                    }}
-                  >
-                    <ImageIcon size={14} />
-                    <span>Add a picture…</span>
-                  </button>
-                  {all.length > 1 && (
-                    <>
-                      <div className="hint" style={{ padding: "4px 10px" }}>Which picture</div>
-                      <div className="cv-menu-row">
-                        {all.map((name) => (
-                          <button
-                            key={name}
-                            className={`cv-swatch cv-pic${nr?.imageName === name ? " on" : ""}`}
-                            title={name}
-                            style={{ backgroundImage: `url("${pictureAt(name)}")` }}
-                            onClick={() => {
-                              choosePicture(nodeMenu.id, name);
-                              setNodeMenu(null);
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </>
-              );
-            })()}
-            {(() => {
-              // Read once. Every control below needs the node's current border,
-              // and asking four times invites the four answers to disagree.
-              const nr = rectOf(nodeMenu.id) as NodeCtx | null;
-              const w = nr?.strokeWidth ?? null;
-              const st = nr?.strokeStyle ?? "solid";
-              // A width nobody has chosen is the hairline the node already has,
-              // so that is what the row shows as current — not "none".
-              const shownW = w ?? 1;
-              return (
-                <>
-                  <div className="menu-sep" />
-                  <div className="hint" style={{ padding: "4px 10px" }}>Border weight</div>
-                  <div className="cv-menu-row">
-                    {BORDER_WIDTHS.map((bw) => (
-                      <button
-                        key={bw}
-                        className={`cv-swatch cv-border-swatch${shownW === bw ? " is-on" : ""}`}
-                        title={bw === 0 ? "No border" : `${bw}px`}
-                        data-w={bw}
-                        onClick={() => setBorder(nodeMenu.id, { strokeWidth: bw })}
-                      />
-                    ))}
-                    <CustomColor title="Border color…" value={nr?.stroke ?? "#5f6b74"} onPick={(c) =>
-                          // Colouring a border there is none of has to make one,
-                          // or the click changes nothing and reads as broken.
-                          setBorder(nodeMenu.id, { stroke: c, strokeWidth: w || 1 })
-                        } />
-                  </div>
-                  <div className="hint" style={{ padding: "4px 10px" }}>Border style</div>
-                  <div className="cv-menu-row">
-                    {BORDER_STYLES.map((bs) => (
-                      <button
-                        key={bs}
-                        className={`cv-swatch cv-border-swatch${st === bs && shownW > 0 ? " is-on" : ""}`}
-                        title={bs}
-                        data-style={bs}
-                        onClick={() => setBorder(nodeMenu.id, { strokeStyle: bs, strokeWidth: w || 1 })}
-                      />
-                    ))}
-                  </div>
-                </>
-              );
-            })()}
-            <div className="menu-sep" />
-            <div className="hint" style={{ padding: "4px 10px" }}>Shape</div>
-            <div className="cv-menu-row">
-              {SHAPE_CHOICES.map((c) => (
-                <button
-                  key={c.name}
-                  className="cv-swatch cv-shape-swatch"
-                  // The shape decides the swatch's own geometry in CSS. Setting
-                  // only a clip path left three of the five identical: `.cv-swatch`
-                  // carries a 6px radius, and a clip cannot take a corner radius
-                  // off — so rounded, square and post-it were the same blob.
-                  data-shape={c.key ?? "rounded"}
-                  title={c.name}
-                  onClick={() => {
-                    setNodeShape(nodeMenu.id, c.key);
-                    setNodeMenu(null);
-                  }}
-                />
-              ))}
-            </div>
-            {/* Talaris: "Convert to…" — making a library block from a note — is a
-                plugin's to offer, and comes back with the Hermes plugin. */}
-            {(() => {
-              /*
-               * Where the words sit in the box: across, and down. The note
-               * already carries `hAlign` and `vAlign`; this is the control.
-               */
-              const nr = (nodeMenu.id.startsWith("n:")
-                ? notes.find((n) => n.id === nodeMenu.id)
-                : rectOf(nodeMenu.id)) as NodeCtx | null;
-              const h = nr?.hAlign ?? "leading";
-              const v = nr?.vAlign ?? "top";
-              const across = [["leading", "Left", AlignLeft], ["center", "Center", AlignCenter], ["trailing", "Right", AlignRight]] as const;
-              const down = [["top", "Top", AlignVerticalJustifyStart], ["middle", "Middle", AlignVerticalJustifyCenter], ["bottom", "Bottom", AlignVerticalJustifyEnd]] as const;
-              return (
-                <>
-                  <div className="menu-sep" />
-                  <div className="hint" style={{ padding: "4px 10px" }}>Text</div>
-                  {nodeMenu.id.startsWith("n:") && (() => {
-                    // Its words smaller or larger, all of them together (`sizeOf`).
-                    const item = document_().items.find((i) => i.id === nodeMenu.id.slice(2)) as ({ textSize?: number } & Record<string, unknown>) | undefined;
-                    if (!item) return null;
-                    const k = item.textSize ?? 1;
-                    const at = TEXT_SIZES.indexOf(TEXT_SIZES.reduce((best, s) => (Math.abs(s - k) < Math.abs(best - k) ? s : best), 1));
-                    const size = (step: number) => {
-                      const next = TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, at + step))]!;
-                      if (next === 1) delete item.textSize; else item.textSize = next;
-                      void commit();
-                    };
-                    return (
-                      <div className="cv-menu-row">
-                        <button className="cv-swatch cv-align" title="Smaller text" disabled={at <= 0} onClick={() => size(-1)}>
-                          <span style={{ fontSize: 10, fontWeight: 600 }}>A</span>
-                        </button>
-                        <span className="hint" style={{ minWidth: 38, textAlign: "center" }}>{Math.round(k * 100)}%</span>
-                        <button className="cv-swatch cv-align" title="Larger text" disabled={at >= TEXT_SIZES.length - 1} onClick={() => size(1)}>
-                          <span style={{ fontSize: 15, fontWeight: 600 }}>A</span>
-                        </button>
-                      </div>
-                    );
-                  })()}
-                  <div className="cv-menu-row">
-                    {across.map(([key, name, Icon]) => (
-                      <button key={key} className={`cv-swatch cv-align${h === key ? " is-on" : ""}`} title={name}
-                        onClick={() => setNodeAlign(nodeMenu.id, { hAlign: key })}>
-                        <Icon size={13} />
-                      </button>
-                    ))}
-                    <span className="cv-menu-gap" />
-                    {down.map(([key, name, Icon]) => (
-                      <button key={key} className={`cv-swatch cv-align${v === key ? " is-on" : ""}`} title={name}
-                        onClick={() => setNodeAlign(nodeMenu.id, { vAlign: key })}>
-                        <Icon size={13} />
-                      </button>
-                    ))}
-                  </div>
-                </>
-              );
-            })()}
-            {menuNote && !isCanvasCard(menuNote.id) && !cardOf(menuNote.id) && (() => {
-              /*
-               * What this note stands for. Unlinked, it can be made one or
-               * pointed at one that exists — "this note is actually that
-               * event". Linked, it can let go (the entity stays) or show what
-               * the entity is connected to.
-               */
-              const id = menuNote.id;
-              const at = { x: nodeMenu.x, y: nodeMenu.y };
-              const linked = menuNote.entity ? known[menuNote.entity] : undefined;
-              return (
-                <>
-                  <div className="menu-sep" />
-                  <div className="hint cv-entity-hint">
-                    {menuNote.entity ? (
-                      <>
-                        {linked && <KindMark kinds={linked.kinds} />}
-                        <span>{linked?.title || "Entity"}</span>
-                      </>
-                    ) : (
-                      "Make it"
-                    )}
-                  </div>
-                  {menuNote.entity ? (
-                    <>
-                      <button className="menu-item" onClick={() => {
-                        setNodeMenu(null);
-                        setEntityPanel({ id, ...at, show: "connections" });
-                      }}>
-                        Connections
-                      </button>
-                      <button className="menu-item" onClick={() => {
-                        setNodeMenu(null);
-                        setNodeEntity(id, null);
-                      }}>
-                        Unlink
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="cv-menu-row">
-                        {ROLES.map(({ role, label }) => (
-                          <button key={role} className="seg" onClick={() => {
-                            setNodeMenu(null);
-                            void makeNodeEntity(id, role);
-                          }}>
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      <button className="menu-item" onClick={() => {
-                        setNodeMenu(null);
-                        setEntityPanel({ id, ...at, show: "link" });
-                      }}>
-                        Link to…
-                      </button>
-                    </>
-                  )}
-                </>
-              );
-            })()}
-            {!isChildCard(nodeMenu.id) && <div className="menu-sep" />}
-            {!isChildCard(nodeMenu.id) && <button
-              className="menu-item"
-              style={armRemove === nodeMenu.id ? { color: "var(--danger)" } : undefined}
-              onClick={() => {
-                const id = nodeMenu.id;
-                if (!id.startsWith("n:") && armRemove !== id) {
-                  setArmRemove(id);
-                  return;
-                }
-                setArmRemove(null);
-                setNodeMenu(null);
-                if (id.startsWith("n:")) askRemove([id]);
-                else void removeMany([id]);
-              }}
-            >
-              {nodeMenu.id.startsWith("n:") ? "Delete note" : armRemove === nodeMenu.id ? "Remove it?" : "Remove from canvas"}
-            </button>}
-          </PointerMenu>,
-          document.body,
-        )}
-
-      {entityPanel &&
-        createPortal(
-          <PointerMenu x={entityPanel.x} y={entityPanel.y}>
-            {entityPanel.show === "link" ? (
-              <EntitySearch
-                onPick={(s) => {
-                  learn(s);
-                  setNodeEntity(entityPanel.id, s.id);
-                  setEntityPanel(null);
-                }}
-              />
-            ) : (
-              (() => {
-                const entity = notes.find((n) => n.id === entityPanel.id)?.entity;
-                return entity ? (
-                  <EntityConnections
-                    key={entity}
-                    id={entity}
-                    onPlace={(rows) => placeEntities(entityPanel.id, rows)}
-                  />
-                ) : null;
-              })()
-            )}
-          </PointerMenu>,
-          document.body,
-        )}
-
+      {nodeMenu && (
+        <NodeMenu
+          nodeMenu={nodeMenu}
+          setNodeMenu={setNodeMenu}
+          setEditingNode={setEditingNode}
+          notes={notes}
+          rectOf={rectOf}
+          known={known}
+          colorOf={colorOf}
+          setNodeColor={setNodeColor}
+          colorWords={colorWords}
+          setShowImage={setShowImage}
+          addPictureTo={addPictureTo}
+          choosePicture={choosePicture}
+          setBorder={setBorder}
+          setNodeShape={setNodeShape}
+          setNodeAlign={setNodeAlign}
+          isCanvasCard={isCanvasCard}
+          cardOf={cardOf}
+          isChildCard={isChildCard}
+          setEntityPanel={setEntityPanel}
+          setNodeEntity={setNodeEntity}
+          makeNodeEntity={makeNodeEntity}
+          armRemove={armRemove}
+          setArmRemove={setArmRemove}
+          askRemove={askRemove}
+          removeMany={removeMany}
+        />
+      )}
+      {entityPanel && <EntityPanelMenu entityPanel={entityPanel} setEntityPanel={setEntityPanel} notes={notes} learn={learn} setNodeEntity={setNodeEntity} placeEntities={placeEntities} />}
       {toast && <div className="cv-toast">{toast}</div>}
 
       {find.finding && <FindBar find={find} />}
@@ -3376,171 +2926,9 @@ export function CanvasView({
         }}
       />
 
-      {/* the canvas's own menu: its background */}
-      {paneMenu &&
-        createPortal(
-          <PointerMenu x={paneMenu.x} y={paneMenu.y}>
-            {/* Asked of the tool strip, which owns placing things — the same
-                sibling arrangement as a double-click's new note. */}
-            {!locked && (
-              <button
-                className="menu-item"
-                onClick={() => {
-                  setPaneMenu(null);
-                  signal("bring-in", { x: paneMenu.x, y: paneMenu.y });
-                }}
-              >
-                Bring in…
-              </button>
-            )}
-            {!locked && (
-              <button
-                className="menu-item"
-                onClick={() => {
-                  setPaneMenu(null);
-                  signal("paste-picture", { x: paneMenu.x, y: paneMenu.y });
-                }}
-              >
-                Paste picture
-              </button>
-            )}
-            {/* This canvas, as its row in the drawer's list offers it (drawer.js, canvasMenu): asked of the drawer. */}
-            <div className="cv-menu-hint">This canvas</div>
-            {([["rename", "Rename…"], ["move", "Move…"], ["glance", "Glance"], ["delete", "Delete…"]] as const).map(([act, label]) => (
-              <button key={act} className="menu-item" onClick={() => {
-                setPaneMenu(null);
-                tellDrawer({ talaris: "this-canvas", act, x: paneMenu.x, y: paneMenu.y });
-              }}>{label}</button>
-            ))}
-            <div className="cv-menu-hint">Background</div>
-            <div className="cv-menu-row cv-text-colors">
-              {CANVAS_BACKGROUNDS.map((c) => (
-                <button key={c} className="cv-swatch" style={{ background: c }} title={c}
-                  onClick={() => { setPaneMenu(null); pickBackground(c); }} />
-              ))}
-              <button className="cv-swatch cv-swatch-plain" title="The theme's"
-                onClick={() => { setPaneMenu(null); pickBackground(null); }} />
-              <CustomColor title="Custom color…" value={background ?? "#fdfaf3"} onPick={(c) => pickBackground(c)} />
-            </div>
-          </PointerMenu>,
-          document.body,
-        )}
-
-      {/* region menu */}
-      {regionMenu &&
-        (() => {
-          const rg = regions.find((r) => r.id === regionMenu.id);
-          if (!rg) return null;
-          return createPortal(
-            <PointerMenu x={regionMenu.x} y={regionMenu.y}>
-              <input
-                className="cv-edge-label-input"
-                placeholder="Region title…"
-                value={rg.title}
-                onChange={(e) => patchRegion(rg.id, { title: e.target.value })}
-              />
-              <div className="cv-menu-row">
-                {REGION_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    className="cv-swatch"
-                    style={{ background: c }}
-                    onClick={() => patchRegion(rg.id, { color: c })}
-                  />
-                ))}
-              </div>
-              <div className="cv-menu-row">
-                {REGION_COLORS_MUTED.map((c) => (
-                  <button
-                    key={c}
-                    className="cv-swatch"
-                    style={{ background: c }}
-                    onClick={() => patchRegion(rg.id, { color: c })}
-                  />
-                ))}
-                <CustomColor title="Custom color…" value={hexOf(rg.color) ?? "#5fa4b5"} onPick={(c) => patchRegion(rg.id, { color: c })} />
-              </div>
-              <div className="menu-sep" />
-              <button
-                className="menu-item"
-                onClick={() => {
-                  saveRegions(regions.filter((r) => r.id !== rg.id));
-                  setRegionMenu(null);
-                }}
-              >
-                Delete region (keeps the blocks)
-              </button>
-            </PointerMenu>,
-            document.body,
-          );
-        })()}
-
-      {/* edge menu */}
-      {edgeMenu &&
-        menuEdge &&
-        createPortal(
-          <PointerMenu x={edgeMenu.x} y={edgeMenu.y}>
-            {/*
-              * **No label and no arrow choice here.** A line in `canvas.json` keeps neither — every line is an arrow from
-              * the first to the second, with no words on it (the MCP's canvas tools say the same). They were shown while
-              * the component kept a copy of the document of its own, and lost with it; read from the document, a label
-              * typed here was gone at the next key (spaghetti audit, 2026-12-14).
-              */}
-            {/*
-              * **No Live/Ephemeral here.**
-              *
-              * In Hermes the distinction is real: a live edge *is* a relation
-              * between two blocks and shows in both their info panels, while an
-              * ephemeral one is decoration on the collection. Talaria's canvas
-              * has only the second kind. Its lines live in `canvas.json`, which
-              * has no word for a relation and no business inventing one — the
-              * format is where a connection between blocks would be said, and
-              * saying it here would be Talaria writing to Hermes around the
-              * interchange.
-              *
-              * So the control is gone rather than disabled. A switch that can
-              * only ever be on one setting is a question with one answer.
-              */}
-            <div className="cv-menu-row">
-              {(["solid", "dashed", "dotted"] as const).map((d) => (
-                <button
-                  key={d}
-                  className={`seg${(menuEdge.dash ?? "solid") === d ? " active" : ""}`}
-                  onClick={() => patchEdge(menuEdge.id, { dash: d })}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-            <div className="cv-menu-row">
-              {[1, 2, 3, 4].map((w) => (
-                <button
-                  key={w}
-                  className={`seg${(menuEdge.width ?? 2) === w ? " active" : ""}`}
-                  onClick={() => patchEdge(menuEdge.id, { width: w })}
-                >
-                  {w}px
-                </button>
-              ))}
-            </div>
-            <div className="cv-menu-row">
-              {EDGE_COLORS.map((c) => (
-                <button key={c} className="cv-swatch" style={{ background: c }} onClick={() => patchEdge(menuEdge.id, { color: c })} />
-              ))}
-            </div>
-            <div className="menu-sep" />
-            <button
-              className="menu-item"
-              onClick={() => {
-                saveEdges(edges.filter((e) => e.id !== menuEdge.id));
-                setEdgeMenu(null);
-              }}
-            >
-              Delete connection
-            </button>
-          </PointerMenu>,
-          document.body,
-        )}
+      {paneMenu && <PaneMenu paneMenu={paneMenu} setPaneMenu={setPaneMenu} locked={locked} background={background} pickBackground={pickBackground} />}
+      {regionMenu && <RegionMenu regionMenu={regionMenu} setRegionMenu={setRegionMenu} regions={regions} patchRegion={patchRegion} saveRegions={saveRegions} />}
+      {edgeMenu && <EdgeMenu edgeMenu={edgeMenu} setEdgeMenu={setEdgeMenu} edges={edges} patchEdge={patchEdge} saveEdges={saveEdges} />}
     </div>
   );
 }

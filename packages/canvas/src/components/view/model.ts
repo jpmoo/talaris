@@ -338,6 +338,10 @@ export function findSpot(cx: number, cy: number, w: number, h: number, taken: Re
   return { x: cx - w / 2, y: cy - h / 2 };
 }
 
+/** <input type="color"> only speaks #rrggbb; a region's tints are rgba(). */
+export const hexOf = (c: string | null | undefined): string | null =>
+  c && /^#[0-9a-f]{6}$/i.test(c.trim()) ? c.trim() : null;
+
 /** A placed block's box and look, from its member's context; null for one not yet placed. */
 export const ctxOf = (m: Member): NodeCtx | null => {
   const c = m.context as Partial<NodeCtx> | undefined;
