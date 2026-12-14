@@ -38,9 +38,8 @@ window.TaskCard = (() => {
 
   // A task's dates are wall-clock: "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", no zone.
   const pad = (n) => String(n).padStart(2, "0");
-  function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
-  function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
-  const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // The day helpers are Kit's (kit.js): copies kept here had drifted.
+  const { startOfDay, addDays, isoDay } = Kit;
   function split(v) {
     if (!v) return { day: null, time: null };
     const [d, t] = String(v).split("T");

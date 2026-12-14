@@ -42,6 +42,8 @@ const Kit = (() => {
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const sameDay = (a, b) => !!(a && b) && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  /** The Sunday a week starts on (as the calendar draws weeks), at midnight. */
+  const startOfWeek = (d) => addDays(startOfDay(d), -d.getDay());
   const days = (a, b) => Math.round((startOfDay(a) - startOfDay(b)) / 86400000);
   const asDate = (x) => (x instanceof Date ? x : new Date(x));
   // The year, only when it is not this one.
@@ -957,7 +959,7 @@ const Kit = (() => {
     pickTag,
     undoable, UNDO_MS,
     links, linked, linkName,
-    place, el, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay,
+    place, el, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay, startOfWeek,
     parseDay, parseTime, pop, popAway, isOpen, openedBy, menu, choice, monthPicker, timeList, DAY_CHIPS,
     onClock, fromClock, core, draggable, dropZone, halves, carried, twice, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
   };

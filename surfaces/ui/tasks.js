@@ -117,11 +117,8 @@
 
   const DAY_MS = 86400000;
   const pad = (n) => String(n).padStart(2, "0");
-  function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
-  function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
-  function sameDay(a, b) { return a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
-  function startOfWeek(d) { return addDays(startOfDay(d), -startOfDay(d).getDay()); }
-  const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // The day helpers are Kit's (kit.js): copies kept here had drifted.
+  const { startOfDay, addDays, sameDay, startOfWeek, isoDay } = Kit;
   function split(v) {
     if (!v) return { day: null, time: null };
     const [d, t] = String(v).split("T");

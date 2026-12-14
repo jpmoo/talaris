@@ -84,11 +84,9 @@ function mute(id) {
 try { mode = localStorage.getItem("talaris.calendar.mode") || "month"; } catch { /* fine */ }
 
 const DAY_MS = 86400000;
-function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
-function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
-function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+// The day helpers are Kit's (kit.js): copies kept here had drifted.
+const { startOfDay, addDays, sameDay, startOfWeek } = Kit;
 // Weeks start on Sunday, as the bar's clock reads in en-US.
-function startOfWeek(d) { return addDays(startOfDay(d), -startOfDay(d).getDay()); }
 const clock = (ms) => Kit.clock(ms);
 const colorOf = (id) => (calendars.find((c) => c.id === id) || {}).color || "var(--accent)";
 

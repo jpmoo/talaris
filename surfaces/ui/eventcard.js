@@ -35,9 +35,8 @@ window.EventCard = (() => {
   }
   const DAY_MS = 86400000, MIN = 60000;
   const pad = (n) => String(n).padStart(2, "0");
-  function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
-  function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
-  function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+  // The day helpers are Kit's (kit.js): copies kept here had drifted.
+  const { startOfDay, addDays, sameDay } = Kit;
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   /** Talaris's own calendar (the core's own-calendar.ts), where an event is an entity rather than an account's. */
   const OWN_CALENDAR = "talaris";

@@ -70,11 +70,10 @@
   // ---------------------------------------------------------------- days and times
 
   const pad = (n) => String(n).padStart(2, "0");
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-  const sameDay = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  const startOfWeek = (d) => addDays(new Date(d.getFullYear(), d.getMonth(), 1), -new Date(d.getFullYear(), d.getMonth(), 1).getDay());
-  const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // The day helpers are Kit's (kit.js): copies kept here had drifted.
+  const { startOfDay, addDays, sameDay, isoDay } = Kit;
+  /** The first day a month's grid shows: the Sunday on or before its 1st. */
+  const gridStart = (d) => Kit.startOfWeek(new Date(d.getFullYear(), d.getMonth(), 1));
   const dayLabel = (d) => Kit.day(d);
   const timeLabel = (m) => Kit.minutes(m);
   const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];

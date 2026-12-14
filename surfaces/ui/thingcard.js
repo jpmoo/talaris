@@ -96,8 +96,8 @@ window.ThingCard = (() => {
 
   // A date is wall-clock "YYYY-MM-DD"; a datetime adds "THH:MM".
   const pad = (n) => String(n).padStart(2, "0");
-  const sameDay = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // The day helpers are Kit's (kit.js): copies kept here had drifted.
+  const { sameDay, isoDay } = Kit;
   const dayLabel = (d) => Kit.day(d, { weekday: false });
   function readIso(v) {
     const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);

@@ -57,10 +57,9 @@ const TaskViews = (() => {
   const pad = (n) => String(n).padStart(2, "0");
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parseDay = (s) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
-  function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
-  function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  // The day helpers are Kit's (kit.js): copies kept here had drifted.
+  const { startOfDay, addDays, startOfWeek } = Kit;
   // Weeks start on Sunday, as the calendar panel's do.
-  function startOfWeek(d) { return addDays(startOfDay(d), -startOfDay(d).getDay()); }
   const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / DAY_MS);
   // Moving a date keeps its time, if it has one.
   const shiftValue = (s, n) => ymd(addDays(parseDay(s), n)) + s.slice(10);
