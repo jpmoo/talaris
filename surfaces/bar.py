@@ -543,16 +543,16 @@ class Popup(QObject):
 
     def describe(self) -> dict:
         # `shown`: which showing this is — a popup opened again on the same kind is a new one to its page.
-        return {"popup": self.kind, "shown": getattr(self, "shown_at", 0), "theme": self.desktop.config["theme"],
+        return {"popup": self.kind, "shown": self.shown_at, "theme": self.desktop.config["theme"],
                 # On one desktop the projects' menu is the Talaris menu: the panels first, then the project to show.
                 "oneDesktop": self.desktop.one_desktop(),
                 "clock": self.desktop.config.get("clock", {}),
                 # The power menu's "Task manager…", where one is installed.
                 "taskManager": task_manager() if self.kind == "power" else None,
                 # The display popup's: what is plugged in, and how it is shown (displays.py).
-                "displays": self.desktop.displays.describe() if self.kind == "display" and getattr(self.desktop, "displays", None) else None,
+                "displays": self.desktop.displays.describe() if self.kind == "display" else None,
                 # The bell's list: snoozed, by "you", "display" or "sharing" (snooze.py).
-                "snoozed": self.desktop.notifications.snooze.by if getattr(self.desktop, "notifications", None) else "",
+                "snoozed": self.desktop.notifications.snooze.by,
                 # Listening's menu: which earlier meeting this continues, and the recent ones it could (listen.py).
                 "listening": self.desktop.listener.menu() if self.kind == "listen" else None}
 
@@ -676,7 +676,7 @@ class Popup(QObject):
         self.view.hide()
         # Gone, so the next `apply` makes it anew rather than thinking it is up.
         self.surface.placement = None
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
 
     # What a page's bridge calls on its owner.
     def toggle(self) -> None:
@@ -706,6 +706,10 @@ class Bar(QObject):
         self.popup = Popup(profile, self)
         #: A fullscreen window covers the top layer: the bar hides, and comes out over it from the edge (fullscreen.py).
         self.covered = False
+        #: The clear room it holds below (or above) itself, as last placed (`place`).
+        self.room = 0
+        #: When a popup was last opened from it: a touch's second click is not taken for a close (`toggle_popup`).
+        self.opened_at = 0.0
         self.hider = Autohide(profile, "bar", self.view, self._show, self._hide, slide_out=self._slide_out,
                               busy=lambda: bool(self.popup.kind), parent=self, come_back=lambda: self.desktop.tuck("bar", False),
                               quiet=lambda: self.desktop.in_zen())
@@ -713,7 +717,7 @@ class Bar(QObject):
         # Read every few seconds while a popup shows the readings; every so often otherwise (machine.py).
         desktop.machine.watched = lambda: bool(self.popup.kind)
         desktop.machine.panel.connect(self.popup.bridge.panel.emit)
-        desktop.tray.items.connect(lambda _text: self._tray_changed())
+        desktop.tray.items.connect(lambda _text: self.tray_changed())
         desktop.tray.menu.connect(self._tray_menu)
         desktop.tray.activated.connect(self._tray_activated)
         # Morgan's state, from the stream the process follows: the button wears it.
@@ -827,6 +831,8 @@ class Bar(QObject):
             self.bridge.state.emit(json.dumps(self.describe()))
 
     def describe(self) -> dict:
+        # Said first as the bar is placed (Desktop._edges), and again as the later phases make what it shows: what
+        # is made after the bar may not be there yet, so it is asked for with getattr.
         return {
             "edge": self.edge,
             # A screen taller than wide (turned, rotation.py): a short date and time, and no numbers beside the icons.
@@ -841,7 +847,7 @@ class Bar(QObject):
             "location": self.desktop.location.describe() if getattr(self.desktop, "location", None) else {},
             "theme": self.desktop.config["theme"],
             # The clear room below (or above) the bar, in the page's pixels.
-            "room": round(getattr(self, "room", 0) / (zoom_of("bar") or 1), 3),
+            "room": round(self.room / (zoom_of("bar") or 1), 3),
             "clock": self.desktop.config["clock"],
             "look": {**self.desktop.config["bar"], "margins": margins(self.desktop.config["bar"])},
             "popup": self.popup.kind,
@@ -850,7 +856,7 @@ class Bar(QObject):
             # `absent`, `idle`, `listening`, `thinking`… and whether its
             # conversation is out.
             "morgan": self.desktop.morgan_link.now,
-            "morganHere": bool(getattr(self.desktop, "morgan_here", True)),
+            "morganHere": self.desktop.morgan_here,
             # Turning with the device (rotation.py): its button, and whether the screen is held.
             "rotation": self.desktop.rotation.describe() if getattr(self.desktop, "rotation", None) else {},
             # The on-screen keyboard (keyboard.py): its button, wherever there is one, and whether it is up.
@@ -859,8 +865,8 @@ class Bar(QObject):
             "health": self.health,
             # Displays plugged in, and how they are shown (displays.py): the display button, while there is one.
             "displays": self.desktop.displays.describe() if getattr(self.desktop, "displays", None) else {"external": []},
-            "morganOpen": bool(getattr(self.desktop, "morgan", None) and self.desktop.morgan.up),
-            "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.up),
+            "morganOpen": bool(getattr(self.desktop, "morgan", None) and self.desktop.morgan.is_open),
+            "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.is_open),
             # A weekly review open and not done: its button's dot (review_panel.py).
             "reviewWaiting": bool(getattr(getattr(self.desktop, "review", None), "waiting", False)),
             # Listening (listen.py): on, since when, being distilled; and drafts waiting for review.
@@ -871,15 +877,15 @@ class Bar(QObject):
                           "continues": str(getattr(getattr(self.desktop, "listener", None), "continues", "")),
                           "held": int(getattr(getattr(self.desktop, "listener", None), "held_s", 0)),
                           "waiting": int(getattr(getattr(self.desktop, "listen_panel", None), "waiting", 0))},
-            "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.up),
-            "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.up),
+            "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.is_open),
+            "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.is_open),
             # Every panel by its name (surfaces.py, PANELS): out as a panel, or open as a window.
-            "panelsOpen": {**{n: w.up for n, w in getattr(self.desktop, "workspaces", {}).items()},
-                           **{n: bool(p and (p.up or getattr(p, "windowed", False)))
+            "panelsOpen": {**{n: w.is_open for n, w in getattr(self.desktop, "workspaces", {}).items()},
+                           **{n: bool(p and p.is_open)
                               for n, p in ((n, self.desktop.panel(n)) for n in self._panel_names())},
-                           "shot": bool(getattr(self.desktop, "shot", None) and self.desktop.shot.up)},
+                           "shot": bool(getattr(self.desktop, "shot", None) and self.desktop.shot.is_open)},
             # Morgan's timers and reminders, soonest first: the bell counts the next one down within the hour.
-            "timers": getattr(self, "timers", []),
+            "timers": self.timers,
             # The bell's dot: how many notifications have not been seen in its list.
             "unread": self.desktop.notifications.unread() if getattr(self.desktop, "notifications", None) else 0,
             "snoozed": self.desktop.notifications.snooze.by if getattr(self.desktop, "notifications", None) else "",
@@ -887,7 +893,7 @@ class Bar(QObject):
 
     def _panel_names(self):
         """The panels' names, from the table the Desktop's module keeps (surfaces.py runs as __main__)."""
-        return sys.modules[type(self.desktop).__module__].PANELS if hasattr(self.desktop, "panel") else ()
+        return sys.modules[type(self.desktop).__module__].PANELS
 
     def clips_changed(self) -> None:
         """The clipboard's history changed: its list, if it is out, read again."""
@@ -968,7 +974,7 @@ class Bar(QObject):
         items = json.loads(self.desktop.tray.last)
         return json.dumps([{**i, "hidden": i.get("appId") in hidden} for i in items] if look.get("tray", True) else [])
 
-    def _tray_changed(self) -> None:
+    def tray_changed(self) -> None:
         listing = self.tray_listing()
         self.bridge.tray.emit(listing)
         self.popup.bridge.tray.emit(listing)
@@ -1185,7 +1191,7 @@ class Bar(QObject):
         if self.popup.kind == kind:
             # A tap on a touchscreen comes twice — the page's own click, and the one Qt makes of the touch — and
             # the second, a moment after, would close what the first opened: the popup never seen.
-            if time.monotonic() - getattr(self, "opened_at", 0.0) < 0.4:
+            if time.monotonic() - self.opened_at < 0.4:
                 return
             self.popup.close()
             return

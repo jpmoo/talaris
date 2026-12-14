@@ -203,6 +203,12 @@ def reply_data(status: int, text: str, text_ok: bool = False):
 project_day = None
 
 
+def answer_from_calendar(day, people, cards) -> None:
+    """The calendar's answers, which live in this process: given by the surfaces once the calendar is made."""
+    global project_day, find_people, find_cards
+    project_day, find_people, find_cards = day, people, cards
+
+
 def project_choices(rows: list, counts_text: str, entities_text: str) -> list:
     """Talaris's projects for a chat's pulldown, each with its open tasks (counted by its entity, `/tasks/projects`)."""
     def parsed(text, kind):
@@ -407,62 +413,50 @@ class Bridge(QObject):
     @Slot(str, str, str)
     def openPlace(self, kind: str, project: str, where: str) -> None:  # noqa: N802 — called from the page by this name
         """A page or a canvas a mention points at, opened where it lives — in its project; one of Morgan's threads, as its conversation."""
-        desktop = getattr(self.owner, "desktop", None)
-        if desktop and kind == "thread":
-            if getattr(self.owner, "NAME", "") != "morgan" and hasattr(self.owner, "file_away"):
-                self.owner.file_away()
-            desktop.morgan.show_conversation(where)
-        elif desktop and kind in ("page", "canvas"):
+        if kind == "thread":
+            desktop = self._going("morgan", drawers=False)
+            if desktop:
+                desktop.morgan.show_conversation(where)
+        elif kind in ("page", "canvas"):
             # Asked from a panel (Tasks, New): it goes, so what opens is seen.
-            if getattr(self.owner, "NAME", "") not in ("canvas", "writing") and hasattr(self.owner, "file_away"):
-                self.owner.file_away()
-            desktop.open_place(kind, project, where)
+            desktop = self._going()
+            if desktop:
+                desktop.open_place(kind, project, where)
 
     @Slot(str)
     def openLinked(self, path: str) -> None:  # noqa: N802 — called from the page by this name
         """A linked file itself, in its application — only one in the home folder, as a link may be."""
         full = os.path.realpath(path)
         if full.startswith(os.path.expanduser("~") + os.sep) and os.path.isfile(full):
-            from files import _launch
-            _launch(full)
+            spawn.open_url(full)
 
     @Slot(str)
     def showLinked(self, path: str) -> None:  # noqa: N802 — called from the page by this name
         """The folder a linked file is in, in the file manager."""
         folder = os.path.dirname(os.path.realpath(path))
         if folder.startswith(os.path.expanduser("~")) and os.path.isdir(folder):
-            from files import _launch
-            _launch(folder)
+            spawn.open_url(folder)
 
     @Slot(str)
     def glanceAt(self, key: str) -> None:  # noqa: N802 — called from the page by this name
         """A thing in Glance, by its key: what it is tied to, and might be. Asked from another panel, that one goes."""
-        desktop = getattr(self.owner, "desktop", None)
-        if not desktop or not key:
-            return
-        if getattr(self.owner, "NAME", "") != "glance" and hasattr(self.owner, "file_away"):
-            self.owner.file_away()
-        desktop.glance.open_on(key)
+        desktop = self._going("glance", drawers=False) if key else None
+        if desktop:
+            desktop.glance.open_on(key)
 
     @Slot(str)
     def libraryAt(self, key: str) -> None:  # noqa: N802 — called from the page by this name
         """A thing's card in the Library, by its key: what everything opens to. Asked from another panel, that one goes."""
-        desktop = getattr(self.owner, "desktop", None)
-        if not desktop or not key:
-            return
-        if getattr(self.owner, "NAME", "") != "files" and hasattr(self.owner, "file_away"):
-            self.owner.file_away()
-        desktop.files_panel.open_on(key)
+        desktop = self._going("files", drawers=False) if key else None
+        if desktop:
+            desktop.files_panel.open_on(key)
 
     @Slot(str)
     def openPerson(self, entity: str) -> None:  # noqa: N802 — called from the page by this name
         """A person clicked anywhere: their entry in People. Asked from another panel, that one goes."""
-        desktop = getattr(self.owner, "desktop", None)
-        if not desktop or not entity:
-            return
-        if getattr(self.owner, "NAME", "") not in ("canvas", "writing", "people") and hasattr(self.owner, "file_away"):
-            self.owner.file_away()
-        desktop.people.show_person(entity)
+        desktop = self._going("people") if entity else None
+        if desktop:
+            desktop.people.show_person(entity)
 
     @Slot(str)
     def seen(self, what: str) -> None:
@@ -472,10 +466,14 @@ class Bridge(QObject):
         except (ValueError, AttributeError):
             pass
 
-    def _going(self, *stay: str) -> object:
-        """The desktop, with this panel put away first when what opens is elsewhere."""
+    def _going(self, *stay: str, drawers: bool = True) -> object:
+        """
+        The desktop, with this panel put away first when what opens is elsewhere: not the panels named in `stay` (what
+        opens is in them), nor the canvas and the writing drawers unless `drawers` is False (what opens covers them).
+        """
         desktop = getattr(self.owner, "desktop", None)
-        if desktop and getattr(self.owner, "NAME", "") not in ("canvas", "writing", *stay) and hasattr(self.owner, "file_away"):
+        kept = (*stay, *(("canvas", "writing") if drawers else ()))
+        if desktop and getattr(self.owner, "NAME", "") not in kept and hasattr(self.owner, "file_away"):
             self.owner.file_away()
         return desktop
 

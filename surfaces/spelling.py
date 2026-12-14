@@ -11,13 +11,25 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.util
+import locale
 import os
 
 #: Words added from the menu ("Add to dictionary"), one a line: known on this machine from then on.
 WORDS = os.path.join((os.environ.get("XDG_CONFIG_HOME") or "").strip() or os.path.expanduser("~/.config"), "talaris", "dictionary.txt")
 #: Where the system keeps Hunspell's dictionaries, in the order looked through.
 DIRS = ("/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts")
-LANG = "en_US"
+#: The dictionary used where the system's language has none (or says none, as C does).
+FALLBACK = "en_US"
+
+
+def _languages() -> list[str]:
+    """The system's language as Hunspell names its dictionaries ("en_GB"), then the fallback."""
+    try:
+        name = (locale.getlocale()[0] or "").split("@")[0]
+    except ValueError:
+        name = ""
+    return [name, FALLBACK] if name and name not in ("C", "POSIX", FALLBACK) else [FALLBACK]
+
 
 _lib = None
 _handle = None
@@ -25,7 +37,7 @@ _tried = False
 
 
 def _open():
-    """The library and a checker for `LANG`, once; None where either is missing."""
+    """The library and a checker for the system's language (`_languages`), once; None where either is missing."""
     global _lib, _handle, _tried
     if _tried:
         return _handle
@@ -39,8 +51,8 @@ def _open():
             continue
     if _lib is None:
         return None
-    for d in DIRS:
-        aff, dic = os.path.join(d, LANG + ".aff"), os.path.join(d, LANG + ".dic")
+    found = ((os.path.join(d, lang + ".aff"), os.path.join(d, lang + ".dic")) for lang in _languages() for d in DIRS)
+    for aff, dic in found:
         if os.path.exists(aff) and os.path.exists(dic):
             _lib.Hunspell_create.restype = ctypes.c_void_p
             _lib.Hunspell_create.argtypes = [ctypes.c_char_p, ctypes.c_char_p]

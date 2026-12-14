@@ -245,9 +245,7 @@ class Activity(QObject):
 
     def _offer(self, found: list[dict]) -> None:
         s = self.settings()
-        self.desktop.config.setdefault("activity", {})["offered"] = time.time()
-        from config import save_config
-        save_config(self.desktop.config)
+        self.desktop.change_config({"activity": {"offered": time.time()}}, remembered=True)
         notes = self.desktop.notifications
         # Without Morgan installed, each comes as a notification: there is no Morgan to ask.
         if s["suggest"] == "notify" or not getattr(self.desktop, "morgan_here", True):

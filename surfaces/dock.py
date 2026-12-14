@@ -55,7 +55,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import time
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
@@ -66,7 +65,7 @@ import away
 import docs
 import hypr
 from apps import Apps, item_key as _key, keeps_one_window, new_window_command, opens_new_windows
-from config import save_config, single_window
+from config import single_window
 from core import Bridge, projects as core_projects
 from layershell import (
     ANCHOR_BOTTOM,
@@ -526,13 +525,6 @@ class Dock(QObject):
         super().__init__(desktop)
         self.desktop = desktop
         self.apps = apps
-        # The old "Always bring here" list, become each app's own choice (its menu's "Brings it here").
-        if desktop.config["dock"].get("brings"):
-            chosen = desktop.config["dock"].setdefault("elsewhere", {})
-            for key in desktop.config["dock"]["brings"]:
-                chosen.setdefault(key, "bring")
-            desktop.config["dock"]["brings"] = []
-            save_config(desktop.config)
         # The bar's edge is the other one; side edges wait, as the bar's do.
         self.edge = config.get("edge", "bottom") if config.get("edge") in ("top", "bottom") else "bottom"
         self.last = "{}"
@@ -614,6 +606,11 @@ class Dock(QObject):
 
     def span(self, left: float, right: float) -> None:
         self._span = (max(0.0, min(left, 1.0)), max(0.0, min(right, 1.0)))
+
+    @property
+    def spanned(self) -> tuple[float, float]:
+        """Where along its edge the dock is drawn, as shares of the screen's width (its page last said, `span`)."""
+        return self._span
 
     def _reach(self) -> tuple[float, float]:
         """
@@ -811,9 +808,9 @@ class Dock(QObject):
         fresh = new_window_command(app_id)
         if fresh:
             args = [a for a in fresh if not (a.startswith("%") and len(a) == 2)]
-            hypr.ask(f"/dispatch exec {' '.join(shlex.quote(a) for a in args)}")
+            hypr.launch(*args)
         elif self.apps.is_launchable(app_id):
-            hypr.ask(f"/dispatch exec gtk-launch {shlex.quote(app_id)}")
+            hypr.launch("gtk-launch", app_id)
 
     def clicks(self, key: str) -> dict:
         """
@@ -854,14 +851,14 @@ class Dock(QObject):
     def set_clicks(self, key: str, clicks: dict | None) -> None:
         cfg = self.desktop.config["dock"]
         mine = {k: v for k, v in cfg.get("clicks", {}).items() if k != key}
+        change = {"clicks": mine}
         if clicks is not None:
             if not valid_clicks(clicks, keeps_one_window(key)):
                 return
             mine[key] = {p: clicks[p] for p in PRESSES}
             # The older one-choice exception is taken up in it.
-            cfg["elsewhere"] = {k: v for k, v in cfg.get("elsewhere", {}).items() if k != key}
-        cfg["clicks"] = mine
-        save_config(self.desktop.config)
+            change["elsewhere"] = {k: v for k, v in cfg.get("elsewhere", {}).items() if k != key}
+        self.desktop.change_config({"dock": change})
         if self.menu.key == key:
             self.menu.bridge.state.emit(json.dumps(self.menu.describe()))
 
@@ -877,21 +874,21 @@ class Dock(QObject):
             if act == "new":
                 self.new_window(item["id"])
                 return
-            if act and self.desktop.launcher._app_windows(item["id"]):
+            if act and self.desktop.launcher.app_windows(item["id"]):
                 now = hypr.windows()
-                self.desktop.launcher._bring(item["id"], (now["active"], now["activeTarget"]), go=act == "go")
+                self.desktop.launcher.bring_app(item["id"], (now["active"], now["activeTarget"]), go=act == "go")
                 return
         # Open only in another project: as its menu says — a new window here, brought here, or gone to.
         # (A hidden window counts as here: pressed, it is shown.)
         choice = self.clicks(key).get("click", "") if item["id"] else ""
         if choice and item["id"] and not any(w.get("here") or w["hidden"] for w in windows):
-            mine = self.desktop.launcher._app_windows(item["id"])
+            mine = self.desktop.launcher.app_windows(item["id"])
             if mine and choice == "new":
                 self.new_window(item["id"])
                 return
             if mine:
                 now = hypr.windows()
-                self.desktop.launcher._bring(item["id"], (now["active"], now["activeTarget"]), go=choice == "go")
+                self.desktop.launcher.bring_app(item["id"], (now["active"], now["activeTarget"]), go=choice == "go")
                 return
         # Open nowhere, and kept in another project: started there.
         if not windows and item.get("keptIn") and not item.get("keptHere"):
@@ -917,6 +914,8 @@ class Dock(QObject):
             return
         self.desktop.activity.record(f"dock.{verb}", app=item.get("id") or key)
         cfg = self.desktop.config["dock"]
+        # What of the dock's settings this changes, made at the end in one change.
+        change = {}
         if item.get("doc") and verb in ("pin-all", "pin-here", "unpin"):
             # A document: moved between every project and this one, or taken off.
             ident = item["key"][4:]
@@ -928,21 +927,18 @@ class Dock(QObject):
                         continue
                     d = {**d, "where": "all" if verb == "pin-all" else here}
                 kept.append(d)
-            cfg["docs"] = kept
-            save_config(self.desktop.config)
+            change["docs"] = kept
         elif verb in ("bring-here", "unbring") and item["pinned"]:
             brings = [k for k in cfg.get("brings", []) if k != key]
             if verb == "bring-here":
                 brings.append(key)
-            cfg["brings"] = brings
-            save_config(self.desktop.config)
+            change["brings"] = brings
         elif verb in ("keep-here", "unkeep") and item["pinned"]:
             here = self.desktop.project.get("id", "")
             stays = {k: v for k, v in cfg.get("stays", {}).items() if k != key}
             if verb == "keep-here" and here:
                 stays[key] = here
-            cfg["stays"] = stays
-            save_config(self.desktop.config)
+            change["stays"] = stays
         elif verb == "open" and item.get("doc"):
             self.open_doc(item)
         elif verb in ("pin-all", "pin-here", "unpin"):
@@ -957,9 +953,8 @@ class Dock(QObject):
                 pinned.append(item["id"])
             elif verb == "pin-here" and here:
                 within.setdefault(here, []).append(item["id"])
-            cfg["pinned"] = pinned
-            cfg["pinnedIn"] = {p: ids for p, ids in within.items() if ids}
-            save_config(self.desktop.config)
+            change["pinned"] = pinned
+            change["pinnedIn"] = {p: ids for p, ids in within.items() if ids}
         elif verb == "hide":
             for w in item["windows"]:
                 if not w["hidden"]:
@@ -986,13 +981,13 @@ class Dock(QObject):
             chosen = {k: v for k, v in cfg.get("elsewhere", {}).items() if k != key}
             if choice in ("bring", "go", "new"):
                 chosen[key] = choice
-            cfg["elsewhere"] = chosen
-            save_config(self.desktop.config)
+            change["elsewhere"] = chosen
         if verb == "unpin":
             # Unpinned, its exception goes with it.
-            cfg["stays"] = {k: v for k, v in cfg.get("stays", {}).items() if k != key}
-            cfg["brings"] = [k for k in cfg.get("brings", []) if k != key]
-            save_config(self.desktop.config)
+            change["stays"] = {k: v for k, v in cfg.get("stays", {}).items() if k != key}
+            change["brings"] = [k for k in cfg.get("brings", []) if k != key]
+        if change:
+            self.desktop.change_config({"dock": change})
         self._soon.start(80)
 
     def go_kept(self, item: dict) -> None:
@@ -1012,7 +1007,7 @@ class Dock(QObject):
             return
         self.desktop.go_to_project(item["keptIn"], announce=True)
         if item["id"] and self.apps.is_launchable(item["id"]):
-            hypr.ask(f"/dispatch exec gtk-launch {item['id']}")
+            hypr.launch("gtk-launch", item["id"])
 
     def call_doc(self, item: dict) -> None:
         """
@@ -1055,11 +1050,11 @@ class Dock(QObject):
                 if "--new-window" not in args:
                     args.append("--new-window")
                 args.append(target)
-            hypr.ask(f"/dispatch exec {' '.join(shlex.quote(a) for a in args)}")
+            hypr.launch(*args)
         elif item["id"] and self.apps.is_launchable(item["id"]):
-            hypr.ask(f"/dispatch exec gtk-launch {shlex.quote(item['id'])} {shlex.quote(target)}")
+            hypr.launch("gtk-launch", item["id"], target)
         else:
-            hypr.ask(f"/dispatch exec xdg-open {shlex.quote(target)}")
+            hypr.launch("xdg-open", target)
 
     def pin_doc(self, found: dict, app_id: str, where: str) -> None:
         """A document kept on the dock: here (this project) or everywhere; the page's icon saved to wear."""
@@ -1070,11 +1065,10 @@ class Dock(QObject):
         icon = ""
         if found["kind"] == "url":
             icon = os.path.basename(docs.page_icon(found["target"]))
-        cfg = self.desktop.config["dock"]
         entry = {"id": ident, "kind": found["kind"], "target": found["target"], "name": found["name"],
                  "app": app_id, "icon": icon, "where": "all" if where == "all" or not here else here}
-        cfg["docs"] = [d for d in cfg.get("docs", []) if d["id"] != ident] + [entry]
-        save_config(self.desktop.config)
+        docs_now = self.desktop.config["dock"].get("docs", [])
+        self.desktop.change_config({"dock": {"docs": [d for d in docs_now if d["id"] != ident] + [entry]}})
         self._soon.start(80)
 
     def app_for(self, target: str) -> str:
@@ -1101,10 +1095,7 @@ class Dock(QObject):
 
     def reorder(self, keys: list) -> None:
         """The order the items were dragged into, kept."""
-        known = [k for k in keys if isinstance(k, str)]
-        self.desktop.config["dock"]["order"] = known
-        save_config(self.desktop.config)
-        self.refresh()
+        self.desktop.change_config({"dock": {"order": [k for k in keys if isinstance(k, str)]}})
 
     # What the page's bridge calls on its owner; a dock has no modes.
     def toggle(self) -> None:

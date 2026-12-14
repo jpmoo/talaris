@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
+import spawn
 
 _config = (os.environ.get("XDG_CONFIG_HOME") or "").strip() or os.path.expanduser("~/.config")
 _data = (os.environ.get("XDG_DATA_HOME") or "").strip() or os.path.expanduser("~/.local/share")
@@ -32,8 +32,8 @@ def on() -> bool:
 
 def _restart() -> None:
     """The core and the surfaces started again, into whichever world the mark now says — this process among them."""
-    subprocess.Popen(["systemctl", "--user", "restart", "talaris-core", "talaris-surfaces"], start_new_session=True,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Apart from this process (spawn.py): asked from inside the surfaces' own service, it would be ended with them.
+    spawn.start("systemctl", "--user", "restart", "talaris-core", "talaris-surfaces")
 
 
 def enter() -> None:

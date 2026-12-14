@@ -44,8 +44,9 @@ import settings_io
 import rotation
 import wallpaper
 from power import LID_ACTIONS
-from config import DEFAULTS, PACE, save_config, settle_accent, settle_opacity, single_window
+from config import DEFAULTS, PACE, settle_accent, settle_opacity, single_window
 from core import Bridge, call, get_json, projects as core_projects
+from files import choose
 from machine import wifi_addressing
 from layershell import OVERLAY, Placement
 from morgan import command
@@ -100,6 +101,22 @@ def bar_list() -> dict:
         text = (Path(__file__).parent / "ui" / "barlist.js").read_text()
         _BAR_LIST = json.loads(text[text.index("=", text.index("const BAR_LIST")) + 1:text.rindex(";")])
     return _BAR_LIST
+
+def merged(before: dict, wanted: dict, check: bool = True) -> tuple[dict, str]:
+    """`wanted` laid over a copy of `before`, section by section, and why that cannot be (empty when it can)."""
+    after = copy.deepcopy(before)
+    # Every section the configuration has (config.py, DEFAULTS), not a list of them kept here: one kept here fell
+    # behind, and Updates' changes were thrown away while the page was told they were saved (2026-12-14).
+    for key in (k for k, v in DEFAULTS.items() if isinstance(v, dict)):
+        after.setdefault(key, copy.deepcopy(DEFAULTS.get(key, {})))
+        after[key].update(wanted.get(key, {}))
+    if "idleSeconds" in wanted:
+        after["idleSeconds"] = int(wanted["idleSeconds"])
+    # An accent picked is the mode in force's; a mode changed brings its own.
+    settle_accent(after["theme"], wanted.get("theme", {}).get("accent"))
+    settle_opacity(after)
+    return after, _checked(after) if check else ""
+
 
 def _checked(c: dict) -> str:
     """Why a configuration cannot be, or empty when it can."""
@@ -434,10 +451,8 @@ class SettingsBridge(Bridge):
 
     @Slot()
     def testNotification(self) -> None:  # noqa: N802 — called from the page by this name
-        """One notification, as any application would send it: to see the look just chosen."""
-        subprocess.Popen(["notify-send", "--app-name=Talaris", "--icon=preferences-system-notifications",
-                          "A test notification", "This is how they look now. It goes when its bar runs out."],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        """One notification, drawn as any is: to see the look just chosen."""
+        self.owner.desktop.notifications.own("A test notification", "This is how they look now. It goes when its bar runs out.", [], None)
 
     # ---- Applications (software.py): the list, what removing one means, and removing it — each off the screen's thread.
     softwareListed = Signal(str)
@@ -807,19 +822,13 @@ class Settings(Overlay):
 
     def choose_wallpaper(self, scope: str = "") -> None:
         """A picture, chosen in the desktop's own chooser beside the surface, not inside it."""
-        if getattr(self, "_chooser", None):
-            return
         now = wallpaper.for_project(self.desktop.config, scope) if scope else wallpaper.current()
 
         def chosen(path: str) -> None:
-            self._chooser = None
-            self.come_back()
             if path:
                 error = self.desktop.set_wallpaper(scope, path=path)
                 self.bridge.wallpaperChanged.emit(json.dumps({**self.wallpapers(scope), "error": error, "changed": not error}))
 
-        self._chooser = True
-        self.step_aside()
         wallpaper.pick(self, os.path.dirname(now["path"]), chosen)
 
     def choose_display_picture(self) -> None:
@@ -827,72 +836,33 @@ class Settings(Overlay):
         A picture for the desktop display, kept among the wallpapers (wallpaper.keep) so it is there whatever becomes
         of the original, and saved as Settings saves anything; the page hears it as any change (`displayPicked`).
         """
-        if getattr(self, "_chooser", None):
-            return
         now = self.desktop.config.get("display", {}).get("picture") or wallpaper.current()["path"]
 
         def chosen(path: str) -> None:
-            self._chooser = None
-            self.come_back()
             error = self.apply({"display": {"picture": wallpaper.keep(path)}}) if path else ""
             self.bridge.displayPicked.emit(json.dumps({"error": error, "changed": bool(path) and not error}))
 
-        self._chooser = True
-        self.step_aside()
         wallpaper.pick(self, os.path.dirname(now) if now else "", chosen)
 
     def choose_path(self, kind: str) -> None:
-        if getattr(self, "_chooser", None):
-            return
-        chooser = QProcess(self)
-        chooser.setProgram("zenity")
         if kind == "folder":
-            chooser.setArguments(["--file-selection", "--directory", "--title=A folder for backups"])
+            args = ["--directory", "--title=A folder for backups"]
         elif kind == "plugin":
-            chooser.setArguments(["--file-selection", "--directory", "--title=A plugin's folder (it has a plugin.toml)"])
+            args = ["--directory", "--title=A plugin's folder (it has a plugin.toml)"]
         elif kind == "export":
             name = time.strftime("Talaris settings %Y-%m-%d.talaris-settings")
-            chooser.setArguments(["--file-selection", "--save", "--confirm-overwrite", "--title=Export Talaris's settings",
-                                  f"--filename={os.path.join(os.path.expanduser('~/Documents'), name)}",
-                                  "--file-filter=Talaris settings | *.talaris-settings"])
+            args = ["--save", "--confirm-overwrite", "--title=Export Talaris's settings",
+                    f"--filename={os.path.join(os.path.expanduser('~/Documents'), name)}",
+                    "--file-filter=Talaris settings | *.talaris-settings"]
         elif kind == "import":
-            chooser.setArguments(["--file-selection", "--title=Talaris settings to import", f"--filename={os.path.expanduser('~/Documents')}/",
-                                  "--file-filter=Talaris settings | *.talaris-settings"])
+            args = ["--title=Talaris settings to import", f"--filename={os.path.expanduser('~/Documents')}/",
+                    "--file-filter=Talaris settings | *.talaris-settings"]
         else:
             start = self.desktop.config.get("data", {}).get("backupFolder") or os.path.expanduser("~/.local/share/talaris/backups")
-            chooser.setArguments(["--file-selection", "--title=A backup to revive", f"--filename={os.path.expanduser(start)}/",
-                                  "--file-filter=Talaris backups | *.talaris-backup"])
-
-        def done(code: int, _status) -> None:
-            self._chooser = None
-            self.come_back()
-            path = bytes(chooser.readAllStandardOutput()).decode().strip() if code == 0 else ""
-            chooser.deleteLater()
-            if path:
-                self.bridge.picked.emit(json.dumps({"kind": kind, "path": path}))
-
-        chooser.finished.connect(done)
-        self._chooser = chooser
-        self.step_aside()
-        chooser.start()
+            args = ["--title=A backup to revive", f"--filename={os.path.expanduser(start)}/",
+                    "--file-filter=Talaris backups | *.talaris-backup"]
+        choose(self, args, lambda path: path and self.bridge.picked.emit(json.dumps({"kind": kind, "path": path})))
 
     def apply(self, wanted: dict) -> str:
-        """Take a whole configuration, check it, keep it, and make the screen match it."""
-        before = self.desktop.config
-        after = copy.deepcopy(before)
-        # Every section the configuration has (config.py, DEFAULTS), not a list of them kept here: one kept here fell
-        # behind, and Updates' changes were thrown away while the page was told they were saved (2026-12-14).
-        for key in (k for k, v in DEFAULTS.items() if isinstance(v, dict)):
-            after.setdefault(key, copy.deepcopy(DEFAULTS.get(key, {})))
-            after[key].update(wanted.get(key, {}))
-        if "idleSeconds" in wanted:
-            after["idleSeconds"] = int(wanted["idleSeconds"])
-        # An accent picked is the mode in force's; a mode changed brings its own.
-        settle_accent(after["theme"], wanted.get("theme", {}).get("accent"))
-        settle_opacity(after)
-        error = _checked(after)
-        if error:
-            return error
-        save_config(after)
-        self.desktop.reconfigure(before, after)
-        return ""
+        """Take a whole configuration, check it, keep it, and make the screen match it (Desktop.change_config)."""
+        return self.desktop.change_config(wanted)

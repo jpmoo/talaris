@@ -10,7 +10,9 @@ a manuscript open in LibreOffice killed because Talaris was restarted. So each
 is started in a scope of its own (`systemd-run --user --scope`, as desktops'
 launchers do), which Talaris's stopping never touches. Talaris's own helpers
 (the tray, the clipboard's watch, hypridle) are not started here: they belong
-to it, and go with it.
+to it, and go with it. An application whose window should land on the
+workspace in front of you as it was asked is started by the compositor
+instead (`hypr.launch`), which is no child of Talaris's either.
 """
 
 from __future__ import annotations

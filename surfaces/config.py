@@ -199,6 +199,12 @@ def load_config() -> dict:
             config[key] = value
     settle_accent(config["theme"])
     settle_opacity(config)
+    # The old "Always bring here" list, become each app's own choice (its dock menu's "Brings it here"); written so
+    # with the next change kept.
+    dock = config["dock"]
+    for key in dock.get("brings", []):
+        dock.setdefault("elsewhere", {}).setdefault(key, "bring")
+    dock["brings"] = []
     # Super+Alt is retired (Super+Tab is the projects): a launcher kept on Super+Alt+Space moves to Super+Space.
     if config["launcher"].get("keys") != "SUPER, SPACE":
         config["launcher"]["keys"] = "SUPER, SPACE"

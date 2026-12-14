@@ -45,7 +45,6 @@ from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 import core
 import hypr
 import spawn
-from config import save_config
 from sun import is_day
 from views import log
 
@@ -309,9 +308,7 @@ class Location(QObject):
         return fix
 
     def _keep(self, **values) -> None:
-        loc = self.desktop.config.setdefault("location", {})
-        loc.update(values)
-        save_config(self.desktop.config)
+        self.desktop.change_config({"location": values}, remembered=True)
 
     def configured(self) -> None:
         """The settings, as they now are: the helper told, a fix asked for, the sun and the weather as they say."""

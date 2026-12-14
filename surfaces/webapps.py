@@ -131,7 +131,7 @@ class WebApps(QObject):
         app_id = f"{PREFIX}{k}"
         launcher = self.desktop.launcher
         # Open: brought here or gone to as any application is (the dock's `how`, its keeping first) — one window, never a second.
-        if launcher._app_windows(app_id):
+        if launcher.app_windows(app_id):
             if not launcher.kept(app_id):
                 launcher.call_app_as(app_id, "go" if self.desktop.dock.how(app_id) == "go" else "bring")
             return

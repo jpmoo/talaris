@@ -153,6 +153,11 @@ class Overlay(QObject):
         else:
             hypr.refocus_pointer()
 
+    @property
+    def is_open(self) -> bool:
+        """Out as a panel or open as a window: one meaning of open, for the bar's lights and anything else asking."""
+        return self.up or self.windowed
+
     def describe(self) -> dict:
         # The clock as Settings has it (12 or 24 hours), so any time a page shows reads the same as the bar's.
         return {"up": self.up, "theme": self.desktop.config["theme"], "windowed": self.windowed,
@@ -313,9 +318,6 @@ class Overlay(QObject):
             log(f"{self.NAME}: window closed")
             QTimer.singleShot(0, self._let_window_go)
         return False
-
-    def windows_changed(self, _now: dict) -> None:
-        """Nothing to follow: a window is Hyprland's to place."""
 
     # ------------------------------------------------------------ out of the way
 

@@ -135,8 +135,9 @@ class CalendarService(QObject):
     #: An event's card in the Library, answered: {req, error, uid}.
     asked = Signal(str)
 
-    def __init__(self, parent: QObject) -> None:
-        super().__init__(parent)
+    def __init__(self, desktop) -> None:
+        super().__init__(desktop)
+        self.desktop = desktop
         self.process: QProcess | None = None
         self.last_calendars = "[]"
         #: The calendars another machine shared (the core's /calendar/view), shown read-only where this one reads no
@@ -392,7 +393,7 @@ class CalendarService(QObject):
 
     def quiet(self) -> None:
         """The calendars hidden or muted: their reminders off (calendard `quiet`); the rest's as they were."""
-        cal = getattr(self.parent(), "config", {}).get("calendar", {})
+        cal = self.desktop.config.get("calendar", {})
         self.send({"do": "quiet", "req": 0, "calendars": sorted(set(cal.get("hidden", [])) | set(cal.get("muted", [])))})
 
     def mirror(self) -> None:
@@ -406,8 +407,8 @@ class CalendarService(QObject):
         self.send({"do": "range", "req": self._mirror_req, "from": now - MIRROR_BACK_DAYS * day, "to": now + MIRROR_AHEAD_DAYS * day})
 
     def _mirror_out(self, items: list) -> None:
-        desktop = self.parent()
-        hidden = set(getattr(desktop, "config", {}).get("calendar", {}).get("hidden", []))
+        desktop = self.desktop
+        hidden = set(desktop.config.get("calendar", {}).get("hidden", []))
         #: What the shared view leaves out: only what is hidden here. Feeds go in it, as every desktop reads them too
         #: (calendar-feeds.ts) — for the machines that read none, the web and Morgan.
         unshown = set(hidden)
@@ -564,7 +565,7 @@ class CalendarService(QObject):
         self._finding.pop(req, None)
         if waiting[1] is None:
             return None
-        hidden = set(getattr(self.parent(), "config", {}).get("calendar", {}).get("hidden", []))
+        hidden = set(self.desktop.config.get("calendar", {}).get("hidden", []))
         lines = []
         for e in waiting[1]:
             if e.get("calendar") in hidden:
@@ -583,6 +584,13 @@ class CalendarService(QObject):
         self._make_req += 1
         self.send({"do": "create", "req": self._make_req, "calendar": calendar, "event": event})
         return self._make_req
+
+    def remember(self, msg: dict) -> None:
+        """A request from the calendar's page, kept for its answer: what an invitee search was for, which days a range."""
+        if msg.get("do") == "people":
+            self._queries[msg.get("req")] = str(msg.get("q", ""))
+        if msg.get("do") in ("range", "search"):
+            self._asked[msg.get("req")] = msg
 
     def send(self, msg: dict) -> None:
         if self.process and self.process.state() == QProcess.ProcessState.Running:
@@ -640,10 +648,7 @@ class CalendarBridge(Bridge):
         """`{do: range|create|update|delete|subscribe|unsubscribe, req, …}`, passed to the calendar's process as it is."""
         msg = json.loads(request)
         if msg.get("do") in ("range", "search", "create", "update", "delete", "respond", "people", "subscribe", "unsubscribe", "color", "refresh"):
-            if msg.get("do") == "people":
-                self.owner.service._queries[msg.get("req")] = str(msg.get("q", ""))
-            if msg.get("do") in ("range", "search"):
-                self.owner.service._asked[msg.get("req")] = msg
+            self.owner.service.remember(msg)
             # A feed put away or recolored by hand: told first, so every machine does the same (and this one is not
             # handed it back by the list before it hears).
             cal = str(msg.get("calendar", ""))
@@ -730,7 +735,7 @@ class Calendar(Overlay):
         service.status.connect(self.bridge.status.emit)
 
     def opened(self) -> None:
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()
 
     def closed(self) -> None:
-        self.desktop.bar.bridge.state.emit(json.dumps(self.desktop.bar.describe()))
+        self.desktop.bar.changed()

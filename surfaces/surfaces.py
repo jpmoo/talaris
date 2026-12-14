@@ -25,7 +25,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import sys
 import time
 
@@ -69,7 +68,7 @@ from files_panel import FilesPanel
 from glance_panel import Glance
 from archive_panel import Archive
 from review_panel import Review
-from listen import Listener, ListenPanel, ZoomWatch
+from listen import Listener, ListenPanel, MeetingWatch
 from meeting_panel import Meeting
 from webapps import WebApps
 from desk import Desk
@@ -102,6 +101,7 @@ from keyboard import Keyboard
 import prefsync
 from workspace import Workspace
 import sensor as sensor_module
+import settings as settings_module
 from settings import Settings
 from machine import Machine
 from views import AREAS, log, set_zoom, zoom
@@ -170,8 +170,9 @@ RETIRED = (*(f"SUPER ALT, {chr(c)}" for c in range(ord("A"), ord("Z") + 1)),
 class Files(QWebEngineUrlSchemeHandler):
     """The pages' own files and applications' icons, and nothing else — every one a GET, so no request body is ever touched."""
 
-    def __init__(self, parent: QObject, apps: Apps) -> None:
-        super().__init__(parent)
+    def __init__(self, desktop, apps: Apps) -> None:
+        super().__init__(desktop)
+        self.desktop = desktop
         self.apps = apps
 
     def requestStarted(self, job: QWebEngineUrlRequestJob) -> None:  # noqa: N802 — Qt's name
@@ -200,14 +201,14 @@ class Files(QWebEngineUrlSchemeHandler):
         # looked like (thumbs.py), or its wallpaper if it has not been seen.
         if url.host() == "thumb":
             project = QUrlQuery(url).queryItemValue("project")
-            one = getattr(self.parent(), "one_desktop", lambda: False)()
+            one = self.desktop.one_desktop()
             shot = thumbs.path_for(project) if project and not one else ""
             if shot and os.path.isfile(shot):
                 with open(shot, "rb") as f:
                     self._reply(job, f.read(), "image/png")
                 return
-            config = getattr(self.parent(), "config", None)
-            path = wallpaper.for_project(config, project)["path"] if project and config else wallpaper_current()["path"]
+            config = self.desktop.config
+            path = wallpaper.for_project(config, project)["path"] if project else wallpaper_current()["path"]
             if not path or not os.path.isfile(path):
                 job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
                 return
@@ -232,10 +233,10 @@ class Files(QWebEngineUrlSchemeHandler):
         # path a page names — for Settings' previews.
         if url.host() == "wallpaper":
             project = QUrlQuery(url).queryItemValue("project")
-            config = getattr(self.parent(), "config", None)
-            path = wallpaper.for_project(config, project)["path"] if project and config else wallpaper_current()["path"]
+            config = self.desktop.config
+            path = wallpaper.for_project(config, project)["path"] if project else wallpaper_current()["path"]
             # `?display=1`: the desktop display's own picture (deskclock.py), kept among the wallpapers; else the wallpaper.
-            own = str(((config or {}).get("display") or {}).get("picture") or "") if QUrlQuery(url).queryItemValue("display") else ""
+            own = str((config.get("display") or {}).get("picture") or "") if QUrlQuery(url).queryItemValue("display") else ""
             if own and os.path.isfile(own):
                 path = own
             if not path or not os.path.isfile(path):
@@ -365,9 +366,8 @@ class Desktop(QObject):
         # The calendar: its data in a process of its own, its panel up from the bar's clock.
         self.calendar_service = CalendarService(self)
         # Today's calendar for a project chat's brief (core.py, Bridge.projectChat).
-        core.project_day = self.calendar_service.today_text
-        core.find_people = self.calendar_service.find_people
-        core.find_cards = self.calendar_service.find_cards
+        core.answer_from_calendar(self.calendar_service.today_text, self.calendar_service.find_people,
+                                  self.calendar_service.find_cards)
         self.calendar = Calendar(profile, self, self.calendar_service)
         # Tasks: projects and lists, up from the bar's Tasks button.
         self.tasks = Tasks(profile, self)
@@ -393,19 +393,26 @@ class Desktop(QObject):
         # The meeting page (meeting_panel.py): notes while it is listened to, and whose voice is whose.
         self.meeting = Meeting(profile, self)
         self.listener.changed.connect(self.meeting.tell)
-        # A Zoom meeting begun: listening offered (never started by itself); ended, stopping it offered.
-        self.zoom_watch = ZoomWatch(self, self.listener)
+        # A meeting begun (Zoom, Meet, Teams): listening offered (never started by itself); ended, stopping it offered.
+        self.meeting_watch = MeetingWatch(self, self.listener)
         # The project carousel: Super+Tab.
         self.jump = Jump(profile, self)
         # Screenshots, on Print: what to take, then the shot to mark up, keep or copy (screenshot.py).
         self.shot = Shot(profile, self)
         # A window focused on another project's desktop slides in as any change of project does (`_slide_toward`).
-        hypr.before_focus = self._slide_toward
+        hypr.on_focus(self._slide_toward)
+        #: Hyprland's own workspace animations while a slide is ours, and when they are put back (`_slide_once`).
+        self._slide_kept = None
+        self._slide_back = QTimer(self)
+        self._slide_back.setSingleShot(True)
+        self._slide_back.timeout.connect(self._slide_restore)
         # Notifications: Talaris's own, in place of mako; the bar's bell lists them.
         self.notifications = Notifications(self, profile)
         self.notifications.changed.connect(self.bar.changed)
         self.notifications.changed.connect(self.bar.notifications_changed)
         self.notifications.snoozing.connect(self.bar.snoozing_changed)
+        # Logging out, restarting or shutting down held by an app still open (machine.py): said, not to be missed.
+        self.machine.waits.connect(lambda title, body: self.notifications.own(title, body, [], None, prominent=True, through=True))
         # Updates (updates.py): Talaris and Morgan kept up to date, here and on the machines Settings names.
         self.updates = Updates(self)
         # Clipboard history, as Notchnik keeps it: watched here, sealed in the core, listed from the bar (Super+V).
@@ -448,9 +455,9 @@ class Desktop(QObject):
             lambda on: self.power.keep_awake("Sharing the screen", key="sharing") if on else self.power.let_sleep("sharing"))
         # Where you are, and what is done with it — all off until Settings, Location says (location.py).
         self.location = Location(self)
-        self.location.changed.connect(lambda: self.bar.bridge.state.emit(json.dumps(self.bar.describe())))
+        self.location.changed.connect(lambda: self.bar.changed())
         self.location.forecast_ready.connect(self.bar.popup.bridge.panel.emit)
-        self.location.calendar_weather.connect(lambda text: self.calendar.bridge.weather.emit(text) if getattr(self, "calendar", None) else None)
+        self.location.calendar_weather.connect(self.calendar.bridge.weather.emit)
         # The desktop display: a clock over a picture, by hand or after a while idle (deskclock.py).
         self.deskclock = DeskClock(profile, self)
         self.location.changed.connect(lambda: self.settings.up and self.settings.bridge.state.emit(json.dumps(self.settings.describe())))
@@ -582,9 +589,9 @@ class Desktop(QObject):
         was = self.tiling_mode()
         self.project = home
         self._retile(was)
-        for w in getattr(self, "workspaces", {}).values():
+        for w in self.workspaces.values():
             w.bridge.state.emit(json.dumps(w.describe()))
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         self.dock.refresh()
         self.desk.changed()
         log(f"project: {home.get('name', 'Home')}, once the core could say")
@@ -601,8 +608,9 @@ class Desktop(QObject):
 
     def overlays(self) -> list:
         """What opens from the bar, as a panel or a window: Morgan, the calendar, the canvas, the writing surface."""
-        return [p for p in (getattr(self, "morgan", None), getattr(self, "calendar", None), getattr(self, "tasks", None), getattr(self, "people", None), getattr(self, "files_panel", None), getattr(self, "glance", None), getattr(self, "archive", None), getattr(self, "review", None), getattr(self, "listen_panel", None), getattr(self, "meeting", None), getattr(self, "new", None), getattr(self, "jump", None),
-                            getattr(self, "shot", None), *getattr(self, "workspaces", {}).values()) if p]
+        # Asked only once the Desktop is made (a command, a page, a change of settings or screens): every one is there.
+        return [self.morgan, self.calendar, self.tasks, self.people, self.files_panel, self.glance, self.archive, self.review,
+                self.listen_panel, self.meeting, self.new, self.jump, self.shot, *self.workspaces.values()]
 
     #: How far the dock's panel stops short of the space it reserves (dock.html:
     #: a 44px panel and a 3px margin in a 50px surface). The gap on the dock's
@@ -638,8 +646,7 @@ class Desktop(QObject):
         moving = motion != "none"
         opening = motion in ("slide", "pop")
         # Hiding and showing a window fade it (hypr.hide), at the set speed.
-        hypr.fade_ms = round(240 * factor) if moving else 0
-        hypr.settle_ms = round(270 * factor)
+        hypr.fades(round(240 * factor) if moving else 0, round(270 * factor))
         if motion == "draw":
             # Drawn over by winfx.py: Hyprland only fades the window, in late
             # and slowly, so it fills in as the lines finish, as a drawer does.
@@ -752,11 +759,9 @@ class Desktop(QObject):
             return
         gap = round(int(self.config["windows"]["gap"]) / QT_SCALE)
         holds = {}
-        bar_edge = getattr(getattr(self, "bar", None), "edge", "top")
-        dock = getattr(self, "dock", None)
-        holds[bar_edge] = not self.hides("bar")
-        if dock is not None:
-            holds[dock.edge] = bool(self.config["dock"].get("enabled", True)) and not self.hides("dock") and not getattr(dock, "empty", False)
+        # First asked by the dock's first listing (`_edges`, the bar made before it), then once open (`_bind`).
+        holds[self.bar.edge] = not self.hides("bar")
+        holds[self.dock.edge] = bool(self.config["dock"].get("enabled", True)) and not self.hides("dock") and not self.dock.empty
         spacers.hold({edge: 0 if holds.get(edge) else gap for edge in ("top", "bottom", "left", "right")})
 
     def one_desktop(self) -> bool:
@@ -817,8 +822,7 @@ class Desktop(QObject):
         self.style_compositor()
         self.bar.place()
         self.dock.place()
-        if getattr(self, "centering", None):
-            self.centering.soon()
+        self.centering.soon()
         log(f"tiling: {self.tiling_mode()} in {self.project.get('name', 'Home')}")
 
     def _carousel_clicks(self) -> None:
@@ -831,8 +835,8 @@ class Desktop(QObject):
             hypr.keyword("input:follow_mouse", "0")
         else:
             hypr.keyword("input:follow_mouse", str(self._follow_mouse))
-        if getattr(self, "sides", None):
-            self.sides.soon()
+        # First reached from `_bind`, in `_open`: the sides are made by then (`_touch`).
+        self.sides.soon()
 
     def edge_gap(self, which: str) -> int:
         """
@@ -848,7 +852,7 @@ class Desktop(QObject):
 
     def in_zen(self) -> bool:
         """Whether a page or a canvas is in zen, its panel up or its window open: an autohiding bar or dock stays away."""
-        return any(w.zen and (w.up or (w.window is not None and w.window.isVisible())) for w in getattr(self, "workspaces", {}).values())
+        return any(w.zen and (w.up or (w.window is not None and w.window.isVisible())) for w in self.workspaces.values())
 
     def zen_changed(self) -> None:
         """Zen begun: a bar or dock out from its edge goes at once."""
@@ -969,8 +973,7 @@ class Desktop(QObject):
         hypr.bind(", switch:off:Lid Switch", f"{LAUNCHER} --lid open", flags="l")
         self.osd.bind(LAUNCHER)
         # A reload dropped plugins' window keys too.
-        if hasattr(self, "webapps"):
-            self.webapps.rebind()
+        self.webapps.rebind()
 
     def leave(self, code: int = 0) -> None:
         """
@@ -986,8 +989,7 @@ class Desktop(QObject):
         except Exception as e:  # noqa: BLE001 — leaving regardless
             log(f"leaving: keys not given back ({e})")
         # The night light taken off: Talaris gone, the screen is not left tinted by it.
-        if getattr(self, "location", None) is not None:
-            self.location.stop()
+        self.location.stop()
         log("down")
         sys.stdout.flush()
         sys.stderr.flush()
@@ -1025,7 +1027,7 @@ class Desktop(QObject):
 
     def _displays_changed(self) -> None:
         """The bar's display button, and its popup if it is out, told what is plugged in now."""
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         if self.bar.popup.kind == "display":
             self.bar.popup.bridge.state.emit(json.dumps(self.bar.popup.describe()))
 
@@ -1057,9 +1059,28 @@ class Desktop(QObject):
         """The screen is another shape: the bar and the dock, which span it, placed again, and what was open over it put away."""
         self.bar.close_popup()
         self.bar.place()
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         self.dock.place()
         log("screen: placed again at its new size")
+
+    def change_config(self, patch: dict, *, remembered: bool = False) -> str:
+        """
+        The one way the configuration changes — Settings, the dock's menus, a wallpaper chosen: `patch` laid over each
+        section it names, checked, kept, and the screen made to match. `remembered`: state kept in the file (a last
+        fix, which way the screen was turned), not a setting — kept, unchecked and with nothing moved for it, since
+        what keeps it has done its own moving. Why it cannot be, or empty.
+        """
+        before = self.config
+        after, error = settings_module.merged(before, patch, check=not remembered)
+        if error:
+            log(f"settings: not changed — {error}")
+            return error
+        save_config(after)
+        if remembered:
+            self.config = after
+        else:
+            self.reconfigure(before, after)
+        return ""
 
     def reconfigure(self, before: dict, after: dict) -> None:
         """Make the screen match a new configuration, moving only what changed."""
@@ -1093,18 +1114,21 @@ class Desktop(QObject):
             # The tray as Settings now has it (on, off, which icons): said again, not
             # left as it was until an icon next changes.
             if any(after["bar"].get(k) != before["bar"].get(k) for k in ("tray", "trayHidden", "trayFold")):
-                self.bar._tray_changed()
-        if after["dock"] != before["dock"]:
+                self.bar.tray_changed()
+        # What is on the dock and how each answers (its menus, a drag): listed again, not put on the screen again.
+        kept = ("pinned", "pinnedIn", "docs", "stays", "brings", "order", "clicks", "elsewhere")
+        if any(after["dock"].get(k) != before["dock"].get(k) for k in after["dock"].keys() | before["dock"].keys() if k not in kept):
             self.dock.edge = after["dock"]["edge"]
             self.dock.place()
+        elif after["dock"] != before["dock"]:
+            self.dock.refresh()
         # Tiles or Carousel, or the gap: the space the bar and the dock hold back changes with them (`edge_gap`).
         if after.get("projects") != before.get("projects"):
             self._desktops_changed()
         if any(after["windows"].get(k) != before["windows"].get(k) for k in ("tiling", "tilingIn", "gap")):
             self.bar.place()
             self.dock.place()
-            if getattr(self, "centering", None):
-                self.centering.soon()
+            self.centering.soon()
         changed = set_zoom(self.text_sizes())
         if "bar" in changed:
             self.bar.place()
@@ -1199,10 +1223,10 @@ class Desktop(QObject):
             return
         self.morgan_here = here
         log(f"morgan: {'installed' if here else 'not installed'}; its pieces {'shown' if here else 'hidden'}")
-        if not hasattr(self, "launcher"):
-            return  # still starting: what is made after this reads it
+        # Never while the Desktop is made: Morgan is found by its stream's first reading or by a timer, both heard
+        # once the event loop runs.
         self._bind()
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         for panel in (self.launcher, self.settings, *self.overlays()):
             if getattr(panel, "up", False):
                 panel.bridge.state.emit(json.dumps(panel.describe()))
@@ -1237,7 +1261,7 @@ class Desktop(QObject):
         self.jump.went(found["id"])
         for w in self.workspaces.values():
             w.bridge.state.emit(json.dumps(w.describe()))
-        self.bar.bridge.state.emit(json.dumps(self.bar.describe()))
+        self.bar.changed()
         # The dock: what is pinned in this project; the wallpaper: its own, or the default.
         self.dock.refresh()
         wallpaper.show(self.config, found["id"])
@@ -1267,7 +1291,7 @@ class Desktop(QObject):
         """
         if not target or hypr.is_special(target):
             return
-        ring = self.jump._ordered()
+        ring = self.jump.ordered()
         home = next((p.get("id") for p in ring if p.get("home")), "")
         pid = hypr.project_of(target, home)
         here = self.project.get("id", "")
@@ -1300,20 +1324,16 @@ class Desktop(QObject):
         if not found:
             return
         # Kept from the first slide of a run, so a second before the first is put back does not keep the slide as "theirs".
-        if not getattr(self, "_slide_kept", None):
+        if not self._slide_kept:
             self._slide_kept = {a["name"]: a for a in found}
         hypr.keyword("bezier", self.SLIDE_CURVE)
         curve = self.SLIDE_CURVE.split(",", 1)[0]
         for name in self._slide_kept:
             hypr.keyword("animation", f"{name},1,{self.SLIDE_SPEED},{curve},{self.SLIDE_STYLE.format(side=side)}")
-        if not hasattr(self, "_slide_back"):
-            self._slide_back = QTimer(self)
-            self._slide_back.setSingleShot(True)
-            self._slide_back.timeout.connect(self._slide_restore)
         self._slide_back.start(self.SLIDE_BACK_MS)
 
     def _slide_restore(self) -> None:
-        for name, a in (getattr(self, "_slide_kept", None) or {}).items():
+        for name, a in (self._slide_kept or {}).items():
             style = f",{a['style']}" if a.get("style") else ""
             on = 1 if a.get("enabled") else 0
             hypr.keyword("animation", f"{name},{on},{a.get('speed', 4)},{a.get('bezier', 'default')}{style}")
@@ -1365,7 +1385,7 @@ class Desktop(QObject):
             if not error and wallpaper.for_project(self.config, here)["own"]:
                 QTimer.singleShot(1500, lambda: wallpaper.show(self.config, here))
             return error
-        projects = self.config.setdefault("wallpaper", {}).setdefault("projects", {})
+        projects = dict(self.config.get("wallpaper", {}).get("projects", {}))
         if clear:
             projects.pop(scope, None)
         else:
@@ -1377,7 +1397,9 @@ class Desktop(QObject):
             if error:
                 return error
             projects[scope] = {"path": os.path.expanduser(path), "fit": fit}
-        save_config(self.config)
+        error = self.change_config({"wallpaper": {"projects": projects}})
+        if error:
+            return error
         if scope == here:
             wallpaper.show(self.config, here)
         self.desk.changed()
@@ -1397,8 +1419,7 @@ class Desktop(QObject):
             return
         said = str(e.get("text") or "")
         title, body = ("Reminder", said) if said and said != "Your timer is up" else ("Timer", "Your timer is up.")
-        subprocess.Popen(["notify-send", "--app-name=Morgan", "--urgency=critical", "--icon=alarm-symbolic", f"Morgan — {title}", body],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.notifications.own(f"Morgan — {title}", body, [], None, prominent=True, app="Morgan")
         log(f"morgan: reminder shown: {body}")
 
     def open_place(self, kind: str, project: str, where: str) -> None:
@@ -1474,8 +1495,8 @@ class Desktop(QObject):
 
     def panel(self, name: str):
         """A panel by its name (PANELS), or None — Morgan only where Morgan is."""
-        # getattr: the bar asks while the Desktop is still being made.
-        if name not in PANELS or (name == "morgan" and not getattr(self, "morgan_here", False)):
+        # getattr: the bar asks while the Desktop is still being made (`_edges`), before the panels are.
+        if name not in PANELS or (name == "morgan" and not self.morgan_here):
             return None
         return getattr(self, PANELS[name], None)
 

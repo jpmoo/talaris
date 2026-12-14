@@ -87,7 +87,7 @@ class Jump(Overlay):
         except OSError as e:
             log(f"projects: the recent order was not kept: {e}")
 
-    def _ordered(self) -> list:
+    def ordered(self) -> list:
         """Every project not archived, the current first, then by when last gone to; never gone to, by name."""
         projects = [p for p in core_projects() if not p.get("archived")]
         here = self.desktop.project.get("id", "")
@@ -100,14 +100,14 @@ class Jump(Overlay):
             self.bridge.step.emit(1)
             return
         self.prompt, self.picking = "", None
-        self.projects = self._ordered()
+        self.projects = self.ordered()
         self.open()
 
     def pick(self, prompt: str, then) -> None:
         """Which project, for `then` (given its id): every one but this, most recent first, saying what it is for."""
         here = self.desktop.project.get("id", "")
         self.prompt, self.picking = prompt, then
-        self.projects = [p for p in self._ordered() if p.get("id") != here]
+        self.projects = [p for p in self.ordered() if p.get("id") != here]
         if self.up:
             self.bridge.state.emit(json.dumps(self.describe()))
         else:

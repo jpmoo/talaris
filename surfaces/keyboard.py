@@ -201,7 +201,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
                 os.kill(int(pid), signal.SIGTERM)
             except (OSError, ValueError):
                 pass
-        QTimer.singleShot(600, lambda: hypr.ask("/dispatch exec squeekboard"))
+        QTimer.singleShot(600, lambda: hypr.launch("squeekboard"))
         self.up = False
         layershell.set_keyboard(0)
         log("keyboard: dressed in Talaris's look")
@@ -212,7 +212,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
                        capture_output=True, timeout=3, check=False)
         if subprocess.run(["pgrep", "-x", "squeekboard"], capture_output=True).returncode != 0:
             # Started by Hyprland, not as a child of this process: a restart of Talaris leaves it running.
-            hypr.ask("/dispatch exec squeekboard")
+            hypr.launch("squeekboard")
             log("keyboard: Squeekboard started")
 
     def show(self, on: bool) -> None:
@@ -233,7 +233,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
     def _tell_bar(self) -> None:
         bar = getattr(self.desktop, "bar", None)
         if bar is not None:
-            bar.bridge.state.emit(json.dumps(bar.describe()))
+            bar.changed()
 
     def _measure(self) -> None:
         try:

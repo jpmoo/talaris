@@ -155,7 +155,7 @@ class Fullscreen(QObject):
         dock = getattr(self.desktop, "dock", None)
         if dock is not None and self.desktop.config["dock"].get("enabled", True):
             # The dock is narrower than the screen: only what is beside it is in its way (its span, as its page last said).
-            lo, hi = getattr(dock, "_span", (0.0, 1.0))
+            lo, hi = dock.spanned
             strips["dock"] = (dock.edge, dock.thickness(), lo, hi)
         return strips
 

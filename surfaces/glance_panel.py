@@ -92,7 +92,7 @@ class Glance(Overlay):
     def open_on(self, key: str) -> None:
         """Out, with this thing at the middle."""
         self.start = {"key": key, "n": int(self.start.get("n", 0)) + 1}
-        if self.up or self.windowed:
+        if self.is_open:
             self.bridge.state.emit(json.dumps(self.describe()))
         self.open()
 

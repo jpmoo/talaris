@@ -41,11 +41,6 @@ def _in_home(path: str) -> str | None:
     return full if full.startswith(HOME + os.sep) else None
 
 
-def _launch(*args: str) -> None:
-    # Apart from Talaris (spawn.py): what you open is not ended when Talaris restarts.
-    spawn.start(*args)
-
-
 class FilesBridge(Bridge):
     #: Files chosen in the desktop's chooser, to bring in: [path].
     chosen = Signal(str)
@@ -96,7 +91,7 @@ class FilesBridge(Bridge):
             # Out of the way of what opens: the panel goes (a window stays, as windows do).
             self.owner.file_away()
             self._follow(project)
-            _launch("xdg-open", full)
+            spawn.open_url(full)
 
     @Slot(str, str)
     def reveal(self, path: str, project: str) -> None:
@@ -107,7 +102,7 @@ class FilesBridge(Bridge):
         self.owner.file_away()
         self._follow(project)
         if os.path.isdir(full):
-            _launch("xdg-open", full)
+            spawn.open_url(full)
             return
         # The file managers' own way to show one chosen (Nautilus, Dolphin, Nemo…); else its folder.
         uri = "file://" + full
@@ -116,7 +111,7 @@ class FilesBridge(Bridge):
                             "--method", "org.freedesktop.FileManager1.ShowItems", f"['{uri}']", ""], timeout=3, check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
-            _launch("xdg-open", os.path.dirname(full))
+            spawn.open_url(os.path.dirname(full))
 
     @Slot(str, str)
     def attach(self, entity: str, field: str) -> None:
@@ -201,7 +196,7 @@ class FilesPanel(Overlay):
     def open_on(self, key: str) -> None:
         """Out, with this thing's card on show."""
         self.start = {"key": key, "n": int(self.start.get("n", 0)) + 1}
-        if self.up or self.windowed:
+        if self.is_open:
             self.bridge.state.emit(json.dumps(self.describe()))
         self.open()
 

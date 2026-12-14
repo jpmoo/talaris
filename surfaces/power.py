@@ -40,6 +40,7 @@ import subprocess
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer
 
 import hypr
+import spawn
 from config import CONFIG
 from views import log
 
@@ -73,12 +74,24 @@ def times(p: dict, plugged: bool) -> dict:
     return {**flat, **p.get("ac" if plugged else "battery", {})}
 
 
+#: The graphics drivers whose DSI panels do not come back from being switched off (`backlight_off`): Intel's i915, on
+#: the mini ("hback porch", 2026-11-14). Another panel left to itself is switched off as any screen is.
+DARK_AFTER_OFF = {"i915"}
+
+
+def _driver(connector: str) -> str:
+    """The graphics driver behind a connector Hyprland names ("DSI-1"), as the kernel says it; empty if it does not."""
+    for card in glob.glob(f"/sys/class/drm/card*-{connector}"):
+        return os.path.basename(os.path.realpath(os.path.join(card, "device", "device", "driver")))
+    return ""
+
+
 def backlight_off(p: dict) -> bool:
     """
     Whether the screen is put out by its light alone rather than switched off. Settings, Power may say
-    (`screenOffBy`: "display" or "backlight"); left to itself, a built-in DSI panel is (the mini's): switched off and
-    on again by the display system it never came back — black until a wake from sleep set it going — while its
-    light out and back in worked every time.
+    (`screenOffBy`: "display" or "backlight"); left to itself, a built-in DSI panel on a driver known for it is
+    (`DARK_AFTER_OFF`, the mini's): switched off and on again by the display system it never came back — black until a
+    wake from sleep set it going — while its light out and back in worked every time.
     """
     how = p.get("screenOffBy", "auto")
     if how in ("display", "backlight"):
@@ -87,7 +100,7 @@ def backlight_off(p: dict) -> bool:
         mons = json.loads(hypr.ask("j/monitors") or "[]")
     except ValueError:
         return False
-    return any(str(m.get("name", "")).startswith("DSI") for m in mons)
+    return any(str(m.get("name", "")).startswith("DSI") and _driver(str(m["name"])) in DARK_AFTER_OFF for m in mons)
 
 
 #: What counts as in use (Settings, Power, "Counts as in use"), unless set: a video call and a shared screen do — no
@@ -390,9 +403,9 @@ class Power(QObject):
         action = lid.get(which, "nothing" if which == "docked" else "suspend")
         log(f"power: lid closed ({which}): {action}")
         if action == "suspend":
-            subprocess.Popen(["systemctl", "suspend"], start_new_session=True)
+            spawn.start("systemctl", "suspend")
         elif action == "lock":
-            subprocess.Popen(["loginctl", "lock-session"], start_new_session=True)
+            spawn.start("loginctl", "lock-session")
         elif action == "screen-off":
             # With another screen, only the laptop's own goes dark.
             internal = next((m["name"] for m in json.loads(hypr.ask("j/monitors") or "[]")

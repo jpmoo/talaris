@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import socket
 import time
 
@@ -58,11 +59,13 @@ def ask(command: str) -> str:
         s.close()
 
 
-def workspace_is_empty() -> bool:
-    try:
-        return int(json.loads(ask("j/activeworkspace")).get("windows", 0)) == 0
-    except (OSError, ValueError):
-        return False
+def launch(*cmd: str) -> None:
+    """
+    A program started by the compositor, not by Talaris (spawn.py's other way): it starts with the session's
+    environment, on the workspace in front of you as it was asked, and is no child of Talaris's to end with it.
+    Each word quoted, since Hyprland hands the line to a shell.
+    """
+    ask("/dispatch exec " + " ".join(shlex.quote(c) for c in cmd))
 
 
 def clients() -> list[dict]:
@@ -149,6 +152,14 @@ def _address(address: str) -> bool:
 fade_ms = 0
 #: How long the windows round one coming back take to make room, before it fades in (Desktop.window_motion).
 settle_ms = 0
+
+
+def fades(fade: int, settle: int) -> None:
+    """How long hiding and showing a window take (`fade_ms`, `settle_ms`), as Settings, Windows has it."""
+    global fade_ms, settle_ms
+    fade_ms, settle_ms = fade, settle
+
+
 #: How many steps a fade goes in. Hyprland animates a window's opening and closing, not this, so Talaris steps it.
 FADE_STEPS = 12
 #: A window's three opacities, which Hyprland has no way to unset: what a hidden one had, to have again.
@@ -310,6 +321,19 @@ before_focus = None
 #: The window last asked forward, and when (time.monotonic). Hyprland refuses a window the keys while a surface holds
 #: them for itself (the launcher), so what the launcher brought is given them once it has gone (sides.py).
 asked_forward: tuple[str, float] = ("", 0.0)
+
+
+def on_focus(told) -> None:
+    """`told(workspace)` just before `focus` goes to a window (`before_focus`)."""
+    global before_focus
+    before_focus = told
+
+
+def take_asked_forward() -> tuple[str, float]:
+    """The window last asked forward, once: gone to another since, the keys are that one's."""
+    global asked_forward
+    taken, asked_forward = asked_forward, ("", 0.0)
+    return taken
 
 
 def focus(address: str) -> None:

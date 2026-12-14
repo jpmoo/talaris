@@ -32,6 +32,7 @@ import subprocess
 import threading
 import time
 from array import array
+from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
@@ -158,16 +159,39 @@ class _Ear:
             self.heard(self.channel, began, pcm)
 
 
-#: A Zoom meeting's own window, by its title: the app's (class zoom) "Zoom Meeting" or "Zoom Webinar" — not its home
-#: window ("Zoom Workplace"), its settings, or a chat.
-ZOOM_MEETING = re.compile(r"\bZoom (Meeting|Webinar)\b", re.I)
-#: A meeting in a browser, by the window's title while its tab is in front: Google Meet's ("Meet - abc-defg-hij",
-#: "Meet – Weekly sync") and Teams on the web's ("… | Microsoft Teams").
-WEB_MEETINGS = (("Google Meet", re.compile(r"^Meet\s[-–]\s")), ("Teams meeting", re.compile(r"\bMicrosoft Teams\b")))
-#: The browsers it may be in, by a word in the window's class and in the program PipeWire names.
+#: The browsers a meeting may be in, by a word in the window's class and in the program PipeWire names.
 BROWSERS = ("chrome", "chromium", "firefox", "brave", "edge", "vivaldi", "opera")
+
+
+@dataclass(frozen=True)
+class MeetingApp:
+    """Where a meeting is held, and how the windows and the microphone say one is on."""
+
+    #: What it is, as the offer to listen says it.
+    label: str
+    #: Its windows, by a word in their class.
+    classes: tuple[str, ...]
+    #: A window's title while a meeting is on.
+    title: re.Pattern
+    #: Its program's word on the microphone (PipeWire); empty: the word its window's class was found by (a browser's).
+    mic: str = ""
+    #: An application of its own, whose windows are only its: the title alone says a meeting is on, or a window of it
+    #: open while it is on the microphone, whatever that window is called — looked at afresh each time. Otherwise a
+    #: page in a browser: begun when the title says so (its tab in front) and that browser is on the microphone, so an
+    #: open home page is not one; going on, whichever tab is in front, while that browser stays on the microphone.
+    own_app: bool = False
+
+
+#: Every meeting app, in the order looked for.
+MEETING_APPS = (
+    # Zoom's meeting window ("Zoom Meeting", "Zoom Webinar"), not its home window ("Zoom Workplace"), settings or chat.
+    MeetingApp("Zoom meeting", ("zoom",), re.compile(r"\bZoom (Meeting|Webinar)\b", re.I), mic="zoom", own_app=True),
+    # Google Meet's tab ("Meet - abc-defg-hij", "Meet – Weekly sync") and Teams on the web's ("… | Microsoft Teams").
+    MeetingApp("Google Meet", BROWSERS, re.compile(r"^Meet\s[-–]\s")),
+    MeetingApp("Teams meeting", BROWSERS, re.compile(r"\bMicrosoft Teams\b")),
+)
 #: How often the windows are looked at for one.
-ZOOM_EVERY_MS = 4000
+MEETING_EVERY_MS = 4000
 
 
 def _on_mic() -> set[str]:
@@ -184,56 +208,40 @@ def _on_mic() -> set[str]:
     return out
 
 
-def _zoom_on_mic() -> bool:
-    """Zoom recording from the microphone (PipeWire): in a meeting, whatever its window is called."""
-    return any("zoom" in a for a in _on_mic())
-
-
-def zoom_meeting(clients: list, on_mic=_zoom_on_mic) -> str:
+def find_meeting(clients: list, on_mic=_on_mic, going: tuple[str, str] = ("", "")) -> tuple[str, str]:
     """
-    The address of a Zoom meeting's window, if one is on; else "". Its title says so ("Zoom Meeting"), or, the app's
-    window open, Zoom is on the microphone — the mic asked only while Zoom has a window.
+    The meeting on now (MEETING_APPS): its window's address and its app's label, or ("", ""). `going`: the one already
+    on, kept while it lasts. The microphone asked only once a window of a meeting app is there.
     """
-    zoom = [c for c in clients if str(c.get("class", "")).lower() in ("zoom", "zoom workplace")]
-    for c in zoom:
-        if ZOOM_MEETING.search(str(c.get("title", ""))):
-            return str(c.get("address", ""))
-    return str(zoom[0].get("address", "")) if zoom and on_mic() else ""
-
-
-def web_meeting(clients: list, on_mic=_on_mic, going: str = "") -> tuple[str, str]:
-    """
-    A meeting in a browser: (its window's address, what it is) — or ("", "") if none. Begun when a browser window's
-    title says so (its meeting tab in front) and that browser is on the microphone, so an open Meet home page is not one.
-    Going on (`going`, the window it began in) while that browser stays on the microphone, whichever tab is in front:
-    over when it lets go of it.
-    """
-    browsers = [c for c in clients if any(b in str(c.get("class", "")).lower() for b in BROWSERS)]
-    if not browsers:
-        return "", ""
     mic = None
-    def browser_on_mic(c) -> bool:
+
+    def on(word: str) -> bool:
         nonlocal mic
         if mic is None:
             mic = on_mic()
-        word = next((b for b in BROWSERS if b in str(c.get("class", "")).lower()), "")
-        return any(word in a for a in mic)
-    if going:
-        c = next((c for c in browsers if str(c.get("address", "")) == going), None)
-        if c is not None and browser_on_mic(c):
-            return going, "going"
-        return "", ""
-    for c in browsers:
-        title = str(c.get("title", ""))
-        for what, pattern in WEB_MEETINGS:
-            if pattern.search(title) and browser_on_mic(c):
-                return str(c.get("address", "")), what
+        return bool(word) and any(word in a for a in mic)
+
+    def word(app: MeetingApp, c: dict) -> str:
+        return next((w for w in app.classes if w in str(c.get("class", "")).lower()), "")
+
+    address, label = going
+    app = next((a for a in MEETING_APPS if a.label == label), None)
+    if address and app and not app.own_app:
+        c = next((c for c in clients if str(c.get("address", "")) == address), None)
+        return going if c is not None and word(app, c) and on(app.mic or word(app, c)) else ("", "")
+    for app in MEETING_APPS:
+        windows = [c for c in clients if word(app, c)]
+        for c in windows:
+            if app.title.search(str(c.get("title", ""))) and (app.own_app or on(app.mic or word(app, c))):
+                return str(c.get("address", "")), app.label
+        if windows and app.own_app and on(app.mic):
+            return str(windows[0].get("address", "")), app.label
     return "", ""
 
 
-class ZoomWatch(QObject):
+class MeetingWatch(QObject):
     """
-    A meeting begun — a Zoom meeting, or a Google Meet or Teams call in a browser: listening offered, never started by
+    A meeting begun, in any of the meeting apps (MEETING_APPS): listening offered, never started by
     itself — a notification with Listen on it. Ended while listening that began with it: Stop offered the same way.
     Each meeting offered once; the offer taken away if the meeting ends unanswered.
     """
@@ -242,30 +250,22 @@ class ZoomWatch(QObject):
         super().__init__(desktop)
         self.desktop, self.listener = desktop, listener
         self.meeting = ""         # the meeting window's address, while one is open
-        self.what = ""            # what it is: "Zoom meeting", "Google Meet", "Teams meeting"
+        self.what = ""            # what it is: its meeting app's label
         self.offered = 0          # the notification offering to listen, while it is up
         self.with_it = False      # listening started from that offer (or while the meeting was on)
         self._timer = QTimer(self)
-        self._timer.setInterval(ZOOM_EVERY_MS)
+        self._timer.setInterval(MEETING_EVERY_MS)
         self._timer.timeout.connect(self._look)
         self._timer.start()
 
-    def _find(self, clients: list) -> tuple[str, str]:
-        """The meeting on now, if any: (window, what) — the one already on kept while it lasts."""
-        if self.meeting and self.what != "Zoom meeting":
-            now, _ = web_meeting(clients, going=self.meeting)
-            return (now, self.what) if now else ("", "")
-        zoom = zoom_meeting(clients)
-        if zoom:
-            return zoom, "Zoom meeting"
-        return web_meeting(clients)
-
     def _look(self) -> None:
         import hypr
+        # Not hypr.clients(): Hyprland not answering (a reload) is not every window gone, which would end the meeting.
         try:
-            now, what = self._find(json.loads(hypr.ask("j/clients") or "[]"))
-        except ValueError:
+            clients = json.loads(hypr.ask("j/clients") or "[]")
+        except (OSError, ValueError):
             return
+        now, what = find_meeting(clients, going=(self.meeting, self.what))
         if now and not self.meeting:
             self.meeting, self.what = now, what
             self.with_it = self.listener.up
@@ -565,9 +565,6 @@ class Listener(QObject):
             self._ears.append(ear)
             ear.start()
             log(f"listen: the call now heard from {now}")
-
-    def elapsed(self) -> int:
-        return int(time.time() - self.began) if self.up else 0
 
     # ------------------------------------------------------------ hearing
 

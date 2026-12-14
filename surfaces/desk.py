@@ -49,7 +49,6 @@ class Desk(QObject):
         self.bridge = DeskBridge(self, self)
         self.view = make_view(profile, "desk", "talaris-ui://ui/desk.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-desk", nudge=False)
-        self._choosing = False
 
     def describe(self) -> dict:
         here = self.desktop.project
@@ -66,19 +65,15 @@ class Desk(QObject):
         self.bridge.state.emit(json.dumps(self.describe()))
 
     def pick(self, scope: str) -> None:
-        if self._choosing:
-            return
-        self._choosing = True
         now = wallpaper.for_project(self.desktop.config, scope) if scope else wallpaper.current()
 
         def chosen(path: str) -> None:
-            self._choosing = False
             if path:
                 error = self.desktop.set_wallpaper(scope, path=path)
                 if error:
                     log(f"desk: {error}")
             self.changed()
-        wallpaper.pick(self, os.path.dirname(now["path"]), chosen)
+        wallpaper.pick(self, os.path.dirname(now["path"]), chosen, aside=False)
 
     # What the page's bridge may call on its owner; the desk has no panel to put away.
     def toggle(self) -> None:

@@ -139,9 +139,7 @@ class Sides(QObject):
             clients = json.loads(hypr.ask("j/clients") or "[]")
         except ValueError:
             return
-        address = keys_for(w.get("address", ""), here, clients, hypr.asked_forward, time.monotonic())
-        # Once: gone to another since, the keys are that one's.
-        hypr.asked_forward = ("", 0.0)
+        address = keys_for(w.get("address", ""), here, clients, hypr.take_asked_forward(), time.monotonic())
         if address:
             hypr.keys_to(address)
 
