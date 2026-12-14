@@ -146,10 +146,11 @@ What there is:
 - **Zoom has its own code path** while web meetings are a table (`listen.py:192-201,255-260`). → One meeting-app table
   (class, title pattern, microphone word, label). Also: `ZoomWatch` is now misnamed.
 - **Locale fixed to en-US** in places not centralized: spell-check language (`spelling.py:20`), weeks start Sunday
-  (`calendar.js:90`). → System locale or a setting.
+  (`calendar.js:90`). → System locale or a setting. (Weeks: fixed — the locale's first day, `Kit.startOfWeek`.)
 - **BlueBubbles found only as a Flatpak** (`bluebubbles.py:47`) — a deb or AppImage install silently gets no codes.
 - **Syncthing devices matched by display name** (`settings.js:2358-2368`, `records.ts:47`): a renamed device drops out.
-  → Store the device id.
+  → Store the device id. (Fixed: each machine keeps its device id, `setDevice`, and says it in machine.json; a name
+  matched once before that is paired on the machine.)
 - **Any DSI panel gets backlight-off** (`power.py:90`), generalized from the mini; `screenOffBy` overrides it.
 
 Fine as they are: app tables already in one place (`OWN_POPUPS`, `WEB_MEETINGS`/`BROWSERS`, `CHROMIUM`); behaviour
@@ -202,7 +203,13 @@ tuning constants (autobright, scribble).
   `PANELS`, and the Keys page from the constants that bind each key.
 - **4 — pages onto Kit**: done. One `Kit.el` (booleans said as each attribute means them), `Kit.seg`, `Kit.store`, the
   day helpers; the drawer on `Surface.connect`; `Surface.outside` for the panels' put-away press. `failed` stays per
-  page: one line over each page's own `say`. Left: icons drawn locally.
+  page: one line over each page's own `say`. Icons drawn locally are Icons' now (the glance's kinds, the Library's
+  folder, the page map, Kit's month arrows, the keyboard button); every page loading surface.js or kit.js loads
+  icons.js. The screenshot's own 24-grid tools and the location map stay drawn where they are. `mentions.js` lays a
+  picker's options over the page's defaults. The dead names and ~20 classes nothing styles or reads are gone (not
+  `.table-scroll`: markdown.js means it to scroll a wide table, and no stylesheet gives it the overflow — a bug, left
+  for its own fix). The drawer is one closure, its state in `canvas`, `writing` and `daily`, what other code reaches
+  named on `window` at its top.
 - **5 — canvas**: one debounce and one queue for every write (`commit()`, `save.test.ts`); ~320 lines of unreachable
   Hermes features gone. Not done: moving React state onto `useSyncExternalStore` — with one queue it no longer causes
   a bug, and it is the largest change left. `lib/block-events.ts` (Hermes' live-sync bus, nothing listening) gone.
@@ -212,5 +219,10 @@ tuning constants (autobright, scribble).
 - **7 — the big splits**: Settings is a file per section (`settings-*.js`, `settings-main.js` last) — a straight split,
   so the sections still share the page's names; giving each its own state is a second pass. The Desktop is made in
   eight named phases (`_environment` … `_open`), each saying what it needs; the same statements in the same order.
-  The `getattr` guards stay where a signal can still arrive before a later phase. Not done: the Library and the
-  canvas — best when those are next changed for their own reasons.
+  The `getattr` guards stay where a signal can still arrive before a later phase. The second pass: each
+  settings-*.js is a closure of its own (`System`, `Picker`, … `Compare`) keeping its own state and returning what
+  another calls; what all read is one object, `shared`, written only by settings-main.js and save(); Power is its own
+  file. The Library is a file per part (`filespanel-*.js`, the card its own, `-main` last) — a straight split, sharing
+  the page's names as Settings' first pass did. The glance's graph is glanceview-graph.js (`GlanceGraph`). Not done:
+  tasks.js and people.js, closures on purpose (listeditor.js, taskviews.js, peek.js and mentions.js share their pages,
+  and a second top-level `$` is a syntax error) with no inner piece over 100 lines; and the canvas.
