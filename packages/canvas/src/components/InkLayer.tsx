@@ -10,6 +10,7 @@
 import { useEffect, useReducer, useRef } from "react";
 import { inkOf } from "../api.ts";
 import { onCanvas } from "../signals.ts";
+import { inField, useKey } from "../keys.ts";
 import { begin, cancel, centerline, end, erasingByEnd, extend, inkState, onInk, outline, paint, setInk } from "../ink.ts";
 
 export function InkLayer({ span }: { span: number }) {
@@ -102,20 +103,14 @@ export function InkLayer({ span }: { span: number }) {
     };
   }, []);
 
-  // Keys: Escape puts the pen down.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest?.("input, textarea, [contenteditable=true]")) return;
-            // Ctrl+Z is the canvas's own (CanvasView): ink's steps are the canvas's.
-      if (e.key === "Escape" && inkState().on) {
-        cancel();
-        setInk(false);
-      }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
+  // Escape puts the pen down — a tool in hand (keys.ts). Ctrl+Z is the canvas's own (CanvasView): ink's steps are
+  // the canvas's.
+  useKey("tool", (e) => {
+    if (e.key !== "Escape" || !inkState().on || inField(e, "input, textarea, [contenteditable=true]")) return;
+    cancel();
+    setInk(false);
+    return true;
+  });
 
   const strokes = inkOf();
   const live = inkState().live;

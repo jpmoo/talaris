@@ -23,6 +23,7 @@ import { CustomColor } from "./CustomColor.tsx";
 import { ask, commit, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
 import { onCanvas, onSignal, selectArmed, signal, viewport } from "../signals.ts";
+import { inField, useKey } from "../keys.ts";
 import { exportCanvas } from "../export.ts";
 import { type CanvasItem } from "../document.ts";
 import { newMap } from "../mindmap.ts";
@@ -143,13 +144,12 @@ export function CanvasTools() {
     if (selecting) window.document.documentElement.dataset.select = "on";
     else delete window.document.documentElement.dataset.select;
   }, [selecting]);
-  useEffect(() => {
-    const off = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelecting(false);
-    };
-    addEventListener("keydown", off);
-    return () => removeEventListener("keydown", off);
-  }, []);
+  // Escape puts the Select tool down — a tool in hand (keys.ts). Not in a field, where Escape is the field's.
+  useKey("tool", (e) => {
+    if (e.key !== "Escape" || inField(e)) return;
+    setSelecting(false);
+    return true;
+  }, selecting);
   const loader = useRef<HTMLInputElement>(null);
   const picture = useRef<HTMLInputElement>(null);
 
@@ -558,6 +558,18 @@ export function CanvasTools() {
       {node}
     </button>
   );
+
+  // Escape puts an open menu of the strip's away (keys.ts), and is kept from zen while one is.
+  useKey("menu", (e) => {
+    if (e.key !== "Escape") return;
+    setShapesOpen(false);
+    setFileOpen(false);
+    setPictureOpen(false);
+    setFinding(false);
+    setTagging(null);
+    setBringing(null);
+    return true;
+  }, shapesOpen || fileOpen || pictureOpen || finding || tagging !== null || bringing !== null);
 
   return (
     <div className="tools">

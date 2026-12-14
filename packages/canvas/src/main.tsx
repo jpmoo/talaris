@@ -20,6 +20,7 @@ import "./canvas.css";
 import { wearTheme } from "./talaris-theme.ts";
 import { refreshCards } from "./cards.ts";
 import { longPressIsRightClick } from "./longpress.ts";
+import { inField, onKey } from "./keys.ts";
 
 longPressIsRightClick();
 
@@ -161,19 +162,19 @@ if (forExport) {
 
 /*
  * Zen (the drawer's, ui/drawer.js): the keys are heard here, in the frame, so F11 is passed on, and an Escape nothing
- * here wants — no pen or select mode in hand, no menu, dialog or field open. Looked at before anything acts on it.
+ * else took (keys.ts: no dialog, menu or tool in hand) and not pressed in a field.
  */
-addEventListener("keydown", (e) => {
+onKey("page", (e) => {
   if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     tellDrawer({ talaris: "zen" });
-  } else if (e.key === "Escape" && !e.defaultPrevented) {
-    const t = e.target as HTMLElement;
-    const wanted = t.closest?.("input, textarea, [contenteditable=true], .cm-editor")
-      || document.querySelector(".tool.armed, .cv-region-add.on, .menu, .tool-menu, .modal-backdrop");
-    if (!wanted) tellDrawer({ talaris: "zen", leave: true });
+    return true;
   }
-}, true);
+  if (e.key === "Escape" && !e.defaultPrevented && !inField(e)) {
+    tellDrawer({ talaris: "zen", leave: true });
+    return true;
+  }
+});
 
 /*
  * Canvas cards — a child canvas, or a link to any canvas — open on a

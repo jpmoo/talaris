@@ -13,6 +13,7 @@ import { canRedo, canUndo, commit, document_, keepResized, onHistory, pictureAt,
 import { toCollection } from "../document.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
 import { onSignal, photographing, selectArmed, signal, viewport } from "../signals.ts";
+import { inField, useKey } from "../keys.ts";
 import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
 import { fieldEditor } from "./LongTextField.tsx";
 import { CustomColor } from "./CustomColor.tsx";
@@ -1527,19 +1528,16 @@ export function CanvasView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findWords]);
   const openFind = () => { setFinding(true); requestAnimationFrame(() => { findBox.current?.focus(); findBox.current?.select(); }); };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return;
-      // A note being edited has its own.
-      if ((e.target as HTMLElement).closest?.(".cm-editor")) return;
-      e.preventDefault();
-      openFind();
-    };
-    // The drawer round the canvas asks when the focus is out there.
-    const unhear = hearDrawer("find", () => openFind());
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); unhear(); };
-  }, []);
+  useKey("canvas", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return;
+    // A note being edited has its own.
+    if (inField(e, ".cm-editor")) return;
+    e.preventDefault();
+    openFind();
+    return true;
+  });
+  // The drawer round the canvas asks when the focus is out there.
+  useEffect(() => hearDrawer("find", () => openFind()), []);
 
   const zoomTo = (nz: number, sx: number, sy: number) => {
     const rect = wrapRef.current!.getBoundingClientRect();
@@ -1757,20 +1755,14 @@ export function CanvasView({
   };
 
   /*
-   * Escape ends add-mode.
-   *
-   * It used to live inside the effect that ran a link-drawing gesture, which
-   * meant it was only listening while a line was being drawn — so Escape did
-   * nothing to a region left filling. There is no such gesture any more, and
-   * this is a listener of its own.
+   * Escape ends add-mode — a tool in hand (keys.ts). Not in a field, where
+   * Escape is the field's.
    */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAddingTo(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useKey("tool", (e) => {
+    if (e.key !== "Escape" || !addingTo || inField(e)) return;
+    setAddingTo(null);
+    return true;
+  });
 
   const onPointerMove = (e: ReactPointerEvent) => {
     if (pinchRef.current) return;
@@ -2078,6 +2070,19 @@ export function CanvasView({
     y: number;
     show: "link" | "connections";
   } | null>(null);
+  // Escape puts an open menu away (keys.ts): it is what Escape is for while one is open.
+  const closeMenus = () => {
+    setNodeMenu(null);
+    setEdgeMenu(null);
+    setRegionMenu(null);
+    setEntityPanel(null);
+    setPaneMenu(null);
+  };
+  useKey("menu", (e) => {
+    if (e.key !== "Escape") return;
+    closeMenus();
+    return true;
+  }, Boolean(nodeMenu || edgeMenu || regionMenu || entityPanel || paneMenu));
   useEffect(() => {
     if (!nodeMenu && !edgeMenu && !regionMenu && !entityPanel && !paneMenu) return;
     // pointerdown, not mousedown: canvas drags preventDefault() their
@@ -2085,13 +2090,7 @@ export function CanvasView({
     // would never close the menu otherwise.
     const close = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
-      if (!t.closest(".cv-menu")) {
-        setNodeMenu(null);
-        setEdgeMenu(null);
-        setRegionMenu(null);
-        setEntityPanel(null);
-        setPaneMenu(null);
-      }
+      if (!t.closest(".cv-menu")) closeMenus();
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -2606,31 +2605,27 @@ export function CanvasView({
 
   // Delete removes the selection (confirmed); ⌘/Ctrl-A selects everything; ⌘/Ctrl-Z undoes, with Shift (or Y) redoes.
   // Ignored while typing in any input/editor.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest?.("input, textarea, select, [contenteditable=true]")) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
-        e.preventDefault();
-        setSelected([...members.map((m) => m.id), ...notes.map((n) => n.id)]);
-      } else if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
-        // The canvas's undo (api.ts): ink, cards, notes, connections alike.
-        e.preventDefault();
-        if (e.key.toLowerCase() === "y" || e.shiftKey) redoNow(); else undoNow();
-      } else if ((e.key === "Delete" || e.key === "Backspace") && selected.length > 0) {
-        e.preventDefault();
-        askRemove([...selected]);
-      } else if (e.key.startsWith("Arrow")) {
-        e.preventDefault();
-        const step = 80;
-        const dx = e.key === "ArrowLeft" ? step : e.key === "ArrowRight" ? -step : 0;
-        const dy = e.key === "ArrowUp" ? step : e.key === "ArrowDown" ? -step : 0;
-        setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [members, notes, selected]);
+  useKey("canvas", (e) => {
+    if (inField(e, "input, textarea, select, [contenteditable=true]")) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      setSelected([...members.map((m) => m.id), ...notes.map((n) => n.id)]);
+    } else if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
+      // The canvas's undo (api.ts): ink, cards, notes, connections alike.
+      e.preventDefault();
+      if (e.key.toLowerCase() === "y" || e.shiftKey) redoNow(); else undoNow();
+    } else if ((e.key === "Delete" || e.key === "Backspace") && selected.length > 0) {
+      e.preventDefault();
+      askRemove([...selected]);
+    } else if (e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      const step = 80;
+      const dx = e.key === "ArrowLeft" ? step : e.key === "ArrowRight" ? -step : 0;
+      const dy = e.key === "ArrowUp" ? step : e.key === "ArrowDown" ? -step : 0;
+      setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+    } else return;
+    return true;
+  });
 
 
 
