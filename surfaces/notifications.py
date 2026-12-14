@@ -50,6 +50,7 @@ from displays import built_in, external, outputs
 from layershell import ANCHOR_RIGHT, ANCHOR_TOP, KEYBOARD_NONE, OVERLAY, LayerSurface, Placement
 from sharing import Sharing
 from snooze import Snooze, second_display
+from themeicons import named_icon
 from views import log, make_view, zoom
 
 #: This program's own command, for a bind to reach it.
@@ -260,18 +261,18 @@ class Notifications(QObject):
         self.changed.emit()
 
     def own(self, summary: str, body: str, actions: list[tuple[str, str]], answer, prominent: bool = False,
-            through: bool = False, app: str = "Talaris") -> int:
+            through: bool = False, app: str = "Talaris", icon: str = "") -> int:
         """
         One of Talaris's own, shown and listed as any other: its buttons
         answered here (`answer(key)`), not over the bus — negative ids, which
         no application's can be. `app`: whose it is, as the muting knows them
-        (Morgan's reminders are Morgan's).
+        (Morgan's reminders are Morgan's). `icon`: a theme icon's name, drawn as an application's would be.
         """
         self._own_id = getattr(self, "_own_id", 0) - 1
         self._answers = getattr(self, "_answers", {})
         self._answers[self._own_id] = answer
         self._came({"id": self._own_id, "app": app, "appId": app.lower(), "summary": summary, "body": body,
-                    "actions": [[k, label] for k, label in actions], "icon": "",
+                    "actions": [[k, label] for k, label in actions], "icon": named_icon(icon) if icon else "",
                     # One not to be missed (the weekly review opening): urgent, so it stays until answered, and drawn
                     # in the accent (notify.html, `prominent`).
                     **({"urgency": 2, "prominent": True} if prominent else {})}, through)

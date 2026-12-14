@@ -1419,7 +1419,7 @@ class Desktop(QObject):
             return
         said = str(e.get("text") or "")
         title, body = ("Reminder", said) if said and said != "Your timer is up" else ("Timer", "Your timer is up.")
-        self.notifications.own(f"Morgan — {title}", body, [], None, prominent=True, app="Morgan")
+        self.notifications.own(f"Morgan — {title}", body, [], None, prominent=True, app="Morgan", icon="alarm-symbolic")
         log(f"morgan: reminder shown: {body}")
 
     def open_place(self, kind: str, project: str, where: str) -> None:
