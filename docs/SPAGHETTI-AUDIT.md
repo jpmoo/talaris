@@ -209,4 +209,8 @@ tuning constants (autobright, scribble).
 - **6 — core wiring**: `keys.ts` and `errors.ts` leaves; routes matched most particular first; state files written
   whole (`writeState`). Not done, deliberately: `startCore()` (one entry point loads every hook already), a shared
   cache helper, and moving business logic out of server.ts's handlers — speed and tidiness, not faults.
-- **7 — the big splits**: not started. Worth doing only when one of those files is next changed for its own reasons.
+- **7 — the big splits**: Settings is a file per section (`settings-*.js`, `settings-main.js` last) — a straight split,
+  so the sections still share the page's names; giving each its own state is a second pass. The Desktop is made in
+  eight named phases (`_environment` … `_open`), each saying what it needs; the same statements in the same order.
+  The `getattr` guards stay where a signal can still arrive before a later phase. Not done: the Library and the
+  canvas — best when those are next changed for their own reasons.

@@ -274,6 +274,19 @@ class Desktop(QObject):
 
     def __init__(self, app: QApplication) -> None:
         super().__init__(app)
+        # Made in phases, each needing only what the ones before it made (each says what). The order was held by
+        # comments in one 240-line run (spaghetti audit, 2026-12-14); it is the same order, said by these names.
+        self._environment()
+        self._system()
+        self._edges()
+        self._panels()
+        self._power_and_place()
+        self._workspaces()
+        self._touch()
+        self._open()
+
+    def _environment(self) -> None:
+        """The configuration, Home, the web profile every page shares, and the files it serves. Needs nothing."""
         self.config = load_config()
 
         # An earlier Talaris set follow_mouse to 2 while a panel was out, which
@@ -308,6 +321,10 @@ class Desktop(QObject):
         self.profile = profile
         sensor_module.TARGET.update(self.config["touch"])
         set_zoom(self.text_sizes())
+
+    def _system(self) -> None:
+        """What the bar shows the state of: the machine (battery, network…), the tray, and Morgan's link. Before
+        the bar."""
         self.machine = Machine(self)
         # Before the bar, which shows its icons.
         self.tray = Tray(self)
@@ -322,6 +339,11 @@ class Desktop(QObject):
         self._morgan_look.start(120_000)
         # A timer or reminder of Morgan's come due: on screen too, not only said.
         self.morgan_link.event.connect(self._morgan_reminder)
+
+    def _edges(self) -> None:
+        """The bar, the dim, Hyprland's events and the dock: the edges every panel keeps clear of. Needs the
+        system parts."""
+        profile = self.profile
         # The bar first: its reserved space is what the drawers keep clear of.
         #: Tucked away for now by a Ctrl-click, until the pointer touches the edge (`tuck`).
         self.tucked = {"bar": False, "dock": False}
@@ -332,6 +354,12 @@ class Desktop(QObject):
         self.events = hypr.Events(self)
         self.dock = Dock(self.config["dock"], profile, self, self.apps)
         self.dock.place()
+
+    def _panels(self) -> None:
+        """Every panel — the launcher, Morgan's, the calendar, Tasks, People, the Library, Glance, New, Listen,
+        the screenshot, notifications, the clipboard, Settings — and the desk. Needs the bar (each tells it of
+        its state)."""
+        profile = self.profile
         self.launcher = Launcher(profile, self, self.apps)
         self.morgan = Panel(profile, self, self.morgan_link)
         # The calendar: its data in a process of its own, its panel up from the bar's clock.
@@ -405,6 +433,11 @@ class Desktop(QObject):
         self.osd = Osd(profile, self)
         self.tip = Tip(self)
         self.settings = Settings(profile, self)
+
+    def _power_and_place(self) -> None:
+        """Power, brightness, location and the desktop display. Needs notifications (sharing the screen), the
+        bar, the calendar and Settings, which each tells."""
+        profile = self.profile
         self.power = Power(self)
         self.power.apply()
         # The brightness following the light, where there is a sensor and a backlight (autobright.py; Settings, Power).
@@ -421,6 +454,11 @@ class Desktop(QObject):
         # The desktop display: a clock over a picture, by hand or after a while idle (deskclock.py).
         self.deskclock = DeskClock(profile, self)
         self.location.changed.connect(lambda: self.settings.up and self.settings.bridge.state.emit(json.dumps(self.settings.describe())))
+
+    def _workspaces(self) -> None:
+        """The canvas and Notes, the window effects, pins, fullscreen, the corners, turning and displays. Needs
+        the panels and notifications."""
+        profile = self.profile
         # The canvas and the writing surface: panels from the bar, as the rest.
         self.workspaces = {name: Workspace(name, profile, self) for name in ("canvas", "writing")}
         self.winfx = WindowDraw(profile, self)
@@ -443,6 +481,10 @@ class Desktop(QObject):
         self.displays = Displays(self)
         self.displays.changed.connect(self._displays_changed)
         self.displays.changed.connect(self.notifications.look_at_displays)
+
+    def _touch(self) -> None:
+        """Touch, the pen, the carousel's centering and sides, and the on-screen keyboard. Needs the bar, dock
+        and turning."""
         # Three fingers across the touchscreen slide the carousel (gestures.py, tiling.py), where there is one.
         import gestures  # noqa: PLC0415
         import tiling  # noqa: PLC0415
@@ -479,6 +521,10 @@ class Desktop(QObject):
         self.keyboard = Keyboard(self)
         # Folded already as Talaris starts (the switch, read just above): the keyboard as a tablet's.
         self.keyboard.set_auto(self.rotation.tablet)
+
+    def _open(self) -> None:
+        """Open for business: settings from the other machines, the screens watched, the keys bound, and the
+        control socket listening. Last, so a command or a key never finds a part not made yet."""
         # Your settings as the machines agree on them, taken now; or, the first anywhere, these sent (prefsync.py).
         QTimer.singleShot(3000, lambda: prefsync.start(self))
         # Wallpapers set before they were copied in: copied in now, once, so they are Talaris's own and travel.
