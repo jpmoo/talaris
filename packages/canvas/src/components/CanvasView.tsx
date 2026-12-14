@@ -56,347 +56,52 @@ import { EntityCard } from "./EntityCard.tsx";
 import { PointerMenu } from "./PointerMenu.tsx";
 import { BlockCard } from "./BlockCard.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { useViewport } from "./view/useViewport.ts";
+import { useCanvasDoc } from "./view/useCanvasDoc.ts";
+import { FindBar, useFind } from "./view/useFind.tsx";
+import { useMenus } from "./view/useMenus.ts";
+import {
+  type Side,
+  type Rect,
+  type NodeCtx,
+  outlinePath,
+  BORDER_STYLES,
+  BORDER_WIDTHS,
+  OUTLINE_DASH,
+  SHAPE_CHOICES,
+  SHAPES,
+  TEXT_SIZES,
+  type CanvasEdge,
+  type CanvasNote,
+  type CanvasRegion,
+  DEFAULT_W,
+  DEFAULT_H,
+  EDGE_SPAN,
+  MIN_W,
+  MIN_H,
+  TEXT_COLORS,
+  CANVAS_BACKGROUNDS,
+  NODE_COLORS,
+  NODE_COLORS_MUTED,
+  REGION_COLORS,
+  REGION_COLORS_MUTED,
+  REGION_PAD,
+  REGION_TOP,
+  EDGE_COLORS,
+  uid,
+  anchor,
+  facingSide,
+  sideToward,
+  findSpot,
+  ctxOf,
+} from "./view/model.ts";
 
 /**
  * Infinite canvas collection: members are boxes placed at membership context
  * {x,y,w,h,color}; ephemeral notes and connections live on the collection
  * (canvas_notes / canvas_edges). Pan by dragging space, zoom by wheel/pinch or
  * the toolbar, connect nodes from the side handles, resize from corners.
- * A canvas is always manually droppable AND query-fed at once — matches of
- * filter_query sync in as placed members; canvas_dismissed suppresses
- * re-adding removed ones.
  */
-
-type Side = "n" | "s" | "e" | "w";
-
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-interface NodeCtx extends Rect, TalariaInk {
-  color?: string | null;
-  /** See `SHAPES`. Absent means the rounded rectangle everything has always been. */
-  shape?: string | null;
-  /**
-   * Show the block's picture instead of its fields.
-   *
-   * Furniture, beside the shape and the colour, because it is a fact about this
-   * node rather than about the block: the same task can be a card on one canvas
-   * and its photograph on another, and neither is the truth about the task.
-   */
-  showImage?: boolean;
-  /**
-   * The node's own outline: colour, thickness, style.
-   *
-   * The same three keys Talaria stores, under the same names, for the same
-   * reason `shape` and `color` share theirs — furniture, in the member's
-   * context, which the format says a consumer may discard. A canvas read by
-   * something that draws no borders still gets every node in the right place.
-   *
-   * On the sheet, never the frame. The frame carries the handles and the
-   * ephemeral mark; a border is part of how the node *looks*, which is the
-   * sheet's job.
-   */
-  stroke?: string | null;
-  strokeWidth?: number | null;
-  strokeStyle?: string | null;
-}
-
-/**
- * The outline of a shape, in the node's own pixels.
- *
- * Drawn rather than bordered, for the shapes that are clipped. A CSS border on
- * a clipped element is cut off with everything else — the same reason clipping
- * the node ate the resize corners — so on an ellipse or a triangle a border
- * simply did not appear, and every width and style looked identical because all
- * of them were invisible.
- *
- * In real units rather than percentages so the sticky's fold stays the fixed
- * 14px it has always been: a fold that scaled with the node would be a
- * different sticky at every size.
- */
-const OUTLINE_FOLD = 14;
-const outlinePath = (shape: string | null | undefined, w: number, h: number): string | null => {
-  const f = Math.min(OUTLINE_FOLD, w / 2, h / 2);
-  switch (shape) {
-    case "ellipse":
-      return `M ${w / 2} 0 A ${w / 2} ${h / 2} 0 1 0 ${w / 2} ${h} A ${w / 2} ${h / 2} 0 1 0 ${w / 2} 0 Z`;
-    case "triangle":
-      return `M ${w / 2} 0 L ${w} ${h} L 0 ${h} Z`;
-    case "postIt":
-      return `M 0 0 L ${w} 0 L ${w} ${h - f} L ${w - f} ${h} L 0 ${h} Z`;
-    default:
-      // Rounded and square are not clipped, so their border is a real border
-      // and draws itself.
-      return null;
-  }
-};
-
-/** What a border can be. Talaria's three, so the two canvases agree. */
-const BORDER_STYLES = ["solid", "dashed", "double"] as const;
-/** Off, hairline, and two weights you can see. More is a slider nobody wants. */
-const BORDER_WIDTHS = [0, 1, 2, 4] as const;
-/** The drawn equivalents of the three border styles. `double` is two strokes
- *  rather than a dash pattern, so it is handled where the outline is drawn. */
-const OUTLINE_DASH: Record<string, string | undefined> = {
-  solid: undefined,
-  dashed: "7 5",
-  double: undefined,
-};
-
-/**
- * The outlines a node can wear, as clip paths.
- *
- * Clipped rather than drawn behind. A node here is a live div — typed fields,
- * a title input, a checkbox — and putting an SVG behind it would mean laying
- * out the shape and the content in two coordinate systems that have to agree
- * about padding forever. Clipping keeps one box and one layout.
- *
- * The cost is honest and worth stating: a clip crops. A long title in a
- * triangle loses its corners, exactly as it does in Talaria, because that is
- * what a triangle does to a rectangle of text.
- *
- * `rounded` is absent from the list on purpose — it is the default and is done
- * with `border-radius`, which unlike a clip lets the border draw.
- */
-/** What the menu offers, in the order it offers it. Null is the default. */
-const SHAPE_CHOICES: { name: string; key: string | null }[] = [
-  { name: "Rounded", key: null },
-  { name: "Square", key: "rectangle" },
-  { name: "Circle", key: "ellipse" },
-  { name: "Triangle", key: "triangle" },
-  { name: "Post-it", key: "postIt" },
-];
-
-const SHAPES: Record<string, string> = {
-  rectangle: "inset(0)",
-  ellipse: "ellipse(50% 50% at 50% 50%)",
-  triangle: "polygon(50% 0%, 100% 100%, 0% 100%)",
-  // The cut corner of a sticky. The turned-up flap is drawn over it below.
-  postIt: "polygon(0 0, 100% 0, 100% 78%, 78% 100%, 0 100%)",
-};
-/** The sizes a note's words come in, as multiples of the usual (`sizeOf`). */
-const TEXT_SIZES = [0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-
-export interface CanvasEdge {
-  id: string;
-  from: string; // block id or ephemeral "n:<id>"
-  to: string;
-  fromSide: Side;
-  toSide: Side;
-  label?: string;
-  dash?: "solid" | "dashed" | "dotted";
-  width?: number;
-  color?: string;
-  arrow?: "none" | "forward" | "back" | "both";
-  /**
-   * How far the middle of the line has been pulled off its natural path.
-   *
-   * An offset, not a place — the same shape Talaria stores, and for the same
-   * reason: move either end and a stored *point* stays behind, hanging off
-   * nothing, while a stored *pull* travels with what it connects.
-   */
-  bendX?: number;
-  bendY?: number;
-  /** Live edges are real connections (surface in the info block); ephemeral
-   * ones are canvas-only decoration. Absent = live (pre-flag edges). */
-  live?: boolean;
-}
-interface CanvasNote extends Rect, TalariaInk {
-  id: string; // "n:<uuid>"
-  text: string;
-  color?: string | null;
-  /** A sticky can wear an outline too — see `SHAPES`. */
-  shape?: string | null;
-  /**
-   * A picture, before it belongs to anything.
-   *
-   * Held as a data URI on the collection, which is the one place there is: an
-   * attachment needs a block to hang off, and the point of an ephemeral note is
-   * that no block exists yet. Converting uploads it properly and this goes
-   * away.
-   *
-   * That is a real cost and the reason for the size cap where these are made. A
-   * canvas file is something a person can open and read, and a megabyte of
-   * base64 on one line is technically readable and never read again — the same
-   * argument Talaria's canvas made for keeping its pictures beside the document
-   * rather than in it. Here the bytes are passing through rather than living,
-   * so the trade is worth making once and undoing at conversion.
-   */
-  image?: { name: string; mime: string; data: string } | null;
-  /**
-   * The entity this note stands for, by id. `null` is "Unlink", said once on
-   * the way out so the seam knows to take the key off the item.
-   */
-  entity?: string | null;
-}
-/*
- * ---------------------------------------------------------------------------
- * Talaria's additions, and they are additions rather than changes.
- *
- * The Mac's canvas lets a node say where its words sit across the box and down
- * it, and what color the ink is — `CanvasStyle.swift` is largely the inspector
- * for exactly those three. Hermes' canvas has no such concept: text is left
- * aligned, top set, and the theme's color. Everything else about a node the two
- * already agree on, because the Mac was built against this component's own CSS
- * variables — its comments name `--cv-fill` and `--shadow-soft`.
- *
- * Declared here, applied in `nodeBox`, and kept to those three so the fork
- * stays mergeable.
- * ---------------------------------------------------------------------------
- */
-interface TalariaInk {
-  /**
-   * The picture this node is wearing, ready to draw.
-   *
-   * A URL for a placed block — `document.ts` builds it with `pictureAt` on the
-   * way through the seam — and Hermes' own `{name, mime, data}` for a note,
-   * which is what the component makes when one is pasted. `nodeBox` handles
-   * both and says so.
-   *
-   * It was never declared, and `vite build` does not typecheck, so nothing
-   * noticed that `ctxOf` was not carrying it: a placed block set to show its
-   * photograph showed it until the page was reloaded and then showed a card.
-   */
-  image?: string | { name: string; mime: string; data: string } | null;
-  /** Every picture this node has, by name. Talaria's; Hermes has one or none. */
-  images?: string[];
-  /** Which of them is its face — the name, where `image` is the URL to draw. */
-  imageName?: string | null;
-  /** Across the box: `leading` | `center` | `trailing`. The Mac's `TextAlign`. */
-  hAlign?: string | null;
-  /** And down it: `top` | `middle` | `bottom`. The Mac's `TextVAlign`. */
-  vAlign?: string | null;
-  /** The ink, when somebody has chosen one. */
-  textColor?: string | null;
-}
-
-interface CanvasRegion {
-  id: string;
-  title: string;
-  color?: string;
-  memberIds: string[];
-  /*
-   * **No collection behind it.** Hermes' canvas can turn a region into a
-   * collection and keep the two in step; this one cannot, and the difference is
-   * the point. Talaria's canvas is `canvas.json` — a document somebody
-   * arranged, with Canvas Chat as its only other writer — and it reaches the
-   * library through the interchange and nowhere else. Creating collections and
-   * mirroring membership into them is a second write path into Hermes, hidden
-   * inside a drag.
-   *
-   * It also never worked: `POST /collections` is not a route Talaria's router
-   * answers, so the button threw every time it was pressed.
-   */
-}
-
-const DEFAULT_W = 280;
-const DEFAULT_H = 190;
-const NOTE_W = 200;
-const NOTE_H = 120;
-// Ephemeral notes are opaque sticky notes — post-it yellow by default so one
-// never renders see-through (a note created without a color still gets this).
-const NOTE_COLOR = "#fdf3d8";
-/** How much canvas the edge layer covers, centered on the origin. Generous
- *  enough that nothing is ever drawn outside it, small enough to stay cheap. */
-const EDGE_SPAN = 20000;
-const MIN_W = 140;
-const MIN_H = 80;
-// Two rows: the pale papers a card is normally written on, and a muted set for
-// when a canvas has enough cards that color has to carry meaning. Both stay
-// light enough for dark text, which is what the node styling assumes.
-/** Words' colors: the writing surface's own, so a color means the same in both. */
-const TEXT_COLORS = ["#d50000", "#e67c73", "#f4511e", "#f6bf26", "#33b679", "#0b8043", "#039be5", "#3f51b5", "#7986cb", "#8e24aa", "#616161",
-  "#c98a5b", "#8aa878", "#7f9fbf", "#c7a55a", "#b97f8e"];
-/** A canvas's own background: light papers, two darks. */
-const CANVAS_BACKGROUNDS = ["#fdfaf3", "#fdf3d8", "#e7f1e4", "#e3edf5", "#f5e3e7", "#ece5f6", "#2b2a28", "#1f2a33"];
-const NODE_COLORS = ["#ffffff", "#fdf3d8", "#e7f1e4", "#e3edf5", "#f5e3e7", "#ece5f6", "#eef4f6"];
-const NODE_COLORS_MUTED = ["#e4d9b8", "#c9d8c4", "#bfd0dd", "#ddc3c9", "#cfc6e0", "#c8d6da", "#d6d3ce"];
-const REGION_COLORS = [
-  // Talaris: the default tint is the accent's own wash, not Hermes' teal.
-  "var(--accent-wash)",
-  "rgba(222, 184, 72, 0.14)",
-  "rgba(47, 109, 79, 0.10)",
-  "rgba(181, 82, 95, 0.10)",
-  "rgba(106, 90, 205, 0.10)",
-];
-// The same five at roughly twice the strength, for a region that needs to read
-// as a place rather than a tint.
-const REGION_COLORS_MUTED = [
-  "rgba(95, 164, 181, 0.26)",
-  "rgba(222, 184, 72, 0.30)",
-  "rgba(47, 109, 79, 0.22)",
-  "rgba(181, 82, 95, 0.22)",
-  "rgba(106, 90, 205, 0.22)",
-];
-
-const REGION_PAD = 22;
-const REGION_TOP = 44;
-const EDGE_COLORS = ["#5f6b74", "#5fa4b5", "#b5525f", "#2f6d4f", "#8a6d1f", "#6a5acd"];
-
-const uid = () => crypto.randomUUID();
-
-/** Side anchor point of a rect. */
-function anchor(r: Rect, side: Side): { x: number; y: number } {
-  switch (side) {
-    case "n":
-      return { x: r.x + r.w / 2, y: r.y };
-    case "s":
-      return { x: r.x + r.w / 2, y: r.y + r.h };
-    case "w":
-      return { x: r.x, y: r.y + r.h / 2 };
-    case "e":
-      return { x: r.x + r.w, y: r.y + r.h / 2 };
-  }
-}
-const OUT: Record<Side, { x: number; y: number }> = {
-  n: { x: 0, y: -1 },
-  s: { x: 0, y: 1 },
-  w: { x: -1, y: 0 },
-  e: { x: 1, y: 0 },
-};
-
-/** The side of `a` that faces `b`'s center. Used as a fallback for edges that
- * arrive without explicit sides (e.g. canvas_create over MCP, which only knows
- * from/to), so a bare {from,to} edge still routes sensibly instead of crashing. */
-function facingSide(a: Rect, b: Rect): Side {
-  return sideToward(a, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
-}
-
-/**
- * Which side of a box faces a point.
- *
- * Scaled by the box's own width and height rather than compared raw, which is
- * what keeps a wide, short card from leaving by its north edge for anything
- * even slightly above it: the question is which side the point is *nearest in
- * proportion*, not which axis the difference is bigger on.
- */
-function sideToward(a: Rect, p: { x: number; y: number }): Side {
-  const dx = p.x - (a.x + a.w / 2);
-  const dy = p.y - (a.y + a.h / 2);
-  return Math.abs(dx) / a.w > Math.abs(dy) / a.h ? (dx > 0 ? "e" : "w") : dy > 0 ? "s" : "n";
-}
-
-const overlaps = (a: Rect, b: Rect) =>
-  a.x < b.x + b.w + 24 && a.x + a.w + 24 > b.x && a.y < b.y + b.h + 24 && a.y + a.h + 24 > b.y;
-
-/** First non-overlapping spot near `cx,cy`, scanning an expanding grid. */
-function findSpot(cx: number, cy: number, w: number, h: number, taken: Rect[]): { x: number; y: number } {
-  for (let ring = 0; ring < 24; ring++) {
-    const step = 70;
-    for (let dy = -ring; dy <= ring; dy++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const cand = { x: cx + dx * step - w / 2, y: cy + dy * step - h / 2, w, h };
-        if (!taken.some((t) => overlaps(cand, t))) return { x: cand.x, y: cand.y };
-      }
-    }
-  }
-  return { x: cx - w / 2, y: cy - h / 2 };
-}
-
 export function CanvasView({
   collection,
   members,
@@ -478,10 +183,6 @@ export function CanvasView({
 
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // Fill the viewport: measure where the canvas actually starts and take the
-  // rest (the CSS calc() is only a first-paint fallback).
-  // Which element owns the swipe in progress, and when it was last fed.
-  const wheelGesture = useRef<{ el: HTMLElement | null; at: number }>({ el: null, at: 0 });
   /*
    * The node whose words are open for editing, and only that one.
    *
@@ -524,190 +225,46 @@ export function CanvasView({
     };
     return onSignal("edit-node", open);
   }, []);
-  const [wrapH, setWrapH] = useState<number | null>(null);
-  useEffect(() => {
-    const measure = () => {
-      const el = wrapRef.current;
-      if (!el) return;
-      /*
-       * Down to the bottom of the window. Measured rather than guessed at,
-       * because what sits above a canvas varies: a banner, a title, a toolbar,
-       * none of them.
-       *
-       * The hair off the end is for a window whose own edge is the canvas's:
-       * without it the rounded corners are cut off flush against the bottom of
-       * the screen. On the desk that hair is one margin too many — the surface
-       * already holds the canvas in 22 pixels of padding on all four sides, so
-       * subtracting again gave the bottom 34 and the other three 22, which is
-       * exactly the uneven gap it looks like.
-       */
-      const hair = document.documentElement.classList.contains("framed") ? 0 : 12;
-      setWrapH(Math.max(460, window.innerHeight - el.getBoundingClientRect().top - hair));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    // Anything above the canvas changing height moves its top edge: a banner
-    // finishing loading, a panel being pinned, a title wrapping to two lines.
-    // Measuring only on mount left the canvas short by however much arrived late.
-    const ro = new ResizeObserver(measure);
-    if (wrapRef.current?.parentElement) ro.observe(wrapRef.current.parentElement);
-    ro.observe(document.body);
-    return () => {
-      window.removeEventListener("resize", measure);
-      ro.disconnect();
-    };
-  }, []);
+  // ── pan / zoom ──
+  const drag = useRef<
+    | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean }
+    | {
+        kind: "node";
+        id: string;
+        dx: number;
+        dy: number;
+        moved: boolean;
+        /** Where it started, for a drop that connects instead of moving. */
+        from: { x: number; y: number };
+      }
+    | { kind: "resize"; id: string; corner: string; start: Rect; sx: number; sy: number }
+    | { kind: "marquee" }
+    | { kind: "region"; id: string; sx: number; sy: number; starts: Record<string, Rect>; moved: boolean }
+    | {
+        kind: "group";
+        ids: string[];
+        hit: string; // the node the gesture started on
+        sx: number;
+        sy: number;
+        starts: Record<string, Rect>;
+        moved: boolean;
+      }
+    | null
+  >(null);
+  const hoverNode = useRef<string | null>(null);
 
-  // ── viewport (persisted locally per canvas) ──
-  const VIEW_KEY = `hn.canvas.view.${cid}`;
-  const [view, setView] = useState<{ x: number; y: number; z: number }>(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(VIEW_KEY) || "");
-      if (typeof v?.z === "number") return v;
-    } catch {
-      /* fresh */
-    }
-    return { x: 0, y: 0, z: 1 };
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify(view));
-    } catch {
-      /* ignore */
-    }
-  }, [view, VIEW_KEY]);
+  // The view: pan and zoom, kept per canvas, and the gestures that change them (view/useViewport.ts).
+  const { view, setView, wrapH, toCanvas, viewCenter, zoomBy, zoomTo, pinchRef } = useViewport(cid, wrapRef, locked, drag);
 
-  // The view as the other parts read it (signals.ts): the tool strip's drops, the ink, export. Before paint, so
-  // nothing reads the one before.
-  useLayoutEffect(() => {
-    viewport.set({ ...view, wrap: wrapRef.current, locked });
-  }, [view, locked]);
-
-  /** Screen → canvas coordinates. */
-  const toCanvas = (sx: number, sy: number) => {
-    const r = wrapRef.current!.getBoundingClientRect();
-    return { x: (sx - r.left - view.x) / view.z, y: (sy - r.top - view.y) / view.z };
-  };
-  const viewCenter = () => {
-    const r = wrapRef.current?.getBoundingClientRect();
-    return toCanvas((r?.left ?? 0) + (r?.width ?? 800) / 2, (r?.top ?? 0) + (r?.height ?? 500) / 2);
-  };
-
-  // ── nodes / notes / edges ──
-  const ctxOf = (m: Member): NodeCtx | null => {
-    const c = m.context as Partial<NodeCtx> | undefined;
-    return typeof c?.x === "number" && typeof c?.y === "number"
-      ? {
-          x: c.x,
-          y: c.y,
-          w: c.w ?? DEFAULT_W,
-          h: c.h ?? DEFAULT_H,
-          color: c.color ?? null,
-          shape: c.shape ?? null,
-          /*
-           * The picture and the ink, which this used to drop on the floor.
-           *
-           * `document.ts` puts all of these in a member's context on the way in
-           * — the URL, the names, which one is worn, the alignment, the text
-           * colour — and this rebuilt the context from that one without them.
-           * They survived being *set*, because setting spreads over the old
-           * object; they did not survive a reload, which is where the member
-           * list is read again. A node shown as a photograph came back as a
-           * card, and centred text came back left.
-           */
-          image: c.image ?? null,
-          images: c.images,
-          imageName: c.imageName ?? null,
-          showImage: c.showImage === true,
-          hAlign: c.hAlign ?? null,
-          vAlign: c.vAlign ?? null,
-          textColor: c.textColor ?? null,
-          stroke: c.stroke ?? null,
-          strokeWidth: typeof c.strokeWidth === "number" ? c.strokeWidth : null,
-          strokeStyle: c.strokeStyle ?? null,
-        }
-      : null;
-  };
-  /*
-   * What a gesture has moved and not yet written, over the document: a note's box while it is dragged or resized
-   * (written, and let go, as the gesture ends), and a placed block's look as last set.
-   */
-  const [local, setLocal] = useState<Record<string, NodeCtx>>({});
-  /*
-   * The notes, connections and regions: read from the document (api.ts) as it is now, never kept here. A note being
-   * dragged is drawn where the gesture has it (`local`).
-   *
-   * No default color on a note, which is the Mac's rule rather than Hermes': on this canvas a node's look comes from
-   * its shape — a post-it is paper, everything else a line round the outside with the canvas showing through.
-   */
-  const stored = useMemo(() => ({
-    notes: Array.isArray(props.canvas_notes) ? (props.canvas_notes as CanvasNote[]) : [],
-    // A link made over MCP may come without an id: given one from its place and ends, the same at every reading, so
-    // choosing and changing it keys correctly. Missing sides are worked out as it is drawn (see edgePath).
-    edges: Array.isArray(props.canvas_edges)
-      ? (props.canvas_edges as CanvasEdge[]).map((e, i) => (e.id ? e : { ...e, id: `link-${i}-${e.from}-${e.to}` }))
-      : [],
-    regions: Array.isArray(props.canvas_regions) ? (props.canvas_regions as CanvasRegion[]) : [],
-  }), [props.canvas_notes, props.canvas_edges, props.canvas_regions]);
-  const notes = useMemo(
-    () => stored.notes.map((n) => {
-      const l = local[n.id];
-      return l ? { ...n, x: l.x, y: l.y, w: l.w, h: l.h } : n;
-    }),
-    [stored.notes, local],
-  );
-  const edges = stored.edges;
-  const regions = stored.regions;
-  // A note's box over the document only for as long as a gesture holds it.
-  const letGoOfNotes = () =>
-    setLocal((p) => (Object.keys(p).some((k) => k.startsWith("n:")) ? Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith("n:"))) : p));
-  // The document read anew, or put back by undo: what was held over it was about the one before.
-  const readingNow = reading();
-  useEffect(() => setLocal({}), [readingNow]);
+  // The notes, lines and regions, from the document, and how each is written back (view/useCanvasDoc.ts).
+  const {
+    notes, edges, regions, local, setLocal, letGoOfNotes,
+    persistProps, saveNotes, saveEdges, saveRegions, patchRegion, persistMemberCtx,
+  } = useCanvasDoc(collection);
   const [selected, setSelected] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
-  /*
-   * An edit handed to the document at once (api.ts): its one debounce writes it, and makes a burst of edits one step
-   * to undo. This had a debounce of its own in front of that one — two holding the same edits, and undo knowing only
-   * the second, so an edit from the last half-second landed after the undo (spaghetti audit, 2026-12-14).
-   */
-  const persistProps = (patch: Record<string, unknown>) => { void api.patch(`/collections/${cid}`, patch); };
   const undoNow = undo;
   const redoNow = redo;
-  const saveNotes = (next: CanvasNote[]) => persistProps({ canvas_notes: next });
-  const saveEdges = (next: CanvasEdge[]) => persistProps({ canvas_edges: next });
-  /**
-   * Regions with dead members dropped, and regions left holding nothing dropped
-   * in turn.
-   *
-   * In turn, because a region can hold a region: emptying an inner one can empty
-   * the outer one that held only it, and that can go on. One pass would leave
-   * the outer box naming something that is no longer in the file.
-   *
-   * Only *region* members are judged. A member id that was never a region is a
-   * node, and this is not the place that knows which nodes exist.
-   */
-  const pruneRegions = (next: CanvasRegion[]): CanvasRegion[] => {
-    const known = new Set([...regions, ...next].map((r) => r.id));
-    let kept = next;
-    for (;;) {
-      const alive = new Set(kept.map((r) => r.id));
-      const trimmed = kept
-        .map((r) => ({
-          ...r,
-          memberIds: r.memberIds.filter((m) => m !== r.id && (!known.has(m) || alive.has(m))),
-        }))
-        .filter((r) => r.memberIds.length > 0);
-      if (trimmed.length === kept.length) return trimmed;
-      kept = trimmed;
-    }
-  };
-
-  const saveRegions = (next: CanvasRegion[]) => {
-    persistProps({ canvas_regions: pruneRegions(next) });
-  };
-  const patchRegion = (id: string, patch: Partial<CanvasRegion>) =>
-    saveRegions(regions.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
   const rectOf = (id: string, seen: Set<string> = new Set()): Rect | null => {
     if (id.startsWith("n:")) {
@@ -1424,11 +981,6 @@ export function CanvasView({
 
 
 
-  const persistMemberCtx = (blockId: string, ctx: NodeCtx) =>
-    void api.patch(`/collections/${cid}/members/${blockId}`, {
-      context: { x: ctx.x, y: ctx.y, w: ctx.w, h: ctx.h, color: ctx.color ?? null },
-    });
-
   // ── auto-place members that arrived without a position (+ Add, finder,
   //    accepted query batches) ──
   useEffect(() => {
@@ -1445,228 +997,8 @@ export function CanvasView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [members]);
 
-  // ── pan / zoom ──
-  const drag = useRef<
-    | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean }
-    | {
-        kind: "node";
-        id: string;
-        dx: number;
-        dy: number;
-        moved: boolean;
-        /** Where it started, for a drop that connects instead of moving. */
-        from: { x: number; y: number };
-      }
-    | { kind: "resize"; id: string; corner: string; start: Rect; sx: number; sy: number }
-    | { kind: "marquee" }
-    | { kind: "region"; id: string; sx: number; sy: number; starts: Record<string, Rect>; moved: boolean }
-    | {
-        kind: "group";
-        ids: string[];
-        hit: string; // the node the gesture started on
-        sx: number;
-        sy: number;
-        starts: Record<string, Rect>;
-        moved: boolean;
-      }
-    | null
-  >(null);
-  const hoverNode = useRef<string | null>(null);
-
-  // Fully functional updates so rapid wheel events never read a stale zoom
-  // (the old closure-over-view version stuttered under fast pinches).
-  const zoomBy = (factor: number, sx: number, sy: number) => {
-    const rect = wrapRef.current!.getBoundingClientRect();
-    const px = sx - rect.left;
-    const py = sy - rect.top;
-    setView((v) => {
-      const z = Math.min(3, Math.max(0.1, v.z * factor));
-      return { z, x: px - ((px - v.x) / v.z) * z, y: py - ((py - v.y) / v.z) * z };
-    });
-  };
-  /*
-   * Find on the canvas: Ctrl+F, every note, card and region whose words hold what
-   * is typed (case and accents aside), in reading order, each centred and chosen
-   * in turn; Enter the next, Shift+Enter the one before. Inside a note being
-   * edited the editor's own find answers (the editor's find.ts), for that note.
-   */
-  const [finding, setFinding] = useState(false);
-  const [findWords, setFindWords] = useState("");
-  const [findOn, setFindOn] = useState(0);
-  const findBox = useRef<HTMLInputElement>(null);
-  const foldWords = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const findable = useMemo(() => {
-    const said: { id: string; rect: Rect | null; words: string }[] = [
-      ...notes.map((n) => ({ id: n.id, rect: n as Rect, words: String(n.text ?? "").replace(/<[^>]+>/g, " ") })),
-      ...members.map((m) => ({ id: m.id, rect: local[m.id] ?? ctxOf(m), words: String((m as unknown as { title?: string }).title ?? "") })),
-      ...regions.map((r) => ({ id: r.id, rect: regionRect(r), words: r.title ?? "" })),
-    ];
-    return said.filter((x): x is { id: string; rect: Rect; words: string } => Boolean(x.rect && x.words.trim()))
-      .sort((a, b) => (Math.abs(a.rect.y - b.rect.y) < 40 ? a.rect.x - b.rect.x : a.rect.y - b.rect.y));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, members, regions, local]);
-  const findHits = useMemo(() => {
-    const q = foldWords(findWords.trim());
-    return q ? findable.filter((x) => foldWords(x.words).includes(q)) : [];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [findable, findWords]);
-  const showHit = (i: number) => {
-    const hit = findHits[i];
-    setFindOn(i);
-    if (!hit) return;
-    const box = wrapRef.current!.getBoundingClientRect();
-    setView((v) => {
-      // Near enough to read: never further out than this for a thing found, and never pulled further in.
-      const z = Math.max(v.z, 0.7);
-      return { z, x: box.width / 2 - (hit.rect.x + hit.rect.w / 2) * z, y: box.height / 2 - (hit.rect.y + hit.rect.h / 2) * z };
-    });
-    if (!regions.some((r) => r.id === hit.id)) setSelected([hit.id]);
-  };
-  const stepHit = (by: number) => { if (findHits.length) showHit((findOn + by + findHits.length) % findHits.length); };
-  useEffect(() => {
-    if (finding && findHits.length) showHit(0); else setFindOn(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [findWords]);
-  const openFind = () => { setFinding(true); requestAnimationFrame(() => { findBox.current?.focus(); findBox.current?.select(); }); };
-  useKey("canvas", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return;
-    // A note being edited has its own.
-    if (inField(e, ".cm-editor")) return;
-    e.preventDefault();
-    openFind();
-    return true;
-  });
-  // The drawer round the canvas asks when the focus is out there.
-  useEffect(() => hearDrawer("find", () => openFind()), []);
-
-  const zoomTo = (nz: number, sx: number, sy: number) => {
-    const rect = wrapRef.current!.getBoundingClientRect();
-    const px = sx - rect.left;
-    const py = sy - rect.top;
-    setView((v) => {
-      const z = Math.min(3, Math.max(0.1, nz));
-      return { z, x: px - ((px - v.x) / v.z) * z, y: py - ((py - v.y) / v.z) * z };
-    });
-  };
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    // Native listener: React's wheel is passive, and we must preventDefault
-    // to stop page scroll / browser zoom. Two-finger swipe pans; pinch
-    // (ctrlKey wheel) or ⌘/Ctrl+wheel zooms. Registered once — the handler
-    // touches no render state directly.
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        zoomBy(Math.exp(-e.deltaY * 0.014), e.clientX, e.clientY);
-        return;
-      }
-      // One gesture, one target. Whatever a swipe starts on keeps it until the
-      // fingers lift: reading down a note and hitting its end used to hand the
-      // rest of the same swipe to the canvas, which then slid out from under
-      // what you were reading. A pause (no wheel events for a moment) ends the
-      // gesture and the next one is free to choose again.
-      const GESTURE_GAP_MS = 220;
-      const fresh = e.timeStamp - wheelGesture.current.at > GESTURE_GAP_MS;
-      wheelGesture.current.at = e.timeStamp;
-      if (fresh) {
-        // Whatever the pointer is over that can scroll this way owns the swipe.
-        // Walk up rather than looking for one known element: an ephemeral note's
-        // body IS a textarea, and an imported block's long-text editor scrolls
-        // inside itself, so neither shows up as a scrollable .cv-body. Nothing
-        // here asks about focus — a wheel doesn't need a caret to scroll.
-        let owner: HTMLElement | null = null;
-        if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-          for (let el = e.target as HTMLElement | null; el && el !== wrapRef.current; el = el.parentElement) {
-            if (el.scrollHeight <= el.clientHeight + 1) continue;
-            const oy = getComputedStyle(el).overflowY;
-            if (oy !== "auto" && oy !== "scroll" && el.tagName !== "TEXTAREA") continue;
-            const canDown = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-            const canUp = el.scrollTop > 0;
-            if ((e.deltaY > 0 && canDown) || (e.deltaY < 0 && canUp)) {
-              owner = el;
-              break;
-            }
-          }
-        }
-        wheelGesture.current.el = owner;
-      }
-      // The note scrolls itself (and stops at its end — overscroll-behavior
-      // keeps the page out of it too).
-      if (wheelGesture.current.el?.isConnected) return;
-
-      // Every direction pans. (Talaria handed a sideways swipe out to its
-      // desk; in a Talaris drawer nothing takes it, so the canvas stalled as
-      // a swipe turned sideways.)
-      e.preventDefault();
-      // A touchpad's swipe moved the canvas a little faster than the fingers;
-      // three fifths of it reads as holding the paper.
-      const PAN = 0.6;
-      setView((v) => ({ ...v, x: v.x - e.deltaX * PAN, y: v.y - e.deltaY * PAN }));
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Two-finger pinch to zoom + pan on touch (the wrap sets touch-action:none,
-  // so the browser won't do it for us). A pinch cancels any in-flight
-  // single-finger pan (pinchRef).
-  const pinchRef = useRef(false);
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const dist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    const mid = (a: Touch, b: Touch) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
-    let prev: { d: number; m: { x: number; y: number } } | null = null;
-    const onStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) {
-        pinchRef.current = true;
-        drag.current = null; // abandon any pan the first finger began
-        prev = { d: dist(e.touches[0]!, e.touches[1]!), m: mid(e.touches[0]!, e.touches[1]!) };
-        e.preventDefault();
-      }
-    };
-    const onMove = (e: TouchEvent) => {
-      if (e.touches.length !== 2 || !prev) return;
-      e.preventDefault();
-      const d = dist(e.touches[0]!, e.touches[1]!);
-      const m = mid(e.touches[0]!, e.touches[1]!);
-      const rect = el.getBoundingClientRect();
-      const px = m.x - rect.left;
-      const py = m.y - rect.top;
-      const ppx = prev.m.x - rect.left;
-      const ppy = prev.m.y - rect.top;
-      const ratio = prev.d > 0 ? d / prev.d : 1;
-      setView((v) => {
-        const z = Math.min(3, Math.max(0.1, v.z * ratio));
-        // The world point under the previous midpoint stays under the new one
-        // (zoom about the pinch) and follows the midpoint's travel (pan).
-        const wx = (ppx - v.x) / v.z;
-        const wy = (ppy - v.y) / v.z;
-        return { z, x: px - wx * z, y: py - wy * z };
-      });
-      prev = { d, m };
-    };
-    const onEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) {
-        pinchRef.current = false;
-        prev = null;
-      }
-    };
-    el.addEventListener("touchstart", onStart, { passive: false });
-    el.addEventListener("touchmove", onMove, { passive: false });
-    el.addEventListener("touchend", onEnd);
-    el.addEventListener("touchcancel", onEnd);
-    return () => {
-      el.removeEventListener("touchstart", onStart);
-      el.removeEventListener("touchmove", onMove);
-      el.removeEventListener("touchend", onEnd);
-      el.removeEventListener("touchcancel", onEnd);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Find on the canvas, Ctrl+F (view/useFind.tsx).
+  const find = useFind({ notes, members, regions, local, regionRect, wrapRef, setView, setSelected });
 
   /**
    * Leave whatever field was being typed in. These gestures preventDefault(),
@@ -2050,51 +1382,12 @@ export function CanvasView({
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
 
-  // ── menus ──
-  const [nodeMenu, setNodeMenu] = useState<{
-    id: string;
-    x: number;
-    y: number;
-    /** The text field the right-click landed in, if any — see field-clipboard. */
-    field: FieldSelection | null;
-  } | null>(null);
-  const [edgeMenu, setEdgeMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [regionMenu, setRegionMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  // A right-click on the canvas itself: its background.
-  const [paneMenu, setPaneMenu] = useState<{ x: number; y: number } | null>(null);
+  // The menus a right-click opens, one at a time (view/useMenus.ts).
+  const {
+    nodeMenu, setNodeMenu, edgeMenu, setEdgeMenu, regionMenu, setRegionMenu, paneMenu, setPaneMenu,
+    entityPanel, setEntityPanel,
+  } = useMenus();
   const background = (document_() as { background?: string }).background ?? null;
-  /** The node menu's second page for an entity: finding one, or its connections. */
-  const [entityPanel, setEntityPanel] = useState<{
-    id: string;
-    x: number;
-    y: number;
-    show: "link" | "connections";
-  } | null>(null);
-  // Escape puts an open menu away (keys.ts): it is what Escape is for while one is open.
-  const closeMenus = () => {
-    setNodeMenu(null);
-    setEdgeMenu(null);
-    setRegionMenu(null);
-    setEntityPanel(null);
-    setPaneMenu(null);
-  };
-  useKey("menu", (e) => {
-    if (e.key !== "Escape") return;
-    closeMenus();
-    return true;
-  }, Boolean(nodeMenu || edgeMenu || regionMenu || entityPanel || paneMenu));
-  useEffect(() => {
-    if (!nodeMenu && !edgeMenu && !regionMenu && !entityPanel && !paneMenu) return;
-    // pointerdown, not mousedown: canvas drags preventDefault() their
-    // pointerdown, which suppresses derived mouse events — a canvas click
-    // would never close the menu otherwise.
-    const close = (e: PointerEvent) => {
-      const t = e.target as HTMLElement;
-      if (!t.closest(".cv-menu")) closeMenus();
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [nodeMenu, edgeMenu, regionMenu, entityPanel, paneMenu]);
 
   /** Region → a real collection of its blocks (manual; optionally kept in sync). */
   // Removal is membership-only — deleting the block itself is the info
@@ -4057,26 +3350,7 @@ export function CanvasView({
 
       {toast && <div className="cv-toast">{toast}</div>}
 
-      {finding && (
-        <div className="cv-find" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
-          <input
-            ref={findBox}
-            type="search"
-            placeholder="Find"
-            spellCheck={false}
-            value={findWords}
-            onChange={(e) => setFindWords(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") { e.preventDefault(); stepHit(e.shiftKey ? -1 : 1); }
-              else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setFinding(false); }
-            }}
-          />
-          <span className="cv-find-n">{!findWords.trim() ? "" : findHits.length ? `${findOn + 1} of ${findHits.length}` : "None"}</span>
-          <button type="button" title="Previous" aria-label="Previous" onClick={() => stepHit(-1)}>↑</button>
-          <button type="button" title="Next" aria-label="Next" onClick={() => stepHit(1)}>↓</button>
-          <button type="button" title="Close" aria-label="Close" onClick={() => setFinding(false)}>×</button>
-        </div>
-      )}
+      {find.finding && <FindBar find={find} />}
       <ConfirmDialog
         open={confirmRemove !== null}
         title={removalTitle(confirmRemove ?? [])}
