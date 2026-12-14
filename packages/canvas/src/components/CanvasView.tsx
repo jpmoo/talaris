@@ -12,6 +12,7 @@ import { readableOn } from "../lib/display.ts";
 import { canRedo, canUndo, commit, document_, keepResized, onHistory, pictureAt, reading, redo, setBackground, undo } from "../api.ts";
 import { toCollection } from "../document.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
+import { onSignal, photographing, selectArmed, signal, viewport } from "../signals.ts";
 import { addChild, addParent, addSibling, colorDescendants, descendantIds, flowOf, hasChildren, hasParent, mapOf, mindLine, mindOf, rootOf, setFlow, type Flow } from "../mindmap.ts";
 import { fieldEditor } from "./LongTextField.tsx";
 import { CustomColor } from "./CustomColor.tsx";
@@ -30,6 +31,7 @@ import { useIsMobile } from "../lib/useIsMobile.ts";
 import {
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -499,14 +501,12 @@ export function CanvasView({
   /*
    * Talaris: a note just placed opens for writing, caret in it.
    *
-   * The tools make it and say so; the node may not be drawn yet when they do
-   * (the document is read again after the write), so this waits a few frames
-   * for its editor before focusing it. Bounded, like the double-click replay.
+   * The tools make it and say so (signals.ts); the node may not be drawn yet
+   * when they do, so this waits a few frames for its editor before focusing it.
+   * Bounded, like the double-click replay.
    */
   useEffect(() => {
-    const open = (e: Event) => {
-      const item = (e as CustomEvent<{ id: string }>).detail?.id;
-      if (!item) return;
+    const open = ({ id: item }: { id: string }) => {
       // A note is drawn under `n:` and its item's id — see `document.ts`.
       const made = `n:${item}`;
       setSelected([made]);
@@ -521,8 +521,7 @@ export function CanvasView({
       };
       requestAnimationFrame(land);
     };
-    window.document.addEventListener("talaris-edit-node", open);
-    return () => window.document.removeEventListener("talaris-edit-node", open);
+    return onSignal("edit-node", open);
   }, []);
   const [wrapH, setWrapH] = useState<number | null>(null);
   useEffect(() => {
@@ -576,6 +575,12 @@ export function CanvasView({
       /* ignore */
     }
   }, [view, VIEW_KEY]);
+
+  // The view as the other parts read it (signals.ts): the tool strip's drops, the ink, export. Before paint, so
+  // nothing reads the one before.
+  useLayoutEffect(() => {
+    viewport.set({ ...view, wrap: wrapRef.current, locked });
+  }, [view, locked]);
 
   /** Screen → canvas coordinates. */
   const toCanvas = (sx: number, sy: number) => {
@@ -1715,10 +1720,10 @@ export function CanvasView({
      * Hermes marquees on shift-drag and pans otherwise, which is right for a
      * mouse and awkward on a trackpad, where the hand is already doing two
      * things. The Mac has a tool you arm instead — a mode, on until you turn it
-     * off — and this is that tool asking: the strip sets the flag on the root
+     * off — and this is that tool asking: the strip says so (signals.ts)
      * because it is a sibling of this component and not its parent.
      */
-    const arming = document.documentElement.dataset.select === "on";
+    const arming = selectArmed.get();
     if ((e.shiftKey || arming) && !locked) {
       const p = toCanvas(e.clientX, e.clientY);
       setMarquee({ x1: p.x, y1: p.y, x2: p.x, y2: p.y });
@@ -1980,6 +1985,9 @@ export function CanvasView({
    * belongs to, or null when it's on its own and behaves normally.
    */
   const groupWith = (id: string) => (selected.length > 1 && selected.includes(id) ? selected : null);
+  // What is drawn as chosen: nothing while a picture of the canvas is taken (export.ts), the selection kept.
+  const photo = useSyncExternalStore(photographing.subscribe, photographing.get);
+  const drawnSelected = photo ? [] : selected;
 
   const startGroupDrag = (ids: string[], hit: string, e: ReactPointerEvent) => {
     if (locked) return;
@@ -2939,13 +2947,16 @@ export function CanvasView({
       key={id}
       data-block-id={id}
       data-shape={r.shape ?? undefined}
-      className={`cv-node${isNote ? " cv-note" : ""}${selected.includes(id) ? " cv-sel" : ""}${
-        groupWith(id) ? " cv-group" : ""
+      className={`cv-node${isNote ? " cv-note" : ""}${drawnSelected.includes(id) ? " cv-sel" : ""}${
+        drawnSelected.length > 1 && drawnSelected.includes(id) ? " cv-group" : ""
       }${
         // Talaris: "shaded" means paper with dark ink. A fill that names one of
         // the theme's own colors is no paper, and keeps the theme's ink.
         r.color && !r.color.startsWith("var(") ? " cv-shaded" : ""
       }${r.shape && SHAPES[r.shape] ? " cv-shaped" : ""}${
+        // A canvas card and an entity card, for the stylesheet. Marked from outside React by main.tsx before, which
+        // selecting a node undid by writing its class list whole (2026-12-09).
+        isNote && isCanvasCard(id) ? " cv-canvascard" : ""}${isNote && document_().items.find((i) => `n:${i.id}` === id)?.kind === "card" ? " cv-entitycard" : ""}${
         // The strongest mark on the canvas, and the only filled one — the Mac's
         // reasoning: "dropping a box on a box is a gesture whose outcome is
         // invisible until it has happened … so what it is going to connect to
@@ -3221,9 +3232,7 @@ export function CanvasView({
         // `addNote is not defined` and did nothing, quietly, for as long as this
         // line has been here.
         if (!locked && e.target === e.currentTarget) {
-          window.document.dispatchEvent(new CustomEvent("talaria-drop-text", {
-            detail: { x: e.clientX, y: e.clientY },
-          }));
+          signal("drop-text", { x: e.clientX, y: e.clientY });
         }
       }}
     >
@@ -3276,7 +3285,7 @@ export function CanvasView({
                   * anything to know, and it is the only way to take one thing
                   * out again without deleting it.
                   */}
-                {selected.includes(rg.id) && !locked && (
+                {drawnSelected.includes(rg.id) && !locked && (
                   <button
                     className={`cv-region-add${addingTo === rg.id ? " on" : ""}`}
                     title={addingTo === rg.id
@@ -3456,7 +3465,7 @@ export function CanvasView({
             }}
           />
         )}
-        {selected.length > 1 &&
+        {drawnSelected.length > 1 &&
           (() => {
             const bb = rectFromIds(selected);
             if (!bb) return null;
@@ -3661,7 +3670,7 @@ export function CanvasView({
                     let tries = 120;
                     const wait = () => {
                       if (window.document.querySelector(`[data-block-id="${CSS.escape(`n:${made}`)}"]`)) {
-                        window.document.dispatchEvent(new CustomEvent("talaris-edit-node", { detail: { id: made } }));
+                        signal("edit-node", { id: made });
                       } else if (tries-- > 0) requestAnimationFrame(wait);
                     };
                     requestAnimationFrame(wait);
@@ -4109,7 +4118,7 @@ export function CanvasView({
                 className="menu-item"
                 onClick={() => {
                   setPaneMenu(null);
-                  document.dispatchEvent(new CustomEvent("talaris-bring-in", { detail: { x: paneMenu.x, y: paneMenu.y } }));
+                  signal("bring-in", { x: paneMenu.x, y: paneMenu.y });
                 }}
               >
                 Bring in…
@@ -4120,7 +4129,7 @@ export function CanvasView({
                 className="menu-item"
                 onClick={() => {
                   setPaneMenu(null);
-                  document.dispatchEvent(new CustomEvent("talaris-paste-picture", { detail: { x: paneMenu.x, y: paneMenu.y } }));
+                  signal("paste-picture", { x: paneMenu.x, y: paneMenu.y });
                 }}
               >
                 Paste picture

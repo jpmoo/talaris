@@ -19,6 +19,7 @@
 
 import { toCanvas } from "html-to-image";
 import { ask, document_, where } from "./api.ts";
+import { onCanvas, photographing, viewport } from "./signals.ts";
 
 /** Room around the drawing, in canvas points. */
 const MARGIN = 40;
@@ -26,11 +27,7 @@ const MARGIN = 40;
 const MAX_EDGE = 8000;
 
 /** The drawing's extent, in canvas coordinates, read off what is drawn. */
-function extent(wrap: HTMLElement, layer: HTMLElement) {
-  const m = new DOMMatrixReadOnly(getComputedStyle(layer).transform);
-  const z = m.a || 1;
-  const w = wrap.getBoundingClientRect();
-  const toDoc = (x: number, y: number) => ({ x: (x - w.left - m.e) / z, y: (y - w.top - m.f) / z });
+function extent(layer: HTMLElement) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   // The connections as well as the things they connect: a curve bows outside
   // both of its ends. Not the arrowheads in <defs>, whose boxes sit at 0,0.
@@ -39,8 +36,9 @@ function extent(wrap: HTMLElement, layer: HTMLElement) {
   for (const el of parts) {
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) continue;
-    const a = toDoc(r.left, r.top);
-    const b = toDoc(r.right, r.bottom);
+    // From the screen back onto the canvas, by the view as the canvas keeps it (signals.ts).
+    const a = onCanvas(r.left, r.top);
+    const b = onCanvas(r.right, r.bottom);
     minX = Math.min(minX, a.x); minY = Math.min(minY, a.y);
     maxX = Math.max(maxX, b.x); maxY = Math.max(maxY, b.y);
   }
@@ -48,17 +46,19 @@ function extent(wrap: HTMLElement, layer: HTMLElement) {
   return { x: minX - MARGIN, y: minY - MARGIN, w: maxX - minX + 2 * MARGIN, h: maxY - minY + 2 * MARGIN };
 }
 
+/** Two frames: what was asked of React is drawn by then. */
+const drawn = () => new Promise<void>((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok())));
+
 async function render(): Promise<HTMLCanvasElement> {
-  const wrap = document.querySelector<HTMLElement>(".cv-wrap");
-  const layer = document.querySelector<HTMLElement>(".cv-layer");
-  if (!wrap || !layer) throw new Error("There is no canvas to export.");
-  const box = extent(wrap, layer);
+  const layer = viewport.get().wrap?.querySelector<HTMLElement>(".cv-layer");
+  if (!layer) throw new Error("There is no canvas to export.");
+  const box = extent(layer);
   if (!box) throw new Error("This canvas is empty — there is nothing to export.");
   const scale = Math.min(1, MAX_EDGE / Math.max(box.w, box.h));
-  // Selection is a moment, not part of the drawing; take it off for the photograph.
-  const selected = [...document.querySelectorAll(".cv-sel")];
-  selected.forEach((el) => el.classList.remove("cv-sel"));
+  // Selection is a moment, not part of the drawing: the canvas draws without it for the photograph.
+  photographing.set(true);
   try {
+    await drawn();
     return await toCanvas(layer, {
       width: Math.ceil(box.w * scale),
       height: Math.ceil(box.h * scale),
@@ -69,7 +69,7 @@ async function render(): Promise<HTMLCanvasElement> {
       filter: (n) => !(n instanceof HTMLElement && n.matches?.(".cv-corner, .cv-grab, .cv-handle, .cv-connect, .cv-make-region, .cv-region-add")),
     });
   } finally {
-    selected.forEach((el) => el.classList.add("cv-sel"));
+    photographing.set(false);
   }
 }
 

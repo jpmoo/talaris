@@ -12,10 +12,9 @@
  * a canvas from a collection — so there is nothing here to keep in step with it,
  * and the strip writes through the same seam everything else does.
  *
- * Where a drop lands is read off the canvas's own transform. The layer carries
- * `translate(x, y) scale(z)`, which is the only place the view's pan and zoom
- * are written down, so a screen point becomes a document point without this
- * having to know anything else about the surface it sits on.
+ * Where a drop lands is worked out from the view's pan and zoom as the canvas
+ * keeps them (signals.ts, `viewport`): a screen point becomes a document point
+ * without this having to know anything else about the surface it sits on.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
@@ -23,6 +22,7 @@ import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkSta
 import { CustomColor } from "./CustomColor.tsx";
 import { ask, commit, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
+import { onCanvas, onSignal, selectArmed, signal, viewport } from "../signals.ts";
 import { exportCanvas } from "../export.ts";
 import { type CanvasItem } from "../document.ts";
 import { newMap } from "../mindmap.ts";
@@ -97,17 +97,11 @@ const id = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(
 
 /** A screen point, in document coordinates. */
 function atPoint(clientX: number, clientY: number): { x: number; y: number } {
-  const layer = window.document.querySelector<HTMLElement>(".cv-layer");
-  const wrap = window.document.querySelector<HTMLElement>(".cv-wrap");
-  const box = wrap?.getBoundingClientRect();
-  const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)\s*scale\(([\d.]+)\)/.exec(
-    layer?.style.transform ?? "",
-  );
-  const [px, py, z] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 1];
-  const left = (clientX - (box?.left ?? 0) - px) / z;
-  const top = (clientY - (box?.top ?? 0) - py) / z;
-  return { x: Math.round(left), y: Math.round(top) };
+  const at = onCanvas(clientX, clientY);
+  return { x: Math.round(at.x), y: Math.round(at.y) };
 }
+/** The canvas's surface on the screen. */
+const wrapBox = () => viewport.get().wrap?.getBoundingClientRect();
 
 const LATER = false as boolean;
 
@@ -143,7 +137,9 @@ export function CanvasTools() {
   const inkLeave = useRef<number | null>(null);
   // Every stroke at once is asked about first: the button is a finger's width from Undo.
   const [clearingInk, setClearingInk] = useState(false);
+  // Told to the canvas (signals.ts), and on the root for the stylesheet's cursor.
   useEffect(() => {
+    selectArmed.set(selecting);
     if (selecting) window.document.documentElement.dataset.select = "on";
     else delete window.document.documentElement.dataset.select;
   }, [selecting]);
@@ -168,20 +164,12 @@ export function CanvasTools() {
    * A double-click on bare canvas drops one too, in whatever shape is selected.
    *
    * Asked for rather than duplicated. The canvas is a sibling of this strip and
-   * neither owns the other — the same standing the Select mode has, which uses a
-   * dataset flag on the root for exactly that reason. An event is the same idea
-   * pointed the other way: the canvas says where, and the strip, which is the
-   * thing that knows what a new node is, makes it. Copying `defaults` over there
-   * would have been a second answer to that question, free to drift.
+   * neither owns the other (signals.ts): the canvas says where, and the strip,
+   * which is the thing that knows what a new node is, makes it. Copying
+   * `defaults` over there would have been a second answer to that question, free
+   * to drift.
    */
-  useEffect(() => {
-    const drop = (e: Event) => {
-      const at = (e as CustomEvent<{ x: number; y: number }>).detail;
-      if (at) dropText(at.x, at.y);
-    };
-    window.document.addEventListener("talaria-drop-text", drop);
-    return () => window.document.removeEventListener("talaria-drop-text", drop);
-  });
+  useEffect(() => onSignal("drop-text", (at) => dropText(at.x, at.y)));
 
   /*
    * "Bring in…", asked for by the canvas's own right-click menu — the same
@@ -189,14 +177,7 @@ export function CanvasTools() {
    * which owns placing things, opens the search there and places the card.
    */
   const [bringing, setBringing] = useState<{ x: number; y: number; kind?: BringKind } | null>(null);
-  useEffect(() => {
-    const open = (e: Event) => {
-      const at = (e as CustomEvent<{ x: number; y: number }>).detail;
-      if (at) setBringing(at);
-    };
-    window.document.addEventListener("talaris-bring-in", open);
-    return () => window.document.removeEventListener("talaris-bring-in", open);
-  }, []);
+  useEffect(() => onSignal("bring-in", (at) => setBringing(at)), []);
   const closeBringing = useCallback(() => setBringing(null), []);
 
   /**
@@ -217,9 +198,7 @@ export function CanvasTools() {
   function dropMind(clientX: number, clientY: number) {
     const at = atPoint(clientX, clientY);
     const root = newMap(at.x, at.y);
-    void place(root).then(() => {
-      window.document.dispatchEvent(new CustomEvent("talaris-edit-node", { detail: { id: root.id } }));
-    });
+    void place(root).then(() => signal("edit-node", { id: root.id }));
   }
 
   function dropText(clientX: number, clientY: number) {
@@ -233,11 +212,9 @@ export function CanvasTools() {
       // so and `document.ts` reads it that way. Writing a name for the default
       // would put a shape in the file that nothing there has ever meant.
       text: "", ...(shape ? { shape } : {}), fill, strokeWidth,
-    }).then(() => {
-      // Talaris: a new note is placed to be written in, so the canvas opens it
-      // at once — told by event, for the same sibling reason as the drop.
-      window.document.dispatchEvent(new CustomEvent("talaris-edit-node", { detail: { id: made } }));
-    });
+    // Talaris: a new note is placed to be written in, so the canvas opens it
+    // at once — asked of it, for the same sibling reason as the drop.
+    }).then(() => signal("edit-node", { id: made }));
   }
 
   async function dropBlock(clientX: number, clientY: number, blockId: string) {
@@ -291,7 +268,7 @@ export function CanvasTools() {
   async function addPicture(file: (Blob & { name?: string }) | string, at?: { x: number; y: number }) {
     let kept: { name: string; w: number; h: number };
     try { kept = await (typeof file === "string" ? pictureKept(file) : keepResized(file)); } catch (err) { say(String((err as Error).message || err)); return; }
-    const box = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
+    const box = wrapBox();
     const c = at ?? { x: (box?.left ?? 0) + (box?.width ?? 900) / 2, y: (box?.top ?? 0) + (box?.height ?? 600) / 2 };
     const mid = atPoint(c.x, c.y);
     // Several pasted one after another: each a little further on, not hidden exactly behind the next.
@@ -308,7 +285,7 @@ export function CanvasTools() {
   }
 
   const say = (text: string) => tellDrawer({ talaris: "status", text });
-  const isLocked = () => !!window.document.querySelector(".cv-wrap.locked");
+  const isLocked = () => viewport.get().locked;
   const [pictureOpen, setPictureOpen] = useState(false);
   const onWeb = !!(window.parent as unknown as { TALARIS_WEB?: unknown }).TALARIS_WEB;
 
@@ -377,11 +354,7 @@ export function CanvasTools() {
   }
   const paste = useRef(pastePicture);
   paste.current = pastePicture;
-  useEffect(() => {
-    const asked = (e: Event) => void paste.current((e as CustomEvent<{ x: number; y: number }>).detail);
-    window.document.addEventListener("talaris-paste-picture", asked);
-    return () => window.document.removeEventListener("talaris-paste-picture", asked);
-  }, []);
+  useEffect(() => onSignal("paste-picture", (at) => void paste.current(at)), []);
 
   /** Ask the shell for a picture of this canvas. */
   async function exportAs(kind: "png" | "pdf") {
@@ -541,7 +514,7 @@ export function CanvasTools() {
     const there = new Set(doc.items.map((i) => (i as { entity?: string }).entity).filter(Boolean));
     const fresh = (things ?? []).filter((t) => !there.has(t.id));
     if (!fresh.length) return;
-    const box = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
+    const box = wrapBox();
     const mid = atPoint((box?.left ?? 0) + (box?.width ?? 800) / 2, (box?.top ?? 0) + (box?.height ?? 600) / 2);
     const cols = Math.min(4, Math.ceil(Math.sqrt(fresh.length)));
     const rows = Math.ceil(fresh.length / cols);
@@ -556,7 +529,7 @@ export function CanvasTools() {
   }
 
   const searchMiddle = (kind: BringKind) => {
-    const box = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
+    const box = wrapBox();
     setBringing({ x: (box?.left ?? 0) + (box?.width ?? 800) / 2, y: (box?.top ?? 0) + (box?.height ?? 600) / 2, kind });
   };
 
@@ -649,7 +622,7 @@ export function CanvasTools() {
               onClick={async () => {
                 setFinding(false);
                 setQuery("");
-                const wrap = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
+                const wrap = wrapBox();
                 await dropBlock((wrap?.width ?? 800) / 2, (wrap?.height ?? 600) / 2, b.id);
               }}
             >
@@ -665,11 +638,11 @@ export function CanvasTools() {
       {tool("task", "Drag onto the canvas — a task", <CheckSquare size={15} />, () => searchMiddle("task"))}
       {tool("note", "Drag onto the canvas — a note or page", <StickyNote size={15} />, () => searchMiddle("note"))}
       {tool("mind", "Drag onto the canvas — a mind map", <Network size={15} />, () => {
-        const box = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
+        const box = wrapBox();
         dropMind((box?.left ?? 0) + (box?.width ?? 800) / 2, (box?.top ?? 0) + (box?.height ?? 600) / 2);
       })}
       {tool("tag", "Everything with a tag, onto the canvas", <Hash size={15} />, () => {
-        const box = window.document.querySelector(".cv-wrap")?.getBoundingClientRect();
+        const box = wrapBox();
         setTagging({ x: (box?.left ?? 0) + (box?.width ?? 800) / 2, y: (box?.top ?? 0) + (box?.height ?? 600) / 2 });
       })}
 
