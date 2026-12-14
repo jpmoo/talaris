@@ -96,7 +96,6 @@ function noteOwn(r: Rec): void {
   }
   keep(r.of, c);
 }
-onWritten(noteOwn);
 
 // ------------------------------------------------------------ the replaced log
 
@@ -238,7 +237,14 @@ function rememberText(of: string, text: string): void {
   mkdirSync(PAGES(), { recursive: true });
   writeAtomic(pageFile(of), seal(storeKey(), JSON.stringify(texts)));
 }
-onWritten((r) => { if (r.of.startsWith("page:") && typeof r.set?.text === "string") rememberText(r.of, r.set.text); });
+let started = false;
+/** Sync told of what this machine writes, from now on (start.ts): its own records known as its own, and a page's text remembered. */
+export function startSyncApply(): void {
+  if (started) return;
+  started = true;
+  onWritten(noteOwn);
+  onWritten((r) => { if (r.of.startsWith("page:") && typeof r.set?.text === "string") rememberText(r.of, r.set.text); });
+}
 
 const pagePlace = (of: string) => { const key = of.slice(5); const cut = key.indexOf("/"); return { project: key.slice(0, cut), path: key.slice(cut + 1) }; };
 

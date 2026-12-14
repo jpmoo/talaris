@@ -25,6 +25,9 @@ after(() => rmSync(sandbox, { recursive: true, force: true }));
 
 const at = (iso: string) => new Date(`${iso}T12:00:00`);
 
+// The hooks that keep the store consistent, as the core starts them (start.ts).
+(await import("../src/start.js")).startCore();
+
 test("ticks stay once the review is done, and are gone when the next review opens", () => {
   // Due Fridays, open two days before.
   review.configure({ dueWeekday: 5, availableDaysPrior: 2 });

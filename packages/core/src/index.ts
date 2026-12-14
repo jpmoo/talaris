@@ -31,6 +31,7 @@ import { forgetNonPeople } from "./entities.js";
 import { startPlugins, stopPlugins } from "./plugins.js";
 import { startRecordingProjects } from "./project-records.js";
 import { startSync } from "./sync-folder.js";
+import { startCore } from "./start.js";
 
 /**
  * Talaris's own folders, the person's alone: its settings (a plugin's choices,
@@ -62,6 +63,8 @@ async function main(): Promise<void> {
   keepPrivate();
   // Nothing can be read until the key can: at login the keyring may not be open yet, and it is waited for.
   await untilStoreOpens();
+  // Before anything is written: what keeps the store consistent as it is (start.ts).
+  startCore();
   // A machine nobody sits at answers in the user's zone (clock.ts), from the start.
   (await import("./clock.js")).takeUp();
   const home = ensureHome();

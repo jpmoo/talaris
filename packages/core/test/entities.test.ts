@@ -25,6 +25,9 @@ const ix = await import("../src/interchange.js");
 
 after(() => rmSync(sandbox, { recursive: true, force: true }));
 
+// The hooks that keep the store consistent, as the core starts them (start.ts).
+(await import("../src/start.js")).startCore();
+
 test("sealing round-trips, and the wrong key is refused rather than read", () => {
   const k = randomBytes(32);
   const sealed = seal.seal(k, "the roofer is Tuesday");

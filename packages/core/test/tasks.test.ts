@@ -24,6 +24,9 @@ after(() => rmSync(sandbox, { recursive: true, force: true }));
 const day = (n: number) => lists.resolveDate(`today${n >= 0 ? "+" : "-"}${Math.abs(n)}`);
 const status = (id: string) => entities.getEntity(id).properties.status;
 
+// The hooks that keep the store consistent, as the core starts them (start.ts).
+(await import("../src/start.js")).startCore();
+
 test("a new task is not started; completing stamps it, reopening clears the stamp", () => {
   const t = tasks.createTask({ title: "Write the report" });
   assert.equal(status(t.id), "not_started");

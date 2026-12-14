@@ -25,6 +25,9 @@ after(() => rmSync(sandbox, { recursive: true, force: true }));
 
 const person = (title: string, extra: Record<string, unknown> = {}) => entities.createEntity({ role: "person", properties: { title, ...extra } });
 
+// The hooks that keep the store consistent, as the core starts them (start.ts).
+(await import("../src/start.js")).startCore();
+
 test("a name in the words: each person it may be, a mention offered, and taken", () => {
   const gelson = person("Rich Gelson");
   const wiener = person("Rich Wiener");

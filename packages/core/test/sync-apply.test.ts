@@ -42,6 +42,9 @@ const remote = (of: string, change: Partial<Rec>, ms = 0): Rec => ({ of, ...chan
 const task = () => entities.typeFor("task").id;
 const projectsKey = () => entities.types().find((t) => t.id === task())!.fields.find((f) => f.kind === "reference" && f.many)!.key;
 
+// The hooks that keep the store consistent, as the core starts them (start.ts).
+(await import("../src/start.js")).startCore();
+
 test("made there: made here, at its own id, and not written out again as this machine's", () => {
   const n = records.ownLog().length;
   sync.apply(remote("e:e_fromother", { set: { type: task(), "p.title": "From the mini", created: new Date().toISOString() } }));

@@ -56,6 +56,9 @@ const gardenE = filing.projectEntity(garden.id)!;
 const shedE = filing.projectEntity(gardenShed.id)!;
 const day = (n: number) => lists.resolveDate(`today${n >= 0 ? "+" : "-"}${Math.abs(n)}`);
 
+// The hooks that keep the store consistent, as the core starts them (start.ts).
+(await import("../src/start.js")).startCore();
+
 test("a task is written and read through its type's profile, whatever its fields are called", () => {
   const t = tasks.createTask({ title: "Turn the compost", description: "Both bins", start: day(-1), due: day(2), status: "going", projects: [gardenE.id] });
   const p = entities.getEntity(t.id).properties;

@@ -50,11 +50,17 @@ function inlineOf(o: Entity): { to: string; field: string }[] {
 
 const known = (id: string) => { try { getEntity(id); return true; } catch { return false; } };
 
-onChange((_before, after) => {
-  // One whose words live elsewhere has its edges set from there (syncText).
-  if (after["talaris:textElsewhere"]) return;
-  setInlineRelations(after.id, inlineOf(after).filter((e) => known(e.to)));
-});
+let started = false;
+/** Mentions kept as edges from now on, whatever writes the words (start.ts). */
+export function startMentions(): void {
+  if (started) return;
+  started = true;
+  onChange((_before, after) => {
+    // One whose words live elsewhere has its edges set from there (syncText).
+    if (after["talaris:textElsewhere"]) return;
+    setInlineRelations(after.id, inlineOf(after).filter((e) => known(e.to)));
+  });
+}
 
 /** Every entity's mentions read again (after a revival, say): the edges agree with the text. */
 export function remirror(): void {

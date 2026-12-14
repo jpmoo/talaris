@@ -79,7 +79,6 @@ import { contextFor, eventTimes, projectsNamedIn } from "./context.js";
 import { mergeEntities, mergedInto } from "./merge.js";
 import * as suggest from "./suggest.js";
 import { aboutIsYours, keptAbout, saveFileText } from "./filetext.js";
-import "./mentions.js";
 import { liveManifest, createObject, defineCollection, exportEnvelope, getInterchangeFile, patchObject, putInterchangeFile, readEnvelope, type WritePatch } from "./interchange.js";
 import { Gone } from "./feed.js";
 import { joinAccountTwins, ownCalendar, ownEvents, setOwnColor, takenElsewhere } from "./own-calendar.js";

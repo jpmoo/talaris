@@ -26,8 +26,6 @@ import { isCompleteBy, readSlot, slotOf, type Slot } from "./profile.js";
 import { createProject, listProjects } from "./projects.js";
 import { Conflict, NotFound } from "./errors.js";
 import { nextSpan, ruleErrors, summary, type Rule, type Span } from "./recurrence.js";
-// Mentions in a task's words are kept as edges wherever tasks are used, not only through the server.
-import "./mentions.js";
 import { newId } from "./store.js";
 
 /**
@@ -196,34 +194,40 @@ export function spanOf(o: Entity, shape = shapeOf(o)): Span {
 // ------------------------------------------------------------ what completing does
 
 let busy = false;
+let started = false;
 
-onChange((before, after) => {
-  const shape = shapeOf(after);
-  if (!shape || busy) return;
-  busy = true;
-  try {
-    // A new task takes its type's default status.
-    if (!before && !after.properties[shape.statusKey] && shape.defaultStatus) {
-      updateEntity(after.id, { properties: { [shape.statusKey]: shape.defaultStatus } });
-      return;
+/** What completing a task does, done from now on whatever completes it (start.ts). */
+export function startTasks(): void {
+  if (started) return;
+  started = true;
+  onChange((before, after) => {
+    const shape = shapeOf(after);
+    if (!shape || busy) return;
+    busy = true;
+    try {
+      // A new task takes its type's default status.
+      if (!before && !after.properties[shape.statusKey] && shape.defaultStatus) {
+        updateEntity(after.id, { properties: { [shape.statusKey]: shape.defaultStatus } });
+        return;
+      }
+      const was = before ? isComplete(before, shape) : false;
+      const now = isComplete(after, shape);
+      if (was === now) return;
+      if (!now) {
+        // Open again: the stamp goes. What it brought, if anything, stays brought.
+        updateEntity(after.id, { properties: { [shape.doneKey]: null } });
+        return;
+      }
+      // Local and zoneless, as Hermes stamps it — unlike `updated`, which is
+      // UTC: the two are never compared as text (localtime.ts).
+      const stamp = localMinute();
+      updateEntity(after.id, { properties: { [shape.doneKey]: stamp } });
+      spawnNext(getEntity(after.id), shape, stamp.slice(0, 10));
+    } finally {
+      busy = false;
     }
-    const was = before ? isComplete(before, shape) : false;
-    const now = isComplete(after, shape);
-    if (was === now) return;
-    if (!now) {
-      // Open again: the stamp goes. What it brought, if anything, stays brought.
-      updateEntity(after.id, { properties: { [shape.doneKey]: null } });
-      return;
-    }
-    // Local and zoneless, as Hermes stamps it — unlike `updated`, which is
-    // UTC: the two are never compared as text (localtime.ts).
-    const stamp = localMinute();
-    updateEntity(after.id, { properties: { [shape.doneKey]: stamp } });
-    spawnNext(getEntity(after.id), shape, stamp.slice(0, 10));
-  } finally {
-    busy = false;
-  }
-});
+  });
+}
 
 /** The next occurrence of a completed task in a series, once. */
 function spawnNext(o: Entity, shape: TaskShape, completed: string): Entity | null {
