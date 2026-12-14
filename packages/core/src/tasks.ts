@@ -374,11 +374,11 @@ export function dropSeries(id: string): void {
 // ------------------------------------------------------------ projects
 
 /**
- * The projects tasks are filed under: project entities — and every Talaris
- * project (a folder, a workspace) is one, made the first time it is asked for,
- * known by its source so a rename in either place is the same project.
+ * Every Talaris project (a folder, a workspace) given its project entity, known by its source so a rename in either
+ * place is the same project; Home's, if one was made before Home was the scratchpad, gone. Writes only what is
+ * missing or renamed, so it is safe to call before any read that needs the entities to be there.
  */
-export function taskProjects(): { id: string; title: string; archived?: boolean; workspace?: string; group?: string; description?: string; position?: number }[] {
+export function syncProjectEntities(): void {
   for (const p of listProjects()) {
     // Home is the scratchpad, not a project: nothing is filed under it. One
     // mirrored before that was decided goes, and what was filed there is
@@ -389,6 +389,14 @@ export function taskProjects(): { id: string; title: string; archived?: boolean;
     }
     ensureProjectEntity(p);
   }
+}
+
+/**
+ * The projects tasks are filed under: project entities — a folder made outside Talaris among them, its entity made
+ * the first time the list is asked for (`syncProjectEntities`).
+ */
+export function taskProjects(): { id: string; title: string; archived?: boolean; workspace?: string; group?: string; description?: string; position?: number }[] {
+  syncProjectEntities();
   return findEntities({ kind: "project", limit: 1000, archived: true }).map((s) => {
     const e = getEntity(s.id);
     const ws = projectIdOf(e);
@@ -494,7 +502,7 @@ export function createTaskProject(title: string): Entity {
   const name = title.trim();
   if (!name) throw new Conflict("a project has a name");
   const made = createProject(name);
-  taskProjects();
+  syncProjectEntities();
   const e = projectEntity(made.id);
   if (!e) throw new Conflict("the project was made but is not listed for tasks");
   return e;

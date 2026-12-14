@@ -252,7 +252,7 @@ route("PUT", "/projects/catalog", async (req) => {
   return { ok: true };
 });
 route("GET", "/projects/resolve", (_r, _p, q) => {
-  tasks.taskProjects(); // every project in use has its entity, so a task can be filed under the one found
+  tasks.syncProjectEntities(); // every project in use has its entity, so a task can be filed under the one found
   return resolveProject(q.get("name") ?? "");
 });
 // The archive: a project out of every context, browsed and brought back here (archive.ts).
@@ -270,7 +270,7 @@ route("POST", "/projects", async (req) => {
 route("PUT", "/projects/:id/name", async (req, [id]) => {
   const b = await json<{ name?: string }>(req);
   const p = renameProject(id!, b.name ?? "");
-  tasks.taskProjects(); // its entity takes the new name
+  tasks.syncProjectEntities(); // its entity takes the new name
   return p;
 });
 route("GET", "/projects/:id", (_r, [id]) => {

@@ -12,7 +12,7 @@ import { Conflict, NotFound, archiveRoot, archivedProjects, findProject, folderN
 import { readJson, readText, writeJson } from "./store.js";
 import { pageTree } from "./pages.js";
 import { encryptedProjects, setProjectEncrypted } from "./sealed-projects.js";
-import { taskProjects } from "./tasks.js";
+import { syncProjectEntities } from "./tasks.js";
 
 /**
  * Archiving a project (DESIGN, *Data → A project is a folder*): it leaves
@@ -309,7 +309,7 @@ function merge(restored: ProjectSummary, active: ProjectSummary, decisions: Reco
 
   // The store: what stood for its pages and canvases now stands for them where they are,
   // what was filed under it is filed under the one in use, and its own entity goes.
-  taskProjects(); // every project in use has its entity, the one merged into among them
+  syncProjectEntities(); // every project in use has its entity, the one merged into among them
   const theirs = projectEntity(restored.id);
   const ours = projectEntity(active.id);
   for (const { object: o } of allRecords()) {
