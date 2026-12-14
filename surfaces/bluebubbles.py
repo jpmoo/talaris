@@ -44,22 +44,30 @@ from PySide6.QtCore import QObject, Signal
 import otp
 from views import log
 
-CLIENT_PREFS = os.path.expanduser("~/.var/app/app.bluebubbles.BlueBubbles/data/bluebubbles/shared_preferences.json")
+_DATA = (os.environ.get("XDG_DATA_HOME") or "").strip() or os.path.expanduser("~/.local/share")
+#: Where the client keeps its settings, however it was installed: the Flatpak's own data folder, or — a deb or an
+#: AppImage, run as you — yours, under its program's name or its application id (Flutter's shared_preferences).
+CLIENT_PREFS = (
+    os.path.expanduser("~/.var/app/app.bluebubbles.BlueBubbles/data/bluebubbles/shared_preferences.json"),
+    os.path.join(_DATA, "bluebubbles", "shared_preferences.json"),
+    os.path.join(_DATA, "app.bluebubbles.BlueBubbles", "shared_preferences.json"),
+)
 POLL_SECONDS = 3
 FRESH_SECONDS = 120
 
 
 def server() -> tuple[str, str] | None:
     """The BlueBubbles server's address and password, as its client has them; None without the client signed in."""
-    try:
-        with open(CLIENT_PREFS, encoding="utf8") as handle:
-            prefs = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    address, password = prefs.get("serverAddress"), prefs.get("guidAuthKey")
-    if not isinstance(address, str) or not address or not isinstance(password, str):
-        return None
-    return address.rstrip("/"), password
+    for path in CLIENT_PREFS:
+        try:
+            with open(path, encoding="utf8") as handle:
+                prefs = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        address, password = prefs.get("serverAddress"), prefs.get("guidAuthKey")
+        if isinstance(address, str) and address and isinstance(password, str):
+            return address.rstrip("/"), password
+    return None
 
 
 def _since(address: str, password: str, after_ms: int) -> list[dict]:
