@@ -218,9 +218,10 @@ const TOOLS: Tool[] = [
       }
       const role = ROLE[str(a.kind)];
       if (!role) throw new Error("kind is person, event, page, task or project");
-      const properties: Record<string, unknown> = { title: str(a.title) };
-      if (a.body) properties.body = str(a.body);
-      const made = await core<{ id: string }>("POST", "/entities", { role, properties });
+      // By slot, not field name: the type says where a title and notes live (a task's notes are its description,
+      // a person's and an event's their notes) — written under "body" they were kept where no card shows them.
+      const slots: Record<string, unknown> = { title: str(a.title), ...(a.body ? { body: str(a.body) } : {}) };
+      const made = await core<{ id: string }>("POST", "/entities", { role, slots });
       return `Made ${str(a.title)} [${made.id}]`;
     },
   },

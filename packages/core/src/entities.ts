@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { spokenName } from "./names.js";
+import { writeSlots } from "./profile.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -764,6 +765,11 @@ export interface NewEntity {
   stub?: boolean;
   suggests?: string;
   properties?: Record<string, unknown>;
+  /**
+   * Values by what they are to the type's profile — `title`, `body`, `start`, `due`… — written where the type says
+   * (profile.ts, `writeSlots`), under whatever its fields are called. What `properties` says outright comes on top.
+   */
+  slots?: Record<string, unknown>;
   content?: string;
   tags?: string[];
   sources?: Source[];
@@ -796,10 +802,19 @@ export function createEntity(input: NewEntity): Entity {
     return createEntity({ ...restOf, id: idFromKey(source.kind, source.key), sources });
   }
   if (input.id && ix.records.has(input.id)) return ix.records.get(input.id)!.object;
-  const { id, role, sources, properties: given, ...rest } = input;
-  const properties = withoutNewLinks(given, undefined);
+  const { id, role, sources, properties: named, slots, ...rest } = input;
   const type = input.stub && !input.type && !role ? undefined : input.type ?? typeFor(role ?? "note").id;
   if (type && !ix.types.has(type)) throw new Conflict(`no type ${type}`);
+  // By slot: each value under the field its type gives it; then whatever was named outright.
+  let given = named;
+  if (slots && type) {
+    const t = ix.types.get(type)!;
+    const profile = (role && PROFILE_OF[role]) || Object.keys(t.profiles ?? {})[0] || "";
+    const written = writeSlots(t, slots, profile);
+    given = { ...written.properties, ...(named ?? {}) };
+    if (written.content !== undefined && rest.content === undefined) rest.content = written.content;
+  }
+  const properties = withoutNewLinks(given, undefined);
   for (const s of sources ?? []) {
     if (ix.sources.has(sourceKey(s))) throw new Conflict(`${s.kind} ${s.key} is already an entity`);
   }

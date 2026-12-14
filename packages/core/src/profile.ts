@@ -48,6 +48,26 @@ export function readSlot(type: ProfiledType | undefined, object: ProfiledObject 
   return blank(slot.part ? (v as Record<string, unknown>)?.[slot.part] : v);
 }
 
+/**
+ * Values for a profile's slots, written where the type says each lives — a field, a part of one, or `content` — as the
+ * properties (and content) of a new object. The writing half of `readSlot`: what makes something knows only "title",
+ * "body", "start", and the type decides the field names, so a type the user built or renamed is written as it is read.
+ * A slot the type does not have is left out, not written under a guessed name.
+ */
+export function writeSlots(type: ProfiledType | undefined, values: Record<string, unknown>, profile: string): { properties: Record<string, unknown>; content?: string } {
+  const properties: Record<string, unknown> = {};
+  let content: string | undefined;
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue;
+    if (type?.profiles?.[profile]?.[key] === "content") { content = typeof value === "string" ? value : String(value); continue; }
+    const slot = slotOf(type, key, profile);
+    if (!slot) continue;
+    if (slot.part) properties[slot.field] = { ...((properties[slot.field] as Record<string, unknown>) ?? {}), [slot.part]: value };
+    else properties[slot.field] = value;
+  }
+  return { properties, ...(content !== undefined ? { content } : {}) };
+}
+
 /** Complete, as its type says: a status among its complete values. A status unset is not complete. */
 export function isCompleteBy(type: ProfiledType | undefined, object: ProfiledObject | undefined): boolean {
   const map = type?.profiles?.task as { status?: unknown; completeValues?: unknown[] } | undefined;
