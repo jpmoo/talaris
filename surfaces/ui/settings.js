@@ -1568,7 +1568,10 @@ function powerNote() {
     // Following the light: only where there is a light sensor and a backlight (autobright.py).
     const ab = st.autoBright || {};
     $("auto-bright-row").hidden = !ab.available;
-    if (ab.available) $("auto-bright-note").textContent = ab.lean ? `Learns from the brightness you set yourself: ${ab.lean > 0 ? "brighter" : "dimmer"} than the light alone by ${Math.abs(ab.lean)}` : "Learns from the brightness you set yourself";
+    // What it does, and what your own changes have made of it: kept that much brighter or dimmer than the room calls for.
+    if (ab.available) $("auto-bright-note").textContent = ab.lean
+      ? `Brighter in a bright room, dimmer in a dim one. Kept ${Math.abs(ab.lean)} points ${ab.lean > 0 ? "brighter" : "dimmer"}, as you set it`
+      : "Brighter in a bright room, dimmer in a dim one. Change it yourself and it stays that much brighter or dimmer";
     const n = $("power-note");
     if (st.managed && st.others.length) {
       n.textContent = `Another hypridle is running too (${st.others.length}), and screens would lock and turn off twice. Remove "exec-once = hypridle" from hyprland.conf and turn off the hypridle service: systemctl --user disable --now hypridle`;
