@@ -44,7 +44,6 @@ import {
   type Member,
 } from "../api.ts";
 import { oneLineText } from "../lib/display.ts";
-import { emitBlockChange, useBlockDeleted } from "../lib/block-events.ts";
 import { captureField, runFieldClipboard, type FieldSelection } from "../lib/field-clipboard.ts";
 import { EphemeralNote } from "./EphemeralNote.tsx";
 import { EntityCard } from "./EntityCard.tsx";
@@ -473,49 +472,6 @@ export function CanvasView({
   };
   const typeById = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
 
-  // When a live link connects a block to another whose type matches one of the
-  // source's reference (relation) fields, file the source under the target —
-  // e.g. linking a task to a project sets the task's Project relation, so the
-  // task becomes part of that project. Returns true when the link maps to a
-  // relation (so the caller sets the data instead of drawing a standalone edge:
-  // the connection then shows as a toggleable "existing" link tied to the
-  // relation, and disappears if the relation is later removed).
-  const fileUnderRelation = (fromId: string, toId: string): boolean => {
-    const from = members.find((m) => m.id === fromId);
-    const to = members.find((m) => m.id === toId);
-    if (!from || !to || !to.blockTypeId) return false;
-    const schema = from.blockTypeId ? typeById.get(from.blockTypeId)?.propertySchema : null;
-    const field = schema?.fields.find((f) => f.type === "reference" && f.refTypeId === to.blockTypeId);
-    if (!field) return false;
-
-    const target = oneLineText(to.properties, to.content) || (field.label ?? "the target");
-    // This connection is a relation, shown only under "Show connections" — turn
-    // that on now (if off) and say so, so the drawn line doesn't seem to vanish.
-    const revealed = !showLinks;
-    if (revealed) {
-      setShowLinks(true);
-      persistProps({ canvas_show_links: true });
-    }
-    const vis = `Shows as a connection${revealed ? " — turned Show connections on" : ""}.`;
-
-    const cur = from.properties[field.key];
-    const arr = Array.isArray(cur) ? cur.map(String) : typeof cur === "string" && cur ? [cur] : [];
-    if (arr.includes(to.id)) {
-      showToast(`Already linked to ${target}. ${vis}`);
-      return true;
-    }
-    void api
-      .patch(`/blocks/${from.id}`, {
-        properties: { ...from.properties, [field.key]: [...arr, to.id] },
-        version: from.version,
-      })
-      .then(() => {
-        emitBlockChange(from.id, "canvas-edges");
-        showToast(`Added to ${target}. ${vis}`);
-      })
-      .catch(() => showToast(`Couldn't link to ${target} — reload and try again.`));
-    return true;
-  };
   const wrapRef = useRef<HTMLDivElement>(null);
 
   // Fill the viewport: measure where the canvas actually starts and take the
@@ -714,20 +670,8 @@ export function CanvasView({
     persistProps({ canvas_notes: next });
   };
   const saveEdges = (next: CanvasEdge[]) => {
-    // Ping both endpoints of every edge that changed so an open info pane
-    // refreshes its "Connected on canvas" list right away.
-    const before = new Map(edges.map((e) => [e.id, JSON.stringify(e)]));
-    const after = new Map(next.map((e) => [e.id, JSON.stringify(e)]));
-    const touched = new Set<string>();
-    for (const e of [...edges, ...next]) {
-      if (before.get(e.id) !== after.get(e.id)) {
-        if (!e.from.startsWith("n:")) touched.add(e.from);
-        if (!e.to.startsWith("n:")) touched.add(e.to);
-      }
-    }
     setEdges(next);
     persistProps({ canvas_edges: next });
-    for (const id of touched) emitBlockChange(id, "canvas-edges");
   };
   /**
    * Regions with dead members dropped, and regions left holding nothing dropped
@@ -2800,18 +2744,6 @@ export function CanvasView({
   }, [members, notes, selected]);
 
 
-  // A block deleted anywhere: its edges and region memberships evaporate
-  // (the member list itself shrinks via CollectionView's subscription).
-  useBlockDeleted((bid) => {
-    if (edges.some((e) => e.from === bid || e.to === bid))
-      saveEdges(edges.filter((e) => e.from !== bid && e.to !== bid));
-    if (regions.some((r) => r.memberIds.includes(bid)))
-      saveRegions(
-        regions
-          .map((r) => ({ ...r, memberIds: r.memberIds.filter((m) => m !== bid) }))
-          .filter((r) => r.memberIds.length > 0),
-      );
-  });
 
   /** Bigger than a sticky, because a picture in a sticky is a thumbnail. */
   const IMAGE_W = 260;
