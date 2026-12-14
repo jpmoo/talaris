@@ -2076,18 +2076,11 @@ addEventListener("focus", () => { document.body.dataset.focus = "1"; });
 addEventListener("blur", () => { delete document.body.dataset.focus; });
 if (document.hasFocus()) document.body.dataset.focus = "1";
 
-new QWebChannel(qt.webChannelTransport, (channel) => {
-  // Connected: the process may count on this page to hear presses and keys (sensor.py, Presses).
-  window.talarisAlive = true;
-  bridge = channel.objects.bridge;
-  // The on-screen keyboard's button on its fields — the writing, a card's text — as every other page has it (surface.js).
-  Surface.keyboard(bridge);
-  // "Open in…" on a link, as every other page has it: it was missing here, where the drawer connects for itself.
-  Surface.links(bridge);
-  if (window.Peek && bridge.glanceAt) Peek.glanceThrough((key) => bridge.glanceAt(key));
-  if (window.Peek && bridge.libraryAt) Peek.cardThrough((key) => bridge.libraryAt(key));
+// Connected as every page is (surface.js): the theme, the clock, the keyboard's button, links' "Open in…", the peeks —
+// and the state, as it changes and as it is now, to update(). Then the drawer's own signals.
+Surface.connect({ onState: update }).then((b) => {
+  bridge = b;
   bridge.replied.connect(onReply);
-  bridge.state.connect((json) => update(JSON.parse(json)));
   bridge.leave.connect(leave);
   // The launcher found a canvas or a page: open on it. If the drawer is on its
   // way out, arriving will load it; if it is already out, load it now.
@@ -2135,5 +2128,4 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
     linkFiles(r.project, open, r.files.map((f) => Attach.pageLink({ name: f.name, project: r.project, path: f.path }, r.project)));
   });
   bridge.show.connect((json) => showTarget(JSON.parse(json)));
-  bridge.current((json) => update(JSON.parse(json)));
 });

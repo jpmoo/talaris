@@ -213,7 +213,5 @@ const Surface = (() => {
   }
 
   // `keyboard(bridge)`: the button, for a page that connects by itself (Morgan's) rather than through `connect`.
-  // What connect() installs, for a page with its own channel (drawer.js): the keyboard's button, the links' menu.
-  return { connect, applyTheme, keyboard: (bridge) => { if (bridge && bridge.keyboard) keyboardButton(bridge); },
-    links: (bridge) => { if (bridge && bridge.browsers && bridge.openUrlWith) browserMenu(bridge); } };
+  return { connect, applyTheme };
 })();
