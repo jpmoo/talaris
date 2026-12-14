@@ -5,6 +5,8 @@
 
 import type {} from "./api.ts";
 import type { CanvasDocument } from "./document.ts";
+import type {} from "./merge.ts";
+import type {} from "./protocol.ts";
 
 let failed = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -13,21 +15,35 @@ function check(name: string, got: unknown, want: unknown) {
   console.log(`${ok ? "ok" : "NOT OK"} - ${name}${ok ? "" : `: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`}`);
 }
 
-// The drawer round the frame, and its core.
+// The drawer round the frame, and its core: it keeps the document, and refuses a write holding an old count.
 let rev = 1;
+let stored: CanvasDocument = { items: [], links: [], regions: [], "talaris:rev": 1 };
 const puts: CanvasDocument[] = [];
 let reloads = 0;
+/** What the core refuses for its own reasons (as it refuses taking a child canvas's card away), by item id. */
+let refuseWithout: string | null = null;
 const core = async (method: string, _path: string, body?: unknown) => {
+  if (method === "GET") return structuredClone(stored);
   if (method !== "PUT") return {};
   const doc = body as CanvasDocument & { "talaris:rev"?: number };
   if (doc["talaris:rev"] !== rev) throw new Error("stale: changed since it was read");
+  if (refuseWithout && !doc.items.some((i) => i.id === refuseWithout)) throw new Error("this would take the card off the canvas");
   rev++;
   puts.push(structuredClone(doc));
-  return { ...doc, "talaris:rev": rev };
+  stored = { ...structuredClone(doc), "talaris:rev": rev };
+  return structuredClone(stored);
 };
+/** Another's change to the canvas (Morgan's, through the MCP): written straight to the core. */
+const elsewhere = (change: (d: CanvasDocument) => void) => {
+  change(stored);
+  rev++;
+  stored["talaris:rev"] = rev;
+};
+/** What the canvas said to the drawer round it. */
+const said: { talaris: string; text?: string }[] = [];
 const g = globalThis as Record<string, unknown>;
 g.window = globalThis;
-g.parent = { talarisCore: core };
+g.parent = { talarisCore: core, postMessage: (m: { talaris: string; text?: string }) => said.push(m) };
 g.location = { search: "?project=p&canvas=c", reload: () => { reloads++; } };
 g.addEventListener = () => {};
 
@@ -131,6 +147,40 @@ api.undo();
 await wait(10);
 check("undo after a save that changed nothing takes back the change", ids(), ["a"]);
 check("and nothing reloads", reloads, 0);
+
+// Changed elsewhere while an edit waited: the newer document taken, the edit laid over it and written — no reload.
+api.changeInk([ink("mine")], []);
+elsewhere((d) => d.items.push(ink("theirs") as never));
+await api.flush();
+await api.flush();
+check("a stale save takes the newer document and keeps the edit", ids(), ["a", "theirs", "mine"]);
+check("and writes them both", stored.items.map((i) => i.id), ["a", "theirs", "mine"]);
+check("and the page is not reloaded", reloads, 0);
+check("and the drawer is told", said[said.length - 1]?.text, "Changed elsewhere meanwhile: your changes are on the newer canvas");
+api.undo();
+await wait(10);
+await api.flush();
+check("undo then takes back what was done here, and leaves what was done elsewhere", ids(), ["a", "theirs"]);
+check("which is written", stored.items.map((i) => i.id), ["a", "theirs"]);
+
+// Changed elsewhere with nothing of this page's waiting: the newer document, and said so.
+elsewhere((d) => d.items.push(ink("more") as never));
+api.changeInk([], ["theirs"]);
+elsewhere((d) => { d.items = d.items.filter((i) => i.id !== "more"); });
+await api.flush();
+await api.flush();
+check("a change made here that meets one made there gives way", ids(), ["a"]);
+
+// Refused for what it says: what the core kept is shown again, and the reason is said.
+refuseWithout = "a";
+api.changeInk([], ["a"]);
+check("an edit the core will refuse is shown at first", ids(), []);
+await api.flush();
+await api.flush();
+check("and taken back when it is refused", ids(), ["a"]);
+check("the core's reason said", said[said.length - 1]?.text, "this would take the card off the canvas");
+check("and still no reload", reloads, 0);
+refuseWithout = null;
 
 unsubscribe();
 told = 0;
