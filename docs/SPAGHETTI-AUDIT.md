@@ -248,4 +248,6 @@ tuning constants (autobright, scribble).
 - **Hard-coded cases** (section 3): one table of meeting apps (`MEETING_APPS`; `ZoomWatch` is `MeetingWatch`); the
   spelling language the system's; BlueBubbles found however it was installed; a DSI panel's light put out only on the
   driver it was needed for (i915 — unconfirmed on the mini, which was off); the week's first day the locale's;
-  Syncthing devices matched by id. Left: the web app's deployment defaults (packages/web, being changed elsewhere).
+  Syncthing devices matched by id. The web app's deployment: its address and the services behind its sign-in in
+  `web.config.json` (`config.mjs`), none assumed — without an address it does not start; a connector's key tagged
+  `connector`, whichever connector it is (old `claude` keys still one).

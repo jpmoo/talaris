@@ -27,9 +27,9 @@ const SESSION_DAYS = 30;
 const CODE_MINUTES = 10;
 export const COOKIE = "talaris_session";
 
-/** Where Talaris is reached: the passkeys are bound to this name, and only pages from this origin may use them. */
-export const RP_ID = process.env.TALARIS_WEB_RP_ID ?? "app.schoolahead.today";
-export const ORIGIN = process.env.TALARIS_WEB_ORIGIN ?? `https://${RP_ID}`;
+/** Where Talaris is reached (config.mjs): the passkeys are bound to this name, and only pages from this origin may use them. */
+export { ORIGIN, RP_ID } from "./config.mjs";
+import { ORIGIN, RP_ID } from "./config.mjs";
 const RP_NAME = "Talaris";
 const USER_ID = new TextEncoder().encode("talaris-owner");
 

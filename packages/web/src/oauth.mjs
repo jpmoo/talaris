@@ -17,6 +17,12 @@ const CODE_TTL_MS = 5 * 60_000;
 const codes = new Map(); // code → {challenge, redirectUri, clientId, client, until}
 const clients = new Map(); // client_id → name, from registration (in memory: a client registers again if lost)
 
+/**
+ * A key given through sign-in to an MCP connector, whichever it is (its name is the key's). Keys given before were
+ * tagged "claude", and are one still.
+ */
+export const CONNECTOR = "connector";
+export const isConnector = (key) => Boolean(key && (key.client === CONNECTOR || key.client === "claude"));
 export const publicBase = (prefix) => `${auth.ORIGIN}${prefix}`;
 /** Where a client learns how to sign in to the MCP at `${prefix}/mcp`, the well-known segment put before its path. */
 export const resourceMetadataUrl = (prefix) => `${auth.ORIGIN}/.well-known/oauth-protected-resource${prefix}/mcp`;
@@ -33,9 +39,11 @@ export const protectedResource = (prefix) => ({
 /**
  * Another service on this machine kept behind the same sign-in: RAGDoll, whose MCP Caddy lets through only once
  * Talaris has checked the key (`/gate/<name>`, Caddy's forward_auth). Its document names the address the client used,
- * as claude.ai's connector reaches RAGDoll by the tailnet's name and Talaris by app.schoolahead.today.
+ * as a connector may reach one by the tailnet's name and Talaris by its public one. Which there are is this machine's
+ * to say (config.mjs, `gated`).
  */
-export const GATED = { ragdoll: { name: "RAGDoll", what: "your RAGDoll library: searching your documents, and saving insights and memories to it" } };
+import { GATED } from "./config.mjs";
+export { GATED };
 const hostOk = (h) => /^[a-z0-9.-]+(:\d+)?$/i.test(h);
 export const gatedResource = (name, host, prefix) => ({
   resource: `https://${hostOk(host) ? host : auth.RP_ID}/${name}`,
@@ -112,6 +120,6 @@ export function token(form) {
   if (!entry || entry.until < Date.now()) return { status: 400, body: { error: "invalid_grant" } };
   if (form.redirect_uri && form.redirect_uri !== entry.redirectUri) return { status: 400, body: { error: "invalid_grant" } };
   if (createHash("sha256").update(form.code_verifier).digest("base64url") !== entry.challenge) return { status: 400, body: { error: "invalid_grant" } };
-  const t = auth.makeToken({ client: "claude", name: `${entry.client} (${new Date().toISOString().slice(0, 10)})` });
+  const t = auth.makeToken({ client: CONNECTOR, name: `${entry.client} (${new Date().toISOString().slice(0, 10)})` });
   return { status: 200, body: { access_token: t, token_type: "Bearer", scope: "talaris" } };
 }

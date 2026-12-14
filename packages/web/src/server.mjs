@@ -28,6 +28,10 @@ import * as oauth from "./oauth.mjs";
 import * as mcp from "./mcp.mjs";
 import * as morgan from "./morgan.mjs";
 import * as voice from "./voice.mjs";
+import { missing } from "./config.mjs";
+
+// Not set up for this machine: said, and not started (config.mjs).
+if (missing()) { console.error(`talaris-web: ${missing()}`); process.exit(78); }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..", "..");
@@ -443,7 +447,7 @@ async function handle(req, res) {
   const gate = /^\/gate\/([a-z]+)$/.exec(path);
   if (gate && oauth.GATED[gate[1]]) {
     const key = auth.tokenFor(String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "").trim());
-    if (key && key.client === "claude") return send(res, 200, { ok: true });
+    if (oauth.isConnector(key)) return send(res, 200, { ok: true });
     return send(res, 401, { error: "Sign in: Authorization: Bearer <key>, from Talaris's sign-in" }, "application/json",
       { "www-authenticate": `Bearer resource_metadata="${oauth.gatedMetadataUrl(gate[1], host)}"` });
   }

@@ -34,6 +34,12 @@ does (the plugin filled it), merges between machines by its own rules
 - **The web side.** A small server beside the core (Node): it serves the pages
   under `/talaris`, signs you in (*Signing in*), and answers the pages' requests
   — most by asking the core, as the surfaces do now.
+- **What is this machine's** is in `~/.config/talaris/web.config.json`
+  (`config.mjs`), not the code: `origin`, the address the site is reached at,
+  which the passkeys are bound to; and `gated`, the other services kept behind
+  the same sign-in (RAGDoll, `/gate/<name>`), each with the `name` and `what`
+  its consent page says. `TALARIS_WEB_ORIGIN` / `TALARIS_WEB_RP_ID` override
+  it. With no address the web side says so and does not start (2026-12-14).
 - **Caddy** terminates HTTPS and passes `/talaris*` to it. Nothing else of the
   core is reachable from outside.
   Two things at the site's top are passed to it too, `handle /apple-touch-icon*`

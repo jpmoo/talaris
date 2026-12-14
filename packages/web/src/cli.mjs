@@ -16,6 +16,10 @@
  */
 
 import * as auth from "./auth.mjs";
+import { missing } from "./config.mjs";
+
+// A key or a code is for an address: none set, none made (config.mjs).
+if (missing()) { console.error(`talaris-web: ${missing()}`); process.exit(78); }
 
 const [verb] = process.argv.slice(2);
 if (verb === "passkey") {
