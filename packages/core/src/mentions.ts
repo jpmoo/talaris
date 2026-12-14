@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
-import { allRecords, bySource, createEntity, getEntity, onChange, setInlineRelations, typeFor, types, updateEntity, type Entity } from "./entities.js";
+import { bySource, createEntity, getEntity, onChange, setInlineRelations, typeFor, types, updateEntity, type Entity } from "./entities.js";
 
 /**
  * Mentions: a person, a task, an event — anything — named inside text, by
@@ -62,10 +62,6 @@ export function startMentions(): void {
   });
 }
 
-/** Every entity's mentions read again (after a revival, say): the edges agree with the text. */
-export function remirror(): void {
-  for (const r of allRecords()) if (!r.object["talaris:textElsewhere"]) setInlineRelations(r.object.id, inlineOf(r.object).filter((e) => known(e.to)));
-}
 
 /**
  * Text that lives outside the store — a writing page (its file), a canvas

@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 import { writeState } from "./store.js";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR } from "./vault.js";
 import { machine, write as writeRecord, type Rec } from "./records.js";
@@ -90,4 +90,3 @@ function once(calendars: ViewCalendar[], items: ViewEvent[]): ViewEvent[] {
   return items.filter((e) => !feed.has(e.calendar) || !keys(e).some((k) => inAccount.has(k)));
 }
 
-export const hasView = () => existsSync(FILE());

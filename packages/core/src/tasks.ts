@@ -9,7 +9,6 @@ import { forgetFiles,
   findEntities,
   getEntity,
   onChange,
-  sealedDrop,
   sealedList,
   sealedPut,
   typeFor,
@@ -18,13 +17,12 @@ import { forgetFiles,
   putFile,
   type Attachment,
   type Entity,
-  type EntityType,
-} from "./entities.js";
+  type EntityType } from "./entities.js";
 import { ensureProjectEntity, filedUnder, filingKey, filingPatch, projectEntity, projectIdOf, unfile } from "./filing.js";
 import { addDays, localMinute } from "./localtime.js";
 import { isCompleteBy, readSlot, slotOf, type Slot } from "./profile.js";
 import { createProject, listProjects } from "./projects.js";
-import { Conflict, NotFound, BadRequest } from "./errors.js";
+import { Conflict, BadRequest } from "./errors.js";
 import { nextSpan, ruleErrors, summary, type Rule, type Span } from "./recurrence.js";
 import { newId } from "./store.js";
 
@@ -370,11 +368,6 @@ export function recurrenceOf(taskId: string): { rule: Rule | null; summary: stri
   return s ? { rule: s.rule, summary: summary(s.rule) } : { rule: null, summary: "" };
 }
 
-/** A series nobody points at any more, tidied away (its instances keep their history). */
-export function dropSeries(id: string): void {
-  if (!seriesOf(id)) throw new NotFound(`no series ${id}`);
-  sealedDrop(SERIES, id);
-}
 
 // ------------------------------------------------------------ projects
 

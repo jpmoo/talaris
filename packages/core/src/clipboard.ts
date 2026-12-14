@@ -132,9 +132,6 @@ export function clipPicture(id: string): { bytes: Buffer; mime: string } | null 
   return { bytes: unseal(storeKey(), readFileSync(PICTURE(id))), mime: c.mime || "image/png" };
 }
 
-export function clipById(id: string): Clip | null {
-  return load().find((x) => x.id === id) ?? null;
-}
 
 /** Pinned (kept, and shown first), or not. */
 export function pinClip(id: string, on: boolean): Clip | null {

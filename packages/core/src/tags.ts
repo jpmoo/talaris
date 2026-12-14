@@ -20,7 +20,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { allRecords, bySource, createEntity, deleteEntity, getEntity, summary, titleOf, typeFor, updateEntity, type Entity, type Summary } from "./entities.js";
+import { allRecords, bySource, createEntity, deleteEntity, summary, titleOf, typeFor, updateEntity, type Entity, type Summary } from "./entities.js";
 import { findProject } from "./projects.js";
 import { pageLocation } from "./pages.js";
 import { fileOf } from "./files.js";
@@ -149,5 +149,3 @@ export function pageExists(p: { project: string; path: string }): boolean {
   }
 }
 
-/** An entity's tags, by id — for what holds tags on its entity already. */
-export const tagsOf = (id: string) => getEntity(id).tags ?? [];

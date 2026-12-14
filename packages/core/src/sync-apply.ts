@@ -30,7 +30,7 @@
 import { applyView } from "./calendar-view.js";
 import { applyClock } from "./clock.js";
 import { applyFeed } from "./calendar-feeds.js";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DATA_DIR, storeKey } from "./vault.js";
@@ -131,12 +131,6 @@ export function known(r: Rec): boolean {
   return KINDS.some((k) => r.of.startsWith(k)) || ["merged", "suggest", "prefs"].includes(r.of);
 }
 
-/** A batch: applied in its order, whole. */
-export function applyBatch(recs: Rec[]): number {
-  let n = 0;
-  for (const r of recs) if (apply(r)) n++;
-  return n;
-}
 
 /**
  * The record's changes merged into `fields` by the rules above, with its thing's clock: plain fields by the later
@@ -558,8 +552,3 @@ export function apply(r: Rec): boolean {
   });
 }
 
-/** Under test: every clock forgotten, as on a machine that has never synced. */
-export function forgetClocks(): void {
-  clocks.clear();
-  rmSync(CLOCKS(), { recursive: true, force: true });
-}
