@@ -19,7 +19,8 @@ restores the level), and for any change it did not make and was not told of: tha
 Changes are made a few points at a time, so the screen eases rather than jumps.
 
 **What is on the screen** (Settings, Power, "Dim for bright screens"; off until it is): a screen mostly white — a page,
-a document — is dimmed a few points, up to `CONTENT_MOST`, since the same level reads brighter there. Never brightened
+a document — is dimmed in proportion to the level it would otherwise have, up to `CONTENT_MOST` of it for a screen all
+white, since the same level reads brighter there: the same feel at any level. Never brightened
 for a dark one. Seen from a capture of the built-in screen so small it is a smudge (grim, a few dozen pixels a side),
 averaged and let go at once: nothing of it is kept or logged. Smoothed, so moving between windows does not pump.
 """
@@ -48,8 +49,9 @@ LOWEST, HIGHEST = 3, 100
 #: How far your lean may take it from the curve, either way.
 LEAN_MOST = 45
 #: Dimmed for a bright screen: from this mean brightness of what is shown (0 black, 1 white) up, by as much as
-#: `CONTENT_MOST` points for a screen all white. Looked at every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
-CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.55, 8, 2, 0.35
+#: `CONTENT_MOST` of the level for a screen all white — a share, not points, so it feels the same at any level. Looked at
+#: every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
+CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.15, 2, 0.35
 #: The lean, kept across restarts (this machine's: its screen and its sensor).
 STATE = os.path.join(os.environ.get("TALARIS_STATE_DIR") or os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "talaris"), "brightness.json")
@@ -162,11 +164,11 @@ class AutoBright(QObject):
         mean = total / n / 255
         self.shown = mean if self.shown is None else self.shown + CONTENT_SMOOTH * (mean - self.shown)
 
-    def _content(self) -> int:
-        """Points off for a bright screen: none below `CONTENT_FROM`, up to `CONTENT_MOST` for one all white."""
+    def _content(self) -> float:
+        """The share of the level taken off for a bright screen: none to `CONTENT_FROM`, up to `CONTENT_MOST` all white."""
         if not self.content_wanted() or self.shown is None or self.shown <= CONTENT_FROM:
-            return 0
-        return -int(round(CONTENT_MOST * min(1.0, (self.shown - CONTENT_FROM) / (1 - CONTENT_FROM))))
+            return 0.0
+        return CONTENT_MOST * min(1.0, (self.shown - CONTENT_FROM) / (1 - CONTENT_FROM))
 
     def wanted(self) -> bool:
         return bool(self.desktop.config.get("power", {}).get("autoBright", True)) and bool(self.folder) and available()
@@ -253,7 +255,7 @@ class AutoBright(QObject):
 
     def _target(self) -> int:
         light = 10 ** (self.smoothed or 0) - 1
-        return int(round(max(LOWEST, min(HIGHEST, curve(light) + self.lean + self._content()))))
+        return int(round(max(LOWEST, min(HIGHEST, (curve(light) + self.lean) * (1 - self._content())))))
 
     def _learn(self, now: int) -> None:
         """Your level here, as a lean from the curve: kept, and followed from now on."""
@@ -262,7 +264,7 @@ class AutoBright(QObject):
             return
         # Your lean is from the light's level as the screen's content had it then, so a bright page's dimming is not
         # learned as your liking it dimmer.
-        lean = int(round(max(-LEAN_MOST, min(LEAN_MOST, now - curve(10 ** self.smoothed - 1) - self._content()))))
+        lean = int(round(max(-LEAN_MOST, min(LEAN_MOST, now / (1 - self._content()) - curve(10 ** self.smoothed - 1)))))
         if lean != self.lean:
             self.lean = lean
             self._keep_lean()
