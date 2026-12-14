@@ -140,7 +140,9 @@ DEFAULTS = {
               # The brightness following the light, where there is a sensor and a backlight (autobright.py).
               "autoBright": True,
               # And a little dimmer while the screen is mostly white (autobright.py); off until it is turned on.
-              "autoBrightContent": False},
+              "autoBrightContent": False,
+              # How much an all-white screen dims then, as a share of the level, in percent (Settings' slider).
+              "autoBrightDim": 35},
     # The space between the windows and whatever is round them — the bar, the
     # dock, the screen's edge — the same on every side.
     # outline: the focused window's border in the accent and the rest a line

@@ -491,6 +491,7 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div class="row"><span class="name">Talaris manages power<small>Off: your hypridle is kept</small></span><span class="what"><button class="switch" id="power-on"></button></span></div>
       <div class="row" id="auto-bright-row" hidden><span class="name">Adjust brightness to the light<small id="auto-bright-note">Brighter in a bright room, dimmer in a dim one. Change it yourself and it stays that much brighter or dimmer</small></span><span class="what"><button class="switch" id="auto-bright"></button></span></div>
       <div class="row" id="auto-content-row" hidden><span class="name">Dim for bright screens<small>A little dimmer while the screen is mostly white, like a page or a document</small></span><span class="what"><button class="switch" id="auto-content"></button></span></div>
+      <div class="row" id="auto-dim-row" hidden><span class="name">How much<small>For a screen all white; less for one partly white</small></span><span class="what"><input type="range" id="auto-dim" min="10" max="60" step="5"><span class="n" id="auto-dim-n"></span></span></div>
       <p class="note" id="power-note"></p>
       <h3>When idle</h3>
       <div class="row"><span class="name">Times for<small id="power-now"></small></span><span class="what"><span class="seg" id="power-profile"></span></span></div>

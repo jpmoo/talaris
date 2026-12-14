@@ -182,6 +182,7 @@ function draw() {
   $("power-on").classList.toggle("on", !!pw.managed);
   $("auto-bright").classList.toggle("on", pw.autoBright !== false);
   $("auto-content").classList.toggle("on", !!pw.autoBrightContent);
+  slider("auto-dim", pw.autoBrightDim ?? 35, (v) => `${v}% dimmer`, (v) => save({ power: { autoBrightDim: v } }));
   // What counts as in use (power.py, ACTIVE): each switch its own, the rest kept as they are.
   const active = { listening: false, meeting: true, sharing: true, ...(pw.active || {}) };
   for (const k of ["listening", "meeting", "sharing"]) $(`active-${k}`).classList.toggle("on", !!active[k]);
@@ -1572,6 +1573,8 @@ function powerNote() {
     $("auto-bright-row").hidden = !ab.available;
     // Dimming for a bright screen is part of following the light: shown only while that is on.
     $("auto-content-row").hidden = !ab.available || cfg.power.autoBright === false;
+    // Its severity, while it is on.
+    $("auto-dim-row").hidden = $("auto-content-row").hidden || !cfg.power.autoBrightContent;
     // What it does, and what your own changes have made of it: kept that much brighter or dimmer than the room calls for.
     if (ab.available) $("auto-bright-note").textContent = ab.lean
       ? `Brighter in a bright room, dimmer in a dim one. Kept ${Math.abs(ab.lean)} points ${ab.lean > 0 ? "brighter" : "dimmer"}, as you set it`

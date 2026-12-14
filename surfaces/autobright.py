@@ -51,7 +51,7 @@ LOWEST, HIGHEST = 3, 100
 #: How far your lean may take it from the curve, either way.
 LEAN_MOST = 45
 #: Dimmed for a bright screen: from this mean brightness of what is shown (0 black, 1 white) up, by as much as
-#: `CONTENT_MOST` of the level for a screen all white — a share, not points, so it feels the same at any level. Looked at
+#: `CONTENT_MOST` of the level for a screen all white (unless Settings, Power's slider says otherwise: `autoBrightDim`, %) — a share, not points, so it feels the same at any level. Looked at
 #: every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
 CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.35, 1, 0.6
 #: Each change faded a point at a time, this far apart, rather than set at once: seen as a dimming, not a jump.
@@ -177,7 +177,9 @@ class AutoBright(QObject):
         """The share of the level taken off for a bright screen: none to `CONTENT_FROM`, up to `CONTENT_MOST` all white."""
         if not self.content_wanted() or self.shown is None or self.shown <= CONTENT_FROM:
             return 0.0
-        return CONTENT_MOST * min(1.0, (self.shown - CONTENT_FROM) / (1 - CONTENT_FROM))
+        most = self.desktop.config.get("power", {}).get("autoBrightDim")
+        most = max(0.05, min(0.8, int(most) / 100)) if isinstance(most, (int, float)) and not isinstance(most, bool) else CONTENT_MOST
+        return most * min(1.0, (self.shown - CONTENT_FROM) / (1 - CONTENT_FROM))
 
     def wanted(self) -> bool:
         return bool(self.desktop.config.get("power", {}).get("autoBright", True)) and bool(self.folder) and available()
