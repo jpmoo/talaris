@@ -450,7 +450,8 @@ class Location(QObject):
 
     def set_up_in_terminal(self) -> None:
         """setup/location.sh with sudo, in your terminal (a window of yours); watched for, so it takes at once."""
-        terminal = os.environ.get("TERMINAL") or next((t for t in ("ghostty", "kitty", "foot", "alacritty") if shutil.which(t)), None)
+        from machine import terminal as find_terminal  # here: machine is heavy, and this is seldom
+        terminal = find_terminal()
         if not terminal:
             self.desktop.notifications.own("No terminal found", f"Run {SETUP} with sudo.", [], lambda _k: None)
             return

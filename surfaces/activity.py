@@ -108,10 +108,7 @@ class Activity(QObject):
     # ------------------------------------------------------------ windows
 
     def _client(self, address: str) -> dict:
-        try:
-            return next((c for c in json.loads(hypr.ask("j/clients") or "[]") if c.get("address") == address), {})
-        except (OSError, ValueError):
-            return {}
+        return hypr.client(address) or {}
 
     def _app_of(self, c: dict) -> str:
         cls = c.get("class") or c.get("initialClass") or ""

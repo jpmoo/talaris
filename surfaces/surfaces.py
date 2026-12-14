@@ -938,9 +938,7 @@ class Desktop(QObject):
         os._exit(code)
 
     def unbind(self) -> None:
-        for keys in ("SUPER SHIFT, C", "SUPER SHIFT, W", PROJECTS_KEYS, FILE_ALL_KEYS, HIDE_KEYS, SEND_KEYS, SEND_FOLLOW_KEYS, "SUPER SHIFT, M", "SUPER SHIFT, N", "SUPER SHIFT, G", DISPLAY_KEYS, *(k for _, k, _ in PANEL_KEYS), CLIP_KEYS, SHOT_KEYS, ", switch:on:Lid Switch",
-                     ", switch:off:Lid Switch", self.config["launcher"]["keys"]):
-            hypr.unbind(keys)
+        hypr.unbind_all()
         self.osd.unbind()
         self.webapps.unbind()
         self.power.stop()

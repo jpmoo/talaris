@@ -18,7 +18,6 @@ already pinned when Talaris starts, or that opens pinned, is taken over too.
 
 from __future__ import annotations
 
-import json
 
 from PySide6.QtCore import QObject, QTimer
 
@@ -59,11 +58,7 @@ class Pins(QObject):
 
     def sweep(self) -> None:
         """Every pinned window, taken over."""
-        try:
-            clients = json.loads(hypr.ask("j/clients") or "[]")
-        except (OSError, ValueError):
-            return
-        for c in clients:
+        for c in hypr.clients():
             if c.get("pinned") and c.get("address") not in self._ours:
                 self._take(c["address"])
 

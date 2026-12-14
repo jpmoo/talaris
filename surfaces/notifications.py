@@ -141,10 +141,7 @@ class Notifications(QObject):
 
     def _window(self, address: str) -> None:
         """A window opened: one of an application's own pop-ups, closed and kept when its notifications are not shown."""
-        try:
-            win = next((c for c in json.loads(hypr.ask("j/clients") or "[]") if c.get("address") == address), None)
-        except ValueError:
-            return
+        win = hypr.client(address)
         if not win:
             return
         for cls, title, app, said in OWN_POPUPS:

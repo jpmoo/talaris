@@ -40,8 +40,8 @@ KEYS = [
     (",XF86AudioLowerVolume", "el", f"wpctl set-volume {SINK} 5%-", "volume"),
     (",XF86AudioMute", "el", f"wpctl set-mute {SINK} toggle", "volume"),
     (",XF86AudioMicMute", "el", f"wpctl set-mute {SOURCE} toggle", "mic"),
-    (",XF86MonBrightnessUp", "el", "brightnessctl -e4 -n2 set 5%+", "brightness"),
-    (",XF86MonBrightnessDown", "el", "brightnessctl -e4 -n2 set 5%-", "brightness"),
+    (",XF86MonBrightnessUp", "el", "brightnessctl -c backlight -e4 -n2 set 5%+", "brightness"),
+    (",XF86MonBrightnessDown", "el", "brightnessctl -c backlight -e4 -n2 set 5%-", "brightness"),
 ]
 
 
@@ -59,7 +59,7 @@ def level(kind: str) -> dict:
         return {"kind": kind, "level": round(float(m.group(1)) * 100) if m else 0, "muted": "[MUTED]" in out}
     if kind == "brightness":
         # brightnessctl -m: device,class,current,percent,max
-        parts = _run("brightnessctl", "-m", "info").strip().split(",")
+        parts = _run("brightnessctl", "-c", "backlight", "-m", "info").strip().split(",")
         pct = parts[3].rstrip("%") if len(parts) >= 4 else "0"
         return {"kind": kind, "level": int(pct) if pct.isdigit() else 0, "muted": False}
     return {"kind": kind, "level": 0, "muted": False}

@@ -692,6 +692,17 @@ def _ran(*cmd: str, timeout: float = 30) -> str:
 _GL43: bool | None = None
 
 
+TERMINALS = ("ghostty", "kitty", "foot", "alacritty")
+
+
+def terminal() -> str | None:
+    """The terminal to open a window of the user's in: $TERMINAL, else the first of TERMINALS installed — Ghostty only
+    where it can draw (`_opengl_43`). One list, for every place that opens one (location.py had a copy without the
+    check, and would have opened Ghostty's "Render error" on a Pi)."""
+    return os.environ.get("TERMINAL") or next(
+        (t for t in TERMINALS if shutil.which(t) and (t != "ghostty" or _opengl_43())), None)
+
+
 def _opengl_43() -> bool:
     """Whether this machine draws with OpenGL 4.3, which Ghostty needs: a Raspberry Pi's has 3.1, and Ghostty opened
     there shows only "Render error". Asked of the graphics once."""
@@ -881,12 +892,10 @@ class Machine(QObject):
         """A setting handed off: its own tool, in the user's terminal."""
         if name not in TOOLS:
             return
-        terminal = os.environ.get("TERMINAL") or next(
-            (t for t in ("ghostty", "kitty", "foot", "alacritty") if shutil.which(t) and (t != "ghostty" or _opengl_43())),
-            None)
-        if terminal:
+        found = terminal()
+        if found:
             # A window of yours: apart from Talaris (spawn.py), so a restart of Talaris leaves it.
-            spawn.start(terminal, "-e", *TOOLS[name])
+            spawn.start(found, "-e", *TOOLS[name])
 
     # ------------------------------------------------------------ the panels
 

@@ -75,10 +75,7 @@ class DrawerBridge(Bridge):
         if not owner.windowed:
             return
         address = owner._address()
-        try:
-            found = next((c for c in json.loads(hypr.ask("j/clients") or "[]") if c.get("address") == address), None)
-        except ValueError:
-            found = None
+        found = hypr.client(address)
         if not found:
             return
         # Set, never toggled: a window maximized (Super+Shift+F, Hyprland's fullscreen 1) counted as fullscreen, so

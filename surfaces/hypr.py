@@ -65,6 +65,19 @@ def workspace_is_empty() -> bool:
         return False
 
 
+def clients() -> list[dict]:
+    """Every window Hyprland has, as it says them; none when it cannot be asked (a reload, the socket gone)."""
+    try:
+        return json.loads(ask("j/clients") or "[]")
+    except (OSError, ValueError):
+        return []
+
+
+def client(address: str) -> dict | None:
+    """One window by its address, or None."""
+    return next((c for c in clients() if c.get("address") == address), None)
+
+
 def windows() -> dict:
     """Every window on a regular workspace, with the workspaces and what has focus."""
     try:
@@ -380,6 +393,10 @@ def keyword(name: str, value: str) -> None:
     ask(f"/keyword {name} {value}")
 
 
+#: Every key bound here and not unbound since: what `unbind_all` takes away on quitting.
+_bound: set[str] = set()
+
+
 def bind(keys: str, command: str, flags: str = "") -> None:
     """
     A runtime bind, replacing whatever the key did. A config reload drops it;
@@ -388,10 +405,19 @@ def bind(keys: str, command: str, flags: str = "") -> None:
     """
     ask(f"/keyword unbind {keys}")
     ask(f"/keyword bind{flags} {keys}, exec, {command}")
+    _bound.add(keys)
 
 
 def unbind(keys: str) -> None:
     ask(f"/keyword unbind {keys}")
+    _bound.discard(keys)
+
+
+def unbind_all() -> None:
+    """Every key bound here, unbound — what was bound, not a list of it kept elsewhere: one kept by hand left Listen's
+    key bound after quitting (2026-12-14)."""
+    for keys in list(_bound):
+        unbind(keys)
 
 
 class Events(QObject):

@@ -49,6 +49,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWidgets import QApplication, QWidget
 
 import hypr
+import spawn
 from core import Bridge
 from layershell import ANCHOR_BOTTOM, ANCHOR_LEFT, ANCHOR_RIGHT, ANCHOR_TOP, KEYBOARD_EXCLUSIVE, KEYBOARD_NONE, OVERLAY, LayerSurface, Placement, full_screen
 from overlay import Overlay
@@ -101,7 +102,7 @@ WINDOW_MARGIN = 10
 def _option(name: str, key: str, default):
     try:
         v = json.loads(hypr.ask(f"j/getoption {name}") or "{}").get(key)
-    except ValueError:
+    except (OSError, ValueError):
         v = None
     return default if v is None else v
 
@@ -183,7 +184,7 @@ class ActiveLook:
     def _option(name: str, key: str):
         try:
             return json.loads(hypr.ask(f"j/getoption {name}") or "{}").get(key)
-        except ValueError:
+        except (OSError, ValueError):
             return None
 
     def on(self) -> None:
@@ -1100,11 +1101,8 @@ class Shot(Overlay):
 
     def show_folder(self) -> None:
         path = getattr(self, "saved_path", "") or pictures_dir()
-        try:
-            subprocess.Popen(["xdg-open", os.path.dirname(path) if os.path.isfile(path) else path], start_new_session=True,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:
-            pass
+        # A window of yours, in a scope of its own (spawn.py): started plainly, a restart of Talaris closed it.
+        spawn.start("xdg-open", os.path.dirname(path) if os.path.isfile(path) else path)
 
     def opened(self) -> None:
         self.desktop.bar.changed()
