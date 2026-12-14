@@ -35,7 +35,7 @@ import { seal, unseal } from "./seal.js";
 
 // ------------------------------------------------------------ this machine
 
-export interface Machine { id: string; name: string }
+export interface Machine { id: string; name: string; device?: string }
 const MACHINE = () => join(STATE_DIR, "machine.json");
 let me: Machine | null = null;
 
@@ -49,6 +49,18 @@ export function machine(): Machine {
     mkdirSync(STATE_DIR, { recursive: true });
     writeState(MACHINE(), JSON.stringify(me));
   }
+  return me;
+}
+
+/**
+ * This machine's Syncthing device id (syncthing.py, told by Settings, Sync): kept with the machine and written beside
+ * its name in the sync folder, so the others match it to its device by that, not by a name either side can change.
+ */
+export function setDevice(device: string): Machine {
+  const m = machine();
+  if (m.device === device) return m;
+  me = { ...m, device };
+  writeState(MACHINE(), JSON.stringify(me));
   return me;
 }
 

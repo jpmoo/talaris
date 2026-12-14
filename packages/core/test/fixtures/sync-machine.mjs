@@ -60,4 +60,10 @@ if (step === "sync") {
   const p = plan();
   out.page = pages.readPage(p.id, "Shared");
 }
+if (step === "device") {
+  records.setDevice(arg.device);
+  folder.tick();
+  out.machine = records.machine().id;
+}
+if (step === "status") out.others = folder.syncStatus().others;
 console.log(JSON.stringify(out));

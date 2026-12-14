@@ -15,6 +15,8 @@ const Sync = (() => {
     const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
     return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
   };
+  // Talaris's machines paired with Syncthing devices by name, once, before the machine said its device: {machine: device}.
+  const DEVICES_KEY = "talaris.sync.devices";
   async function loadSync() {
     let st;
     try { st = await core("GET", "/sync"); } catch (e) { $("sy-state").textContent = "The core is away"; return; }
@@ -23,24 +25,39 @@ const Sync = (() => {
     $("sy-folder").textContent = st.folder || "None set";
     $("sy-round").textContent = st.on ? `Checked ${ago(st.last)}${st.came ? ` · last change in ${ago(st.came)}` : ""}` : "";
     // One list of everything in the sync: Talaris's machines, and what carries the folder between them (syncthing.py) —
-    // matched by name, as each machine's Syncthing device is named for it. A device that is no Talaris machine (home-server)
-    // only holds the folder and passes it on; a machine with no device here syncs some other way.
+    // matched by the Syncthing device id each machine says of itself (machine.json, records.ts setDevice), which a
+    // rename leaves alone. One that has not said yet (an older Talaris) is matched by name, as each machine's device was
+    // named for it, once: the pairing is kept here, so renaming either afterward loses nothing. A device that is no
+    // Talaris machine (home-server) only holds the folder and passes it on; a machine with no device here syncs some
+    // other way.
     const drawMachines = (sh) => {
       const devices = (sh && sh.devices) || [];
-      const byName = new Map(devices.map((d) => [d.name.toLowerCase(), d]));
+      // This machine's own device, said to the core when it is new, for the others to match it by.
+      const mine = devices.find((d) => d.me);
+      if (mine && mine.id && mine.id !== st.machine.device) core("PUT", "/sync/device", { device: mine.id }).catch(() => {});
+      const paired = Kit.store.get(DEVICES_KEY, {});
+      const left = new Set(devices.filter((d) => !d.me));
+      const deviceOf = (o) => {
+        const id = o.device || paired[o.id];
+        let d = id ? devices.find((x) => x.id === id) : null;
+        if (!d && !o.device) {
+          d = [...left].find((x) => x.name.toLowerCase() === (o.name || "").toLowerCase()) || null;
+          if (d && d.id) { paired[o.id] = d.id; Kit.store.set(DEVICES_KEY, paired); }
+        }
+        if (d) left.delete(d);
+        return d;
+      };
       const link = (d) => !d ? "" : d.me ? "" : d.connected ? `Connected${d.address ? ` · ${d.address.replace(/:\d+$/, "")}` : ""}`
         : `Away · seen ${ago(d.seen && !d.seen.startsWith("1969") ? d.seen : "")}`;
       const have = (d) => !d || d.me || d.have == null ? "" : d.have >= 100 ? "Up to date" : `Has ${d.have}%`;
       const rows = [];
       for (const o of st.others || []) {
-        const d = byName.get((o.name || "").toLowerCase());
-        if (d) byName.delete(d.name.toLowerCase());
+        const d = deviceOf(o);
         rows.push(el("div", { class: "row" },
           el("span", { class: "name" }, o.name, el("small", {}, [`Last wrote ${ago(o.wrote)} · ${o.records} change${o.records === 1 ? "" : "s"} taken`, link(d)].filter(Boolean).join(" · "))),
           el("span", { class: "what" }, have(d))));
       }
-      for (const d of byName.values()) {
-        if (d.me) continue;
+      for (const d of left) {
         rows.push(el("div", { class: "row" },
           el("span", { class: "name" }, d.name, el("small", {}, ["Holds the folder for the others, unable to read it", link(d)].join(" · "))),
           el("span", { class: "what" }, have(d))));
