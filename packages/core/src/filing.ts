@@ -32,7 +32,7 @@ export function projectEntity(projectId: string): Entity | null {
 export function ensureProjectEntity(p: { id: string; name: string; home?: boolean }): Entity | null {
   if (p.home) return null;
   const known = projectEntity(p.id);
-  if (!known) return createEntity({ type: typeFor("project").id, properties: { title: p.name }, sources: [{ kind: PROJECT_SOURCE, key: p.id }] });
+  if (!known) return createEntity({ type: typeFor("project").id, slots: { title: p.name }, sources: [{ kind: PROJECT_SOURCE, key: p.id }] });
   return known.properties.title === p.name ? known : updateEntity(known.id, { properties: { title: p.name } });
 }
 

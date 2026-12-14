@@ -153,7 +153,7 @@ function newRow(words: string, kind: BringKind): Found {
   if (kind === "contact") {
     return {
       id: "", title: words, kinds: ["contact"], fresh: true,
-      make: () => ask<{ id: string }>("POST", "/entities", { role: "person", properties: { title: words } }),
+      make: () => ask<{ id: string }>("POST", "/entities", { role: "person", slots: { title: words } }),
     };
   }
   const start = new Date();
@@ -162,7 +162,7 @@ function newRow(words: string, kind: BringKind): Found {
   const end = new Date(start.getTime() + 3_600_000);
   return {
     id: "", title: words, kinds: ["event"], fresh: true,
-    make: () => ask<{ id: string }>("POST", "/entities", { role: "event", properties: { title: words, start: local(start), end: local(end) } }),
+    make: () => ask<{ id: string }>("POST", "/entities", { role: "event", slots: { title: words, start: local(start), end: local(end) } }),
   };
 }
 

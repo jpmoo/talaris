@@ -74,7 +74,7 @@ export function syncText(source: { kind: string; key: string }, title: string, t
   const found = mentionsIn(text).filter((m) => known(m.id));
   let e = bySource(source);
   if (!e && !found.length) return null;
-  if (!e) e = createEntity({ type: typeFor("note").id, properties: { title: title.slice(0, 120) }, sources: [source], "talaris:textElsewhere": true });
+  if (!e) e = createEntity({ type: typeFor("note").id, slots: { title: title.slice(0, 120) }, sources: [source], "talaris:textElsewhere": true });
   else if (e.properties.title !== title.slice(0, 120)) e = updateEntity(e.id, { properties: { title: title.slice(0, 120) } });
   setInlineRelations(e.id, found.filter((m) => m.id !== e!.id).map((m) => ({ to: m.id, field: "body" })));
   return e.id;

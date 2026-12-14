@@ -53,7 +53,7 @@ export function setPageTags(projectId: string, path: string, tags: string[]): st
   if (e) return updateEntity(e.id, { tags: next }).tags ?? [];
   if (!next.length) return [];
   const title = path.split("/").pop() ?? path;
-  const made = createEntity({ type: typeFor("note").id, properties: { title: title.slice(0, 120) }, tags: next,
+  const made = createEntity({ type: typeFor("note").id, slots: { title: title.slice(0, 120) }, tags: next,
     sources: [pageSource(projectId, path)], "talaris:textElsewhere": true });
   return made.tags ?? [];
 }

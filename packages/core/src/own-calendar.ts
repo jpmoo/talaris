@@ -25,7 +25,7 @@
  */
 
 import { join } from "node:path";
-import { allRecords, profilesOf, titleOf, typeFor, type Entity, type Source } from "./entities.js";
+import { allRecords, profilesOf, slotValue, titleOf, typeFor, type Entity, type Source } from "./entities.js";
 import { mergeEntities, syncedBy } from "./merge.js";
 import { CONFIG_DIR } from "./paths.js";
 import { readJson, writeJson } from "./store.js";
@@ -91,10 +91,10 @@ export const isOwnEvent = (o: Entity): boolean =>
 export function drawnEvent(o: Entity, calendar: string, from: number, to: number): Record<string, unknown> | null {
   const body = typeFor("event")?.profiles?.event?.body;
   const zone = o.properties[TIMEZONE];
-  const start = whenOf(o.properties.start, zone);
+  const start = whenOf(slotValue(o, "start", "event"), zone);
   if (!start) return null;
   const allDay = start.day;
-  const last = whenOf(o.properties.end, zone) ?? start;
+  const last = whenOf(slotValue(o, "end", "event"), zone) ?? start;
   // A day's end is that day's: drawn to the start of the next, as an all-day event of a real calendar's is.
   const end = allDay ? last.at + 24 * 60 * 60 * 1000 : Math.max(last.at, start.at);
   if (end < from || start.at > to) return null;
@@ -127,7 +127,7 @@ export function takenElsewhere(): string[] {
 }
 
 /** The same meeting, as two apps would write it: its title, and when it starts, to the minute. */
-const meetingKey = (o: Entity): string => `${titleOf(o).trim().toLowerCase()}|${String(o.properties.start ?? "").slice(0, 16)}`;
+const meetingKey = (o: Entity): string => `${titleOf(o).trim().toLowerCase()}|${String(slotValue(o, "start", "event") ?? "").slice(0, 16)}`;
 
 /**
  * Each event a sync keeps in step (`<plugin>:link`) that is also an
@@ -140,7 +140,7 @@ const meetingKey = (o: Entity): string => `${titleOf(o).trim().toLowerCase()}|${
 export function joinAccountTwins(): number {
   const synced = new Map<string, Entity[]>(), kept = new Map<string, Entity[]>();
   for (const { object: o } of allRecords()) {
-    if (o.archived || o.stub || !profilesOf(o).includes("event") || !o.properties.start) continue;
+    if (o.archived || o.stub || !profilesOf(o).includes("event") || !slotValue(o, "start", "event")) continue;
     // A series is one entity whose start moves to its next occurrence (the mirror's): never joined to one meeting.
     const into = syncedBy(o) ? (accountKeeps(o) ? null : synced) : accountKeeps(o) && o["talaris:recurring"] !== true ? kept : null;
     if (into) into.set(meetingKey(o), [...(into.get(meetingKey(o)) ?? []), o]);

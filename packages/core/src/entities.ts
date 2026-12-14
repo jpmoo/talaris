@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { spokenName } from "./names.js";
-import { writeSlots } from "./profile.js";
+import { readSlot, writeSlots } from "./profile.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -550,6 +550,11 @@ export function kindOfEntity(o: Entity): EntityKind {
 }
 
 /** Its title, read through its type's profiles; else the property called title; else its first line. */
+/** What an entity holds in one of its type's profile slots — its event's start, its task's due — read through its own type. */
+export function slotValue(o: Entity, key: string, profile: string): unknown {
+  return readSlot(o.type ? load().types.get(o.type) : undefined, o, key, profile);
+}
+
 export function titleOf(o: Entity): string {
   const t = o.type ? load().types.get(o.type) : undefined;
   for (const map of Object.values(t?.profiles ?? {})) {
@@ -794,6 +799,29 @@ export function idFromKey(kind: string, key: string): string {
  * it answers with the one already made rather than making a second. Or it may say what outside thing it is
  * (`source`): its id is then that thing's (`idFromKey`), and the source is kept with it.
  */
+/**
+ * Values by slot written as a type keeps them — the writing half of `titleOf`/`readSlot`. Each slot goes where the
+ * role's profile says, else where the first of the type's profiles that has it says; a title no profile places is
+ * written as `title`, which is where `titleOf` looks last. A slot nothing places is left out.
+ */
+export function slotted(t: EntityType | undefined, slots: Record<string, unknown>, profile?: string): { properties: Record<string, unknown>; content?: string } {
+  const properties: Record<string, unknown> = {};
+  let content: string | undefined;
+  for (const [key, value] of Object.entries(slots)) {
+    if (value === undefined) continue;
+    const from = (profile && t?.profiles?.[profile]?.[key] !== undefined ? profile : undefined)
+      ?? Object.keys(t?.profiles ?? {}).find((p) => t!.profiles![p]?.[key] !== undefined);
+    if (!from) { if (key === "title") properties.title = value; continue; }
+    const one = writeSlots(t, { [key]: value }, from);
+    if (one.content !== undefined) content = one.content;
+    for (const [f, v] of Object.entries(one.properties)) {
+      properties[f] = v && typeof v === "object" && !Array.isArray(v) && properties[f] && typeof properties[f] === "object"
+        ? { ...(properties[f] as Record<string, unknown>), ...(v as Record<string, unknown>) } : v;
+    }
+  }
+  return { properties, ...(content !== undefined ? { content } : {}) };
+}
+
 export function createEntity(input: NewEntity): Entity {
   const ix = load();
   if (input.source && !input.id) {
@@ -807,10 +835,8 @@ export function createEntity(input: NewEntity): Entity {
   if (type && !ix.types.has(type)) throw new Conflict(`no type ${type}`);
   // By slot: each value under the field its type gives it; then whatever was named outright.
   let given = named;
-  if (slots && type) {
-    const t = ix.types.get(type)!;
-    const profile = (role && PROFILE_OF[role]) || Object.keys(t.profiles ?? {})[0] || "";
-    const written = writeSlots(t, slots, profile);
+  if (slots) {
+    const written = slotted(type ? ix.types.get(type) : undefined, slots, role ? PROFILE_OF[role] ?? undefined : undefined);
     given = { ...written.properties, ...(named ?? {}) };
     if (written.content !== undefined && rest.content === undefined) rest.content = written.content;
   }

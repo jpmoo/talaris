@@ -49,7 +49,7 @@ export function placeEntity(kind: PlaceKind, project: string, where: string, tit
   const source = placeSource(kind, project, where);
   const known = bySource(source);
   if (known) return known.properties.title === title || !title ? known : updateEntity(known.id, { properties: { title: title.slice(0, 120) } });
-  return createEntity({ type: typeFor("note").id, properties: { title: title.slice(0, 120) }, sources: [source], "talaris:textElsewhere": true });
+  return createEntity({ type: typeFor("note").id, slots: { title: title.slice(0, 120) }, sources: [source], "talaris:textElsewhere": true });
 }
 
 /** Where a page or canvas entity points, if it stands for one. */

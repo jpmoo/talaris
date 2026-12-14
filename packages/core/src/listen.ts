@@ -1056,7 +1056,7 @@ function sectionText(id: string, x: { title: string; eventId: string; eventTitle
 /** Someone named who had no card: one made, or the one of that exact name, if made since. */
 function makePerson(name: string): string {
   const there = listPeople().find((p) => p.title.trim().toLowerCase() === name.toLowerCase());
-  return there?.id ?? createEntity({ role: "person", properties: { title: name } } as never).id;
+  return there?.id ?? createEntity({ role: "person", slots: { title: name } }).id;
 }
 
 /** Your notes from a meeting, put in that day's daily note as you wrote them, under a heading of their own. Answers the day. */
@@ -1084,7 +1084,7 @@ export function approveListening(id: string) {
   if (d.event < 0 && d.makeEvent) {
     const at = (ms: number) => { const t = new Date(ms); const p = (n: number) => String(n).padStart(2, "0");
       return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}:00`; };
-    const made = createEntity({ role: "event", properties: { title: d.title || "Meeting", allDay: false, start: at(d.from), end: at(d.to) }, "talaris:calendar": "talaris" } as never);
+    const made = createEntity({ role: "event", slots: { title: d.title || "Meeting", start: at(d.from), end: at(d.to) }, properties: { allDay: false }, "talaris:calendar": "talaris" } as never);
     eventId = made.id;
     eventTitle = d.title || "Meeting";
   }

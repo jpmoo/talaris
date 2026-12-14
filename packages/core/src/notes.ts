@@ -32,7 +32,7 @@
 
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { allRecords, bySource, createEntity, deleteEntity, getEntity, getFile, typeFor, types, updateEntity, type Entity } from "./entities.js";
+import { allRecords, bySource, createEntity, deleteEntity, slotted, getEntity, getFile, typeFor, types, updateEntity, type Entity } from "./entities.js";
 import { Conflict, PAGES, UNDATED, allProjects, attachedFile, ensureHome, findProject, pagesPlace, putProjectFile } from "./projects.js";
 import { DAILY, createPage, fileLinkText, linkOf, movePage, pageFiles, pageTree, readPage, transferPage, withoutFileLink, writePage } from "./pages.js";
 import { linkedBytes, setPageLinks } from "./links.js";
@@ -212,14 +212,15 @@ function mirrorDay(date: string, id?: string, marked?: Entity[]): Entity {
   if (e && !(sourcesOf(e)).some((s) => s.kind === "page" && s.key === daySource(date).key)) {
     e = updateEntity(e.id, { "talaris:sources": [...sourcesOf(e), daySource(date)], "talaris:textElsewhere": true });
   }
-  const props = { title: date, date, body: text };
+  // Its title, date and words where the daily type keeps them (entities.ts, slotted) — not under names assumed here.
+  const props = slotted(type, { title: date, date, body: text }, "journal").properties;
   // Made here, a day's id is its date's: two machines that each write that day's note make one (docs/SYNC.md). One
   // from elsewhere keeps the id it came with (a Hermes day is made at Hermes' id).
   if (!e) return dayFiles(createEntity({ id: id ?? dayId(date), type: type.id, properties: props, sources: [daySource(date)], "talaris:textElsewhere": true, [DAY_MARK]: date }), text);
   // An empty page's body is never kept (updateEntity drops ""), so none counts as empty: compared bare, an empty day
   // was written again on every reconcile, a new version each time — every write to it refused as stale, and every
   // reader of changes (the calendar) told of one, every few seconds.
-  if (e.type === type.id && e.properties.date === date && String(e.properties.body ?? "") === text && e.properties.title === date && e[DAY_MARK] === date) return dayFiles(e, text);
+  if (e.type === type.id && Object.entries(props).every(([k, v]) => String(e!.properties[k] ?? "") === String(v ?? "")) && e[DAY_MARK] === date) return dayFiles(e, text);
   // The page's entity (its mentions' holder, made as a plain note) becomes the day's.
   return dayFiles(updateEntity(e.id, { type: type.id, properties: props, [DAY_MARK]: date }), text);
 }

@@ -86,7 +86,7 @@ window.TalarisMentions = (api, open, opts) => {
       // A task is made as tasks are (its default status); the rest as entities of their role.
       const made = kind === "task"
         ? await api("POST", "/tasks", { title: name })
-        : await api("POST", "/entities", { role: kind, properties: { title: name } });
+        : await api("POST", "/entities", { role: kind, slots: { title: name } });
       return { id: made.id, title: name };
     },
     async open(id) {

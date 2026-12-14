@@ -455,7 +455,7 @@ export function makeThingShortcut(projectId: string, key: string): FileRow {
   for (const { object: o } of allRecords()) {
     if (o[SHORTCUT] === projectId && o[SHORTCUT_TO] === key) throw new Conflict("this project already has a shortcut to it");
   }
-  const e = createEntity({ type: typeFor("file").id, properties: { title: to.name }, [SHORTCUT]: projectId, [SHORTCUT_TO]: key });
+  const e = createEntity({ type: typeFor("file").id, slots: { title: to.name }, [SHORTCUT]: projectId, [SHORTCUT_TO]: key });
   version++;
   return listFiles({ project: projectId }).rows.find((r) => r.entity === e.id)!;
 }
@@ -579,7 +579,7 @@ function moved(fromAbs: string, toAbs: string): void {
   const e = bySource(fileSource(from.project, from.rel));
   if (!e) return;
   // Sources are only ever added, so the entity is made again under its new name, tags and all.
-  if (to) createEntity({ type: typeFor("file").id, properties: { title: basename(toAbs) }, tags: e.tags ?? [], sources: [fileSource(to.project, to.rel)] });
+  if (to) createEntity({ type: typeFor("file").id, slots: { title: basename(toAbs) }, tags: e.tags ?? [], sources: [fileSource(to.project, to.rel)] });
   deleteEntity(e.id);
 }
 
@@ -660,7 +660,7 @@ export function setFileTags(projectId: string, rel: string, tags: string[]): str
   if (e) { version++; return updateEntity(e.id, { tags: next }).tags ?? []; }
   if (!next.length) return [];
   version++;
-  return createEntity({ type: typeFor("file").id, properties: { title: basename(rel) }, tags: next, sources: [fileSource(projectId, rel)] }).tags ?? [];
+  return createEntity({ type: typeFor("file").id, slots: { title: basename(rel) }, tags: next, sources: [fileSource(projectId, rel)] }).tags ?? [];
 }
 
 // ------------------------------------------------------------ from elsewhere
@@ -681,7 +681,7 @@ export async function makeShortcut(projectId: string, path: string): Promise<Fil
   for (const { object: o } of allRecords()) {
     if (o[SHORTCUT] === projectId && valuesIn(o.properties.file)[0]?.[LINK]?.path === abs) throw new Conflict("this project already has a shortcut to it");
   }
-  const e = createEntity({ type: typeFor("file").id, properties: { title: basename(abs) }, [SHORTCUT]: projectId });
+  const e = createEntity({ type: typeFor("file").id, slots: { title: basename(abs) }, [SHORTCUT]: projectId });
   try { await linkFileAsync(e.id, abs); } catch (err) { deleteEntity(e.id); throw err; }
   version++;
   return listFiles({ project: projectId }).rows.find((r) => r.entity === e.id)!;
@@ -761,7 +761,7 @@ async function linkPathsNow(projectId: string, paths: string[]): Promise<{ made:
     try {
       const abs = inHome(path);
       if (have.has(abs) || placeOf(abs)?.project === projectId || !existsSync(abs) || !statSync(abs).isFile()) { skipped++; continue; }
-      const e = createEntity({ type: typeFor("file").id, properties: { title: basename(abs) }, [SHORTCUT]: projectId });
+      const e = createEntity({ type: typeFor("file").id, slots: { title: basename(abs) }, [SHORTCUT]: projectId });
       // Its hash read off the core's thread: a cloud folder fetches each file whole as it is read.
       try { await linkFileAsync(e.id, abs); } catch (err) { deleteEntity(e.id); throw err; }
       have.add(abs);
