@@ -57,6 +57,10 @@ CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.35, 1, 0.6
 #: Where a screen counts as all white: a page of text with its bars and borders reads about 0.84, so the full dimming
 #: comes by here, not at pure white (2026-12-14: at 1.0, a white page had two thirds of it).
 CONTENT_FULL = 0.85
+#: What is on screen taken as changed only when its brightness moves this much from what was last acted on: selecting,
+#: a highlight, the pointer move it a few hundredths, and those are not to be seen in the backlight (2026-12-14: at a
+#: strong dimming they were, as a flicker). A window of another kind, a page for an app, moves it more.
+CONTENT_HOLD = 0.1
 #: Each change faded a point at a time, this far apart, rather than set at once: seen as a dimming, not a jump.
 FADE_MS = 80
 #: The lean, kept across restarts (this machine's: its screen and its sensor).
@@ -117,6 +121,8 @@ class AutoBright(QObject):
         self.idle = False                    # the idle dimming has the screen
         self.moving_from: int | None = None  # the level an adjustment began at, while it is under way (said once done)
         self.shown: float | None = None      # how bright what is on the screen is, smoothed (0 black, 1 white)
+        self.held: float | None = None       # that brightness as last acted on (`CONTENT_HOLD`): what the dimming follows
+        self.pending: float | None = None    # a change seen once, acted on if the next reading agrees
         self.ticks = 0
         self.looking: QProcess | None = None
         self.lean = self._kept_lean()
@@ -174,15 +180,25 @@ class AutoBright(QObject):
             return
         total = sum(0.2126 * rest[i] + 0.7152 * rest[i + 1] + 0.0722 * rest[i + 2] for i in range(0, 3 * n, 3))
         mean = total / n / 255
-        self.shown = mean if self.shown is None else self.shown + CONTENT_SMOOTH * (mean - self.shown)
+        self.shown = mean
+        # Acted on only once it has really changed — a page for an app, not a selection or the pointer — and stayed so
+        # for two readings (a menu's flash is not a change); then taken whole, not eased into, so it is not caught midway.
+        if self.held is None:
+            self.held = mean
+        elif abs(mean - self.held) < CONTENT_HOLD:
+            self.pending = None
+        elif self.pending is not None and abs(mean - self.pending) < CONTENT_HOLD:
+            self.held, self.pending = (self.pending + mean) / 2, None
+        else:
+            self.pending = mean
 
     def _content(self) -> float:
         """The share of the level taken off for a bright screen: none to `CONTENT_FROM`, up to `CONTENT_MOST` all white."""
-        if not self.content_wanted() or self.shown is None or self.shown <= CONTENT_FROM:
+        if not self.content_wanted() or self.held is None or self.held <= CONTENT_FROM:
             return 0.0
         most = self.desktop.config.get("power", {}).get("autoBrightDim")
         most = max(0.05, min(0.8, int(most) / 100)) if isinstance(most, (int, float)) and not isinstance(most, bool) else CONTENT_MOST
-        return most * min(1.0, (self.shown - CONTENT_FROM) / (CONTENT_FULL - CONTENT_FROM))
+        return most * min(1.0, (self.held - CONTENT_FROM) / (CONTENT_FULL - CONTENT_FROM))
 
     def wanted(self) -> bool:
         return bool(self.desktop.config.get("power", {}).get("autoBright", True)) and bool(self.folder) and available()
@@ -244,7 +260,7 @@ class AutoBright(QObject):
         if self.content_wanted() and self.ticks % CONTENT_EVERY == 0:
             self._look()
         elif not self.content_wanted():
-            self.shown = None
+            self.shown = self.held = self.pending = None
         light = lux(self.folder)
         if light is None:
             return
