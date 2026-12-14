@@ -31,6 +31,7 @@
  * folder.
  */
 
+import { cache } from "./cache.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -212,11 +213,11 @@ function tiedTo(t: Thing): Set<string> {
 
 interface Name { key: string; id: string; title: string; kind: "person" | "project" | "organization"; full: string; first?: string }
 
-let names: { at: number; list: Name[] } | null = null;
+const names = cache(20_000, readNames);
 // A person or project made, renamed or gone: the names read again (deletions run no hook, so they age out too).
-onChange((_b, after) => { if (names && profilesOf(after).some((k) => k === "contact" || k === "project" || k === "organization")) names = null; });
-function nameList(): Name[] {
-  if (names && Date.now() - names.at < 20_000) return names.list;
+onChange((_b, after) => { if (profilesOf(after).some((k) => k === "contact" || k === "project" || k === "organization")) names.clear(); });
+const nameList = (): Name[] => names.get();
+function readNames(): Name[] {
   const list: Name[] = [];
   for (const { object: o } of allRecords()) {
     if (o.archived || o.stub) continue;
@@ -231,7 +232,6 @@ function nameList(): Name[] {
     list.push({ key: keyOfEntity(o), id: o.id, title, kind, full,
       ...(kind === "person" && parts.length >= 2 && parts[0]!.length >= 3 && /^\p{Lu}/u.test(parts[0]!) ? { first: parts[0] } : {}) });
   }
-  names = { at: Date.now(), list };
   return list;
 }
 

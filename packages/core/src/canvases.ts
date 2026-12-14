@@ -14,7 +14,7 @@ import {
 import { MACHINERY, stamp } from "./paths.js";
 import { findProject, listProjects, readProject, writableProject, writeProjectFile } from "./projects.js";
 import { Conflict, NotFound, BadRequest } from "./errors.js";
-import { newId, readJson, writeJson } from "./store.js";
+import { newId, readJson, writeJson, bornOf } from "./store.js";
 import { listVersions, readVersion, saveVersion, versionDir } from "./versions.js";
 import { movedText, syncText } from "./mentions.js";
 import { removed } from "./project-records.js";
@@ -112,7 +112,7 @@ export function canvasTree(projectId: string): CanvasNode {
   const times = (id: string) => {
     try {
       const st = statSync(file(folder, id));
-      return { created: (st.birthtimeMs > 0 ? st.birthtime : st.mtime).toISOString(), modified: st.mtime.toISOString() };
+      return { created: bornOf(st).toISOString(), modified: st.mtime.toISOString() };
     } catch {
       return { created: "", modified: "" };
     }

@@ -7,7 +7,7 @@ import type { PageNode } from "@talaris/model";
 import { MACHINERY, WRITING, stamp } from "./paths.js";
 import { PAGES, attachedFile, findProject, pagesPlace } from "./projects.js";
 import { Conflict, NotFound } from "./errors.js";
-import { readBytes, readJson, readText, writeAtomic, writeJson } from "./store.js";
+import { readBytes, readJson, readText, writeAtomic, writeJson, bornOf } from "./store.js";
 import { movedText, syncText } from "./mentions.js";
 import { copiedTree, movedTree, removedTree } from "./project-records.js";
 import { membersMoved } from "./filelists.js";
@@ -147,7 +147,7 @@ export function pageTree(projectId: string): PageNode[] {
     for (const f of [pageFile(folder, path), childDir(folder, path)]) {
       try {
         const st = statSync(f);
-        const born = st.birthtimeMs > 0 ? st.birthtime : st.mtime;
+        const born = bornOf(st);
         return { created: born.toISOString(), modified: st.mtime.toISOString() };
       } catch {
         // Not this one: a folder with no page of its own, or the other way round.

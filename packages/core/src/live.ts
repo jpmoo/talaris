@@ -13,6 +13,7 @@
  * has. One you name is held to by its turns, so more talk does not undo it.
  */
 
+import { cacheBy } from "./cache.js";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR, storeKey } from "./vault.js";
@@ -234,18 +235,15 @@ function voicesNow(l: Live, expected: number): (Voice & { n: number })[] {
 }
 
 /** The agenda's lines: what the notes on it and its invitation say, as given, to be read and made headings of. */
-const agendas = new Map<string, { at: number; lines: string[] }>();
-async function agendaOf(m: Meeting | undefined): Promise<string[]> {
-  if (!m) return [];
-  const key = keyOf(m), had = agendas.get(key);
-  if (had && Date.now() - had.at < 5 * 60_000) return had.lines;
+let reading: Meeting | undefined;
+const agendas = cacheBy(5 * 60_000, () => readAgenda(reading!), 20);
+const agendaOf = (m: Meeting | undefined): Promise<string[]> => { if (!m) return Promise.resolve([]); reading = m; return agendas.get(keyOf(m)); };
+async function readAgenda(m: Meeting): Promise<string[]> {
   const about = await aboutMeeting(m).catch(() => null);
   const seen = new Set<string>();
   const lines = (about?.text ?? "").split(/\n\n(?=[^\n]{1,160}:\n)/).filter((s) => !/^Tied to it:/.test(s)).flatMap((s) => s.split("\n").slice(1))
     .map((x) => x.replace(/^\s*(?:[-*•◦▪]|\d{1,2}[.)]|#{1,6})\s+/, "").replace(/\*\*|__/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim())
     .filter((x) => x && x.length <= 140 && !/^agenda:?$/i.test(x) && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 40);
-  if (agendas.size > 20) agendas.clear();
-  agendas.set(key, { at: Date.now(), lines });
   return lines;
 }
 

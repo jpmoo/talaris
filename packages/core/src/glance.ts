@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { bornOf } from "./store.js";
+import { cacheBy } from "./cache.js";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { CanvasNode, PageNode } from "@talaris/model";
@@ -469,16 +471,13 @@ class Walk {
   }
 }
 
-const nearCache = new Map<string, { at: number; ids: Set<string> }>();
 /**
  * The entities tied to a project: what is filed under it, on its canvases,
  * mentioned in its pages — and what those are tied to, a step on. What a
  * search in the project puts first (a canvas's Task tool, an @). Kept a few
  * seconds, since a search asks it at every pause in typing.
  */
-export function nearProject(projectId: string): Set<string> {
-  const had = nearCache.get(projectId);
-  if (had && Date.now() - had.at < 15_000) return had.ids;
+const near = cacheBy(15_000, (projectId) => {
   const walk = new Walk(projectId);
   const ids = new Set<string>();
   try {
@@ -487,9 +486,9 @@ export function nearProject(projectId: string): Set<string> {
   } catch {
     // A project that cannot be read: nothing is nearer than anything else.
   }
-  nearCache.set(projectId, { at: Date.now(), ids });
   return ids;
-}
+});
+export const nearProject = (projectId: string): Set<string> => near.get(projectId);
 
 /**
  * A glance: from a project (`from` empty), its own things and `steps` out from
@@ -550,7 +549,7 @@ export function allGlance(fresh = false): Glance {
 function bornAndChanged(full: string): { created: string; updated: string } {
   try {
     const st = statSync(full);
-    return { created: (st.birthtimeMs > 0 ? st.birthtime : st.mtime).toISOString(), updated: st.mtime.toISOString() };
+    return { created: bornOf(st).toISOString(), updated: st.mtime.toISOString() };
   } catch {
     return { created: "", updated: "" };
   }

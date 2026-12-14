@@ -12,20 +12,16 @@
  */
 
 import { readFileSync } from "node:fs";
+import { cache } from "./cache.js";
 
 const NETWORK = /^(fuse\.(rclone|sshfs|s3fs|gcsfuse|davfs|onedriver|google-drive-ocamlfuse)|fuse\.gvfsd-fuse|nfs4?|cifs|smb3?|smbfs|9p|davfs|afs|ceph|glusterfs)$/;
-let mounts: { at: string; type: string }[] = [];
-let read = 0;
-
-function table(): { at: string; type: string }[] {
-  if (Date.now() - read < 60_000) return mounts;
-  read = Date.now();
+const mounts = cache(60_000, (): { at: string; type: string }[] => {
   try {
-    mounts = readFileSync("/proc/self/mounts", "utf8").split("\n").map((l) => l.split(" ")).filter((p) => p.length > 2)
+    return readFileSync("/proc/self/mounts", "utf8").split("\n").map((l) => l.split(" ")).filter((p) => p.length > 2)
       .map(([, at, type]) => ({ at: at!.replace(/\\040/g, " "), type: type! })).sort((a, b) => b.at.length - a.at.length);
-  } catch { mounts = []; }
-  return mounts;
-}
+  } catch { return []; }
+});
+const table = () => mounts.get();
 
 export function onNetwork(path: string): boolean {
   const m = table().find((x) => path === x.at || path.startsWith(x.at.endsWith("/") ? x.at : `${x.at}/`));

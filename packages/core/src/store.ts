@@ -113,3 +113,6 @@ export function setSealer(s: Sealer | null): void {
 export function newId(prefix: string): string {
   return `${prefix}_${randomBytes(6).toString("base64url").replace(/[-_]/g, "x").toLowerCase()}`;
 }
+
+/** When a file was made, where the filesystem says; else when it was last written. */
+export const bornOf = (st: { birthtimeMs: number; birthtime: Date; mtime: Date }): Date => (st.birthtimeMs > 0 ? st.birthtime : st.mtime);
