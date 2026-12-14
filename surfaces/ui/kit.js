@@ -44,6 +44,27 @@ const Kit = (() => {
     return e;
   };
 
+  /** Remembered on this machine (localStorage), as JSON: `get(key, otherwise)`, `set(key, value)`; never throws. */
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full, or none: not remembered */ } },
+  };
+
+  /**
+   * A segmented control: a button per `[value, label]`, the current one lit, `pick(value)` on a press. Into `host` (an
+   * element, or an element's id), or — with none — a new `span.seg`, returned. `stop`: a press goes no further (a
+   * control on a card that opens on a click); `disabled(value)`: a choice that cannot be made. Ten pages had their own.
+   */
+  function seg(host, choices, current, pick, { stop = false, disabled = null } = {}) {
+    const buttons = choices.map(([value, label]) => el("button", {
+      type: "button", class: value === current ? "on" : "", disabled: !!(disabled && disabled(value)),
+      onclick: (e) => { if (stop) e.stopPropagation(); pick(value); } }, label));
+    const into = typeof host === "string" ? document.getElementById(host) : host;
+    if (!into) return el("span", { class: "seg" }, buttons);
+    into.replaceChildren(...buttons);
+    return into;
+  }
+
   // ------------------------------------------------------------ dates and times
 
   // The clock as Settings has it (Clock: 12 or 24 hour), told by Surface from each page's state.
@@ -972,7 +993,7 @@ const Kit = (() => {
     pickTag,
     undoable, UNDO_MS,
     links, linked, linkName,
-    place, el, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay, startOfWeek,
+    place, el, seg, store, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay, startOfWeek,
     parseDay, parseTime, pop, popAway, isOpen, openedBy, menu, choice, monthPicker, timeList, DAY_CHIPS,
     onClock, fromClock, core, draggable, dropZone, halves, carried, twice, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
   };

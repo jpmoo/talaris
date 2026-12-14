@@ -21,10 +21,7 @@
     b.innerHTML = Icons.close();
     return b;
   }
-  const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* fine */ } },
-  };
+  const store = Kit.store; // kit.js
 
   const KINDS = [["task", "Task"], ["event", "Event"], ["contact", "Person"], ["note", "Page"], ["project", "Project"]];
   let bridge = null;

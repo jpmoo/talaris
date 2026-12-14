@@ -12,10 +12,7 @@
 window.TaskCard = (() => {
   const enc = encodeURIComponent;
   const el = Kit.el; // kit.js: one for every page
-  function seg(host, choices, current, pick) {
-    host.replaceChildren(...choices.map(([value, label]) =>
-      el("button", { class: value === current ? "on" : "", onclick: (e) => { e.stopPropagation(); pick(value); } }, label)));
-  }
+  const seg = (host, choices, current, pick) => Kit.seg(host, choices, current, pick, { stop: true }); // kit.js
   function xBtn(title, act) {
     const b = el("button", { class: "x-btn", title, onclick: (e) => { e.stopPropagation(); act(e); } });
     b.innerHTML = Icons.close();

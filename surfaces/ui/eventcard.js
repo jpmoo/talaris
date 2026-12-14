@@ -124,8 +124,7 @@ window.EventCard = (() => {
     const feedEvent = !isNew && !e.entity && !!calOf(e.calendar).feed;
     const popAway = () => Kit.popAway();
     const row = (label, ...kids) => el("div", { class: "row" }, el("span", {}, label), ...kids);
-    const seg = (host, choices, current, pick) => host.replaceChildren(...choices.map(([value, label]) =>
-      el("button", { class: value === current ? "on" : "", onclick: () => pick(value) }, label)));
+    const seg = Kit.seg; // kit.js
     const dis = (x) => { if (editing.readOnly) x.setAttribute("disabled", ""); return x; };
 
     // ---- what it holds: the calendar, the days, the minutes after midnight

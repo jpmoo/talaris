@@ -31,11 +31,9 @@ function save(change) {
   });
 }
 
-function seg(host, choices, current, pick, disabled = () => false) {
-  $(host).replaceChildren(...choices.map(([value, label]) =>
-    el("button", { class: value === current ? "on" : "", onclick: () => value !== current && pick(value),
-      ...(disabled(value) ? { disabled: "" } : {}) }, label)));
-}
+// Kit's (kit.js), the current choice not picked again.
+const seg = (host, choices, current, pick, disabled = () => false) =>
+  Kit.seg(host, choices, current, (value) => value !== current && pick(value), { disabled });
 
 /** The rows holding these controls are dimmed and set aside unless `on`. */
 function needs(ids, on) {

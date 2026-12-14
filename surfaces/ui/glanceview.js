@@ -37,14 +37,8 @@ window.GlanceView = (o) => {
   const el = Kit.el; // kit.js: one for every page
   // A small ×'s mark (icons.js).
   const xBtn = (b) => { b.innerHTML = Icons.close(); return b; };
-  function seg(host, choices, current, pick) {
-    host.replaceChildren(...choices.map(([value, label]) =>
-      el("button", { class: value === current ? "on" : "", onclick: (e) => { e.stopPropagation(); pick(value); } }, label)));
-  }
-  const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* fine */ } },
-  };
+  const seg = (host, choices, current, pick) => Kit.seg(host, choices, current, pick, { stop: true }); // kit.js
+  const store = Kit.store; // kit.js
 
   // ---------------------------------------------------------------- its parts
 

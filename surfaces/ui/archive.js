@@ -13,10 +13,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const el = Kit.el; // kit.js: one for every page
-  function seg(choices, current, pick) {
-    return el("span", { class: "seg" }, ...choices.map(([value, label]) =>
-      el("button", { class: value === current ? "on" : "", onclick: () => pick(value) }, label)));
-  }
+  const seg = (choices, current, pick) => Kit.seg(null, choices, current, pick); // kit.js: a new span.seg
 
   let bridge = null;
   let surface = { up: false };

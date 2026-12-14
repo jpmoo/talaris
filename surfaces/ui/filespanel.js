@@ -12,14 +12,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const el = Kit.el; // kit.js: one for every page
-  function seg(host, choices, current, pick) {
-    $(host).replaceChildren(...choices.map(([value, label]) =>
-      el("button", { class: value === current ? "on" : "", onclick: () => pick(value) }, label)));
-  }
-  const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* fine */ } },
-  };
+  const seg = Kit.seg; // kit.js
+  const store = Kit.store; // kit.js
 
   let bridge = null;
   let surface = { up: false };

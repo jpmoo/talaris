@@ -12,10 +12,7 @@ const $ = (id) => document.getElementById(id);
 const el = Kit.el; // kit.js: one for every page
 // The day helpers are Kit's (kit.js): copies kept here had drifted.
 const { startOfDay, addDays, sameDay, startOfWeek } = Kit;
-function seg(host, choices, current, pick) {
-  $(host).replaceChildren(...choices.map(([value, label]) =>
-    el("button", { class: value === current ? "on" : "", onclick: () => pick(value) }, label)));
-}
+const seg = Kit.seg; // kit.js
 
 let bridge = null;
 let surface = { up: false };

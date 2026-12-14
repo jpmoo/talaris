@@ -19,10 +19,7 @@
   const pretty = (k) => { const s = String(k).replace(/[_-]+/g, " ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
 
   // One segmented choice: [value, label] pairs, the current one lit.
-  function seg(choices, current, pick) {
-    return el("span", { class: "seg" }, choices.map(([value, label]) =>
-      el("button", { type: "button", class: value === current ? "on" : "", onclick: () => pick(value) }, label)));
-  }
+  const seg = (choices, current, pick) => Kit.seg(null, choices, current, pick); // kit.js: a new span.seg
   function xBtn(title, onclick) {
     const b = el("button", { type: "button", class: "x-btn", title, onclick });
     b.innerHTML = Icons.close();
