@@ -310,6 +310,30 @@ const future: CanvasDocument[] = [];
 // A copy, not the document itself: some changes are made to it in place (a card moved, `patchMember`).
 let settled: CanvasDocument = structuredClone(held);
 let inBurst = false;
+/**
+ * A step closes after this long with no change — not when it is written (every 250 ms of quiet): written that often,
+ * typing at an ordinary pace made a step of every few letters, and undo took many presses for one edit (2026-12-14).
+ */
+const STEP_QUIET_MS = 1000;
+let stepTimer: number | null = null;
+/** The document as it would be written, its count aside: what tells a change from a save that changed nothing. */
+const sameDoc = (a: CanvasDocument, b: CanvasDocument) => {
+  const plain = (d: CanvasDocument) => JSON.stringify({ ...d, "talaris:rev": undefined });
+  return plain(a) === plain(b);
+};
+/**
+ * The open step closed: what it is undone back to is the document now. A step that changed nothing — a note touched
+ * and left as it was, a save of what was already there — is not kept, or undo would take a press that does nothing.
+ */
+function closeStep() {
+  if (stepTimer !== null) { clearTimeout(stepTimer); stepTimer = null; }
+  if (!inBurst) return;
+  inBurst = false;
+  settled = structuredClone(held);
+  const before = past[past.length - 1];
+  if (before && sameDoc(before, settled)) past.pop();
+  historyChanged();
+}
 const historyListeners = new Set<() => void>();
 let restored: (() => void) | null = null;
 /** What reads the canvas again after an undo or redo (main.tsx). */
@@ -321,6 +345,7 @@ export const canUndo = () => past.length > 0;
 export const canRedo = () => future.length > 0;
 function restore(to: CanvasDocument, from: CanvasDocument[], onto: CanvasDocument[]) {
   if (pending !== null) { clearTimeout(pending); pending = null; }
+  if (stepTimer !== null) { clearTimeout(stepTimer); stepTimer = null; }
   inBurst = false;
   onto.push(held);
   from.pop();
@@ -331,8 +356,9 @@ function restore(to: CanvasDocument, from: CanvasDocument[], onto: CanvasDocumen
   historyChanged();
   restored?.();
 }
-export function undo() { const to = past[past.length - 1]; if (to) restore(to, past, future); }
-export function redo() { const to = future[future.length - 1]; if (to) restore(to, future, past); }
+// The step still open closed first: so undo takes back what was just done, and never lands on a step that did nothing.
+export function undo() { closeStep(); const to = past[past.length - 1]; if (to) restore(to, past, future); }
+export function redo() { closeStep(); const to = future[future.length - 1]; if (to) restore(to, future, past); }
 export const document_ = () => held;
 
 /** The canvas's ink (ink.ts): its strokes, in the order they were drawn. */
@@ -381,11 +407,11 @@ function save() {
     future.length = 0;
     historyChanged();
   }
+  if (stepTimer !== null) clearTimeout(stepTimer);
+  stepTimer = window.setTimeout(closeStep, STEP_QUIET_MS);
   if (pending !== null) clearTimeout(pending);
   pending = window.setTimeout(() => {
     pending = null;
-    settled = structuredClone(held);
-    inBurst = false;
     // Chained rather than parallel: two whole-document writes racing is exactly
     // the problem the single-document design exists to avoid.
     writing = writing.then(() => putDocument(held)).then(
@@ -417,8 +443,6 @@ export function flush() {
   if (pending !== null) {
     clearTimeout(pending);
     pending = null;
-    settled = structuredClone(held);
-    inBurst = false;
     writing = writing.then(() => putDocument(held)).then(adoptRev, () => undefined);
   }
   return writing;
@@ -434,6 +458,7 @@ export function flush() {
 export function commit(next?: CanvasDocument): Promise<unknown> {
   if (next) held = { ...next, "talaris:rev": (held as Record<string, unknown>)["talaris:rev"] } as CanvasDocument;
   save();
+  closeStep(); // a step of its own, now, rather than a second after
   return flush();
 }
 

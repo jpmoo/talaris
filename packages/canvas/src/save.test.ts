@@ -76,4 +76,30 @@ await wait(10);
 check("and one step to undo", ids(), ["a"]);
 check("still nothing reloads", reloads, 0);
 
+// Edits with short pauses between them — typing — are one step; a second's quiet ends it.
+api.changeInk([ink("f")], []);
+await wait(400);
+api.changeInk([ink("g")], []);
+await wait(400);
+api.changeInk([ink("h")], []);
+await wait(1200);
+api.changeInk([ink("i")], []);
+await wait(1200);
+api.undo();
+await wait(10);
+check("an edit after a second's quiet is a step of its own", ids(), ["a", "f", "g", "h"]);
+api.undo();
+await wait(10);
+check("and the edits close together are one", ids(), ["a"]);
+
+// A save that changes nothing is not a step: undo goes straight past it to the last real change.
+api.changeInk([ink("j")], []);
+await wait(1200);
+api.changeInk([], []);
+await wait(1200);
+api.undo();
+await wait(10);
+check("undo after a save that changed nothing takes back the change", ids(), ["a"]);
+check("and nothing reloads", reloads, 0);
+
 (globalThis as unknown as { process: { exit(code: number): void } }).process.exit(failed ? 1 : 0);
