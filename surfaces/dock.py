@@ -876,7 +876,7 @@ class Dock(QObject):
                 return
             if act and self.desktop.launcher.app_windows(item["id"]):
                 now = hypr.windows()
-                self.desktop.launcher._bring(item["id"], (now["active"], now["activeTarget"]), go=act == "go")
+                self.desktop.launcher.bring_app(item["id"], (now["active"], now["activeTarget"]), go=act == "go")
                 return
         # Open only in another project: as its menu says — a new window here, brought here, or gone to.
         # (A hidden window counts as here: pressed, it is shown.)
@@ -888,7 +888,7 @@ class Dock(QObject):
                 return
             if mine:
                 now = hypr.windows()
-                self.desktop.launcher._bring(item["id"], (now["active"], now["activeTarget"]), go=choice == "go")
+                self.desktop.launcher.bring_app(item["id"], (now["active"], now["activeTarget"]), go=choice == "go")
                 return
         # Open nowhere, and kept in another project: started there.
         if not windows and item.get("keptIn") and not item.get("keptHere"):

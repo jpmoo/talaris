@@ -506,7 +506,7 @@ class Launcher(Overlay):
             if how == "new":
                 self.desktop.dock.new_window(app_id)
             else:
-                self._bring(app_id, here, go)
+                self.bring_app(app_id, here, go)
             return
         before = {w["address"] for w in mine}
         # Open here already: its window, in front — not started again, unless it is one that opens a new window.
@@ -554,7 +554,7 @@ class Launcher(Overlay):
             self.call_app(app_id)
             return
         now = hypr.windows()
-        self._bring(app_id, (now["active"], now["activeTarget"]), go=how == "go")
+        self.bring_app(app_id, (now["active"], now["activeTarget"]), go=how == "go")
 
     def kept(self, app_id: str) -> bool:
         """
@@ -640,9 +640,9 @@ class Launcher(Overlay):
         # One that opens new windows (a browser) is not moved, however slow its new window is to come.
         if not mine or any(w["address"] not in before for w in mine) or opens_new_windows(app_id):
             return
-        self._bring(app_id, here, go)
+        self.bring_app(app_id, here, go)
 
-    def _bring(self, app_id: str, here: tuple, go: bool = False) -> None:
+    def bring_app(self, app_id: str, here: tuple, go: bool = False) -> None:
         """
         An application's window, from wherever it is, to the desktop it was
         asked for on — drawn in as it comes; or (`go`) that desktop left for

@@ -1114,7 +1114,7 @@ class Desktop(QObject):
             # The tray as Settings now has it (on, off, which icons): said again, not
             # left as it was until an icon next changes.
             if any(after["bar"].get(k) != before["bar"].get(k) for k in ("tray", "trayHidden", "trayFold")):
-                self.bar._tray_changed()
+                self.bar.tray_changed()
         # What is on the dock and how each answers (its menus, a drag): listed again, not put on the screen again.
         kept = ("pinned", "pinnedIn", "docs", "stays", "brings", "order", "clicks", "elsewhere")
         if any(after["dock"].get(k) != before["dock"].get(k) for k in after["dock"].keys() | before["dock"].keys() if k not in kept):
@@ -1291,7 +1291,7 @@ class Desktop(QObject):
         """
         if not target or hypr.is_special(target):
             return
-        ring = self.jump._ordered()
+        ring = self.jump.ordered()
         home = next((p.get("id") for p in ring if p.get("home")), "")
         pid = hypr.project_of(target, home)
         here = self.project.get("id", "")

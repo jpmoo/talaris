@@ -717,7 +717,7 @@ class Bar(QObject):
         # Read every few seconds while a popup shows the readings; every so often otherwise (machine.py).
         desktop.machine.watched = lambda: bool(self.popup.kind)
         desktop.machine.panel.connect(self.popup.bridge.panel.emit)
-        desktop.tray.items.connect(lambda _text: self._tray_changed())
+        desktop.tray.items.connect(lambda _text: self.tray_changed())
         desktop.tray.menu.connect(self._tray_menu)
         desktop.tray.activated.connect(self._tray_activated)
         # Morgan's state, from the stream the process follows: the button wears it.
@@ -974,7 +974,7 @@ class Bar(QObject):
         items = json.loads(self.desktop.tray.last)
         return json.dumps([{**i, "hidden": i.get("appId") in hidden} for i in items] if look.get("tray", True) else [])
 
-    def _tray_changed(self) -> None:
+    def tray_changed(self) -> None:
         listing = self.tray_listing()
         self.bridge.tray.emit(listing)
         self.popup.bridge.tray.emit(listing)
