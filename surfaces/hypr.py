@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import socket
 import time
 
@@ -56,6 +57,15 @@ def ask(command: str) -> str:
         return b"".join(chunks).decode("utf-8", "replace")
     finally:
         s.close()
+
+
+def launch(*cmd: str) -> None:
+    """
+    A program started by the compositor, not by Talaris (spawn.py's other way): it starts with the session's
+    environment, on the workspace in front of you as it was asked, and is no child of Talaris's to end with it.
+    Each word quoted, since Hyprland hands the line to a shell.
+    """
+    ask("/dispatch exec " + " ".join(shlex.quote(c) for c in cmd))
 
 
 def clients() -> list[dict]:

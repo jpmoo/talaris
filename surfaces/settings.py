@@ -450,10 +450,8 @@ class SettingsBridge(Bridge):
 
     @Slot()
     def testNotification(self) -> None:  # noqa: N802 — called from the page by this name
-        """One notification, as any application would send it: to see the look just chosen."""
-        subprocess.Popen(["notify-send", "--app-name=Talaris", "--icon=preferences-system-notifications",
-                          "A test notification", "This is how they look now. It goes when its bar runs out."],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        """One notification, drawn as any is: to see the look just chosen."""
+        self.owner.desktop.notifications.own("A test notification", "This is how they look now. It goes when its bar runs out.", [], None)
 
     # ---- Applications (software.py): the list, what removing one means, and removing it — each off the screen's thread.
     softwareListed = Signal(str)

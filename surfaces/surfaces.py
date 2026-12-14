@@ -25,7 +25,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import sys
 import time
 
@@ -407,6 +406,8 @@ class Desktop(QObject):
         self.notifications.changed.connect(self.bar.changed)
         self.notifications.changed.connect(self.bar.notifications_changed)
         self.notifications.snoozing.connect(self.bar.snoozing_changed)
+        # Logging out, restarting or shutting down held by an app still open (machine.py): said, not to be missed.
+        self.machine.waits.connect(lambda title, body: self.notifications.own(title, body, [], None, prominent=True, through=True))
         # Updates (updates.py): Talaris and Morgan kept up to date, here and on the machines Settings names.
         self.updates = Updates(self)
         # Clipboard history, as Notchnik keeps it: watched here, sealed in the core, listed from the bar (Super+V).
@@ -1423,8 +1424,7 @@ class Desktop(QObject):
             return
         said = str(e.get("text") or "")
         title, body = ("Reminder", said) if said and said != "Your timer is up" else ("Timer", "Your timer is up.")
-        subprocess.Popen(["notify-send", "--app-name=Morgan", "--urgency=critical", "--icon=alarm-symbolic", f"Morgan — {title}", body],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.notifications.own(f"Morgan — {title}", body, [], None, prominent=True, app="Morgan")
         log(f"morgan: reminder shown: {body}")
 
     def open_place(self, kind: str, project: str, where: str) -> None:

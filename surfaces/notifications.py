@@ -260,16 +260,17 @@ class Notifications(QObject):
         self.changed.emit()
 
     def own(self, summary: str, body: str, actions: list[tuple[str, str]], answer, prominent: bool = False,
-            through: bool = False) -> int:
+            through: bool = False, app: str = "Talaris") -> int:
         """
         One of Talaris's own, shown and listed as any other: its buttons
         answered here (`answer(key)`), not over the bus — negative ids, which
-        no application's can be.
+        no application's can be. `app`: whose it is, as the muting knows them
+        (Morgan's reminders are Morgan's).
         """
         self._own_id = getattr(self, "_own_id", 0) - 1
         self._answers = getattr(self, "_answers", {})
         self._answers[self._own_id] = answer
-        self._came({"id": self._own_id, "app": "Talaris", "appId": "talaris", "summary": summary, "body": body,
+        self._came({"id": self._own_id, "app": app, "appId": app.lower(), "summary": summary, "body": body,
                     "actions": [[k, label] for k, label in actions], "icon": "",
                     # One not to be missed (the weekly review opening): urgent, so it stays until answered, and drawn
                     # in the accent (notify.html, `prominent`).
@@ -346,7 +347,7 @@ class Notifications(QObject):
                 return
         entry = n.get("desktop")
         if entry and apps.is_launchable(entry):
-            hypr.ask(f"/dispatch exec gtk-launch {entry}")
+            hypr.launch("gtk-launch", entry)
             self._gone(nid)
 
     def can_open(self, n: dict) -> bool:

@@ -55,7 +55,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import time
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
@@ -804,9 +803,9 @@ class Dock(QObject):
         fresh = new_window_command(app_id)
         if fresh:
             args = [a for a in fresh if not (a.startswith("%") and len(a) == 2)]
-            hypr.ask(f"/dispatch exec {' '.join(shlex.quote(a) for a in args)}")
+            hypr.launch(*args)
         elif self.apps.is_launchable(app_id):
-            hypr.ask(f"/dispatch exec gtk-launch {shlex.quote(app_id)}")
+            hypr.launch("gtk-launch", app_id)
 
     def clicks(self, key: str) -> dict:
         """
@@ -1003,7 +1002,7 @@ class Dock(QObject):
             return
         self.desktop.go_to_project(item["keptIn"], announce=True)
         if item["id"] and self.apps.is_launchable(item["id"]):
-            hypr.ask(f"/dispatch exec gtk-launch {item['id']}")
+            hypr.launch("gtk-launch", item["id"])
 
     def call_doc(self, item: dict) -> None:
         """
@@ -1046,11 +1045,11 @@ class Dock(QObject):
                 if "--new-window" not in args:
                     args.append("--new-window")
                 args.append(target)
-            hypr.ask(f"/dispatch exec {' '.join(shlex.quote(a) for a in args)}")
+            hypr.launch(*args)
         elif item["id"] and self.apps.is_launchable(item["id"]):
-            hypr.ask(f"/dispatch exec gtk-launch {shlex.quote(item['id'])} {shlex.quote(target)}")
+            hypr.launch("gtk-launch", item["id"], target)
         else:
-            hypr.ask(f"/dispatch exec xdg-open {shlex.quote(target)}")
+            hypr.launch("xdg-open", target)
 
     def pin_doc(self, found: dict, app_id: str, where: str) -> None:
         """A document kept on the dock: here (this project) or everywhere; the page's icon saved to wear."""

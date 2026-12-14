@@ -40,6 +40,7 @@ import subprocess
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer
 
 import hypr
+import spawn
 from config import CONFIG
 from views import log
 
@@ -390,9 +391,9 @@ class Power(QObject):
         action = lid.get(which, "nothing" if which == "docked" else "suspend")
         log(f"power: lid closed ({which}): {action}")
         if action == "suspend":
-            subprocess.Popen(["systemctl", "suspend"], start_new_session=True)
+            spawn.start("systemctl", "suspend")
         elif action == "lock":
-            subprocess.Popen(["loginctl", "lock-session"], start_new_session=True)
+            spawn.start("loginctl", "lock-session")
         elif action == "screen-off":
             # With another screen, only the laptop's own goes dark.
             internal = next((m["name"] for m in json.loads(hypr.ask("j/monitors") or "[]")

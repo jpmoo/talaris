@@ -539,7 +539,7 @@ class Launcher(Overlay):
             log(f"launcher: {app_id} showed no window from its tray icon; started again")
         # Through the compositor, so it starts with the session's environment
         # and on the workspace in front of you.
-        hypr.ask(f"/dispatch exec gtk-launch {app_id}")
+        hypr.launch("gtk-launch", app_id)
         # Watched: brought here the moment it raises the window it has (urgent), or
         # once it has shown no new window in the time given.
         self._pending[app_id] = (before, here, go)
@@ -580,7 +580,7 @@ class Launcher(Overlay):
         if mine:
             hypr.show(mine[0]["address"])
         else:
-            hypr.ask(f"/dispatch exec gtk-launch {app_id}")
+            hypr.launch("gtk-launch", app_id)
         log(f"launcher: {app_id} opened in its own project")
         return True
 

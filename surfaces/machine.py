@@ -296,15 +296,6 @@ class _Read(QRunnable):
         self.machine.read.emit(json.dumps(read_all()))
 
 
-def _detach(*cmd: str) -> None:
-    """Started and let go: the bar never waits on what it launched."""
-    try:
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-    except OSError:
-        pass
-
-
 #: The power menu's verbs, and what each one runs. The bar asks for the first
 #: three again before acting; locking and suspending lose nothing.
 POWER = {
@@ -379,7 +370,7 @@ def end_session(verb: str) -> list[str]:
         subprocess.run(["systemctl", "--user", "stop", "hyprpaper.service", "hyprpolkitagent.service"], capture_output=True, timeout=5, check=False)
     except (OSError, subprocess.SubprocessError):
         pass
-    _detach(*POWER[verb])
+    spawn.start(*POWER[verb])
     return []
 
 
@@ -732,6 +723,8 @@ class Machine(QObject):
     changed = Signal(str)
     #: A panel's state after it was read or acted on: `{kind, state, error}`.
     panel = Signal(str)
+    #: The session not ended, and why (`power`): a title and a body, for a notification of Talaris's own.
+    waits = Signal(str, str)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -877,15 +870,15 @@ class Machine(QObject):
         if verb not in POWER:
             return
         if verb not in ENDING:
-            _detach(*POWER[verb])
+            spawn.start(*POWER[verb])
             return
         # Apps first (end_session), off the screen's thread; one that will not go is said, and nothing ends.
         def run() -> None:
             held = end_session(verb)
             if held:
                 word = {"logout": "Log out", "restart": "Restart", "shutdown": "Shut down"}[verb]
-                _detach("notify-send", "--app-name=Talaris", "--urgency=critical", f"{word} waits",
-                        f"Still open: {', '.join(held)} — it may be asking to save. Close it, then {word.lower()} again.")
+                self.waits.emit(f"{word} waits",
+                                f"Still open: {', '.join(held)} — it may be asking to save. Close it, then {word.lower()} again.")
         threading.Thread(target=run, daemon=True).start()
 
     def open_tool(self, name: str) -> None:
