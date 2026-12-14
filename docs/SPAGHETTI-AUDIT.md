@@ -10,24 +10,24 @@ About 85,000 lines: `surfaces/*.py` ~25k, `surfaces/ui/*.js` ~23k, `packages/cor
 
 ## 1. Live bugs found along the way (fix first)
 
-These are not style: each does something wrong today.
+These are not style: each did something wrong. All fixed 2026-12-14 (commits 15eb5d7 … b369ae9).
 
 | # | What goes wrong | Where | Status |
 |---|---|---|---|
-| 1 | **Settings › Updates never saves.** `Settings.apply` merges only a fixed tuple of sections; `updates` (and `wallpaper`) are not in it, so the switch and the machines list are thrown away while the page says it worked. | `surfaces/settings.py:870`, `ui/settings.js:2567-2568` | verified |
-| 2 | **Dragging Review on the bar is refused** ("Not an order of the bar's items"): the bar's list has `review`, Settings' copy of it does not. | `settings.py:130` vs `ui/barlayout.js:16` | verified |
-| 3 | **Notes lost when Morgan makes a task, event or person.** The MCP tool writes `properties.body`; the types keep notes in `description` (Task) and `notes` (Event, Person). Only Note works. Breaks "types are user data". | `packages/core/src/mcp.ts:221-222` | verified |
-| 4 | **Undo can be partly undone by itself.** The canvas holds notes/edges/regions edits in its own 500 ms timer; Ctrl+Z calls the core's undo without flushing it, so an edit from the last half-second lands after the undo. | `CanvasView.tsx:745-757`, `:2869-2872` | verified |
-| 5 | **The canvas never learns the frosted-glass setting.** It asks `{talaria:"frost?"}` and listens for `{talaria:"frost"}`; nothing anywhere answers. `seeThrough` is always true. | `CanvasView.tsx:449-464` | verified |
-| 6 | **The calendar page replaces the browser's `window.open`** with its event editor (a top-level `function open` in a classic script). | `ui/calendar.js:643` | verified |
-| 7 | **Notes have no "Open in…" menu on links.** The drawer opens its own QWebChannel instead of `Surface.connect`, so `browserMenu` is never installed there. | `ui/drawer.js:2072`, `ui/surface.js:146` | verified |
-| 8 | **Settings' `el()` writes `"null"` into attributes** it is given as null (Kit's skips them). | `ui/settings.js:19-26` | verified |
-| 9 | **Location setup can open Ghostty on the Pi**, which only shows a render error: its terminal list lacks the OpenGL guard the other copy has. | `location.py:453` vs `machine.py:885` | verified |
-| 10 | **A listing writes.** `taskProjects()` creates/updates project entities and unfiles Home on every call — including plain GETs, the glance and listening. Three callers use it only for that side effect. | `core/src/tasks.ts:381-390`; `server.ts:255,273`, `archive.ts:312` | verified |
-| 11 | **Listen's key stays bound after quitting**: `unbind` leaves out `LISTEN_KEYS`. | `surfaces.py:899` vs `unbind` | reported |
-| 12 | **OSError from Hyprland escapes into Qt slots** where only `ValueError` is caught. | `notifications.py:145`, `workspace.py:79`, `screenshot.py:101,183` | reported |
-| 13 | **Screenshot's "open" launches outside a systemd scope**, so a Talaris restart kills what it opened — what `spawn.py` exists to prevent. | `screenshot.py:1104` | reported |
-| 14 | **`osd.level` reads brightness without `-c backlight`**, so it can read a keyboard LED. | `osd.py:60` | reported |
+| 1 | **Settings › Updates never saves.** `Settings.apply` merges only a fixed tuple of sections; `updates` (and `wallpaper`) are not in it, so the switch and the machines list are thrown away while the page says it worked. | `surfaces/settings.py:870`, `ui/settings.js:2567-2568` | **fixed** |
+| 2 | **Dragging Review on the bar is refused** ("Not an order of the bar's items"): the bar's list has `review`, Settings' copy of it does not. | `settings.py:130` vs `ui/barlayout.js:16` | **fixed** |
+| 3 | **Notes lost when Morgan makes a task, event or person.** The MCP tool writes `properties.body`; the types keep notes in `description` (Task) and `notes` (Event, Person). Only Note works. Breaks "types are user data". | `packages/core/src/mcp.ts:221-222` | **fixed** |
+| 4 | **Undo can be partly undone by itself.** The canvas holds notes/edges/regions edits in its own 500 ms timer; Ctrl+Z calls the core's undo without flushing it, so an edit from the last half-second lands after the undo. | `CanvasView.tsx:745-757`, `:2869-2872` | **fixed** |
+| 5 | **The canvas never learns the frosted-glass setting.** It asks `{talaria:"frost?"}` and listens for `{talaria:"frost"}`; nothing anywhere answers. `seeThrough` is always true. | `CanvasView.tsx:449-464` | **fixed** |
+| 6 | **The calendar page replaces the browser's `window.open`** with its event editor (a top-level `function open` in a classic script). | `ui/calendar.js:643` | **fixed** |
+| 7 | **Notes have no "Open in…" menu on links.** The drawer opens its own QWebChannel instead of `Surface.connect`, so `browserMenu` is never installed there. | `ui/drawer.js:2072`, `ui/surface.js:146` | **fixed** |
+| 8 | **Settings' `el()` writes `"null"` into attributes** it is given as null (Kit's skips them). | `ui/settings.js:19-26` | **fixed** |
+| 9 | **Location setup can open Ghostty on the Pi**, which only shows a render error: its terminal list lacks the OpenGL guard the other copy has. | `location.py:453` vs `machine.py:885` | **fixed** |
+| 10 | **A listing writes.** `taskProjects()` creates/updates project entities and unfiles Home on every call — including plain GETs, the glance and listening. Three callers use it only for that side effect. (On a closer look the writes are only of what is missing or renamed — lazy mirroring, not a correctness bug; split into `syncProjectEntities()`.) | `core/src/tasks.ts:381-390`; `server.ts:255,273`, `archive.ts:312` | **fixed** |
+| 11 | **Listen's key stays bound after quitting**: `unbind` leaves out `LISTEN_KEYS`. | `surfaces.py:899` vs `unbind` | **fixed** |
+| 12 | **OSError from Hyprland escapes into Qt slots** where only `ValueError` is caught. | `notifications.py:145`, `workspace.py:79`, `screenshot.py:101,183` | **fixed** |
+| 13 | **Screenshot's "open" launches outside a systemd scope**, so a Talaris restart kills what it opened — what `spawn.py` exists to prevent. | `screenshot.py:1104` | **fixed** |
+| 14 | **`osd.level` reads brightness without `-c backlight`**, so it can read a keyboard LED. | `osd.py:60` | **fixed** |
 
 ---
 
