@@ -85,18 +85,12 @@ class Tasks(Overlay):
 
     def choose_wallpaper(self, project: str) -> None:
         """A picture for a project, from the desktop's chooser (the panel steps aside for it)."""
-        if getattr(self, "_chooser", None):
-            return
-        self._chooser = True
         now = wallpaper.for_project(self.desktop.config, project)
 
         def chosen(path: str) -> None:
-            self._chooser = None
-            self.come_back()
             error = self.desktop.set_wallpaper(project, path=path) if path else ""
             self.bridge.wallpaperChanged.emit(json.dumps({"project": project, **wallpaper.for_project(self.desktop.config, project), "error": error}))
 
-        self.step_aside()
         wallpaper.pick(self, os.path.dirname(now["path"]), chosen)
 
     def open_file(self, sha: str, filename: str) -> None:

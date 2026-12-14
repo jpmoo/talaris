@@ -46,6 +46,7 @@ import wallpaper
 from power import LID_ACTIONS
 from config import DEFAULTS, PACE, settle_accent, settle_opacity, single_window
 from core import Bridge, call, get_json, projects as core_projects
+from files import choose
 from machine import wifi_addressing
 from layershell import OVERLAY, Placement
 from morgan import command
@@ -821,19 +822,13 @@ class Settings(Overlay):
 
     def choose_wallpaper(self, scope: str = "") -> None:
         """A picture, chosen in the desktop's own chooser beside the surface, not inside it."""
-        if getattr(self, "_chooser", None):
-            return
         now = wallpaper.for_project(self.desktop.config, scope) if scope else wallpaper.current()
 
         def chosen(path: str) -> None:
-            self._chooser = None
-            self.come_back()
             if path:
                 error = self.desktop.set_wallpaper(scope, path=path)
                 self.bridge.wallpaperChanged.emit(json.dumps({**self.wallpapers(scope), "error": error, "changed": not error}))
 
-        self._chooser = True
-        self.step_aside()
         wallpaper.pick(self, os.path.dirname(now["path"]), chosen)
 
     def choose_display_picture(self) -> None:
@@ -841,54 +836,32 @@ class Settings(Overlay):
         A picture for the desktop display, kept among the wallpapers (wallpaper.keep) so it is there whatever becomes
         of the original, and saved as Settings saves anything; the page hears it as any change (`displayPicked`).
         """
-        if getattr(self, "_chooser", None):
-            return
         now = self.desktop.config.get("display", {}).get("picture") or wallpaper.current()["path"]
 
         def chosen(path: str) -> None:
-            self._chooser = None
-            self.come_back()
             error = self.apply({"display": {"picture": wallpaper.keep(path)}}) if path else ""
             self.bridge.displayPicked.emit(json.dumps({"error": error, "changed": bool(path) and not error}))
 
-        self._chooser = True
-        self.step_aside()
         wallpaper.pick(self, os.path.dirname(now) if now else "", chosen)
 
     def choose_path(self, kind: str) -> None:
-        if getattr(self, "_chooser", None):
-            return
-        chooser = QProcess(self)
-        chooser.setProgram("zenity")
         if kind == "folder":
-            chooser.setArguments(["--file-selection", "--directory", "--title=A folder for backups"])
+            args = ["--directory", "--title=A folder for backups"]
         elif kind == "plugin":
-            chooser.setArguments(["--file-selection", "--directory", "--title=A plugin's folder (it has a plugin.toml)"])
+            args = ["--directory", "--title=A plugin's folder (it has a plugin.toml)"]
         elif kind == "export":
             name = time.strftime("Talaris settings %Y-%m-%d.talaris-settings")
-            chooser.setArguments(["--file-selection", "--save", "--confirm-overwrite", "--title=Export Talaris's settings",
-                                  f"--filename={os.path.join(os.path.expanduser('~/Documents'), name)}",
-                                  "--file-filter=Talaris settings | *.talaris-settings"])
+            args = ["--save", "--confirm-overwrite", "--title=Export Talaris's settings",
+                    f"--filename={os.path.join(os.path.expanduser('~/Documents'), name)}",
+                    "--file-filter=Talaris settings | *.talaris-settings"]
         elif kind == "import":
-            chooser.setArguments(["--file-selection", "--title=Talaris settings to import", f"--filename={os.path.expanduser('~/Documents')}/",
-                                  "--file-filter=Talaris settings | *.talaris-settings"])
+            args = ["--title=Talaris settings to import", f"--filename={os.path.expanduser('~/Documents')}/",
+                    "--file-filter=Talaris settings | *.talaris-settings"]
         else:
             start = self.desktop.config.get("data", {}).get("backupFolder") or os.path.expanduser("~/.local/share/talaris/backups")
-            chooser.setArguments(["--file-selection", "--title=A backup to revive", f"--filename={os.path.expanduser(start)}/",
-                                  "--file-filter=Talaris backups | *.talaris-backup"])
-
-        def done(code: int, _status) -> None:
-            self._chooser = None
-            self.come_back()
-            path = bytes(chooser.readAllStandardOutput()).decode().strip() if code == 0 else ""
-            chooser.deleteLater()
-            if path:
-                self.bridge.picked.emit(json.dumps({"kind": kind, "path": path}))
-
-        chooser.finished.connect(done)
-        self._chooser = chooser
-        self.step_aside()
-        chooser.start()
+            args = ["--title=A backup to revive", f"--filename={os.path.expanduser(start)}/",
+                    "--file-filter=Talaris backups | *.talaris-backup"]
+        choose(self, args, lambda path: path and self.bridge.picked.emit(json.dumps({"kind": kind, "path": path})))
 
     def apply(self, wanted: dict) -> str:
         """Take a whole configuration, check it, keep it, and make the screen match it (Desktop.change_config)."""

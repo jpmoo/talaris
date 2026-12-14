@@ -607,6 +607,11 @@ class Dock(QObject):
     def span(self, left: float, right: float) -> None:
         self._span = (max(0.0, min(left, 1.0)), max(0.0, min(right, 1.0)))
 
+    @property
+    def spanned(self) -> tuple[float, float]:
+        """Where along its edge the dock is drawn, as shares of the screen's width (its page last said, `span`)."""
+        return self._span
+
     def _reach(self) -> tuple[float, float]:
         """
         Where the pointer counts as on the dock, as shares of its surface's
@@ -869,7 +874,7 @@ class Dock(QObject):
             if act == "new":
                 self.new_window(item["id"])
                 return
-            if act and self.desktop.launcher._app_windows(item["id"]):
+            if act and self.desktop.launcher.app_windows(item["id"]):
                 now = hypr.windows()
                 self.desktop.launcher._bring(item["id"], (now["active"], now["activeTarget"]), go=act == "go")
                 return
@@ -877,7 +882,7 @@ class Dock(QObject):
         # (A hidden window counts as here: pressed, it is shown.)
         choice = self.clicks(key).get("click", "") if item["id"] else ""
         if choice and item["id"] and not any(w.get("here") or w["hidden"] for w in windows):
-            mine = self.desktop.launcher._app_windows(item["id"])
+            mine = self.desktop.launcher.app_windows(item["id"])
             if mine and choice == "new":
                 self.new_window(item["id"])
                 return

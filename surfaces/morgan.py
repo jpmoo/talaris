@@ -31,7 +31,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import socket
 import threading
 
@@ -41,6 +40,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 
 import away
 from core import Bridge, route_ok
+from files import choose
 from layershell import ANCHOR_TOP, KEYBOARD_NONE, OVERLAY, LayerSurface, Placement
 from overlay import Overlay
 from views import log, make_view, zoom
@@ -279,23 +279,8 @@ class Panel(Overlay):
         return "" if reply.get("ok") else reply.get("error", "Morgan did not take it")
 
     def pick_files(self) -> None:
-        if self._chooser or not shutil.which("zenity"):
-            return
-        chooser = QProcess(self)
-        chooser.setProgram("zenity")
-        chooser.setArguments(["--file-selection", "--multiple", "--separator=\n",
-                              "--title=Attach to your message", f"--filename={os.path.expanduser('~')}/"])
-
-        def done(code: int, _status) -> None:
-            paths = [p for p in bytes(chooser.readAllStandardOutput()).decode().splitlines() if p] if code == 0 else []
-            self._chooser = None
-            if paths:
-                self.bridge.dropped.emit(json.dumps(paths))
-            chooser.deleteLater()
-
-        chooser.finished.connect(done)
-        self._chooser = chooser
-        chooser.start()
+        choose(self, ["--title=Attach to your message", f"--filename={os.path.expanduser('~')}/"],
+               lambda paths: paths and self.bridge.dropped.emit(json.dumps(paths)), multiple=True, aside=False)
 
 
 class Voice(QObject):

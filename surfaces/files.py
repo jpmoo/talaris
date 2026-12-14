@@ -15,7 +15,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import threading
 from urllib.parse import quote
 
@@ -32,25 +31,48 @@ OPENED = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()
 LARGEST = 48 * 1024 * 1024
 
 
-def choose_folder(overlay, title: str, chosen) -> None:
-    """A folder chosen in the desktop's chooser; `chosen` hears its path, or ""."""
-    if getattr(overlay, "_chooser", None):
+def choose(owner, args: list[str], chosen, multiple: bool = False, aside: bool = True) -> None:
+    """
+    The desktop's own file chooser (zenity, `args` after `--file-selection`), for `owner` — which steps aside for it
+    (a layer surface over everything would sit on the chooser) and comes back after; `aside` False for one that is not
+    in its way (the desk, under every window). One at a time: asked again while one is open, nothing. `chosen` hears
+    the paths (`multiple`) or the path, or none.
+    """
+    if getattr(owner, "_chooser", None):
+        log(f"{getattr(owner, 'NAME', '?')}: a chooser is open already")
         return
-    chooser = QProcess(overlay)
+    chooser = QProcess(owner)
     chooser.setProgram("zenity")
-    chooser.setArguments(["--file-selection", "--directory", f"--title={title}"])
+    chooser.setArguments(["--file-selection", *(["--multiple", "--separator=\n"] if multiple else []), *args])
+
+    def finish(paths: list[str]) -> None:
+        owner._chooser = None
+        chooser.deleteLater()
+        if aside:
+            owner.come_back()
+        chosen(paths if multiple else (paths[0] if paths else ""))
 
     def done(code: int, _status) -> None:
-        overlay._chooser = None
-        path = bytes(chooser.readAllStandardOutput()).decode().strip() if code == 0 else ""
-        chooser.deleteLater()
-        overlay.come_back()
-        chosen(path)
+        finish([p for p in bytes(chooser.readAllStandardOutput()).decode().split("\n") if p.strip()] if code == 0 else [])
+
+    def failed(error) -> None:
+        # Never started (zenity missing, say): no `finished` will come, so the owner is let go here — or every later
+        # chooser would be refused as one already open.
+        if error == QProcess.ProcessError.FailedToStart:
+            log(f"{getattr(owner, 'NAME', '?')}: the file chooser did not start (zenity)")
+            finish([])
 
     chooser.finished.connect(done)
-    overlay._chooser = chooser
-    overlay.step_aside()
+    chooser.errorOccurred.connect(failed)
+    owner._chooser = chooser
+    if aside:
+        owner.step_aside()
     chooser.start()
+
+
+def choose_folder(overlay, title: str, chosen) -> None:
+    """A folder chosen in the desktop's chooser; `chosen` hears its path, or ""."""
+    choose(overlay, ["--directory", f"--title={title}"], chosen)
 
 
 #: What a picture's chooser shows: the kinds every page can draw.
@@ -58,41 +80,8 @@ PICTURES = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.PNG", "*.JPG", "*.
 
 
 def choose_files(overlay, title: str, chosen, kinds: tuple[str, ...] = ()) -> None:
-    """
-    Files chosen in the desktop's chooser, for `overlay`, which steps aside for
-    it (a layer surface over everything would sit on the chooser); `chosen`
-    hears the paths, or none. `kinds`: only files named so (`PICTURES`).
-    """
-    if getattr(overlay, "_chooser", None):
-        log(f"{getattr(overlay, 'NAME', '?')}: a chooser is open already")
-        return
-    chooser = QProcess(overlay)
-    chooser.setProgram("zenity")
-    chooser.setArguments(["--file-selection", "--multiple", "--separator=\n", f"--title={title}",
-                          *([f"--file-filter={title} | {' '.join(kinds)}"] if kinds else [])])
-
-    def done(code: int, _status) -> None:
-        overlay._chooser = None
-        paths = [p for p in bytes(chooser.readAllStandardOutput()).decode().split("\n") if p.strip()] if code == 0 else []
-        chooser.deleteLater()
-        overlay.come_back()
-        chosen(paths)
-
-    def failed(error) -> None:
-        # Never started (zenity missing, say): no `finished` will come, so the panel is let go here — or every later
-        # chooser would be refused as one already open.
-        if error == QProcess.ProcessError.FailedToStart:
-            log(f"{getattr(overlay, 'NAME', '?')}: the file chooser did not start (zenity)")
-            overlay._chooser = None
-            chooser.deleteLater()
-            overlay.come_back()
-            chosen([])
-
-    chooser.finished.connect(done)
-    chooser.errorOccurred.connect(failed)
-    overlay._chooser = chooser
-    overlay.step_aside()
-    chooser.start()
+    """Files chosen in the desktop's chooser; `chosen` hears the paths, or none. `kinds`: only files named so (`PICTURES`)."""
+    choose(overlay, [f"--title={title}", *([f"--file-filter={title} | {' '.join(kinds)}"] if kinds else [])], chosen, multiple=True)
 
 
 def send_files(path: str, files: list, extra: dict | None = None) -> tuple[int, list]:
@@ -153,11 +142,6 @@ def send_project_files(project: str, files: list) -> dict:
     return {"files": kept, "error": "; ".join(errors)}
 
 
-def _launch(path: str) -> None:
-    # Apart from Talaris (spawn.py): what you open is not ended when Talaris restarts.
-    spawn.start("xdg-open", path)
-
-
 def _copy_out(tag: str, filename: str, data: bytes) -> str:
     folder = os.path.join(OPENED, re.sub(r"[^0-9A-Za-z_-]", "", tag)[:24] or "file")
     os.makedirs(folder, mode=0o700, exist_ok=True)
@@ -175,7 +159,7 @@ def open_kept_file(sha: str, filename: str) -> None:
         if why or "data" not in got:
             log(f"files: could not open {filename}: {(why or 'no file in the answer')[:120]}")
             return
-        _launch(_copy_out(sha[:16], filename, base64.b64decode(got["data"])))
+        spawn.open_url(_copy_out(sha[:16], filename, base64.b64decode(got["data"])))
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -192,13 +176,13 @@ def open_project_file(project: str, path: str) -> None:
             log(f"files: could not open {path}: {why[:120]}")
             return
         if not at.get("sealed"):
-            _launch(at["abs"])
+            spawn.open_url(at["abs"])
             return
         got, why = ask_json("GET", f"/projects/{quote(project)}/file/data?path={quote(path)}", timeout=60)
         if why or "data" not in got:
             log(f"files: could not open {path}: {(why or 'no file in the answer')[:120]}")
             return
-        _launch(_copy_out(project, path.split("/")[-1], base64.b64decode(got["data"])))
+        spawn.open_url(_copy_out(project, path.split("/")[-1], base64.b64decode(got["data"])))
     threading.Thread(target=run, daemon=True).start()
 
 

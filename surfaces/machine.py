@@ -726,8 +726,9 @@ class Machine(QObject):
     #: The session not ended, and why (`power`): a title and a body, for a notification of Talaris's own.
     waits = Signal(str, str)
 
-    def __init__(self, parent: QObject | None = None) -> None:
-        super().__init__(parent)
+    def __init__(self, desktop) -> None:
+        super().__init__(desktop)
+        self.desktop = desktop
         self.last = "{}"
         self.read.connect(self._keep)
         self._pool = QThreadPool(self)
@@ -861,7 +862,7 @@ class Machine(QObject):
             # Without -e: the level is the reading the bar shows (`_brightness`), so the slider stays where it is let go.
             _run("brightnessctl", "-n2", "set", f"{min(max(int(change), 1), 100)}%")
         # Yours: the brightness that follows the light learns how much brighter or dimmer you like it here (autobright.py).
-        auto = getattr(self.parent(), "autobright", None)
+        auto = getattr(self.desktop, "autobright", None)
         if auto is not None:
             auto.set_by_you()
         self.refresh()

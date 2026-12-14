@@ -170,8 +170,9 @@ RETIRED = (*(f"SUPER ALT, {chr(c)}" for c in range(ord("A"), ord("Z") + 1)),
 class Files(QWebEngineUrlSchemeHandler):
     """The pages' own files and applications' icons, and nothing else — every one a GET, so no request body is ever touched."""
 
-    def __init__(self, parent: QObject, apps: Apps) -> None:
-        super().__init__(parent)
+    def __init__(self, desktop, apps: Apps) -> None:
+        super().__init__(desktop)
+        self.desktop = desktop
         self.apps = apps
 
     def requestStarted(self, job: QWebEngineUrlRequestJob) -> None:  # noqa: N802 — Qt's name
@@ -200,14 +201,14 @@ class Files(QWebEngineUrlSchemeHandler):
         # looked like (thumbs.py), or its wallpaper if it has not been seen.
         if url.host() == "thumb":
             project = QUrlQuery(url).queryItemValue("project")
-            one = getattr(self.parent(), "one_desktop", lambda: False)()
+            one = self.desktop.one_desktop()
             shot = thumbs.path_for(project) if project and not one else ""
             if shot and os.path.isfile(shot):
                 with open(shot, "rb") as f:
                     self._reply(job, f.read(), "image/png")
                 return
-            config = getattr(self.parent(), "config", None)
-            path = wallpaper.for_project(config, project)["path"] if project and config else wallpaper_current()["path"]
+            config = self.desktop.config
+            path = wallpaper.for_project(config, project)["path"] if project else wallpaper_current()["path"]
             if not path or not os.path.isfile(path):
                 job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
                 return
@@ -232,10 +233,10 @@ class Files(QWebEngineUrlSchemeHandler):
         # path a page names — for Settings' previews.
         if url.host() == "wallpaper":
             project = QUrlQuery(url).queryItemValue("project")
-            config = getattr(self.parent(), "config", None)
-            path = wallpaper.for_project(config, project)["path"] if project and config else wallpaper_current()["path"]
+            config = self.desktop.config
+            path = wallpaper.for_project(config, project)["path"] if project else wallpaper_current()["path"]
             # `?display=1`: the desktop display's own picture (deskclock.py), kept among the wallpapers; else the wallpaper.
-            own = str(((config or {}).get("display") or {}).get("picture") or "") if QUrlQuery(url).queryItemValue("display") else ""
+            own = str((config.get("display") or {}).get("picture") or "") if QUrlQuery(url).queryItemValue("display") else ""
             if own and os.path.isfile(own):
                 path = own
             if not path or not os.path.isfile(path):
@@ -365,9 +366,8 @@ class Desktop(QObject):
         # The calendar: its data in a process of its own, its panel up from the bar's clock.
         self.calendar_service = CalendarService(self)
         # Today's calendar for a project chat's brief (core.py, Bridge.projectChat).
-        core.project_day = self.calendar_service.today_text
-        core.find_people = self.calendar_service.find_people
-        core.find_cards = self.calendar_service.find_cards
+        core.answer_from_calendar(self.calendar_service.today_text, self.calendar_service.find_people,
+                                  self.calendar_service.find_cards)
         self.calendar = Calendar(profile, self, self.calendar_service)
         # Tasks: projects and lists, up from the bar's Tasks button.
         self.tasks = Tasks(profile, self)
@@ -400,7 +400,7 @@ class Desktop(QObject):
         # Screenshots, on Print: what to take, then the shot to mark up, keep or copy (screenshot.py).
         self.shot = Shot(profile, self)
         # A window focused on another project's desktop slides in as any change of project does (`_slide_toward`).
-        hypr.before_focus = self._slide_toward
+        hypr.on_focus(self._slide_toward)
         # Notifications: Talaris's own, in place of mako; the bar's bell lists them.
         self.notifications = Notifications(self, profile)
         self.notifications.changed.connect(self.bar.changed)
@@ -640,8 +640,7 @@ class Desktop(QObject):
         moving = motion != "none"
         opening = motion in ("slide", "pop")
         # Hiding and showing a window fade it (hypr.hide), at the set speed.
-        hypr.fade_ms = round(240 * factor) if moving else 0
-        hypr.settle_ms = round(270 * factor)
+        hypr.fades(round(240 * factor) if moving else 0, round(270 * factor))
         if motion == "draw":
             # Drawn over by winfx.py: Hyprland only fades the window, in late
             # and slowly, so it fills in as the lines finish, as a drawer does.

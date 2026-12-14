@@ -495,7 +495,7 @@ class Launcher(Overlay):
         """An application called — from the launcher, the dock or its key: brought here, gone to, or started, as the rules say."""
         if self.kept(app_id):
             return
-        mine = self._app_windows(app_id)
+        mine = self.app_windows(app_id)
         # What calling it does while it is open elsewhere: its own choice, its keeping, or the rule (the dock's `how`,
         # the one rule for all of them); Shift+Enter swaps bringing and going.
         how = self.desktop.dock.how(app_id)
@@ -532,7 +532,7 @@ class Launcher(Overlay):
 
     def _launch(self, app_id: str, here: tuple, go: bool, from_tray: bool = False) -> None:
         """Started (again), and watched for the window it raises or opens; after a press on its tray icon, only if that showed none."""
-        before = {w["address"] for w in self._app_windows(app_id)}
+        before = {w["address"] for w in self.app_windows(app_id)}
         if from_tray:
             if before:
                 return
@@ -550,7 +550,7 @@ class Launcher(Overlay):
         if how == "new":
             self.desktop.dock.new_window(app_id)
             return
-        if not self._app_windows(app_id):
+        if not self.app_windows(app_id):
             self.call_app(app_id)
             return
         now = hypr.windows()
@@ -568,7 +568,7 @@ class Launcher(Overlay):
         home = self.desktop.config["dock"].get("stays", {}).get(app_id)
         if not home:
             return False
-        mine = self._app_windows(app_id)
+        mine = self.app_windows(app_id)
         visible = [w for w in mine if not w["hidden"]]
         if visible:
             if self.desktop.dock.how(app_id) != "go":
@@ -603,7 +603,7 @@ class Launcher(Overlay):
                 return item
         return None
 
-    def _app_windows(self, app_id: str) -> list:
+    def app_windows(self, app_id: str) -> list:
         """An application's windows, most recently used first — told apart as the dock tells them (apps.windows_of)."""
         return self.apps.windows_of(app_id, hypr.windows()["windows"])
 
@@ -612,7 +612,7 @@ class Launcher(Overlay):
         if app_id not in self._pending:
             return
         before = self._pending[app_id][0]
-        if any(w["address"] not in before for w in self._app_windows(app_id)):
+        if any(w["address"] not in before for w in self.app_windows(app_id)):
             self._pending.pop(app_id, None)
         elif left <= 0:
             self._follow(app_id)
@@ -636,7 +636,7 @@ class Launcher(Overlay):
         if app_id not in self._pending:
             return
         before, here, go = self._pending.pop(app_id)
-        mine = self._app_windows(app_id)
+        mine = self.app_windows(app_id)
         # One that opens new windows (a browser) is not moved, however slow its new window is to come.
         if not mine or any(w["address"] not in before for w in mine) or opens_new_windows(app_id):
             return
@@ -648,7 +648,7 @@ class Launcher(Overlay):
         asked for on — drawn in as it comes; or (`go`) that desktop left for
         the one it is on, whose project becomes the current one.
         """
-        mine = self._app_windows(app_id)
+        mine = self.app_windows(app_id)
         wid, spec = here
         if not mine or (any(w["workspace"] == wid and not w["hidden"] for w in mine) and hypr.windows()["active"] == wid):
             return

@@ -103,21 +103,11 @@ def choose(path: str, fit: str) -> str:
     return ""
 
 
-def pick(parent, start: str, chosen) -> None:
-    """A picture, chosen in the desktop's own chooser; `chosen` hears its path, or "" if none was."""
-    from PySide6.QtCore import QProcess
-    chooser = QProcess(parent)
-    chooser.setProgram("zenity")
-    chooser.setArguments(["--file-selection", "--title=A wallpaper", f"--filename={start or os.path.expanduser('~/Pictures')}/",
-                          "--file-filter=Pictures | *.jpg *.jpeg *.png *.webp *.JPG *.JPEG *.PNG"])
-
-    def done(code: int, _status) -> None:
-        path = bytes(chooser.readAllStandardOutput()).decode().strip() if code == 0 else ""
-        chooser.deleteLater()
-        chosen(path)
-
-    chooser.finished.connect(done)
-    chooser.start()
+def pick(owner, start: str, chosen, aside: bool = True) -> None:
+    """A picture, chosen in the desktop's own chooser (files.choose); `chosen` hears its path, or "" if none was."""
+    from files import choose  # noqa: PLC0415 — files reaches the core, which this module need not
+    choose(owner, ["--title=A wallpaper", f"--filename={start or os.path.expanduser('~/Pictures')}/",
+                   "--file-filter=Pictures | *.jpg *.jpeg *.png *.webp *.JPG *.JPEG *.PNG"], chosen, aside=aside)
 
 
 def keep(path: str) -> str:
