@@ -140,6 +140,10 @@ class Server:
 
     def do(self, msg: dict) -> None:
         nid = int(msg.get("id", 0))
+        # Talaris's own notifications (notifications.own) have ids below one: no program on the bus sent them, and
+        # nothing there is told of their closing — a negative id cannot be said as a D-Bus uint (OverflowError).
+        if nid <= 0:
+            return
         if msg.get("do") == "closed":
             reason = int(msg.get("reason", 2))
             self.bus.emit_signal(None, PATH, NAME, "NotificationClosed", GLib.Variant("(uu)", (nid, reason if reason in (1, 2, 3) else 2)))
