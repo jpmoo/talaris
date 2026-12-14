@@ -180,6 +180,9 @@ function draw() {
   const pw = cfg.power;
   const mins = (v) => (Number(v) === 0 ? "Never" : `${v} min`);
   $("power-on").classList.toggle("on", !!pw.managed);
+  // What counts as in use (power.py, ACTIVE): each switch its own, the rest kept as they are.
+  const active = { listening: false, meeting: true, sharing: true, ...(pw.active || {}) };
+  for (const k of ["listening", "meeting", "sharing"]) $(`active-${k}`).classList.toggle("on", !!active[k]);
   // One set of times on show at a time — plugged in or on battery — each saved whole.
   seg("power-profile", [["ac", "Plugged in"], ["battery", "On battery"]], powerProfile, (which) => { powerProfile = which; draw(); });
   const tm = pw[powerProfile] || {};
@@ -278,6 +281,12 @@ function trayRows() {
 }
 
 $("power-on").addEventListener("click", () => save({ power: { managed: !cfg.power.managed } }));
+for (const k of ["listening", "meeting", "sharing"]) {
+  $(`active-${k}`).addEventListener("click", () => {
+    const active = { listening: false, meeting: true, sharing: true, ...(cfg.power.active || {}) };
+    save({ power: { active: { ...active, [k]: !active[k] } } });
+  });
+}
 $("rotate-on").addEventListener("click", () => save({ screen: { ...(cfg.screen || {}), rotate: !(cfg.screen || {}).rotate } }));
 
 // ---------------------------------------------------------------- notifications

@@ -498,6 +498,11 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div class="row"><span class="name">Lock</span><span class="what"><input type="range" id="power-lock" min="0" max="60"><span class="n" id="power-lock-n"></span></span></div>
       <div class="row"><span class="name">Screen off</span><span class="what"><input type="range" id="power-off" min="0" max="60"><span class="n" id="power-off-n"></span></span></div>
       <div class="row"><span class="name">Suspend</span><span class="what"><input type="range" id="power-suspend" min="0" max="120" step="5"><span class="n" id="power-suspend-n"></span></span></div>
+      <h3>Counts as in use</h3>
+      <p class="note">No desktop display, dimming, lock or sleep while it lasts.</p>
+      <div class="row"><span class="name">While listening<small>Off: kept awake, but the desktop display may come</small></span><span class="what"><button class="switch" id="active-listening"></button></span></div>
+      <div class="row"><span class="name">In a video call<small>Zoom, Google Meet or Teams</small></span><span class="what"><button class="switch" id="active-meeting"></button></span></div>
+      <div class="row"><span class="name">While sharing the screen</span><span class="what"><button class="switch" id="active-sharing"></button></span></div>
       <h3>Closing the lid</h3>
       <div class="row"><span class="name">Plugged in</span><span class="what"><span class="seg" id="lid-ac"></span></span></div>
       <div class="row"><span class="name">On battery</span><span class="what"><span class="seg" id="lid-battery"></span></span></div>

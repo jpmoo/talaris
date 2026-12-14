@@ -301,7 +301,7 @@ class ZoomWatch(QObject):
         if power is None:
             return
         if on:
-            power.keep_awake(f"In a {self.what}", key="meeting", in_use=True)
+            power.keep_awake(f"In a {self.what}", key="meeting")
         else:
             power.let_sleep("meeting")
 

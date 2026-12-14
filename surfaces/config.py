@@ -133,7 +133,10 @@ DEFAULTS = {
               # display: the desktop display (deskclock.py) shown after this long idle, before the dimming; 0 never.
               "ac": {"display": 0, "dim": 0, "lock": 600, "screenOff": 900, "suspend": 0},
               "battery": {"display": 0, "dim": 120, "lock": 300, "screenOff": 420, "suspend": 1200},
-              "lid": {"ac": "suspend", "battery": "suspend", "docked": "nothing"}},
+              "lid": {"ac": "suspend", "battery": "suspend", "docked": "nothing"},
+              # What counts as in use, so the screen is left alone (no desktop display, dimming, lock or sleep) while it
+              # lasts (power.py, ACTIVE): a video call and a shared screen do; listening keeps it awake but lets the display come.
+              "active": {"listening": False, "meeting": True, "sharing": True}},
     # The space between the windows and whatever is round them — the bar, the
     # dock, the screen's edge — the same on every side.
     # outline: the focused window's border in the accent and the rest a line

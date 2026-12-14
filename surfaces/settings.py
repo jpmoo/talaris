@@ -176,6 +176,8 @@ def _checked(c: dict) -> str:
             or not 0 <= int(dp.get("dim", 0)) <= 90 or not 0 <= int(dp.get("blur", 0)) <= 40 or not 0 <= int(dp.get("events", 0)) <= 8 \
             or not (dp.get("color", "") == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", str(dp.get("color")))) or not isinstance(dp.get("picture", ""), str):
         return "Not a desktop display setting"
+    if not all(k in ("listening", "meeting", "sharing") and isinstance(v, bool) for k, v in (pw.get("active") or {}).items()):
+        return "What counts as in use is listening, a video call or sharing, each on or off"
     if any(v not in LID_ACTIONS for v in pw.get("lid", {}).values()):
         return "The lid suspends, locks, turns the screen off or does nothing"
     if not (2 <= int(c["touch"]["thick"]) <= 30 and 10 <= int(c["touch"]["length"]) <= 100):
