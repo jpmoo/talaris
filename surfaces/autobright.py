@@ -42,8 +42,10 @@ from views import log
 EVERY_MS = 2000
 #: How much of each reading goes into the smoothed light (on a log scale): the rest is what it was.
 SMOOTH = 0.25
-#: Left alone unless the level wanted is this many points away; and eased toward it this many points a step.
-DEADBAND, STEP = 4, 5
+#: Left alone unless the level wanted is this many points away; and eased toward it this many points a step. Small: the
+#: light is smoothed already, and a bright screen's dimming at a low level is only a few points (2026-12-14: at 34%, a
+#: deadband of 4 swallowed it whole).
+DEADBAND, STEP = 2, 5
 #: The lowest and highest it sets, in percent: never dark, and all of it if the light calls for it.
 LOWEST, HIGHEST = 3, 100
 #: How far your lean may take it from the curve, either way.
@@ -51,7 +53,7 @@ LEAN_MOST = 45
 #: Dimmed for a bright screen: from this mean brightness of what is shown (0 black, 1 white) up, by as much as
 #: `CONTENT_MOST` of the level for a screen all white — a share, not points, so it feels the same at any level. Looked at
 #: every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
-CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.15, 2, 0.35
+CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.15, 1, 0.6
 #: The lean, kept across restarts (this machine's: its screen and its sensor).
 STATE = os.path.join(os.environ.get("TALARIS_STATE_DIR") or os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "talaris"), "brightness.json")
