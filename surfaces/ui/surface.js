@@ -213,7 +213,17 @@ const Surface = (() => {
   }
 
   // `keyboard(bridge)`: the button, for a page that connects by itself (Morgan's) rather than through `connect`.
+  /**
+   * A press outside the panel — on the page itself, not on anything drawn — puts it away: what a panel sets as
+   * `window.pressedAt`. `ready()` is the bridge when the panel is out and may be put away (not as a window), else
+   * nothing. Nine panels had this line of their own.
+   */
+  const outside = (ready) => (x, y) => {
+    const bridge = ready();
+    if (bridge && document.elementFromPoint(x, y) === document.documentElement) bridge.file();
+  };
+
   // What connect() installs, for a page with its own channel (Morgan's): the keyboard's button, the links' menu.
-  return { connect, applyTheme, keyboard: (bridge) => { if (bridge && bridge.keyboard) keyboardButton(bridge); },
+  return { connect, applyTheme, outside, keyboard: (bridge) => { if (bridge && bridge.keyboard) keyboardButton(bridge); },
     links: (bridge) => { if (bridge && bridge.browsers && bridge.openUrlWith) browserMenu(bridge); } };
 })();

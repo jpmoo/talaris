@@ -143,6 +143,12 @@ SEND_KEYS = "SUPER, G"
 SEND_FOLLOW_KEYS = "SUPER CTRL, G"
 #: Clipboard history from the bar (clipboard.py); Ctrl+Shift is taken.
 CLIP_KEYS = "SUPER, V"
+#: The canvas, Notes, Morgan, New and Glance: each bound by these, and listed by them on the Keys page (key_list).
+CANVAS_KEYS = "SUPER SHIFT, C"
+WRITING_KEYS = "SUPER SHIFT, W"
+MORGAN_KEYS = "SUPER SHIFT, M"
+NEW_KEYS = "SUPER SHIFT, N"
+GLANCE_KEYS = "SUPER SHIFT, G"
 #: Every bar panel by a key of its own, as Canvas (C), Notes (W), New (N) and Glance (G) were (UX-AUDIT 2.7): Super+Shift
 #: and a letter, said in each button's tip and on the Keys page. Calendar is K, its L being the Library's. The names
 #: are the CLI's (`--tasks`…).
@@ -883,7 +889,7 @@ class Desktop(QObject):
         away.rebind()
         self.style_compositor()
         self.solid_windows()
-        for name, keys in (("canvas", "SUPER SHIFT, C"), ("writing", "SUPER SHIFT, W")):
+        for name, keys in (("canvas", CANVAS_KEYS), ("writing", WRITING_KEYS)):
             hypr.bind(keys, f"{LAUNCHER} --toggle {name}")
         # The forms these were bound as before, gone if a crash left them.
         for keys in ("SUPER, Alt_L", "SUPER, Alt_R", "ALT, Super_L", "ALT, Super_R", *RETIRED):
@@ -896,13 +902,13 @@ class Desktop(QObject):
         hypr.bind(SEND_FOLLOW_KEYS, f"{LAUNCHER} --send-window follow")
         hypr.bind(self.config["launcher"]["keys"], f"{LAUNCHER} --launcher")
         if self.morgan_here:
-            hypr.bind("SUPER SHIFT, M", f"{LAUNCHER} --morgan")
+            hypr.bind(MORGAN_KEYS, f"{LAUNCHER} --morgan")
         else:
-            hypr.unbind("SUPER SHIFT, M")
+            hypr.unbind(MORGAN_KEYS)
         # Listening to a meeting, on or off: after the retired Super+Alt keys are let go of, of which this is one.
         hypr.bind(LISTEN_KEYS, f"{LAUNCHER} --listen")
-        hypr.bind("SUPER SHIFT, N", f"{LAUNCHER} --new")
-        hypr.bind("SUPER SHIFT, G", f"{LAUNCHER} --glance")
+        hypr.bind(NEW_KEYS, f"{LAUNCHER} --new")
+        hypr.bind(GLANCE_KEYS, f"{LAUNCHER} --glance")
         hypr.bind(DISPLAY_KEYS, f"{LAUNCHER} --display")
         for name, keys, _ in PANEL_KEYS:
             hypr.bind(keys, f"{LAUNCHER} --{name}")
@@ -1097,22 +1103,31 @@ class Desktop(QObject):
 
     def key_list(self) -> list[dict]:
         """Talaris's keys, as the Keys page lists them."""
-        nice = lambda k: k.replace(",", " +").replace("SUPER", "Super").replace("ALT", "Alt").replace("ESCAPE", "Escape").replace("  ", " ").strip(" +")
+        # Said from the keys each is bound by, so the page cannot list a key that does something else.
+        names = {"SUPER": "Super", "ALT": "Alt", "CTRL": "Ctrl", "SHIFT": "Shift", "ESCAPE": "Escape", "TAB": "Tab",
+                 "PRINT": "Print Screen", "SPACE": "Space"}
+
+        def nice(keys: str) -> str:
+            mods, _, key = keys.partition(",")
+            return " + ".join(names.get(w.upper(), w.capitalize() if len(w) > 1 else w) for w in [*mods.split(), key.strip()] if w)
+
         return [
             {"keys": nice(self.config["launcher"]["keys"]), "does": "Find anything, or ask" if self.morgan_here else "Find anything"},
-            *([{"keys": "Super + Shift + M", "does": "Morgan's conversation"}] if self.morgan_here else []),
-            {"keys": "Super + Shift + N", "does": "New: a task, an event, a person, a note, a project"},
-            {"keys": "Super + Shift + G", "does": "Glance: this project, all of it"},
-            {"keys": "Super + V", "does": "Clipboard history"},
-            {"keys": "Print Screen", "does": "A screenshot: a region, scrolling, a window, or the whole screen"},
-            {"keys": "Super + Shift + C", "does": "The canvas"},
-            {"keys": "Super + Shift + W", "does": "Notes"},
-            *({"keys": f"Super + Shift + {keys.split(',')[-1].strip()}", "does": does} for _, keys, does in PANEL_KEYS),
-            {"keys": "Super + Tab", "does": "The projects, to go to one (again for the next; Space, Home)"},
-            {"keys": "Super + Escape", "does": "Put everything away; a fullscreen window back in its place"},
-            {"keys": "Super + H", "does": "Hide this window; its dock item brings it back"},
-            {"keys": "Super + G", "does": "Send this window to a project"},
-            {"keys": "Super + Ctrl + G", "does": "Send this window to a project, and go with it"},
+            *([{"keys": nice(MORGAN_KEYS), "does": "Morgan's conversation"}] if self.morgan_here else []),
+            {"keys": nice(NEW_KEYS), "does": "New: a task, an event, a person, a note, a project"},
+            {"keys": nice(GLANCE_KEYS), "does": "Glance: this project, all of it"},
+            {"keys": nice(CLIP_KEYS), "does": "Clipboard history"},
+            {"keys": nice(SHOT_KEYS), "does": "A screenshot: a region, scrolling, a window, or the whole screen"},
+            {"keys": nice(CANVAS_KEYS), "does": "The canvas"},
+            {"keys": nice(WRITING_KEYS), "does": "Notes"},
+            *({"keys": nice(keys), "does": does} for _, keys, does in PANEL_KEYS),
+            {"keys": nice(LISTEN_KEYS), "does": "Listen to a meeting, or stop"},
+            {"keys": nice(DISPLAY_KEYS), "does": "The desktop display"},
+            {"keys": nice(PROJECTS_KEYS), "does": "The projects, to go to one (again for the next; Space, Home)"},
+            {"keys": nice(FILE_ALL_KEYS), "does": "Put everything away; a fullscreen window back in its place"},
+            {"keys": nice(HIDE_KEYS), "does": "Hide this window; its dock item brings it back"},
+            {"keys": nice(SEND_KEYS), "does": "Send this window to a project"},
+            {"keys": nice(SEND_FOLLOW_KEYS), "does": "Send this window to a project, and go with it"},
             {"keys": "Volume, mute, brightness", "does": "Change it, and show the level"},
         ]
 
@@ -1413,7 +1428,8 @@ class Desktop(QObject):
 
     def panel(self, name: str):
         """A panel by its name (PANELS), or None — Morgan only where Morgan is."""
-        if name not in PANELS or (name == "morgan" and not self.morgan_here):
+        # getattr: the bar asks while the Desktop is still being made.
+        if name not in PANELS or (name == "morgan" and not getattr(self, "morgan_here", False)):
             return None
         return getattr(self, PANELS[name], None)
 

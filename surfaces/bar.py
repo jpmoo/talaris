@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import sys
 import math
 import os
 import threading
@@ -872,12 +873,10 @@ class Bar(QObject):
                           "waiting": int(getattr(getattr(self.desktop, "listen_panel", None), "waiting", 0))},
             "launcherOpen": bool(getattr(self.desktop, "launcher", None) and self.desktop.launcher.up),
             "settingsOpen": bool(getattr(self.desktop, "settings", None) and self.desktop.settings.up),
+            # Every panel by its name (surfaces.py, PANELS): out as a panel, or open as a window.
             "panelsOpen": {**{n: w.up for n, w in getattr(self.desktop, "workspaces", {}).items()},
-                           "tasks": bool(getattr(self.desktop, "tasks", None) and (self.desktop.tasks.up or self.desktop.tasks.windowed)),
-                           "new": bool(getattr(self.desktop, "new", None) and self.desktop.new.up),
-                           "people": bool(getattr(self.desktop, "people", None) and (self.desktop.people.up or self.desktop.people.windowed)),
-                           "files": bool(getattr(self.desktop, "files_panel", None) and (self.desktop.files_panel.up or self.desktop.files_panel.windowed)),
-                           "review": bool(getattr(self.desktop, "review", None) and (self.desktop.review.up or self.desktop.review.windowed)),
+                           **{n: bool(p and (p.up or getattr(p, "windowed", False)))
+                              for n, p in ((n, self.desktop.panel(n)) for n in self._panel_names())},
                            "shot": bool(getattr(self.desktop, "shot", None) and self.desktop.shot.up)},
             # Morgan's timers and reminders, soonest first: the bell counts the next one down within the hour.
             "timers": getattr(self, "timers", []),
@@ -885,6 +884,10 @@ class Bar(QObject):
             "unread": self.desktop.notifications.unread() if getattr(self.desktop, "notifications", None) else 0,
             "snoozed": self.desktop.notifications.snooze.by if getattr(self.desktop, "notifications", None) else "",
         }
+
+    def _panel_names(self):
+        """The panels' names, from the table the Desktop's module keeps (surfaces.py runs as __main__)."""
+        return sys.modules[type(self.desktop).__module__].PANELS if hasattr(self.desktop, "panel") else ()
 
     def clips_changed(self) -> None:
         """The clipboard's history changed: its list, if it is out, read again."""

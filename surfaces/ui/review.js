@@ -197,7 +197,7 @@
   $("close").title = "Close";
   $("close").hidden = !WINDOW;
   document.addEventListener("pointerdown", (e) => { if (!WINDOW && e.target === document.documentElement && bridge && surface.up) bridge.file(); });
-  window.pressedAt = (x, y) => { if (!WINDOW && bridge && surface.up && document.elementFromPoint(x, y) === document.documentElement) bridge.file(); };
+  window.pressedAt = Surface.outside(() => !WINDOW && surface.up && bridge);
   for (const t of ["pointerdown", "keydown", "wheel"]) addEventListener(t, () => bridge && bridge.activity(), { capture: true, passive: true });
 
   function how() {

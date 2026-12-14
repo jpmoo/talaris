@@ -820,7 +820,7 @@
     }
   });
   document.addEventListener("pointerdown", (e) => { if (e.target === document.documentElement && bridge && surface.up) bridge.file(); });
-  window.pressedAt = (x, y) => { if (bridge && surface.up && document.elementFromPoint(x, y) === document.documentElement) bridge.file(); };
+  window.pressedAt = Surface.outside(() => surface.up && bridge);
   for (const t of ["pointerdown", "keydown"]) addEventListener(t, () => bridge && bridge.activity(), { capture: true, passive: true });
 
   // ---------------------------------------------------------------- coming and going
