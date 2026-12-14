@@ -230,7 +230,8 @@ route("GET", "/projects", () => listProjects());
 // How many things each project holds or touches (glance.ts, glanceCounts): the Library's side list, as its Catalog counts.
 route("GET", "/projects/counts", () => glanceCounts());
 // The Library's Catalog of every project (glance.ts, allGlance): each thing once, with the projects it is in.
-route("GET", "/projects/everything", () => allGlance());
+// `fresh`: read now, not the minute-old answer kept for the side list's counts (the Catalog, as it is opened).
+route("GET", "/projects/everything", (_r, _p, q) => allGlance(q.get("fresh") === "1"));
 // The Catalog's stars and hand-made orders, yours on every machine (your settings, sync-apply.ts): the things starred,
 // by key, and each order by `<project or all>/<kind>`, as a list of keys.
 route("GET", "/projects/catalog", () => {

@@ -1082,7 +1082,7 @@ window.GlanceView = (o) => {
     say("Reading…");
     try {
       const [got] = await Promise.all([
-        p.id === "*" ? api("GET", "/projects/everything") : api("GET", `/projects/${enc(p.id)}/glance?steps=${steps}${from ? `&from=${enc(from)}` : ""}`),
+        p.id === "*" ? api("GET", "/projects/everything?fresh=1") : api("GET", `/projects/${enc(p.id)}/glance?steps=${steps}${from ? `&from=${enc(from)}` : ""}`),
         loadCatalog()]);
       if (seq !== loadSeq) return;
       data = { project: got.project || p, root: got.root, nodes: got.nodes || [], edges: got.edges || [] };

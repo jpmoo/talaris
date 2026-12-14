@@ -1984,7 +1984,8 @@
     still: () => (surface.motion || {}).motion === "none",
     opener: { card: (key) => showCard(key, true).catch(failed), place: (n) => openGlanced(n) },
   });
-  $("glance").append(el("div", { class: "g-bar" }, glance.view, glance.steps, glance.kinds, glance.refresh), glance.trail, glance.main);
+  // No Read again: the glance is read again each time the Library opens, after a change made here, and after a sync.
+  $("glance").append(el("div", { class: "g-bar" }, glance.view, glance.steps, glance.kinds), glance.trail, glance.main);
 
   // ---------------------------------------------------------------- everything suggested in a project
 

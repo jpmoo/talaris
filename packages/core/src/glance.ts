@@ -503,8 +503,8 @@ export function nearProject(projectId: string): Set<string> {
 const ALL_KEEP_MS = 60_000;
 let allKept: { at: number; each: Array<{ id: string; name: string; g: Glance }> } | null = null;
 
-function everyGlance(): Array<{ id: string; name: string; g: Glance }> {
-  if (allKept && Date.now() - allKept.at < ALL_KEEP_MS) return allKept.each;
+function everyGlance(fresh = false): Array<{ id: string; name: string; g: Glance }> {
+  if (!fresh && allKept && Date.now() - allKept.at < ALL_KEEP_MS) return allKept.each;
   const each: Array<{ id: string; name: string; g: Glance }> = [];
   for (const p of listProjects()) {
     try {
@@ -532,9 +532,9 @@ export function glanceCounts(): { all: number; projects: Record<string, number> 
  * The Catalog of all projects: everything any project holds or touches, each thing once — its own to the project it
  * belongs to, and naming every project it is in. The projects themselves are the side list's, not things here.
  */
-export function allGlance(): Glance {
+export function allGlance(fresh = false): Glance {
   const nodes = new Map<string, GlanceNode>();
-  for (const { name, g } of everyGlance()) {
+  for (const { name, g } of everyGlance(fresh)) {
     for (const n of g.nodes) {
       if (n.key === g.root || n.kind === "project") continue;
       const had = nodes.get(n.key);
