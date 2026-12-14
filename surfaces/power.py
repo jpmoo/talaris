@@ -90,15 +90,18 @@ def backlight_off(p: dict) -> bool:
     return any(str(m.get("name", "")).startswith("DSI") for m in mons)
 
 
-def _file(p: dict, plugged: bool, awake: bool = False) -> str:
+def _file(p: dict, plugged: bool, awake: bool = False, in_use: bool = False) -> str:
     """
     The hypridle file for these settings: each step only if it has a time (0 is never). `awake` (listening to a
-    meeting, listen.py): the desktop display still comes, but nothing dims, locks, goes off or suspends.
+    meeting, listen.py): the desktop display still comes, but nothing dims, locks, goes off or suspends. `in_use` (in
+    a meeting, or the screen shared): counted as in use, so not even the desktop display comes.
     """
     t = dict(times(p, plugged))
-    if awake:
+    if awake or in_use:
         for step in ("dim", "lock", "screenOff", "suspend"):
             t[step] = 0
+    if in_use:
+        t["display"] = 0
     lines = [
         "# Written by Talaris from Settings, Power; changes here are overwritten.",
         f"# {'Plugged in' if plugged else 'On battery'}.",
@@ -221,16 +224,25 @@ class Power(QObject):
         self.plugged = on_mains()
         self.watch = QTimer(self)
         self.watch.timeout.connect(self._charger)
-        #: Kept awake (listening to a meeting): why, and the sleep block held meanwhile.
-        self.awake_for = ""
+        #: Kept awake, for each reason (`keep_awake`): why, and whether the desktop display is held off too — listening
+        #: lets it come; a meeting or a shared screen is in use, and does not. The sleep block held while there is any.
+        self.holds: dict[str, tuple[str, bool]] = {}
         self.sleep_block: QProcess | None = None
 
-    def keep_awake(self, why: str) -> None:
+    @property
+    def awake_for(self) -> str:
+        """Why it is kept awake, if it is: the reasons, in words."""
+        return "; ".join(why for why, _ in self.holds.values())
+
+    def keep_awake(self, why: str, key: str = "listening", in_use: bool = False) -> None:
         """
-        Awake until `let_sleep`: the desktop display may come, but no dimming, lock, screen off or suspend — and, whoever
-        manages power, the machine not put to sleep (a sleep block, as systemd-inhibit holds one).
+        Awake until `let_sleep(key)`, for this reason among any others: no dimming, lock, screen off or suspend — and,
+        whoever manages power, the machine not put to sleep (a sleep block, as systemd-inhibit holds one). `in_use` (a
+        meeting, a shared screen): counted as in use, so the desktop display does not come either. Listening lets it.
         """
-        self.awake_for = why
+        if self.holds.get(key) == (why, in_use):
+            return
+        self.holds[key] = (why, in_use)
         if self.desktop.config["power"].get("managed"):
             self._idle(self.desktop.config["power"])
         if not (self.sleep_block and self.sleep_block.state() != QProcess.ProcessState.NotRunning):
@@ -240,17 +252,18 @@ class Power(QObject):
             self.sleep_block.start()
         log(f"power: kept awake ({why})")
 
-    def let_sleep(self) -> None:
-        if not self.awake_for:
+    def let_sleep(self, key: str = "listening") -> None:
+        """This reason over: the others still hold; with none left, the settings' own times again, counted from now."""
+        if key not in self.holds:
             return
-        self.awake_for = ""
-        if self.sleep_block and self.sleep_block.state() != QProcess.ProcessState.NotRunning:
+        why, _ = self.holds.pop(key)
+        if not self.holds and self.sleep_block and self.sleep_block.state() != QProcess.ProcessState.NotRunning:
             self.sleep_block.terminate()
             self.sleep_block.waitForFinished(2000)
-        self.sleep_block = None
+            self.sleep_block = None
         if self.desktop.config["power"].get("managed"):
             self._idle(self.desktop.config["power"])
-        log("power: let sleep again")
+        log(f"power: no longer kept awake for {why}" + (f"; still for {self.awake_for}" if self.holds else ""))
 
     def apply(self) -> None:
         """Write the file and run Talaris's hypridle, and hold the lid — or let both go, if Talaris does not manage power."""
@@ -266,7 +279,7 @@ class Power(QObject):
     def _idle(self, p: dict) -> None:
         os.makedirs(os.path.dirname(IDLE_FILE), exist_ok=True)
         with open(IDLE_FILE, "w", encoding="utf-8") as f:
-            f.write(_file(p, self.plugged, bool(self.awake_for)))
+            f.write(_file(p, self.plugged, bool(self.holds), any(in_use for _, in_use in self.holds.values())))
         # hypridle reads its file once; a change is a new hypridle.
         self._stop_idle()
         self.process = QProcess(self)

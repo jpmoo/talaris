@@ -397,6 +397,9 @@ class Desktop(QObject):
         self.settings = Settings(profile, self)
         self.power = Power(self)
         self.power.apply()
+        # The screen shared is in use, as a meeting is: no dimming, lock, sleep or desktop display while it is (power.py).
+        self.notifications.sharing.changed.connect(
+            lambda on: self.power.keep_awake("Sharing the screen", key="sharing", in_use=True) if on else self.power.let_sleep("sharing"))
         # Where you are, and what is done with it — all off until Settings, Location says (location.py).
         self.location = Location(self)
         self.location.changed.connect(lambda: self.bar.bridge.state.emit(json.dumps(self.bar.describe())))

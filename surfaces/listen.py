@@ -269,6 +269,8 @@ class ZoomWatch(QObject):
         if now and not self.meeting:
             self.meeting, self.what = now, what
             self.with_it = self.listener.up
+            # In a meeting is in use: no dimming, lock, sleep or desktop display till it ends (power.py).
+            self._awake(True)
             if not self.listener.up:
                 self.offered = self.desktop.notifications.own(
                     f"{what} started", "Listen to it? A summary, decisions and todos for your review; nothing recorded.",
@@ -283,6 +285,7 @@ class ZoomWatch(QObject):
         elif not now and self.meeting:
             what = self.what
             self.meeting, self.what = "", ""
+            self._awake(False)
             log(f"listen: the {what} ended")
             if self.offered:
                 self.desktop.notifications.dismiss(self.offered)
@@ -292,6 +295,15 @@ class ZoomWatch(QObject):
                                                lambda key: self.listener.stop() if key == "stop" and self.listener.up else None,
                                                prominent=True, through=True)
             self.with_it = False
+
+    def _awake(self, on: bool) -> None:
+        power = getattr(self.desktop, "power", None)
+        if power is None:
+            return
+        if on:
+            power.keep_awake(f"In a {self.what}", key="meeting", in_use=True)
+        else:
+            power.let_sleep("meeting")
 
     def _answer(self, key: str) -> None:
         self.offered = 0
