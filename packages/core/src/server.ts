@@ -867,6 +867,7 @@ route("POST", "/live", async (req) => live.startLive(await json<Parameters<typeo
 route("PATCH", "/live", async (req) => live.editLive(await json<Parameters<typeof live.editLive>[0]>(req)));
 route("POST", "/live/heard", async (req) => live.heardLive(await json<Parameters<typeof live.heardLive>[0]>(req)));
 route("POST", "/live/pause", async (req) => live.pauseLive(await json<Parameters<typeof live.pauseLive>[0]>(req)));
+route("POST", "/live/ask", async (req) => live.askLive(await json<Parameters<typeof live.askLive>[0]>(req)));
 route("POST", "/live/stop", async (req) => live.stopLive(await json<Parameters<typeof live.stopLive>[0]>(req)));
 route("DELETE", "/live", (_r, _p, q) => live.discardLive({ ...(q.get("id") ? { id: q.get("id")! } : {}), keep: q.get("notes") === "keep", again: q.has("again") }));
 route("GET", "/people/:id/voice", (_r, [id]) => ({ voice: listening.hasVoice(id!) }));

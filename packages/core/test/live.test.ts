@@ -30,11 +30,16 @@ const threads = await import("../src/threads.js");
 const view = await import("../src/calendar-view.js");
 
 const asked: { notes?: string; lines: { who: string; text: string }[]; about?: { invited: string[] } }[] = [];
+// Morgan beside the meeting (`meeting`, 1.21): what it was asked, and what it says.
+const during: { op: string; lines: { who: string; text: string }[]; question?: string; sections?: unknown[] }[] = [];
+let duringReply = (q: { op: string }): Record<string, unknown> => (q.op === "ask" ? { ok: true, answer: "Tina has it." }
+  : { ok: true, sections: [{ title: "Buses", points: ["Tina will look into the routes."] }], remarks: [{ kind: "hanging", text: "No one has the lunch order." }], covered: [] });
 const morgan: Server = createServer((c) => {
   let got = "";
   c.on("data", (d) => {
     got += d;
     if (!got.includes("\n")) return;
+    if (got.startsWith("meeting ")) { const q = JSON.parse(got.slice(8)); during.push(q); c.end(JSON.stringify(duringReply(q)) + "\n"); return; }
     asked.push(JSON.parse(got.slice(got.indexOf(" ") + 1)));
     c.end(JSON.stringify({ ok: true, summary: "Buses.", outcome: "", decisions: [], todos: [], topics: [], notReached: [] }) + "\n");
   });
@@ -160,4 +165,36 @@ test("only notes: a draft of them alone; discarded, kept or not as you say; one 
   assert.equal(listen.listListenings().filter((x) => x.notes === "Still here.").length, 1);
   live.discardLive({});
   assert.throws(() => live.stopLive({}), /no meeting/);
+});
+
+test("Morgan beside it: notes about once a minute, remarks unless quiet, never a quote; questions answered; gone when it stops", async () => {
+  live.startLive({ from });
+  const tina2 = person();
+  const id = (await told()).id;
+  during.length = 0;
+  // A little said: not yet worth a look.
+  live.heardLive({ id, turns: [say(tina2, 1, 20, "we should look at the bus routes before spring")] as never });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(during.length, 0);
+  // A minute of talk: looked at, by voice number since no one is named.
+  live.heardLive({ id, turns: [say(tina2, 30, 40, "the lunch order still has nobody on it this time around either")] as never });
+  for (let i = 0; i < 100 && !(await told() as unknown as { panel: { sections: unknown[] } }).panel.sections.length; i++) await new Promise((r) => setTimeout(r, 20));
+  const p = (await told() as unknown as { panel: { sections: { title: string }[]; remarks: { text: string }[]; quiet: boolean } }).panel;
+  assert.equal(during[0]!.op, "follow");
+  assert.match(during[0]!.lines[0]!.who, /^Voice \d+$/);
+  assert.deepEqual(p.sections.map((x) => x.title), ["Buses"]);
+  assert.deepEqual(p.remarks.map((x) => x.text), ["No one has the lunch order."]);
+  // A quote is dropped, though Morgan was told never to.
+  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "She said the lunch order still has nobody on it this time around." } : { ok: true, sections: [], remarks: [], covered: [] });
+  assert.match((await live.askLive({ id, q: "Who has lunch?" })).answer, /quoting/);
+  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "No one yet." } : { ok: true, sections: [], remarks: [], covered: [] });
+  assert.equal((await live.askLive({ id, q: "Who has lunch?" })).answer, "No one yet.");
+  assert.equal(during.at(-1)!.question, "Who has lunch?");
+  live.editLive({ id, quiet: true });
+  assert.equal((await told() as unknown as { panel: { quiet: boolean; asked: unknown[] } }).panel.quiet, true);
+  // An older Morgan: said so, plainly.
+  duringReply = () => ({ ok: false, error: "unknown command: meeting" });
+  await assert.rejects(live.askLive({ id, q: "Anything?" }), /needs updating/);
+  live.discardLive({ id });
+  assert.equal((await live.getLive()).on, false);
 });

@@ -127,6 +127,62 @@
       });
     });
   }
+  // Whoever is speaking just now: asked who, with the likeliest guess, until you say.
+  function drawSpeaking() {
+    const now = m.voices.filter((v) => l.up && !l.paused && Date.now() - v.last < NOW_MS).sort((a, b) => b.last - a.last)[0];
+    const box = $("speaking");
+    box.hidden = !now;
+    if (!now) { drawn.delete("speaking"); return; }
+    const set = (person) => change({ voice: { n: now.n, person } });
+    const label = now.person === "me" ? "You" : now.name || (now.person ? "" : `Voice ${now.n}`);
+    put("speaking", [now.n, now.person, now.name, now.settled], () => {
+      box.classList.toggle("known", now.settled);
+      box.onclick = now.settled ? (e) => pickPerson(e.currentTarget, set, { voice: true, current: now.person }) : null;
+      box.title = now.settled ? "Press if it is someone else" : "";
+      if (now.settled) return [el("div", { class: "row" }, el("span", { class: "lamp" }), el("span", { class: "guess" }, `${label} speaking`))];
+      const ask = (e) => { e.stopPropagation(); pickPerson(e.currentTarget, set, { voice: true }); };
+      return [el("div", { class: "q" }, "Who is speaking now?"),
+        el("div", { class: "row" }, el("span", { class: "lamp" }),
+          el("span", { class: "guess" }, now.person ? `${label}?` : `Voice ${now.n}`),
+          ...(now.person ? [el("button", { class: "t-btn small primary", onclick: () => set(now.person) }, "Yes"), el("button", { class: "t-btn small", onclick: ask }, "No…")]
+            : [el("button", { class: "t-btn small", onclick: ask }, "Who?")]))];
+    });
+  }
+
+  // Morgan beside the meeting: what it said by itself and what it answered, in order; its running notes below.
+  const KIND = { topic: "New subject", hanging: "Left hanging", decided: "Settled", task: "Taken on" };
+  let waiting = "";
+  function drawMorgan() {
+    const p = m.panel || { sections: [], remarks: [], asked: [], covered: [], quiet: false, following: false, error: "", behind: 0 };
+    $("quiet").textContent = p.quiet ? "Quiet" : "Speaks up";
+    $("quiet").classList.toggle("primary", p.quiet);
+    const items = [...p.remarks.map((r) => ({ at: r.at, kind: r.kind, text: r.text })), ...p.asked.flatMap((a) => [{ at: a.at - 1, mine: true, text: a.q }, { at: a.at, text: a.a }])].sort((a, b) => a.at - b.at);
+    const had = drawn.get("log");
+    put("log", [items, waiting, p.error], () => {
+      const out = items.map((x) => (x.mine ? el("div", { class: "said mine" }, x.text)
+        : el("div", { class: "said" }, el("small", {}, `${x.kind ? `${KIND[x.kind] || "Note"} · ` : ""}${clock(x.at)}`), x.text)));
+      if (waiting) out.push(el("div", { class: "said mine" }, waiting), el("div", { class: "said waiting" }, "Thinking…"));
+      if (p.error) out.push(el("p", { class: "quiet" }, p.error));
+      if (!out.length) out.push(el("p", { class: "quiet" }, p.quiet ? "Quiet. Ask anything" : "Morgan speaks up for a new subject or something left hanging. Ask anything"));
+      return out;
+    });
+    // Something new: the latest shown.
+    if (drawn.get("log") !== had) $("log").scrollTop = $("log").scrollHeight;
+    $("sofar-part").hidden = !p.sections.length;
+    $("behind").textContent = p.following ? "updating…" : "";
+    put("sofar", p.sections, () => p.sections.map((x) => el("div", {}, el("h4", {}, x.title), el("ul", {}, ...x.points.map((t) => el("li", {}, t))))));
+  }
+  $("quiet").addEventListener("click", () => m && change({ quiet: !(m.panel && m.panel.quiet) }));
+  $("ask").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = $("question").value.trim();
+    if (!q || !m || waiting) return;
+    waiting = q;
+    $("question").value = "";
+    drawMorgan();
+    api("POST", "/live/ask", { id: m.id, q }).catch((err) => { $("question").value = q; failed(err); }).finally(() => { waiting = ""; look(); });
+  });
+
   function drawPeople() {
     $("count").textContent = m.expected ? `${m.expected} with you` : "";
     const list = m.people.filter((p) => p.name);
@@ -141,8 +197,9 @@
     if (!m) return;
     const lines = m.agenda || [], text = ed ? ed.text : "";
     $("agenda-part").hidden = !lines.length;
-    put("agenda", lines.map((x) => [x, text.includes(`## ${x}`)]), () => lines.map((x) => el("button", { class: `item${text.includes(`## ${x}`) ? " used" : ""}`,
-      title: "Make it a heading in your notes", onclick: () => { if (ed) ed.append(`## ${x}\n`); } }, x)));
+    const covered = new Set((m.panel && m.panel.covered) || []);
+    put("agenda", lines.map((x) => [x, text.includes(`## ${x}`), covered.has(x)]), () => lines.map((x) => el("button", { class: `item${text.includes(`## ${x}`) ? " used" : ""}${covered.has(x) ? " covered" : ""}`,
+      title: covered.has(x) ? "Has come up. Press to make it a heading in your notes" : "Make it a heading in your notes", onclick: () => { if (ed) ed.append(`## ${x}\n`); } }, x)));
   }
   function drawTitle() {
     const c = m && m.event >= 0 ? m.candidates[m.event] : null;
@@ -161,7 +218,7 @@
     $("clock").hidden = !l.up;
     $("clock").textContent = !l.up ? "" : `${l.paused ? "Paused" : s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`}${l.held ? ` · holding ${Math.max(1, Math.round(l.held / 60))} min for Morgan` : ""}`;
   }
-  setInterval(() => { drawClock(); if (m) drawVoices(); }, 1000);
+  setInterval(() => { drawClock(); if (m) { drawVoices(); drawSpeaking(); } }, 1000);
   function draw() {
     drawClock();
     drawTitle();
@@ -173,6 +230,8 @@
     $("pause").textContent = l.paused ? "Go on" : "Pause";
     if (!m) return;
     drawVoices();
+    drawSpeaking();
+    drawMorgan();
     drawPeople();
     drawAgenda();
   }

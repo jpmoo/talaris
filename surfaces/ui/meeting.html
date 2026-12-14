@@ -32,7 +32,7 @@ header .spacer { flex: 1; }
 header button { flex: none; }
 [hidden] { display: none !important; }
 #off { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted); font-size: var(--t-md); }
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 32%, 330px); }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 36%, 400px); }
 #notes { min-width: 0; min-height: 0; overflow: hidden; padding: 14px 18px 0 6px; }
 #notes .cm-editor { height: 100%; }
 #notes .cm-content { padding-bottom: 40vh; }
@@ -63,6 +63,25 @@ h3 .icon-btn { margin: -4px 0; }
 .person.no .nm { color: var(--muted); text-decoration: line-through; }
 .item { display: block; width: 100%; text-align: left; font: inherit; font-size: var(--t-md); color: var(--text); background: none; border: 0; border-radius: var(--radius-row); padding: 4px; cursor: pointer; overflow-wrap: anywhere; }
 .item.used { color: var(--muted); }
+.item.covered::before { content: "✓ "; color: var(--accent-text); }
+#speaking { margin: 12px 0 0; padding: 10px; border-radius: var(--radius-row); background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: var(--t-md); }
+#speaking.known { background: none; padding: 6px 8px; cursor: pointer; }
+#speaking.known:hover { background: var(--accent-hover); }
+#speaking .q { color: var(--muted); font-size: var(--t-xs); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px; }
+#speaking .row { display: flex; align-items: center; gap: 8px; }
+#speaking .guess { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#speaking .lamp { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ok, var(--accent)); }
+#log { display: flex; flex-direction: column; gap: 6px; max-height: 38vh; overflow-y: auto; }
+.said { font-size: var(--t-md); line-height: 1.35; padding: 6px 8px; border-radius: var(--radius-row); background: color-mix(in srgb, var(--text) 5%, transparent); overflow-wrap: anywhere; }
+.said small { display: block; color: var(--muted); font-size: var(--t-xs); margin-bottom: 2px; }
+.said.mine { background: none; color: var(--muted); padding: 2px 8px; }
+.said.waiting { color: var(--muted); font-style: italic; }
+#ask { display: flex; gap: 6px; margin-top: 8px; }
+#ask input { flex: 1; min-width: 0; }
+#quiet { margin-left: auto; letter-spacing: 0; text-transform: none; font-size: var(--t-xs); }
+.sofar h4 { font-size: var(--t-md); font-weight: 500; margin: 10px 0 2px; }
+.sofar ul { margin: 0; padding-left: 18px; font-size: var(--t-sm); line-height: 1.4; }
+.sofar li { margin: 2px 0; }
 .quiet { color: var(--muted); font-size: var(--t-sm); margin: 2px 4px; }
 .newname { display: flex; gap: 6px; padding: 6px; }
 .newname input { min-width: 180px; }
@@ -83,6 +102,11 @@ h3 .icon-btn { margin: -4px 0; }
 <main id="main" hidden>
   <div id="notes"></div>
   <aside>
+    <div id="speaking" hidden></div>
+    <h3>Morgan <button class="t-btn small" id="quiet" title="Morgan speaks up by itself for a new subject or something left hanging. Quiet stops that; it still answers"></button></h3>
+    <div id="log"></div>
+    <form id="ask"><input type="text" id="question" placeholder="Ask Morgan…" spellcheck="true" autocomplete="off"></form>
+    <div id="sofar-part" hidden><h3>So far <span class="n" id="behind"></span></h3><div id="sofar" class="sofar"></div></div>
     <h3>Voices</h3>
     <div id="voices"></div>
     <h3>Here <span class="n" id="count"></span><button class="icon-btn" id="add" title="Someone else is here"></button></h3>

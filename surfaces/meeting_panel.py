@@ -21,15 +21,16 @@ from core import Bridge
 from overlay import WINDOW_SIZE, Overlay
 from views import log, make_view
 
-#: What the page may ask of the core: the meeting (never what was heard: that route is the listener's), and what `@` needs.
-ALLOWED = re.compile(r"^/live$|^/listenings/choices$|^/(mentionables|people/find|entities|tags)(/|$|\?)")
+#: What the page may ask of the core: the meeting and Morgan's answers (never what was heard: that route is the listener's), and what `@` needs.
+ALLOWED = re.compile(r"^/live(/ask)?$|^/listenings/choices$|^/(mentionables|people/find|entities|tags)(/|$|\?)")
 
 
 class MeetingBridge(Bridge):
     @Slot(str, str, str, str)
     def core(self, ident: str, method: str, path: str, body: str) -> None:
         """Answered later, on `coreReply` (core.Bridge.answer_core)."""
-        self.answer_core(ident, method, path, body, ALLOWED, timeout=30, who="the meeting page")
+        # Morgan answering a question takes as long as the brain's model does.
+        self.answer_core(ident, method, path, body, ALLOWED, timeout=120 if path == "/live/ask" else 30, who="the meeting page")
 
     @Slot(str)
     def listen(self, what: str) -> None:

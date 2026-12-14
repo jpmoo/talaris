@@ -24,6 +24,7 @@ import { spokenName } from "./names.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
 import { gather, turnId, type Named, type Turn, type Voice } from "./voices.js";
 import { NEW, draftNotes, guessVoices, keepNotes, personName, takeHeard, takeNotes } from "./listen.js";
+import { morganCommand } from "./morgan-describe.js";
 
 const DIR = () => join(DATA_DIR, "listenings", "live");
 const ABOUT = () => join(DIR(), "meeting");
@@ -43,6 +44,27 @@ interface Live {
   /** Who you said is there, or not, by id. */
   here: Record<string, boolean>;
   named: Named[];
+  /** Morgan's side of the page; let go of with the rest when the meeting stops, and never in the daily note. */
+  panel?: Panel;
+}
+
+/**
+ * Morgan beside the meeting (heymorgan's `meeting`, protocol 1.21): running notes by section, brought up to date about
+ * once a minute with what was said since; what it thought worth saying (a new subject, something left hanging, settled
+ * or taken on), not while you have it quiet; the agenda items that have come up; your questions and its answers.
+ * Who said what is paraphrased, never quoted — asked so, and anything that repeats eight words running of what was
+ * said is dropped here all the same.
+ */
+interface Panel {
+  sections: { title: string; points: string[] }[];
+  /** How many of the turns the notes have read, and when they last did. */
+  upTo: number;
+  at: number;
+  remarks: { at: number; kind: string; text: string }[];
+  asked: { at: number; q: string; a: string }[];
+  covered: string[];
+  quiet: boolean;
+  error?: string;
 }
 
 let now: Live | null | undefined;
@@ -80,6 +102,7 @@ function forget(): void {
   known = new Set();
   told = null;
   numbers = new Map();
+  following = false;
 }
 
 // ------------------------------------------------------------ begun, heard, stopped
@@ -102,6 +125,7 @@ export function heardLive(b: { id?: string; turns?: Partial<Turn>[] }) {
     mkdirSync(DIR(), { recursive: true, mode: 0o700 });
     appendFileSync(SAID(), `${seal(storeKey(), JSON.stringify(fresh)).toString("base64")}\n`, { mode: 0o600 });
     for (const t of fresh) { said.push(t); known.add(turnId(t)); }
+    void follow();
   }
   return { ok: true, turns: said.length };
 }
@@ -232,6 +256,7 @@ export async function getLive() {
   const all = around(l), m = chosenOf(l, all), agenda = await agendaOf(m);
   // Stopped while the agenda was read.
   if (current() !== l) return { on: false };
+  void follow();
   const expected = expectedNow(l, m);
   const voices = guessVoices(voicesNow(l, expected));
   const last = new Map(said.map((t) => [turnId(t), (t.t + t.seconds) * 1000]));
@@ -245,6 +270,7 @@ export async function getLive() {
     event: m ? all.indexOf(m) : -1, candidates: all.map(({ title, start, end, source }) => ({ title, start, end, source })), agenda, expected,
     notes: l.notes, times: l.times,
     people: [...people.values()].map((p) => ({ ...p, here: l.here[p.id] ?? (whoHere(l).includes(p.id) ? true : null) })),
+    panel: panelShown(l),
     voices: voices.map((v) => ({ n: v.n, channel: v.channel, seconds: v.seconds, last: Math.max(0, ...v.turns.map((id) => last.get(id) ?? 0)), person: v.person,
       name: v.person ? personName(v.person) : "", settled: Boolean(v.settled), ...(v.matched ? { score: v.score } : {}) })),
   };
@@ -258,7 +284,7 @@ export function liveBrief() {
 }
 
 /** Changed on its page: the notes, which meeting it is, who is there, who a voice is (by its number). */
-export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; continues?: string }) {
+export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; continues?: string; quiet?: boolean }) {
   // The last of the notes, saved as it was stopped: the draft's.
   if (b.id && current()?.id !== b.id && typeof b.notes === "string") { draftNotes(b.id, b.notes); return { ok: true }; }
   const l = the(b.id);
@@ -268,6 +294,7 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
   }
   if (typeof b.event === "number") { const m = around(l)[b.event]; l.event = m ? keyOf(m) : "none"; }
   if (typeof b.continues === "string") { if (b.continues) l.continues = b.continues; else delete l.continues; }
+  if (typeof b.quiet === "boolean") panelOf(l).quiet = b.quiet;
   for (const [id, is] of Object.entries(b.here ?? {})) {
     if (id === "me" || !(id.startsWith(NEW) ? id.length > NEW.length : listPeople().some((p) => p.id === id))) continue;
     if (is === null) delete l.here[id]; else l.here[id] = is;
@@ -291,4 +318,100 @@ function named(person: string): string {
   const name = person.slice(NEW.length).trim().slice(0, 120);
   const there = listPeople().filter((p) => spokenName(p.title).toLowerCase() === spokenName(name).toLowerCase());
   return there.length === 1 ? there[0]!.id : name ? NEW + name : "";
+}
+
+// ------------------------------------------------------------ Morgan beside it
+
+const FOLLOW_EVERY_MS = 60_000;
+/** Enough said since to be worth a look: about a minute of talk. */
+const FOLLOW_SECONDS = 45;
+/** What a question is answered from, besides the notes: the last few minutes. */
+const ASK_RECENT_S = 5 * 60;
+
+let following = false;
+const panelOf = (l: Live): Panel => (l.panel ??= { sections: [], upTo: 0, at: 0, remarks: [], asked: [], covered: [], quiet: false });
+
+function panelShown(l: Live) {
+  const p = panelOf(l);
+  return { sections: p.sections, remarks: p.remarks.slice(-30), asked: p.asked.slice(-30), covered: p.covered, quiet: p.quiet, following, error: p.error ?? "",
+    behind: said.length - p.upTo };
+}
+
+/** Each turn by who it is, as far as you have said: a voice not yet named by its number, as the page calls it. */
+function byWho(l: Live, turns: Turn[]): { who: string; text: string }[] {
+  const names = new Map<string, string>();
+  for (const v of voicesNow(l, expectedNow(l, chosenOf(l, around(l))))) {
+    const who = v.person === "me" ? "The user" : v.person ? personName(v.person) || `Voice ${v.n}` : `Voice ${v.n}`;
+    for (const id of v.turns) names.set(id, who);
+  }
+  return turns.map((t) => ({ who: names.get(turnId(t)) ?? "Someone", text: t.text }));
+}
+
+/** The eight-word runs of what was said: a line of Morgan's with one of them in it is a quote. */
+function quoted(): (text: string) => boolean {
+  const words = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").split(/\s+/).filter(Boolean);
+  const runs = new Set<string>();
+  for (const t of said) { const w = words(t.text); for (let i = 0; i + 8 <= w.length; i++) runs.add(w.slice(i, i + 8).join(" ")); }
+  return (text) => { const w = words(text); for (let i = 0; i + 8 <= w.length; i++) if (runs.has(w.slice(i, i + 8).join(" "))) return true; return false; };
+}
+
+async function aboutNow(l: Live) {
+  const m = chosenOf(l, around(l));
+  return { title: m?.title ?? "", agenda: await agendaOf(m), people: (m?.people ?? []).map((p) => p.name).filter(Boolean).slice(0, 60), notes: l.notes.slice(0, 8000) };
+}
+
+const morganSaid = (got: Record<string, unknown> | null): string =>
+  !got ? "Morgan could not be reached" : /unknown command/.test(String(got.error ?? "")) ? "Morgan needs updating to answer during a meeting" : String(got.error ?? "Morgan could not answer");
+
+/** The running notes brought up to date, when there is enough new and it has been a minute; one at a time. */
+async function follow(): Promise<void> {
+  const l = current();
+  if (!l || following) return;
+  const p = panelOf(l), last = l.pauses.at(-1);
+  if (last && last.to === undefined) return;
+  const fresh = said.slice(p.upTo);
+  if (Date.now() - p.at < FOLLOW_EVERY_MS || fresh.reduce((s, t) => s + t.seconds, 0) < FOLLOW_SECONDS) return;
+  following = true;
+  try {
+    const upTo = said.length;
+    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: p.sections, ...await aboutNow(l) })}`, 150_000);
+    // Stopped, or another begun, meanwhile.
+    if (current() !== l) return;
+    p.at = Date.now();
+    if (!got?.ok) { p.error = morganSaid(got); save(l); return; }
+    delete p.error;
+    const quote = quoted();
+    const sections = (Array.isArray(got.sections) ? got.sections : []) as { title?: unknown; points?: unknown }[];
+    p.sections = sections.map((x) => ({ title: String(x.title ?? "").trim(), points: (Array.isArray(x.points) ? x.points : []).map((y) => String(y).trim()).filter((y) => y && !quote(y)) }))
+      .filter((x) => x.title && x.points.length).slice(0, 30);
+    p.covered = (Array.isArray(got.covered) ? got.covered : []).map(String);
+    if (!p.quiet) {
+      for (const r of (Array.isArray(got.remarks) ? got.remarks : []) as { kind?: unknown; text?: unknown }[]) {
+        const text = String(r.text ?? "").trim();
+        if (text && !quote(text)) p.remarks.push({ at: Date.now(), kind: String(r.kind ?? "topic"), text });
+      }
+      p.remarks = p.remarks.slice(-100);
+    }
+    p.upTo = upTo;
+    save(l);
+  } finally { following = false; }
+}
+
+/** A question of yours, answered from the notes so far and the last few minutes. */
+export async function askLive(b: { id?: string; q?: string }) {
+  const l = the(b.id), q = String(b.q ?? "").trim().slice(0, 1000);
+  if (!q) throw new Conflict("nothing was asked");
+  const p = panelOf(l);
+  const end = said.reduce((m, t) => Math.max(m, t.t + t.seconds), 0);
+  const recent = said.filter((t) => t.t + t.seconds >= end - ASK_RECENT_S);
+  const got = await morganCommand(`meeting ${JSON.stringify({ op: "ask", question: q, lines: byWho(l, recent), sections: p.sections,
+    asked: p.asked.slice(-6).map(({ q: qq, a }) => ({ q: qq, a })), ...await aboutNow(l) })}`, 100_000);
+  if (current() !== l) throw new NotFound("the meeting has stopped");
+  if (!got?.ok) throw new Conflict(morganSaid(got));
+  const a = String(got.answer ?? "").trim();
+  const answer = !a ? "I have nothing to say to that yet." : quoted()(a) ? "I can only answer that by quoting what was said, which I don't do." : a;
+  p.asked.push({ at: Date.now(), q, a: answer });
+  p.asked = p.asked.slice(-100);
+  save(l);
+  return { answer };
 }
