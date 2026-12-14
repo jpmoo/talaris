@@ -105,6 +105,9 @@ class Codes(QObject):
             if failing:
                 log("bluebubbles: reachable again")
                 failing = False
+            # Said in the log as it goes — counts and whether, never a text or a code — so a code that did not arrive
+            # can be told from one never sent (2026-12-14: a code shown by the client, not copied, and nothing to say why).
+            fresh = coded = 0
             for message in messages:
                 created = message.get("dateCreated") or 0
                 cursor = max(cursor, created)
@@ -113,9 +116,14 @@ class Codes(QObject):
                     continue
                 self._seen.add(guid)
                 if time.time() * 1000 - created > FRESH_SECONDS * 1000:
+                    log(f"bluebubbles: a text {round(time.time() - created / 1000)} s old, too old to copy a code from")
                     continue
+                fresh += 1
                 if code := otp.find_code(message.get("text")):
+                    coded += 1
                     self.found.emit(code, (message.get("handle") or {}).get("address") or "")
+            if fresh:
+                log(f"bluebubbles: {fresh} new text{'s' if fresh > 1 else ''}, {coded} with a code")
             # `after` may include the cursor's own millisecond, so the guids are what stop the last
             # message being read twice — and only the ones at the cursor can come back.
             self._seen = {m.get("guid") for m in messages if (m.get("dateCreated") or 0) >= cursor} | (

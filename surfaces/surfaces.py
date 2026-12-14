@@ -501,6 +501,7 @@ class Desktop(QObject):
     def _code_came(self, code: str, sender: str) -> None:
         """A sign-in code texted: on the clipboard, kept out of its history, and said."""
         self.clipboard.copy_secret(code)
+        log("codes: a texted code put on the clipboard, not its history")
         self.notifications.own(f"Code copied: {code}", f"From {sender}." if sender else "From a text.", [], lambda _key: None)
 
     def _home(self) -> dict:
