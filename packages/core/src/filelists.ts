@@ -23,7 +23,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MACHINERY } from "./paths.js";
 import { findProject, listProjects } from "./projects.js";
-import { Conflict, NotFound } from "./errors.js";
+import { Conflict, NotFound, BadRequest } from "./errors.js";
 import { newId, readJson, writeJson } from "./store.js";
 
 export interface FileList {
@@ -84,7 +84,7 @@ export function listsHolding(projectId: string, key: string): { id: string; name
 
 const clean = (name: string) => {
   const n = name.trim().replace(/\s+/g, " ");
-  if (!n) throw new Conflict("a list needs a name");
+  if (!n) throw new BadRequest("a list needs a name");
   return n.slice(0, 120);
 };
 

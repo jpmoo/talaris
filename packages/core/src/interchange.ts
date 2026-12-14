@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { BadRequest } from "./errors.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -247,21 +248,21 @@ export function defineCollection(id: string, d: { name?: string; placement?: unk
  * file that does not match its hash fails the import.
  */
 export function importEnvelope(env: Envelope): { findings: Finding[]; counts: { types: number; objects: number; relations: number; files: number } } {
-  if (env.format !== FORMAT) throw new Error(`not a ${FORMAT} envelope (${String(env.format)})`);
+  if (env.format !== FORMAT) throw new BadRequest(`not a ${FORMAT} envelope (${String(env.format)})`);
   const findings: Finding[] = [];
   const ids = new Set<string>();
   for (const o of env.objects ?? []) {
-    if (!o || typeof o.id !== "string") throw new Error("an object without an id");
-    if (ids.has(o.id)) throw new Error(`two objects with the id ${o.id}`);
+    if (!o || typeof o.id !== "string") throw new BadRequest("an object without an id");
+    if (ids.has(o.id)) throw new BadRequest(`two objects with the id ${o.id}`);
     ids.add(o.id);
   }
   // Check every carried file before anything is touched.
   for (const o of env.objects ?? []) {
     for (const a of attachmentsIn(o.properties)) {
       if (typeof a.bytes === "string" && a.bytes) {
-        if (typeof a.sha256 !== "string") throw new Error(`attachment.hash-missing: ${String(a.filename)} on ${o.id}`);
+        if (typeof a.sha256 !== "string") throw new BadRequest(`attachment.hash-missing: ${String(a.filename)} on ${o.id}`);
         const got = createHash("sha256").update(Buffer.from(a.bytes, "base64")).digest("hex");
-        if (got !== a.sha256) throw new Error(`a file on ${o.id} (${String(a.filename)}) does not match its hash`);
+        if (got !== a.sha256) throw new BadRequest(`a file on ${o.id} (${String(a.filename)}) does not match its hash`);
       } else if (typeof a.sha256 === "string") {
         findings.push({ code: "attachment.known-missing", severity: "reduced", object: o.id,
           message: `${String(a.filename)} is known and was not carried; it is kept as a file this store does not have` });

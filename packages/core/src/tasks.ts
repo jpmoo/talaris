@@ -24,7 +24,7 @@ import { ensureProjectEntity, filedUnder, filingKey, filingPatch, projectEntity,
 import { addDays, localMinute } from "./localtime.js";
 import { isCompleteBy, readSlot, slotOf, type Slot } from "./profile.js";
 import { createProject, listProjects } from "./projects.js";
-import { Conflict, NotFound } from "./errors.js";
+import { Conflict, NotFound, BadRequest } from "./errors.js";
 import { nextSpan, ruleErrors, summary, type Rule, type Span } from "./recurrence.js";
 import { newId } from "./store.js";
 
@@ -355,7 +355,7 @@ export function setRecurrence(taskId: string, rule: Rule | null): { series: Seri
   }
   const errors = ruleErrors(filled, 1);
   if (errors.length) throw new Conflict(errors.map((e) => e.message).join("; "));
-  if (!origin) throw new Conflict("a recurring task needs a date to recur from");
+  if (!origin) throw new BadRequest("a recurring task needs a date to recur from");
   const series: Series = current
     ? { ...current, rule: filled }
     : { id: newId("s"), rule: filled, horizon: 1, instances: [taskId], "talaris:origin": origin.slice(0, 10) };

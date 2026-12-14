@@ -16,6 +16,7 @@
  * finds what it belongs to missing.
  */
 
+import { Conflict } from "./errors.js";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { write, diff, syncing } from "./records.js";
@@ -52,7 +53,7 @@ function pagesIn(dir: string): string[] {
 
 /** Everything, written as records. Says how many things were seeded. */
 export function seed(): number {
-  if (!syncing()) throw new Error("sync is not set up on this machine");
+  if (!syncing()) throw new Conflict("sync is not set up on this machine");
   let n = 0;
   const projects = listProjects();
   // The projects themselves, Home first.

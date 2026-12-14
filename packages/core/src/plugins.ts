@@ -13,7 +13,7 @@ import { restoreLinks, unbacked } from "./links.js";
 import { createObject, defineCollection, getInterchangeFile, liveManifest, makeCollection, patchObject, putInterchangeFile, readEnvelope, writeMember, type WritePatch } from "./interchange.js";
 import { notifyDesktop } from "./desktop-notify.js";
 import { CONFIG_DIR, STATE_DIR } from "./paths.js";
-import { Conflict, NotFound } from "./errors.js";
+import { Conflict, NotFound, BadRequest } from "./errors.js";
 import { readJson, writeJson } from "./store.js";
 import { parseToml } from "./toml.js";
 import { forgetSecret, getSecret, setSecret } from "./vault.js";
@@ -156,7 +156,7 @@ export function readManifest(dir: string): Manifest {
   const id = need("id");
   if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(id)) throw new Conflict("a plugin's id is lowercase letters, digits and dashes");
   const command = typeof t.command === "string" ? [t.command] : strs(t.command);
-  if (!command.length) throw new Conflict("plugin.toml needs command: the program that starts it, and its arguments");
+  if (!command.length) throw new BadRequest("plugin.toml needs command: the program that starts it, and its arguments");
   const p = (t.permissions ?? {}) as Record<string, unknown>;
   const kinds = (v: unknown) => {
     const out = strs(v).map(kindOf);
@@ -177,7 +177,7 @@ export function readManifest(dir: string): Manifest {
     ? { name: cal.name.trim(), ...(typeof cal.when === "string" ? { when: cal.when } : {}), ...(typeof cal.color === "string" ? { color: cal.color } : {}) } : undefined;
   const tools = (Array.isArray(t.tools) ? t.tools : []).map((x) => {
     const d = x as Record<string, unknown>;
-    if (typeof d.name !== "string") throw new Conflict("each [[tools]] needs a name");
+    if (typeof d.name !== "string") throw new BadRequest("each [[tools]] needs a name");
     return { name: d.name, ...(typeof d.description === "string" ? { description: d.description } : {}) };
   });
   const secrets = new Set(settings.filter((s) => s.kind === "secret").map((s) => s.key));

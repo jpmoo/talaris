@@ -17,6 +17,7 @@
  * oldest first; pinned ones stay. Morgan does not read it.
  */
 
+import { BadRequest } from "./errors.js";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -86,9 +87,9 @@ export interface NewClip { kind: ClipKind; text?: string; paths?: string[]; imag
 export function addClip(c: NewClip, keep = KEEP): { clip: Clip; added: boolean } {
   const all = load();
   const bytes = c.kind === "image" ? Buffer.from(c.image ?? "", "base64") : null;
-  if (c.kind === "image" && !bytes?.length) throw new Error("a picture with nothing in it");
-  if (c.kind === "text" && !c.text) throw new Error("no words");
-  if ((c.kind === "file" || c.kind === "files") && !c.paths?.length) throw new Error("no files");
+  if (c.kind === "image" && !bytes?.length) throw new BadRequest("a picture with nothing in it");
+  if (c.kind === "text" && !c.text) throw new BadRequest("no words");
+  if ((c.kind === "file" || c.kind === "files") && !c.paths?.length) throw new BadRequest("no files");
   const hash = sha(bytes ?? (c.kind === "text" ? `t:${c.text}` : `f:${(c.paths ?? []).join("\n")}`));
   // The last copied: the latest time, and of two in one millisecond the one kept after.
   const newest = all.reduce<Clip | undefined>((n, c) => (!n || c.at >= n.at ? c : n), undefined);

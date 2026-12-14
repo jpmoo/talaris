@@ -34,7 +34,7 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { allRecords, bySource, createEntity, deleteEntity, slotted, getEntity, getFile, typeFor, types, updateEntity, type Entity } from "./entities.js";
 import { PAGES, UNDATED, allProjects, attachedFile, ensureHome, findProject, pagesPlace, putProjectFile } from "./projects.js";
-import { Conflict } from "./errors.js";
+import { Conflict, NotFound } from "./errors.js";
 import { DAILY, createPage, fileLinkText, linkOf, movePage, pageFiles, pageTree, readPage, transferPage, withoutFileLink, writePage } from "./pages.js";
 import { linkedBytes, setPageLinks } from "./links.js";
 import { movedText } from "./mentions.js";
@@ -453,7 +453,7 @@ export function isUndated(id: string): boolean {
 export function writeNote(id: string, set: Record<string, unknown>, content: string | undefined): Entity {
   const e = getEntity(id);
   let at = pageSource(e) ? placeOf(pageSource(e)!.key) : null;
-  if (!at || e[MARK] !== true) throw new Error(`${id} is not a note`);
+  if (!at || e[MARK] !== true) throw new NotFound(`${id} is not a note`);
   // Its projects: kept as given; and if the one it lives in is not among them, its page moved to the first that is —
   // to the top of that project's writing — or, with none, among Home's Pages.
   const pk = projectKey(e.type);

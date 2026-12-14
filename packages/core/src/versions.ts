@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { BadRequest } from "./errors.js";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { VersionEntry } from "@talaris/model";
@@ -50,7 +51,7 @@ export function listVersions(dir: string): VersionEntry[] {
 }
 
 export function readVersion(dir: string, name: string): string {
-  if (name.includes("/") || name.startsWith(".")) throw new Error("not a version name");
+  if (name.includes("/") || name.startsWith(".")) throw new BadRequest("not a version name");
   return readText(join(dir, name));
 }
 

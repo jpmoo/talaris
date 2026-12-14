@@ -33,6 +33,7 @@
  * Oracle or any other model or service.
  */
 
+import { BadRequest } from "./errors.js";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { addDays, localDate } from "./localtime.js";
@@ -122,9 +123,9 @@ export function activitySettings(): ActivitySettings {
 export function setActivitySettings(s: { keep?: unknown; share?: unknown }): ActivitySettings {
   const now = activitySettings();
   const keep = s.keep === undefined ? now.keep : Number(s.keep);
-  if (!Number.isInteger(keep) || keep < 1 || keep > 3650) throw new Error("keep is a whole number of days, 1 to 3650");
+  if (!Number.isInteger(keep) || keep < 1 || keep > 3650) throw new BadRequest("keep is a whole number of days, 1 to 3650");
   const share = s.share === undefined ? now.share : s.share;
-  if (!SHARES.includes(share as Share)) throw new Error(`share is one of ${SHARES.join(", ")}`);
+  if (!SHARES.includes(share as Share)) throw new BadRequest(`share is one of ${SHARES.join(", ")}`);
   settings = { keep, share: share as Share };
   writeSealed(SETTINGS(), settings);
   prune();
@@ -150,7 +151,7 @@ function pruneIfDue(at = new Date()): void {
 
 function text(v: unknown, name: string, emptyKept = false): string | undefined {
   if (v === undefined || v === null) return undefined;
-  if (typeof v !== "string") throw new Error(`${name} is text`);
+  if (typeof v !== "string") throw new BadRequest(`${name} is text`);
   const t = v.trim().slice(0, MAX_TEXT);
   return t || emptyKept ? t : undefined;
 }
@@ -158,7 +159,7 @@ function text(v: unknown, name: string, emptyKept = false): string | undefined {
 /** What the surfaces sent, checked: a verb of the vocabulary's shape, words trimmed, seconds whole. */
 export function checkAct(input: Record<string, unknown>): NewAct {
   const verb = typeof input.verb === "string" ? input.verb.trim() : "";
-  if (!VERB.test(verb)) throw new Error("a verb is lower-case letters, digits, dots and dashes, at most 40");
+  if (!VERB.test(verb)) throw new BadRequest("a verb is lower-case letters, digits, dots and dashes, at most 40");
   const act: NewAct = { verb };
   const app = text(input.app, "app"); if (app !== undefined) act.app = app;
   const project = text(input.project, "project", true); if (project !== undefined) act.project = project;
@@ -167,7 +168,7 @@ export function checkAct(input: Record<string, unknown>): NewAct {
   const title = text(input.title, "title"); if (title !== undefined) act.title = title;
   if (input.seconds !== undefined && input.seconds !== null) {
     const s = input.seconds;
-    if (typeof s !== "number" || !Number.isInteger(s) || s < 0 || s > 86400) throw new Error("seconds is a whole number, 0 to 86400");
+    if (typeof s !== "number" || !Number.isInteger(s) || s < 0 || s > 86400) throw new BadRequest("seconds is a whole number, 0 to 86400");
     act.seconds = s;
   }
   return act;
@@ -226,7 +227,7 @@ export function dismissedSuggestions(): string[] {
 /** A suggestion turned down for good, by its key. */
 export function dismissSuggestion(key: unknown): string[] {
   const k = typeof key === "string" ? key.trim().slice(0, MAX_TEXT) : "";
-  if (!k) throw new Error("a suggestion's key is needed");
+  if (!k) throw new BadRequest("a suggestion's key is needed");
   const all = dismissedSuggestions();
   if (!all.includes(k)) {
     all.push(k);

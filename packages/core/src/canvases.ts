@@ -13,7 +13,7 @@ import {
 } from "@talaris/model";
 import { MACHINERY, stamp } from "./paths.js";
 import { findProject, listProjects, readProject, writableProject, writeProjectFile } from "./projects.js";
-import { Conflict, NotFound } from "./errors.js";
+import { Conflict, NotFound, BadRequest } from "./errors.js";
 import { newId, readJson, writeJson } from "./store.js";
 import { listVersions, readVersion, saveVersion, versionDir } from "./versions.js";
 import { movedText, syncText } from "./mentions.js";
@@ -243,7 +243,7 @@ export function writeCanvas(projectId: string, doc: CanvasDocument, options: { d
  */
 export function renameCanvas(projectId: string, id: string, title: string): CanvasDocument {
   const name = title.trim();
-  if (!name) throw new Conflict("a canvas needs a name");
+  if (!name) throw new BadRequest("a canvas needs a name");
   const { folder } = writableProject(projectId);
   const doc = readCanvas(projectId, id);
   const old = doc.title;

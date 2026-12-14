@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { BadRequest } from "./errors.js";
 import { trusted } from "./entities.js";
 import { backupPlugins, restorePlugins, type PluginBackup } from "./plugins.js";
 import { execFileSync } from "node:child_process";
@@ -153,7 +154,7 @@ interface Opened {
 function open(file: string, recoveryKey: string): Opened {
   const data = unsealWith(recoveryKey, readFileSync(expand(file)));
   const o = JSON.parse(data.toString("utf8")) as Opened & { kind?: string };
-  if (o.kind !== "talaris-backup") throw new Error("this is not a Talaris backup");
+  if (o.kind !== "talaris-backup") throw new BadRequest("this is not a Talaris backup");
   return o;
 }
 

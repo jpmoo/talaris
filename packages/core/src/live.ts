@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { seal, unseal } from "./seal.js";
 import { newId, writeAtomic } from "./store.js";
-import { Conflict, NotFound } from "./errors.js";
+import { Conflict, NotFound, BadRequest } from "./errors.js";
 import { listPeople } from "./entities.js";
 import { spokenName } from "./names.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
@@ -400,7 +400,7 @@ async function follow(): Promise<void> {
 /** A question of yours, answered from the notes so far and the last few minutes. */
 export async function askLive(b: { id?: string; q?: string }) {
   const l = the(b.id), q = String(b.q ?? "").trim().slice(0, 1000);
-  if (!q) throw new Conflict("nothing was asked");
+  if (!q) throw new BadRequest("nothing was asked");
   const p = panelOf(l);
   const end = said.reduce((m, t) => Math.max(m, t.t + t.seconds), 0);
   const recent = said.filter((t) => t.t + t.seconds >= end - ASK_RECENT_S);

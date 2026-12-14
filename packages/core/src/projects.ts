@@ -15,7 +15,7 @@ import { isSealedFile, newId, readBytes, readJson, writeAtomic, writeJson } from
  * adopted from *outside* the projects root, which looking cannot find.
  */
 
-import { Conflict, NotFound } from "./errors.js";
+import { Conflict, NotFound, BadRequest } from "./errors.js";
 export { Conflict, NotFound } from "./errors.js";
 
 const ADOPTED = () => join(CONFIG_DIR, "adopted.json");
@@ -150,7 +150,7 @@ function nextCode(): string {
 /** A folder name from a project name: anything a file system would refuse, or read as a path, goes. */
 export function folderName(name: string): string {
   const cleaned = name.replace(/[/\\\0]/g, "-").replace(/^\.+/, "").trim();
-  if (!cleaned) throw new Conflict("a project needs a name");
+  if (!cleaned) throw new BadRequest("a project needs a name");
   // The archive's own folder, and the undated notes', are not a project's to take.
   return [ARCHIVED, NOTES].some((x) => cleaned.toLowerCase() === x.toLowerCase()) ? `${cleaned} project` : cleaned;
 }
@@ -337,7 +337,7 @@ export function readProjectFile(projectId: string, rel: string): Buffer {
  */
 export function renameProject(projectId: string, name: string): ProjectSummary {
   const clean = name.trim().slice(0, 120);
-  if (!clean) throw new Conflict("a project needs a name");
+  if (!clean) throw new BadRequest("a project needs a name");
   const { folder } = writableProject(projectId);
   writeJson(projectFile(folder), { ...readProject(folder), name: clean });
   kept = null;
