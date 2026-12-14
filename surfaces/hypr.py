@@ -58,13 +58,6 @@ def ask(command: str) -> str:
         s.close()
 
 
-def workspace_is_empty() -> bool:
-    try:
-        return int(json.loads(ask("j/activeworkspace")).get("windows", 0)) == 0
-    except (OSError, ValueError):
-        return False
-
-
 def clients() -> list[dict]:
     """Every window Hyprland has, as it says them; none when it cannot be asked (a reload, the socket gone)."""
     try:

@@ -566,9 +566,6 @@ class Listener(QObject):
             ear.start()
             log(f"listen: the call now heard from {now}")
 
-    def elapsed(self) -> int:
-        return int(time.time() - self.began) if self.up else 0
-
     # ------------------------------------------------------------ hearing
 
     def _heard(self, channel: str, began: float, pcm: bytes) -> None:

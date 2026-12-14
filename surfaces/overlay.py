@@ -314,9 +314,6 @@ class Overlay(QObject):
             QTimer.singleShot(0, self._let_window_go)
         return False
 
-    def windows_changed(self, _now: dict) -> None:
-        """Nothing to follow: a window is Hyprland's to place."""
-
     # ------------------------------------------------------------ out of the way
 
     def step_aside(self) -> None:
