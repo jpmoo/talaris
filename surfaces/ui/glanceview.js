@@ -451,17 +451,30 @@ window.GlanceView = (o) => {
   }
 
   const DAY = (iso) => (iso ? Kit.day(new Date(`${iso.slice(0, 10)}T12:00:00`), { weekday: false }) : "");
+  /** A task's day in words when it is near — "today", "tomorrow", "yesterday" — else its date. A task is due on a day,
+   *  not at a time. */
+  const DAY_WORD = (iso) => {
+    if (!iso) return "";
+    const d = new Date(`${iso.slice(0, 10)}T12:00:00`), t = new Date(); t.setHours(12, 0, 0, 0);
+    const n = Math.round((d - t) / 86400000);
+    return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : DAY(iso);
+  };
+  /** When it last changed, for a task by the day only ("Today"), so a time in its corner is not read as when it is due. */
+  const changedDay = (x) => {
+    const said = Kit.ago(x);
+    return /\d:\d\d|min ago|^now$/.test(said) ? "Today" : said;
+  };
   /**
    * One thing as a card, in its kind's color: its kind, a star, its title whole, how it is tied to the project (or, of
    * every project, which projects), a task's dates, and when it last changed.
    */
   function card(n) {
     const k = groupOf(n), starred = catalog.starred.has(n.key);
-    const when = n.updated && Kit.ago ? Kit.ago(n.updated) : "";
+    const when = n.updated && Kit.ago ? (k === "task" ? changedDay(n.updated) : Kit.ago(n.updated)) : "";
     const starBtn = el("button", { class: "gv-star" + (starred ? " on" : ""), title: starred ? "Unstar" : "Star: keep it first",
       "aria-label": starred ? "Unstar" : "Star", onclick: (e) => { e.stopPropagation(); star(n, !starred); } }, starred ? "★" : "☆");
     const dates = k === "task" && (n.start || n.due)
-      ? el("span", { class: "dates" }, [n.start ? `Available ${DAY(n.start)}` : "", n.due ? `Due ${DAY(n.due)}` : ""].filter(Boolean).join(" · "))
+      ? el("span", { class: "dates" }, [n.start ? `Available ${DAY_WORD(n.start)}` : "", n.due ? `Due ${DAY_WORD(n.due)}` : ""].filter(Boolean).join(" · "))
       : null;
     const where = everyProject() && n.projects && n.projects.length ? el("span", { class: "how" }, n.projects.join(", ")) : (n.how ? el("span", { class: "how" }, n.how) : null);
     // A click opens its card in the Library; a double-click opens it where it lives (the page's `opener.place`).
