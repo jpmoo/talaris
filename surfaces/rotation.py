@@ -36,7 +36,6 @@ import shutil
 from PySide6.QtCore import QObject, QProcess, QTimer
 
 import hypr
-from config import save_config
 from views import log
 
 #: iio-sensor-proxy's orientations, as Wayland's output transforms: the panel's own way up is 0.
@@ -305,25 +304,16 @@ class Rotation(QObject):
             return
         transform = (int(mon.get("transform", 0)) + 3) % 4
         self.locked = True
-        screen = self.desktop.config.setdefault("screen", {})
-        screen["rotateLocked"], screen["turned"] = True, transform
         # Which way up the device was as it was pressed: held until it is turned some other way (_turn).
-        if self.orientation:
-            screen["heldFrom"] = self.orientation
-        else:
-            screen.pop("heldFrom", None)
-        save_config(self.desktop.config)
+        self.desktop.change_config({"screen": {"rotateLocked": True, "turned": transform, "heldFrom": self.orientation or None}},
+                                   remembered=True)
         self._set(transform)
         self.desktop.bar.changed()
 
     def _release(self) -> None:
         """The button's hold let go: following the device's own way up again."""
         self.locked = False
-        screen = self.desktop.config.setdefault("screen", {})
-        screen["rotateLocked"] = False
-        screen.pop("turned", None)
-        screen.pop("heldFrom", None)
-        save_config(self.desktop.config)
+        self.desktop.change_config({"screen": {"rotateLocked": False, "turned": None, "heldFrom": None}}, remembered=True)
 
     def follow(self) -> None:
         """Following the device's own way up again (the button's long press, while Turn with the device is on)."""

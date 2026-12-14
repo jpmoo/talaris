@@ -102,6 +102,7 @@ from keyboard import Keyboard
 import prefsync
 from workspace import Workspace
 import sensor as sensor_module
+import settings as settings_module
 from settings import Settings
 from machine import Machine
 from views import AREAS, log, set_zoom, zoom
@@ -1061,6 +1062,25 @@ class Desktop(QObject):
         self.dock.place()
         log("screen: placed again at its new size")
 
+    def change_config(self, patch: dict, *, remembered: bool = False) -> str:
+        """
+        The one way the configuration changes — Settings, the dock's menus, a wallpaper chosen: `patch` laid over each
+        section it names, checked, kept, and the screen made to match. `remembered`: state kept in the file (a last
+        fix, which way the screen was turned), not a setting — kept, unchecked and with nothing moved for it, since
+        what keeps it has done its own moving. Why it cannot be, or empty.
+        """
+        before = self.config
+        after, error = settings_module.merged(before, patch, check=not remembered)
+        if error:
+            log(f"settings: not changed — {error}")
+            return error
+        save_config(after)
+        if remembered:
+            self.config = after
+        else:
+            self.reconfigure(before, after)
+        return ""
+
     def reconfigure(self, before: dict, after: dict) -> None:
         """Make the screen match a new configuration, moving only what changed."""
         self.config = after
@@ -1094,9 +1114,13 @@ class Desktop(QObject):
             # left as it was until an icon next changes.
             if any(after["bar"].get(k) != before["bar"].get(k) for k in ("tray", "trayHidden", "trayFold")):
                 self.bar._tray_changed()
-        if after["dock"] != before["dock"]:
+        # What is on the dock and how each answers (its menus, a drag): listed again, not put on the screen again.
+        kept = ("pinned", "pinnedIn", "docs", "stays", "brings", "order", "clicks", "elsewhere")
+        if any(after["dock"].get(k) != before["dock"].get(k) for k in after["dock"].keys() | before["dock"].keys() if k not in kept):
             self.dock.edge = after["dock"]["edge"]
             self.dock.place()
+        elif after["dock"] != before["dock"]:
+            self.dock.refresh()
         # Tiles or Carousel, or the gap: the space the bar and the dock hold back changes with them (`edge_gap`).
         if after.get("projects") != before.get("projects"):
             self._desktops_changed()
@@ -1365,7 +1389,7 @@ class Desktop(QObject):
             if not error and wallpaper.for_project(self.config, here)["own"]:
                 QTimer.singleShot(1500, lambda: wallpaper.show(self.config, here))
             return error
-        projects = self.config.setdefault("wallpaper", {}).setdefault("projects", {})
+        projects = dict(self.config.get("wallpaper", {}).get("projects", {}))
         if clear:
             projects.pop(scope, None)
         else:
@@ -1377,7 +1401,9 @@ class Desktop(QObject):
             if error:
                 return error
             projects[scope] = {"path": os.path.expanduser(path), "fit": fit}
-        save_config(self.config)
+        error = self.change_config({"wallpaper": {"projects": projects}})
+        if error:
+            return error
         if scope == here:
             wallpaper.show(self.config, here)
         self.desk.changed()

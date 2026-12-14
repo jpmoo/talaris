@@ -44,7 +44,7 @@ import settings_io
 import rotation
 import wallpaper
 from power import LID_ACTIONS
-from config import DEFAULTS, PACE, save_config, settle_accent, settle_opacity, single_window
+from config import DEFAULTS, PACE, settle_accent, settle_opacity, single_window
 from core import Bridge, call, get_json, projects as core_projects
 from machine import wifi_addressing
 from layershell import OVERLAY, Placement
@@ -100,6 +100,22 @@ def bar_list() -> dict:
         text = (Path(__file__).parent / "ui" / "barlist.js").read_text()
         _BAR_LIST = json.loads(text[text.index("=", text.index("const BAR_LIST")) + 1:text.rindex(";")])
     return _BAR_LIST
+
+def merged(before: dict, wanted: dict, check: bool = True) -> tuple[dict, str]:
+    """`wanted` laid over a copy of `before`, section by section, and why that cannot be (empty when it can)."""
+    after = copy.deepcopy(before)
+    # Every section the configuration has (config.py, DEFAULTS), not a list of them kept here: one kept here fell
+    # behind, and Updates' changes were thrown away while the page was told they were saved (2026-12-14).
+    for key in (k for k, v in DEFAULTS.items() if isinstance(v, dict)):
+        after.setdefault(key, copy.deepcopy(DEFAULTS.get(key, {})))
+        after[key].update(wanted.get(key, {}))
+    if "idleSeconds" in wanted:
+        after["idleSeconds"] = int(wanted["idleSeconds"])
+    # An accent picked is the mode in force's; a mode changed brings its own.
+    settle_accent(after["theme"], wanted.get("theme", {}).get("accent"))
+    settle_opacity(after)
+    return after, _checked(after) if check else ""
+
 
 def _checked(c: dict) -> str:
     """Why a configuration cannot be, or empty when it can."""
@@ -877,22 +893,5 @@ class Settings(Overlay):
         chooser.start()
 
     def apply(self, wanted: dict) -> str:
-        """Take a whole configuration, check it, keep it, and make the screen match it."""
-        before = self.desktop.config
-        after = copy.deepcopy(before)
-        # Every section the configuration has (config.py, DEFAULTS), not a list of them kept here: one kept here fell
-        # behind, and Updates' changes were thrown away while the page was told they were saved (2026-12-14).
-        for key in (k for k, v in DEFAULTS.items() if isinstance(v, dict)):
-            after.setdefault(key, copy.deepcopy(DEFAULTS.get(key, {})))
-            after[key].update(wanted.get(key, {}))
-        if "idleSeconds" in wanted:
-            after["idleSeconds"] = int(wanted["idleSeconds"])
-        # An accent picked is the mode in force's; a mode changed brings its own.
-        settle_accent(after["theme"], wanted.get("theme", {}).get("accent"))
-        settle_opacity(after)
-        error = _checked(after)
-        if error:
-            return error
-        save_config(after)
-        self.desktop.reconfigure(before, after)
-        return ""
+        """Take a whole configuration, check it, keep it, and make the screen match it (Desktop.change_config)."""
+        return self.desktop.change_config(wanted)

@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory() as d:
     fake._came = lambda n, through=False: notifications.Notifications._came(fake, n, through)
     fake.shown = lambda n: notifications.Notifications.shown(fake, n)
     fake._saw = lambda key: notifications.Notifications._saw(fake, key)
-    notifications.save_config = lambda config: None
+    fake.desktop.change_config = lambda patch, remembered=False: fake.desktop.config.setdefault("notifications", {}).update(patch["notifications"])
     fake.settings = lambda: {**notifications.DEFAULTS, **fake.desktop.config.get("notifications", {})}
     window = notifications.Notifications._window
     window(fake, "0xabc")

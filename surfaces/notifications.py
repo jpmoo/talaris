@@ -45,7 +45,6 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 
 import away
 import hypr
-from config import save_config
 from core import Bridge
 from displays import built_in, external, outputs
 from layershell import ANCHOR_RIGHT, ANCHOR_TOP, KEYBOARD_NONE, OVERLAY, LayerSurface, Placement
@@ -160,8 +159,7 @@ class Notifications(QObject):
         """An application that sends them, listed in Settings to be muted."""
         s = self.settings()
         if key and key not in s["seen"]:
-            self.desktop.config.setdefault("notifications", {})["seen"] = sorted(set(s["seen"]) | {key}, key=str.lower)
-            save_config(self.desktop.config)
+            self.desktop.change_config({"notifications": {"seen": sorted(set(s["seen"]) | {key}, key=str.lower)}}, remembered=True)
 
     def shown(self, n: dict) -> bool:
         """Whether this one would pop up now: switched on, its application not muted, and not snoozed."""
