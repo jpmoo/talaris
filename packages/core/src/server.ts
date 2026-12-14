@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import type { CanvasDocument, Health } from "@talaris/model";
 import { FILES, projectsRoot } from "./paths.js";
 import { filedUnder, filingPatch, folderProjectOf, projectIdOf, resolveProject } from "./filing.js";
-import { glance, glanceCounts, nearProject } from "./glance.js";
+import { allGlance, glance, glanceCounts, nearProject } from "./glance.js";
 import { recentlyEdited } from "./recent.js";
 import * as listening from "./listen.js";
 import * as live from "./live.js";
@@ -229,6 +229,27 @@ route("GET", "/projects", () => listProjects());
 // A project as it is named — by Morgan's tools, both sets alike (filing.ts, resolveProject). Before /projects/:id, which would take "resolve" for an id.
 // How many things each project holds or touches (glance.ts, glanceCounts): the Library's side list, as its Catalog counts.
 route("GET", "/projects/counts", () => glanceCounts());
+// The Library's Catalog of every project (glance.ts, allGlance): each thing once, with the projects it is in.
+route("GET", "/projects/everything", () => allGlance());
+// The Catalog's stars and hand-made orders, yours on every machine (your settings, sync-apply.ts): the things starred,
+// by key, and each order by `<project or all>/<kind>`, as a list of keys.
+route("GET", "/projects/catalog", () => {
+  const p = prefs();
+  return { starred: Array.isArray(p["catalog.starred"]) ? p["catalog.starred"] : [], order: (p["catalog.order"] && typeof p["catalog.order"] === "object") ? p["catalog.order"] : {} };
+});
+route("PUT", "/projects/catalog", async (req) => {
+  const b = await json<{ starred?: string[]; order?: Record<string, string[]> }>(req);
+  const set: Record<string, unknown> = {};
+  if (Array.isArray(b.starred)) set["catalog.starred"] = [...new Set(b.starred.filter((k) => typeof k === "string"))];
+  if (b.order && typeof b.order === "object") {
+    const was = prefs()["catalog.order"];
+    const order: Record<string, string[]> = { ...((was && typeof was === "object") ? was as Record<string, string[]> : {}) };
+    for (const [k, v] of Object.entries(b.order)) if (Array.isArray(v)) order[k] = v.filter((x) => typeof x === "string"); else delete order[k];
+    set["catalog.order"] = order;
+  }
+  if (Object.keys(set).length) setPrefs(set, []);
+  return { ok: true };
+});
 route("GET", "/projects/resolve", (_r, _p, q) => {
   tasks.taskProjects(); // every project in use has its entity, so a task can be filed under the one found
   return resolveProject(q.get("name") ?? "");

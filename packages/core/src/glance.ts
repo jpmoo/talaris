@@ -10,10 +10,10 @@ import { allRecords, bySource, connections, getEntity, profilesOf, titleOf, type
 import { placeOf, placeSource, type PlaceKind } from "./mentionables.js";
 import { mentionsIn } from "./mentions.js";
 import { filedUnder, projectEntity } from "./filing.js";
-import { pageModified, pageTree, readPage } from "./pages.js";
+import { pageLocation, pageModified, pageTree, readPage } from "./pages.js";
 import { MACHINERY, WRITING } from "./paths.js";
 import { archivedProjects, findProject, listProjects } from "./projects.js";
-import { taskProjects } from "./tasks.js";
+import { isComplete, shapeOf, spanOf, taskProjects } from "./tasks.js";
 import { SHORTCUT, listFiles, type FileRow } from "./files.js";
 import { leavesOut, leftOut, shownSettings, tooOld, type Shown } from "./shown.js";
 
@@ -46,6 +46,14 @@ export interface GlanceNode {
   /** "project", "page", "canvas", "file", or an entity's profile: "task", "contact", "event", "note"… */
   kind: string;
   updated: string;
+  /** When it was made, as ISO, where that is known (a file's birth, an entity's own), for the Catalog's order. */
+  created?: string;
+  /** A task's: when it is available and when it is due (YYYY-MM-DD, read through its type's slots), and done. */
+  start?: string;
+  due?: string;
+  done?: boolean;
+  /** In the glance of every project (allGlance): the projects it is in, by name. */
+  projects?: string[];
   /** Whether it belongs to the project this glance is of (its pages, canvases, files, what is filed under it). */
   own: boolean;
   /** How far from the start it was found: 0 is the start. */
@@ -183,7 +191,9 @@ class Walk {
         n = { key, id: projectEntity(id)?.id, title: p.name, kind: "project", updated: "", own: id === this.here, depth, how, projectId: id };
       } else if (key.startsWith("page:")) {
         const [project, path] = split(key);
-        n = { key, id: bySource(placeSource("page", project, path))?.id, title: path.split("/").pop() || path, kind: "page", updated: pageModified(project, path),
+        let created = "";
+        try { created = bornAndChanged(join(findProject(project).folder, pageLocation(project, path))).created; } catch { /* a page with no file of its own */ }
+        n = { key, id: bySource(placeSource("page", project, path))?.id, title: path.split("/").pop() || path, kind: "page", updated: pageModified(project, path), created,
           own: project === this.here, depth, how, place: { kind: "page", project, where: path } };
       } else if (key.startsWith("canvas:")) {
         const [project, cid] = split(key);
@@ -191,7 +201,8 @@ class Walk {
         const doc = docs.find((d) => d.id === cid);
         // An empty canvas is not a thing to show, unless it is the one the glance is of.
         if (!doc || (depth > 0 && canvasIsEmpty(doc, docs))) return null;
-        n = { key, id: bySource(placeSource("canvas", project, cid))?.id, title: doc.title, kind: "canvas", updated: "",
+        const t = bornAndChanged(join(findProject(project).folder, MACHINERY, "canvases", `${cid}.json`));
+        n = { key, id: bySource(placeSource("canvas", project, cid))?.id, title: doc.title, kind: "canvas", updated: t.updated, created: t.created,
           own: project === this.here, depth, how, place: { kind: "canvas", project, where: cid } };
       } else if (key.startsWith("thread:")) {
         const [home, tid] = split(key);
@@ -201,13 +212,10 @@ class Walk {
           own: home === this.here, depth, how, place: { kind: "thread", project: home, where: t.id } };
       } else if (key.startsWith("file:")) {
         const [project, rel] = split(key);
-        let updated = "";
-        try {
-          updated = statSync(join(findProject(project).folder, ...rel.split("/"))).mtime.toISOString();
-        } catch {
-          // A link to a file that has gone: still shown, by its name.
-        }
-        n = { key, title: rel.split("/").pop() || rel, kind: "file", updated, own: project === this.here, depth, how, path: rel, fileProject: project };
+        // A link to a file that has gone: still shown, by its name, with no dates.
+        let t = { created: "", updated: "" };
+        try { t = bornAndChanged(join(findProject(project).folder, ...rel.split("/"))); } catch { /* gone */ }
+        n = { key, title: rel.split("/").pop() || rel, kind: "file", updated: t.updated, created: t.created, own: project === this.here, depth, how, path: rel, fileProject: project };
       } else if (key.startsWith("att:")) {
         const r = this.rows.find((x) => x.key === key.slice(4));
         if (!r) return null;
@@ -220,7 +228,15 @@ class Walk {
         const filedHere = this.filedUnder(o, this.here);
         const file = o.type === typeFor("file").id;
         n = { key, id: o.id, title: titleOf(o), kind: file ? "file" : ["task", "event", "contact", "note"].find((k) => kinds.includes(k)) ?? kinds[0] ?? "note",
-          updated: o.updated, own: filedHere || o[SHORTCUT] === this.here, depth, how };
+          updated: o.updated, created: o.created, own: filedHere || o[SHORTCUT] === this.here, depth, how };
+        // A task's dates and whether it is done, through its type's task profile (never by field name).
+        const shape = shapeOf(o);
+        if (shape) {
+          const span = spanOf(o, shape);
+          if (span.start) n.start = span.start;
+          if (span.due) n.due = span.due;
+          if (isComplete(o, shape)) n.done = true;
+        }
       }
     } catch {
       return null;
@@ -480,30 +496,64 @@ export function nearProject(projectId: string): Set<string> {
  * them; from any thing's key, `steps` out from it.
  */
 /*
- * How many things each project's glance holds — the Library's Catalog, "All" — for its side list: everything a project
- * holds or touches, tasks and people too, not only its files. And across them all, each thing counted once. A glance
- * of every project takes a few seconds (Home's is most of it), so the answer is kept for a minute.
+ * Every project's glance at once, kept for a minute (a glance of all of them takes a few seconds, Home's most of it):
+ * for the Library's side list, how many things each holds or touches (glanceCounts), and its Catalog of all projects,
+ * each thing once with the projects it is in (allGlance).
  */
-const COUNTS_KEEP_MS = 60_000;
-let countsKept: { at: number; counts: { all: number; projects: Record<string, number> } } | null = null;
+const ALL_KEEP_MS = 60_000;
+let allKept: { at: number; each: Array<{ id: string; name: string; g: Glance }> } | null = null;
 
-export function glanceCounts(): { all: number; projects: Record<string, number> } {
-  if (countsKept && Date.now() - countsKept.at < COUNTS_KEEP_MS) return countsKept.counts;
-  const projects: Record<string, number> = {};
-  const everything = new Set<string>();
+function everyGlance(): Array<{ id: string; name: string; g: Glance }> {
+  if (allKept && Date.now() - allKept.at < ALL_KEEP_MS) return allKept.each;
+  const each: Array<{ id: string; name: string; g: Glance }> = [];
   for (const p of listProjects()) {
     try {
-      const g = glance(p.id, 1);
-      const keys = g.nodes.map((n) => n.key).filter((k) => k !== g.root);
-      projects[p.id] = keys.length;
-      for (const k of keys) if (!k.startsWith("project:")) everything.add(k);
+      each.push({ id: p.id, name: p.name, g: glance(p.id, 1) });
     } catch {
-      // A project that cannot be read now: counted as nothing, not the end of the others.
+      // A project that cannot be read now: left out, not the end of the others.
     }
   }
-  const counts = { all: everything.size, projects };
-  countsKept = { at: Date.now(), counts };
-  return counts;
+  allKept = { at: Date.now(), each };
+  return each;
+}
+
+export function glanceCounts(): { all: number; projects: Record<string, number> } {
+  const projects: Record<string, number> = {};
+  const everything = new Set<string>();
+  for (const { id, g } of everyGlance()) {
+    const keys = g.nodes.map((n) => n.key).filter((k) => k !== g.root);
+    projects[id] = keys.length;
+    for (const k of keys) if (!k.startsWith("project:")) everything.add(k);
+  }
+  return { all: everything.size, projects };
+}
+
+/**
+ * The Catalog of all projects: everything any project holds or touches, each thing once — its own to the project it
+ * belongs to, and naming every project it is in. The projects themselves are the side list's, not things here.
+ */
+export function allGlance(): Glance {
+  const nodes = new Map<string, GlanceNode>();
+  for (const { name, g } of everyGlance()) {
+    for (const n of g.nodes) {
+      if (n.key === g.root || n.kind === "project") continue;
+      const had = nodes.get(n.key);
+      if (!had) { nodes.set(n.key, { ...n, depth: 1, projects: [name] }); continue; }
+      if (!had.projects!.includes(name)) had.projects!.push(name);
+      if (n.own && !had.own) { had.own = true; had.how = n.how; }
+    }
+  }
+  return { project: { id: "", name: "All projects", code: "" }, root: "all", nodes: [...nodes.values()], edges: [] };
+}
+
+/** A file's birth and last change, as ISO; empty where it cannot be read. */
+function bornAndChanged(full: string): { created: string; updated: string } {
+  try {
+    const st = statSync(full);
+    return { created: (st.birthtimeMs > 0 ? st.birthtime : st.mtime).toISOString(), updated: st.mtime.toISOString() };
+  } catch {
+    return { created: "", updated: "" };
+  }
 }
 
 export function glance(projectId: string, steps = 1, from = ""): Glance {

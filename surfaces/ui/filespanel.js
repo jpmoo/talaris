@@ -134,7 +134,9 @@
   /** One project chosen, not all of them. What is in no other project is Home's. */
   const oneProject = () => Boolean(project);
   /** A project on show as a whole: narrowing it to some of its files shows those, and taking that off comes back. */
-  const asProject = () => oneProject() && shape !== "files" && !(filters.status || filters.type || filters.days || filters.tags.length || filters.list);
+  // A project as a whole (its Overview, or its Suggestions); All projects as a whole too, in Overview: every project's
+  // Catalog at once (glanceview.js, everyProject). Files, or any file filter, is the file list.
+  const asProject = () => shape !== "files" && (oneProject() || shape === "whole") && !(filters.status || filters.type || filters.days || filters.tags.length || filters.list);
   const whole = () => asProject() && shape === "whole";
   const reviewing = () => asProject() && shape === "review";
   const rowOf = (key) => rows.find((x) => x.key === key) || (visiting && visiting.key === key ? visiting : null);
@@ -345,7 +347,7 @@
     drawColl();
     drawDetail();
     if (collection) { $("count").textContent = finding() || !collShown ? "" : String(collRows().length); return; }
-    if (asWhole && !finding() && (glanceOld || glance.loadedFor() !== project)) { glanceOld = false; glance.load(); }
+    if (asWhole && !finding() && (glanceOld || glance.loadedFor() !== (project || "*"))) { glanceOld = false; glance.load(); }
     if (reviewing() && !finding()) review();
     // Each counts its own.
     if (others || finding()) { $("count").textContent = ""; return; }
@@ -1884,8 +1886,10 @@
 
   function drawControls() {
     const asWhole = whole(), looking = finding();
-    $("shape").hidden = !oneProject() || looking || Boolean(collection);
-    seg("shape", [["whole", "Overview"], ["review", "Suggestions"], ["files", "Files"]], asProject() ? shape : "files", (v) => {
+    $("shape").hidden = looking || Boolean(collection);
+    // Suggestions are a project's; All projects has its Overview (every project's Catalog) and its Files.
+    seg("shape", oneProject() ? [["whole", "Overview"], ["review", "Suggestions"], ["files", "Files"]] : [["whole", "Overview"], ["files", "Files"]],
+      asProject() ? shape : "files", (v) => {
       shape = v;
       store.set("talaris.files.shape", v);
       if (v !== "files") filters = { ...filters, status: "", type: "", days: 0, tags: [], list: "" };
@@ -1976,7 +1980,7 @@
   const glance = GlanceView({
     api,
     say,
-    project: () => ({ id: project, name: projectName(project) }),
+    project: () => (project ? { id: project, name: projectName(project) } : { id: "*", name: "All projects" }),
     still: () => (surface.motion || {}).motion === "none",
     opener: { card: (key) => showCard(key, true).catch(failed), place: (n) => openGlanced(n) },
   });

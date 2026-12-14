@@ -109,7 +109,7 @@ window.GlanceView = (o) => {
 
   // The header's order for the chips; the list's own order differs (LIST_ORDER), as asked.
   const GROUPS = [
-    ["page", "Pages"], ["canvas", "Canvases"], ["task", "Tasks"], ["file", "Files"], ["contact", "People"], ["organization", "Organizations"],
+    ["page", "Notes"], ["canvas", "Canvases"], ["task", "Tasks"], ["file", "Files"], ["contact", "People"], ["organization", "Organizations"],
     ["event", "Events"], ["conversation", "Conversations"], ["project", "Projects"], ["other", "Other"],
   ];
   const LIST_ORDER = ["page", "canvas", "task", "file", "event", "contact", "organization", "conversation", "project", "other"];
@@ -260,6 +260,10 @@ window.GlanceView = (o) => {
     seg(ui.view, [["list", "Catalog"], ["graph", "Glance"]], view, (v) => {
       view = v; store.set("talaris.glance.view", v); drawView(); drawBody();
     });
+    // Every project has its Catalog only: no graph of all of them, no steps out from a middle.
+    if (everyProject()) view = "list";
+    ui.view.hidden = everyProject();
+    ui.steps.hidden = everyProject();
     ui.list.hidden = view !== "list";
     ui.graph.hidden = view !== "graph";
     // The Catalog has its own tabs for kinds: the Kinds pick is the graph's.
@@ -294,37 +298,95 @@ window.GlanceView = (o) => {
 
   // ---------------------------------------------------------------- the catalog
   //
-  // Everything in the project as cards in columns that fill by height (a masonry), newest first: a tab for all of it,
-  // in sections by kind, and a tab for each kind alone. The tab, and which sections are folded, are kept.
+  // Everything in the project — or in every project (`everyProject`) — as cards in columns that fill by height (a
+  // masonry), each in its kind's color: a tab for all of it and one for each kind. All is in sections by type, or in one
+  // run by date edited, date made or name; a kind's tab by those, by hand (dragged), and a task's by when it is available
+  // or due. Starred things come first, whatever the order. The tab and the orders are kept on this machine; the stars and
+  // the hand-made orders are yours on every machine (the core's /projects/catalog, your settings).
 
   const FIRST = 20;
   let showing = new Map();   // how many of each group are out, this load
   let tab = store.get("talaris.glance.tab", "all");
+  let orderAll = store.get("talaris.glance.orderAll", "type");
+  let orderKind = store.get("talaris.glance.orderKind", {});
+  let catalog = { starred: new Set(), order: {} };
+  const everyProject = () => (project() || {}).id === "*";
+  /** Where a hand-made order is kept: this project's (or all's), for one kind. */
+  const orderKey = (k) => `${everyProject() ? "all" : (data && data.project.id) || ""}/${k}`;
+
+  async function loadCatalog() {
+    try {
+      const got = await api("GET", "/projects/catalog");
+      catalog = { starred: new Set(got.starred || []), order: got.order || {} };
+    } catch { /* none kept, then */ }
+  }
+  function saveCatalog(body) { api("PUT", "/projects/catalog", body).catch((e) => say(String(e.message || e), true)); }
+  function star(n, on) {
+    if (on) catalog.starred.add(n.key); else catalog.starred.delete(n.key);
+    saveCatalog({ starred: [...catalog.starred] });
+    drawList();
+  }
+
+  const ALL_ORDERS = [{ value: "type", label: "By type" }, { value: "edited", label: "Date edited" }, { value: "created", label: "Date created" }, { value: "name", label: "Name" }];
+  const kindOrders = (k) => [{ value: "edited", label: "Date edited" }, { value: "created", label: "Date created" }, { value: "name", label: "Name" },
+    ...(k === "task" ? [{ value: "available", label: "Available" }, { value: "due", label: "Due" }] : []), { value: "manual", label: "By hand" }];
+  const kindOrder = (k) => (kindOrders(k).some((o) => o.value === orderKind[k]) ? orderKind[k] : "edited");
+
+  // Newest first by a date; nothing dated after everything dated. A task's by its date, soonest first, those with none
+  // and those done after.
+  const newest = (f) => (a, b) => String(b[f] || "").localeCompare(String(a[f] || ""));
+  const soonest = (f) => (a, b) => (Number(!!a.done) - Number(!!b.done)) || (Number(!a[f]) - Number(!b[f])) || String(a[f] || "").localeCompare(String(b[f] || ""));
+  const byName = (a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base", numeric: true });
+  function sorter(order, k) {
+    if (order === "created") return newest("created");
+    if (order === "name") return byName;
+    if (order === "available") return soonest("start");
+    if (order === "due") return soonest("due");
+    if (order === "manual") {
+      const kept = catalog.order[orderKey(k)] || [];
+      const at = new Map(kept.map((key, i) => [key, i]));
+      return (a, b) => ((at.has(a.key) ? at.get(a.key) : Infinity) - (at.has(b.key) ? at.get(b.key) : Infinity)) || newest("updated")(a, b);
+    }
+    return newest("updated");
+  }
+  const starredFirst = (list) => [...list.filter((n) => catalog.starred.has(n.key)), ...list.filter((n) => !catalog.starred.has(n.key))];
 
   // Drawn again where it was scrolled to (kit.js), as every list is.
   function drawList() { return Kit.keepScroll(ui.list, drawListNow); }
   function drawListNow() {
     const q = query();
     if (!data) { ui.list.replaceChildren(); return; }
-    if (!things().length) { ui.list.replaceChildren(Kit.empty("Nothing in this project yet")); return; }
+    if (!things().length) { ui.list.replaceChildren(Kit.empty(everyProject() ? "Nothing in any project yet" : "Nothing in this project yet")); return; }
     // The tabs count what the search leaves; the kinds' pick (the graph's) does not narrow the catalog.
     const rows = things().filter((n) => matches(n, q));
     const by = new Map();
     for (const n of rows) by.set(groupOf(n), [...(by.get(groupOf(n)) || []), n]);
-    // Newest first; nothing dated sorts after everything dated.
-    for (const list of by.values()) list.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
     const kinds = LIST_ORDER.filter((k) => by.has(k));
     if (tab !== "all" && !by.has(tab) && !q) tab = "all";
     const tabBtn = (k, label, n) => el("button", { class: "gv-tab" + (tab === k ? " on" : ""), role: "tab", "aria-selected": String(tab === k),
+      style: k === "all" ? null : `--kc: var(--k-${k})`,
       onclick: () => { tab = k; store.set("talaris.glance.tab", k); drawList(); ui.list.scrollTop = 0; } },
       k === "all" ? null : kindIcon(k), el("span", {}, label), el("span", { class: "n" }, String(n)));
+    const orderPick = tab === "all"
+      ? Kit.choice(ALL_ORDERS, orderAll, (v) => { orderAll = v; store.set("talaris.glance.orderAll", v); drawList(); }, { cls: "gv-order", title: "How it is laid out" })
+      : Kit.choice(kindOrders(tab), kindOrder(tab), (v) => { orderKind = { ...orderKind, [tab]: v }; store.set("talaris.glance.orderKind", orderKind); drawList(); },
+        { cls: "gv-order", title: "In what order" });
     const tabs = el("div", { class: "gv-tabs", role: "tablist" },
-      tabBtn("all", "All", rows.length), ...kinds.map((k) => tabBtn(k, NAME[k], by.get(k).length)));
+      tabBtn("all", "All", rows.length), ...kinds.map((k) => tabBtn(k, NAME[k], by.get(k).length)), el("span", { class: "gv-tabs-sp" }), orderPick);
     if (!rows.length) { ui.list.replaceChildren(tabs, Kit.empty("Nothing matches")); return; }
-    const body = tab === "all"
-      ? kinds.map((k) => section(k, by.get(k)))
-      : [masonry(tab, by.get(tab) || [], FIRST * 3)];
-    ui.list.replaceChildren(tabs, ...body);
+    let body;
+    if (tab !== "all") {
+      const k = tab, list = starredFirst([...(by.get(k) || [])].sort(sorter(kindOrder(k), k)));
+      body = [masonry(k, list, FIRST * 3, kindOrder(k) === "manual")];
+    } else if (orderAll === "type") {
+      const starred = rows.filter((n) => catalog.starred.has(n.key)).sort(newest("updated"));
+      body = [starred.length ? section("starred", "Starred", starred) : null,
+        ...kinds.map((k) => [k, by.get(k).filter((n) => !catalog.starred.has(n.key)).sort(sorter(kindOrder(k), k))])
+          .filter(([, list]) => list.length).map(([k, list]) => section(k, NAME[k], list))];
+    } else {
+      body = [masonry("all", starredFirst([...rows].sort(sorter(orderAll, "all"))), FIRST * 3, false)];
+    }
+    ui.list.replaceChildren(tabs, ...body.filter(Boolean));
   }
 
   function kindIcon(k) {
@@ -333,37 +395,71 @@ window.GlanceView = (o) => {
     return ki;
   }
 
-  /** All's section for one kind: its heading (folds it) and its cards. */
-  function section(k, rows) {
+  /** All's section for one kind (or the starred): its heading (folds it) and its cards. */
+  function section(k, label, rows) {
     const folded = shut.has(k);
-    const head = el("div", { class: "ghead" + (folded ? " folded" : ""), onclick: () => {
+    const head = el("div", { class: "ghead" + (folded ? " folded" : ""), style: k === "starred" ? null : `--kc: var(--k-${k})`, onclick: () => {
       if (shut.has(k)) shut.delete(k); else shut.add(k);
       store.set("talaris.glance.shut", [...shut]); drawList();
-    } }, Kit.caret(!folded), el("span", {}, NAME[k]), el("span", { class: "n" }, String(rows.length)));
-    return el("div", { class: "gv-section" }, head, folded ? null : masonry(k, rows, FIRST));
+    } }, Kit.caret(!folded), k === "starred" ? el("span", { class: "star-mark" }, "★") : kindIcon(k), el("span", {}, label), el("span", { class: "n" }, String(rows.length)));
+    return el("div", { class: "gv-section" }, head, folded ? null : masonry(k, rows, FIRST, false));
   }
 
-  /** A kind's cards, `first` of them at once and more as asked. */
-  function masonry(k, rows, first) {
+  /** Cards, `first` of them at once and more as asked; by hand, each can be dragged to its place among them. */
+  function masonry(k, rows, first, byHand) {
     const out = Math.min(rows.length, showing.get(k) || first);
     const left = rows.length - out;
     const more = el("div", { class: "more" }, left > 0 ? [
       el("button", { class: "t-btn small", onclick: () => { showing.set(k, out + first); drawList(); } }, `${Math.min(first, left)} more`),
       left > first ? el("button", { class: "t-btn small", onclick: () => { showing.set(k, rows.length); drawList(); } }, `All ${rows.length}`) : null,
     ] : []);
-    return el("div", {}, el("div", { class: "gv-masonry" }, rows.slice(0, out).map(card)), more);
+    const shownRows = rows.slice(0, out);
+    const cards = shownRows.map((n) => {
+      const c = card(n);
+      if (byHand) handMade(c, n, k, rows);
+      return c;
+    });
+    return el("div", {}, byHand ? el("div", { class: "gv-hint" }, "Drag a card to its place") : null, el("div", { class: "gv-masonry" + (byHand ? " by-hand" : "") }, cards), more);
   }
 
-  /** One thing as a card: its kind, its title whole, how it is tied to the project, and when it last changed. */
+  /** By hand: dropped before or after another card, the kind's order kept so (the starred stay first all the same). */
+  function handMade(c, n, k, rows) {
+    Kit.draggable(c, { list: `catalog:${k}`, key: n.key }, { ignore: ".gv-star" });
+    Kit.dropZone(c, {
+      accepts: (p) => p.list === `catalog:${k}` && p.key !== n.key,
+      drop: (p, where) => {
+        const keys = rows.map((x) => x.key).filter((key) => key !== p.key);
+        keys.splice(keys.indexOf(n.key) + (where === "below" ? 1 : 0), 0, p.key);
+        catalog.order = { ...catalog.order, [orderKey(k)]: keys };
+        saveCatalog({ order: { [orderKey(k)]: keys } });
+        drawList();
+      },
+    });
+  }
+
+  const DAY = (iso) => (iso ? Kit.day(new Date(`${iso.slice(0, 10)}T12:00:00`), { weekday: false }) : "");
+  /**
+   * One thing as a card, in its kind's color: its kind, a star, its title whole, how it is tied to the project (or, of
+   * every project, which projects), a task's dates, and when it last changed.
+   */
   function card(n) {
+    const k = groupOf(n), starred = catalog.starred.has(n.key);
     const when = n.updated && Kit.ago ? Kit.ago(n.updated) : "";
+    const starBtn = el("button", { class: "gv-star" + (starred ? " on" : ""), title: starred ? "Unstar" : "Star: keep it first",
+      "aria-label": starred ? "Unstar" : "Star", onclick: (e) => { e.stopPropagation(); star(n, !starred); } }, starred ? "★" : "☆");
+    const dates = k === "task" && (n.start || n.due)
+      ? el("span", { class: "dates" }, [n.start ? `Available ${DAY(n.start)}` : "", n.due ? `Due ${DAY(n.due)}` : ""].filter(Boolean).join(" · "))
+      : null;
+    const where = everyProject() && n.projects && n.projects.length ? el("span", { class: "how" }, n.projects.join(", ")) : (n.how ? el("span", { class: "how" }, n.how) : null);
     // A click opens its card in the Library; a double-click opens it where it lives (the page's `opener.place`).
-    return el("button", { class: "gv-card" + (n.own ? " own" : "") + (n.key === marked ? " on" : ""), onclick: () => open(n),
-      ondblclick: () => { if (opener.place) opener.place(n); } },
-      el("span", { class: "top" }, kindIcon(groupOf(n)), el("span", { class: "mine", title: n.own ? "This project's own" : "" }),
-        when ? el("span", { class: "when" }, when) : null),
+    const c = el("div", { class: "gv-card" + (n.own ? " own" : "") + (n.key === marked ? " on" : "") + (n.done ? " done" : ""), style: `--kc: var(--k-${k})`,
+      role: "button", tabindex: "0", onclick: () => open(n), ondblclick: () => { if (opener.place) opener.place(n); },
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n); } } },
+      el("span", { class: "top" }, kindIcon(k), el("span", { class: "mine", title: n.own ? "This project's own" : "" }),
+        when ? el("span", { class: "when" }, when) : null, starBtn),
       el("span", { class: "t" }, n.title || "Untitled"),
-      n.how ? el("span", { class: "how" }, n.how) : null);
+      dates, where);
+    return c;
   }
 
   // ---------------------------------------------------------------- the graph
@@ -965,13 +1061,16 @@ window.GlanceView = (o) => {
     const p = project() || {};
     const seq = ++loadSeq;
     if (!p.id) { data = null; loadedFor = null; Graph.clear(); drawAll(); say("No project open"); return; }
+    // Every project (the Library's All projects): its Catalog only, each thing once with its projects (core, allGlance).
     // Another project: the walk starts again from it.
     if (loadedFor !== p.id) { data = null; if (!keepStart) { from = ""; trail = []; } Graph.clear(); showing = new Map(); drawAll(); }
     keepStart = false;
     loadedFor = p.id;
     say("Reading…");
     try {
-      const got = await api("GET", `/projects/${enc(p.id)}/glance?steps=${steps}${from ? `&from=${enc(from)}` : ""}`);
+      const [got] = await Promise.all([
+        p.id === "*" ? api("GET", "/projects/everything") : api("GET", `/projects/${enc(p.id)}/glance?steps=${steps}${from ? `&from=${enc(from)}` : ""}`),
+        loadCatalog()]);
       if (seq !== loadSeq) return;
       data = { project: got.project || p, root: got.root, nodes: got.nodes || [], edges: got.edges || [] };
       showing = new Map();
@@ -982,7 +1081,7 @@ window.GlanceView = (o) => {
       drawAll();
       if (slide && view === "list" && !still()) ui.list.animate([{ opacity: 0, transform: `translateX(${slide * 24}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
       slide = 0;
-      loadSuggestions(seq);
+      if (p.id !== "*") loadSuggestions(seq);
     } catch (e) { if (seq === loadSeq) failed(e); }
   }
   function drawAll() { drawProject(); drawKinds(); drawView(); drawBody(); drawSugg(); }
@@ -1040,7 +1139,8 @@ window.GlanceView = (o) => {
 
   function drawSugg() {
     const box = ui.sugg;
-    box.hidden = !data;
+    // Every project has no middle to suggest ties to: no column for them.
+    box.hidden = !data || everyProject();
     if (!data) return;
     box.classList.toggle("folded", suggFold);
     const fresh = sugg.key === data.root;

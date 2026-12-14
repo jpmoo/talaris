@@ -128,29 +128,48 @@ A glance as a piece of a page (glanceview.js): its parts, each by its own class.
 
 /* The kinds' pick is the graph's: hidden in the catalog, which has its own tabs (its display rule would otherwise win). */
 .gv-kinds[hidden] { display: none !important; }
-/* ---- the catalog (glanceview.js): tabs for all and each kind, then cards in columns filled by height */
-.gv-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; flex-wrap: wrap; padding: 10px 12px 8px;
+/* ---- the catalog (glanceview.js): tabs for all and each kind, then cards in columns filled by height, each in its
+   kind's color (--kc, from the kinds' --k-*: the graph's colors) — its icon in it, its card washed with it */
+.gv-view[hidden], .gv-steps[hidden] { display: none !important; }
+.gv-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; padding: 10px 12px 8px;
   background: var(--surface); border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.gv-tabs-sp { flex: 1; }
 .gv-tab { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid transparent; border-radius: 999px;
   background: none; color: var(--muted); font-size: var(--t-sm); cursor: pointer; }
 .gv-tab:hover { color: var(--text); background: var(--accent-hover); }
-.gv-tab.on { color: var(--accent-text); background: var(--accent-wash); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-.gv-tab .ki { display: inline-flex; width: 13px; height: 13px; }
+.gv-tab.on { color: var(--text); background: color-mix(in srgb, var(--kc, var(--accent)) 18%, transparent); border-color: color-mix(in srgb, var(--kc, var(--accent)) 50%, transparent); }
+.gv-tab .ki { display: inline-flex; width: 13px; height: 13px; color: var(--kc); }
 .gv-tab .ki svg { width: 13px; height: 13px; }
 .gv-tab .n { font-size: var(--t-xs); opacity: .75; font-variant-numeric: tabular-nums; }
+.gv-order { font-size: var(--t-sm); }
 .gv-section + .gv-section { margin-top: 4px; }
-.gv-masonry { column-width: 210px; column-gap: 10px; padding: 4px 12px 2px; }
+.gv-main .ghead .ki { display: inline-flex; width: 13px; height: 13px; color: var(--kc); }
+.gv-main .ghead .ki svg { width: 13px; height: 13px; }
+.gv-main .ghead .star-mark { color: var(--accent); letter-spacing: 0; }
+.gv-hint { margin: 6px 14px 0; font-size: var(--t-xs); color: var(--muted); }
+.gv-masonry { column-width: 210px; column-gap: 10px; padding: 6px 12px 2px; }
 .gv-card { display: flex; flex-direction: column; gap: 5px; width: 100%; margin: 0 0 10px; break-inside: avoid; text-align: left;
-  padding: 9px 11px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper, var(--surface));
-  color: var(--muted); font: inherit; font-size: var(--t-md); cursor: pointer; transition: border-color var(--dur), background var(--dur); }
-.gv-card:hover { border-color: var(--accent); }
-.gv-card.on { border-color: var(--accent); background: var(--accent-wash); }
+  padding: 9px 11px 10px; border: 1px solid color-mix(in srgb, var(--kc, var(--line)) 32%, var(--line));
+  border-radius: var(--radius-control); background: color-mix(in srgb, var(--kc, transparent) 9%, var(--paper, var(--surface)));
+  color: var(--muted); font-size: var(--t-md); cursor: pointer; transition: border-color var(--dur), background var(--dur); }
+.gv-card:hover, .gv-card:focus-visible { border-color: var(--kc, var(--accent)); outline: none; }
+.gv-card.on { border-color: var(--kc, var(--accent)); background: color-mix(in srgb, var(--kc, var(--accent)) 20%, var(--paper, var(--surface))); }
 .gv-card.own { color: var(--text); }
+.gv-card.done .t { text-decoration: line-through; opacity: .7; }
+.gv-masonry.by-hand .gv-card { cursor: grab; }
 .gv-card .top { display: flex; align-items: center; gap: 6px; }
-.gv-card .ki { display: inline-flex; width: 14px; height: 14px; color: var(--muted); }
+.gv-card .ki { display: inline-flex; width: 14px; height: 14px; color: var(--kc, var(--muted)); }
 .gv-card .ki svg { width: 14px; height: 14px; display: block; }
 .gv-card .mine { width: 5px; height: 5px; border-radius: 50%; flex: none; }
-.gv-card.own .mine { background: var(--accent); }
+.gv-card.own .mine { background: var(--kc, var(--accent)); }
 .gv-card .when { margin-left: auto; font-size: var(--t-xs); color: var(--muted); white-space: nowrap; }
+.gv-card .gv-star { flex: none; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; line-height: 1;
+  cursor: pointer; opacity: 0; transition: opacity var(--dur); }
+.gv-card .gv-star { margin-left: 2px; }
+/* No date to push it there: the star at the right end by itself. */
+.gv-card .top:not(:has(.when)) .gv-star { margin-left: auto; }
+.gv-card:hover .gv-star, .gv-card:focus-within .gv-star, .gv-card .gv-star.on { opacity: 1; }
+.gv-card .gv-star.on { color: var(--accent); }
 .gv-card .t { line-height: 1.35; overflow-wrap: anywhere; }
+.gv-card .dates { font-size: var(--t-xs); color: var(--text); opacity: .85; }
 .gv-card .how { font-size: var(--t-xs); color: var(--muted); line-height: 1.3; }
