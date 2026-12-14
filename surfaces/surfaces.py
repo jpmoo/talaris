@@ -397,6 +397,9 @@ class Desktop(QObject):
         self.settings = Settings(profile, self)
         self.power = Power(self)
         self.power.apply()
+        # The brightness following the light, where there is a sensor and a backlight (autobright.py; Settings, Power).
+        from autobright import AutoBright  # noqa: PLC0415
+        self.autobright = AutoBright(self)
         # The screen shared is in use, as a meeting is: no dimming, lock, sleep or desktop display while it is (power.py).
         self.notifications.sharing.changed.connect(
             lambda on: self.power.keep_awake("Sharing the screen", key="sharing") if on else self.power.let_sleep("sharing"))
@@ -1076,6 +1079,7 @@ class Desktop(QObject):
             self.calendar_service.quiet()
         if after["power"] != before["power"]:
             self.power.apply()
+            self.autobright.apply()
         if after["theme"] != before["theme"]:
             # The on-screen keyboard dressed again in the new look (keyboard.py).
             self.keyboard.theme()
@@ -1519,6 +1523,10 @@ class Desktop(QObject):
             elif verb == "display":
                 # By hand (a key, the power menu): up or away. From hypridle (power.py): "idle", and "back" on waking.
                 {"idle": self.deskclock.idle, "back": self.deskclock.back}.get(arg, self.deskclock.toggle)()
+            elif verb == "bright":
+                # From hypridle (power.py): the idle dimming has the screen ("idle"), or gave it back ("back").
+                if arg in ("idle", "back"):
+                    self.autobright.dimming(arg == "idle")
             elif verb == "review-remind":
                 self.review.look(now=True)
             elif verb == "new":
@@ -1601,6 +1609,8 @@ def main() -> int:
         return send("files")
     if args[:1] == ["--glance"]:
         return send("glance")
+    if args[:1] == ["--bright"] and len(args) == 2:
+        return send(f"bright {args[1]}")
     if args[:1] == ["--display"]:
         return send(f"display {args[1] if len(args) > 1 else ''}".strip())
     if args[:1] == ["--app"] and len(args) == 2:

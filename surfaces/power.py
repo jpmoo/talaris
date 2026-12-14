@@ -125,15 +125,18 @@ def _file(p: dict, plugged: bool, awake: bool = False, in_use: bool = False) -> 
     # The desktop display first (deskclock.py), if Settings, Power gives it a time: a clock over a picture, put away
     # again by whatever wakes the machine — unless it was opened by hand, which only a key or a touch puts away.
     listener(int(t.get("display", 0)), f"{TALARIS} --display idle", f"{TALARIS} --display back")
-    # Dimmed by brightnessctl, which saves the level and puts it back.
-    listener(int(t.get("dim", 0)), f"brightnessctl -s set {int(p.get('dimTo', 20))}%", "brightnessctl -r")
+    # Dimmed by brightnessctl, which saves the level and puts it back — the brightness that follows the light told
+    # first, so it does not take the dimming for a change of yours (autobright.py), and again once the level is back.
+    listener(int(t.get("dim", 0)), f"{TALARIS} --bright idle; brightnessctl -s set {int(p.get('dimTo', 20))}%",
+             f"brightnessctl -r; {TALARIS} --bright back")
     listener(int(t.get("lock", 0)), "loginctl lock-session")
     # Off: the display switched off — or, for a panel that does not come back from that (backlight_off), only its
     # light put out, which looks the same and leaves the panel running.
     if backlight_off(p):
         dimmed = int(t.get("dim", 0)) > 0
         # The level to come back to is the one saved as it dimmed; with no dimming first, saved here.
-        listener(int(t.get("screenOff", 0)), f"brightnessctl {'' if dimmed else '-s '}set 0", "brightnessctl -r")
+        listener(int(t.get("screenOff", 0)), f"{TALARIS} --bright idle; brightnessctl {'' if dimmed else '-s '}set 0",
+                 f"brightnessctl -r; {TALARIS} --bright back")
     else:
         listener(int(t.get("screenOff", 0)), "hyprctl dispatch dpms off", "hyprctl dispatch dpms on")
     listener(int(t.get("suspend", 0)), "systemctl suspend")
@@ -420,5 +423,8 @@ class Power(QObject):
 
     def status(self) -> dict:
         mine = int(self.process.processId()) if self.process and self.process.state() == QProcess.ProcessState.Running else 0
+        auto = getattr(self.desktop, "autobright", None)
         return {"managed": bool(self.desktop.config["power"].get("managed")), "running": bool(mine),
-                "others": [pid for pid in others() if pid != mine], "plugged": on_mains(), "lid": self.holding()}
+                "others": [pid for pid in others() if pid != mine], "plugged": on_mains(), "lid": self.holding(),
+                # The brightness following the light: whether this machine can (a sensor and a backlight), and is.
+                "autoBright": auto.describe() if auto is not None else {"available": False, "on": False}}

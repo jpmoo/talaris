@@ -136,7 +136,9 @@ DEFAULTS = {
               "lid": {"ac": "suspend", "battery": "suspend", "docked": "nothing"},
               # What counts as in use, so the screen is left alone (no desktop display, dimming, lock or sleep) while it
               # lasts (power.py, ACTIVE): a video call and a shared screen do; listening keeps it awake but lets the display come.
-              "active": {"listening": False, "meeting": True, "sharing": True}},
+              "active": {"listening": False, "meeting": True, "sharing": True},
+              # The brightness following the light, where there is a sensor and a backlight (autobright.py).
+              "autoBright": True},
     # The space between the windows and whatever is round them — the bar, the
     # dock, the screen's edge — the same on every side.
     # outline: the focused window's border in the accent and the rest a line

@@ -180,6 +180,7 @@ function draw() {
   const pw = cfg.power;
   const mins = (v) => (Number(v) === 0 ? "Never" : `${v} min`);
   $("power-on").classList.toggle("on", !!pw.managed);
+  $("auto-bright").classList.toggle("on", pw.autoBright !== false);
   // What counts as in use (power.py, ACTIVE): each switch its own, the rest kept as they are.
   const active = { listening: false, meeting: true, sharing: true, ...(pw.active || {}) };
   for (const k of ["listening", "meeting", "sharing"]) $(`active-${k}`).classList.toggle("on", !!active[k]);
@@ -281,6 +282,7 @@ function trayRows() {
 }
 
 $("power-on").addEventListener("click", () => save({ power: { managed: !cfg.power.managed } }));
+$("auto-bright").addEventListener("click", () => save({ power: { autoBright: cfg.power.autoBright === false } }));
 for (const k of ["listening", "meeting", "sharing"]) {
   $(`active-${k}`).addEventListener("click", () => {
     const active = { listening: false, meeting: true, sharing: true, ...(cfg.power.active || {}) };
@@ -1563,6 +1565,10 @@ function powerNote() {
   bridge.power((text) => {
     const st = JSON.parse(text);
     $("power-now").textContent = st.plugged ? "Plugged in now" : "On battery now";
+    // Following the light: only where there is a light sensor and a backlight (autobright.py).
+    const ab = st.autoBright || {};
+    $("auto-bright-row").hidden = !ab.available;
+    if (ab.available) $("auto-bright-note").textContent = ab.lean ? `Learns from the brightness you set yourself: ${ab.lean > 0 ? "brighter" : "dimmer"} than the light alone by ${Math.abs(ab.lean)}` : "Learns from the brightness you set yourself";
     const n = $("power-note");
     if (st.managed && st.others.length) {
       n.textContent = `Another hypridle is running too (${st.others.length}), and screens would lock and turn off twice. Remove "exec-once = hypridle" from hyprland.conf and turn off the hypridle service: systemctl --user disable --now hypridle`;

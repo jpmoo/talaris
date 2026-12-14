@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+"""
+The screen's brightness following the light around it (Settings, Power, "Adjust brightness to the light"), where there
+is both a light sensor and a backlight to turn — a laptop, not the deck on its HDMI screen.
+
+**The light** is read every couple of seconds from the sensor's own file (iio, `in_illuminance_raw` × its scale, in
+lux), while iio-sensor-proxy is asked to keep it on (`monitor-sensor --light`, its output not read: a claim is all it is
+for, and its reports come only on a change, buffered). It is smoothed on a log scale, as eyes take light, so a hand
+passing over the sensor moves nothing.
+
+**The level** comes from a curve, about 8% in the dark, a little under half in a dim room, all of it in sunlight, plus
+your **lean**: change the brightness yourself — the keys, the bar's slider — and the difference from the curve is
+taken as what you like here, kept from then on (and across restarts), not undone a minute later.
+
+**It steps aside** while the idle dimming has the screen (power.py's hypridle says "--bright idle", and "back" as it
+restores the level), and for any change it did not make and was not told of: that is yours, and learned.
+
+Changes are made a few points at a time, so the screen eases rather than jumps.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import math
+import os
+import shutil
+import subprocess
+
+from PySide6.QtCore import QObject, QProcess, QTimer
+
+from views import log
+
+#: How often the light is read and the level considered.
+EVERY_MS = 2000
+#: How much of each reading goes into the smoothed light (on a log scale): the rest is what it was.
+SMOOTH = 0.25
+#: Left alone unless the level wanted is this many points away; and eased toward it this many points a step.
+DEADBAND, STEP = 4, 5
+#: The lowest and highest it sets, in percent: never dark, and all of it if the light calls for it.
+LOWEST, HIGHEST = 3, 100
+#: How far your lean may take it from the curve, either way.
+LEAN_MOST = 45
+#: The lean, kept across restarts (this machine's: its screen and its sensor).
+STATE = os.path.join(os.environ.get("TALARIS_STATE_DIR") or os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "talaris"), "brightness.json")
+
+
+def sensor() -> str | None:
+    """The light sensor's folder (iio), if this machine has one."""
+    for d in sorted(glob.glob("/sys/bus/iio/devices/iio:device*")):
+        if os.path.exists(os.path.join(d, "in_illuminance_raw")):
+            return d
+    return None
+
+
+def lux(folder: str) -> float | None:
+    """The light now, in lux; None if it cannot be read."""
+    def num(name: str, default: float) -> float:
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                return float(f.read().strip())
+        except (OSError, ValueError):
+            return default
+    raw = num("in_illuminance_raw", float("nan"))
+    if math.isnan(raw):
+        return None
+    return max(0.0, (raw + num("in_illuminance_offset", 0.0)) * num("in_illuminance_scale", 1.0))
+
+
+def curve(light: float) -> float:
+    """The level the light calls for, before your lean: 8% in the dark, about half in a dim room, all of it in sun."""
+    return 8 + 26 * math.log10(max(0.0, light) + 1)
+
+
+def level() -> int | None:
+    """The backlight's level now, in percent; None without one."""
+    try:
+        out = subprocess.run(["brightnessctl", "-m", "-c", "backlight", "info"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    parts = out.strip().split(",")
+    pct = parts[3].rstrip("%") if len(parts) >= 4 else ""
+    return int(pct) if pct.isdigit() else None
+
+
+def available() -> bool:
+    """A light sensor and a backlight to turn: the only place this does anything."""
+    return bool(sensor()) and bool(shutil.which("brightnessctl")) and level() is not None
+
+
+class AutoBright(QObject):
+    def __init__(self, desktop) -> None:
+        super().__init__(desktop)
+        self.desktop = desktop
+        self.folder = sensor()
+        self.smoothed: float | None = None   # the light, smoothed, as log10(lux + 1)
+        self.made: int | None = None         # the level it last set, to tell its changes from anyone else's
+        self.idle = False                    # the idle dimming has the screen
+        self.lean = self._kept_lean()
+        self.claim: QProcess | None = None
+        self.timer = QTimer(self)
+        self.timer.setInterval(EVERY_MS)
+        self.timer.timeout.connect(self._tick)
+        self.apply()
+
+    # ------------------------------------------------------------ on or off
+
+    def wanted(self) -> bool:
+        return bool(self.desktop.config.get("power", {}).get("autoBright", True)) and bool(self.folder) and available()
+
+    def apply(self) -> None:
+        """As Settings says: following the light, or left alone."""
+        if self.wanted():
+            if not self.timer.isActive():
+                self._claim()
+                self.made = level()
+                self.timer.start()
+                log(f"brightness: following the light (lean {self.lean:+d})")
+        elif self.timer.isActive():
+            self.timer.stop()
+            self._unclaim()
+            log("brightness: no longer following the light")
+
+    def _claim(self) -> None:
+        """iio-sensor-proxy asked to keep the light sensor on, for as long as this runs (its reports are not read)."""
+        if not shutil.which("monitor-sensor") or (self.claim and self.claim.state() != QProcess.ProcessState.NotRunning):
+            return
+        self.claim = QProcess(self)
+        self.claim.setProgram("monitor-sensor")
+        self.claim.setArguments(["--light"])
+        self.claim.setStandardOutputFile(QProcess.nullDevice())
+        self.claim.setStandardErrorFile(QProcess.nullDevice())
+        self.claim.start()
+
+    def _unclaim(self) -> None:
+        if self.claim and self.claim.state() != QProcess.ProcessState.NotRunning:
+            self.claim.terminate()
+            self.claim.waitForFinished(2000)
+        self.claim = None
+
+    # ------------------------------------------------------------ told
+
+    def dimming(self, idle: bool) -> None:
+        """The idle dimming took the screen ("idle"), or gave it back ("back", as it restored the level)."""
+        self.idle = idle
+        if not idle:
+            # The level as it was put back is where it stands now: not a change of yours to learn.
+            QTimer.singleShot(600, lambda: setattr(self, "made", level()))
+
+    def set_by_you(self) -> None:
+        """Changed by you through Talaris (the bar's slider, its keys): what you like, here, is learned now."""
+        now = level()
+        if now is not None:
+            self._learn(now)
+
+    # ------------------------------------------------------------ each step
+
+    def _tick(self) -> None:
+        if self.idle or not self.folder:
+            return
+        light = lux(self.folder)
+        if light is None:
+            return
+        x = math.log10(light + 1)
+        self.smoothed = x if self.smoothed is None else self.smoothed + SMOOTH * (x - self.smoothed)
+        now = level()
+        if now is None:
+            return
+        # Changed by something else since the last step — the keys, bound straight to brightnessctl: yours, learned.
+        if self.made is not None and abs(now - self.made) > 1:
+            self._learn(now)
+            return
+        want = self._target()
+        if abs(want - now) < DEADBAND:
+            return
+        step = now + max(-STEP, min(STEP, want - now))
+        if subprocess.run(["brightnessctl", "-q", "-n2", "set", f"{step}%"], capture_output=True).returncode == 0:
+            self.made = level()
+
+    def _target(self) -> int:
+        light = 10 ** (self.smoothed or 0) - 1
+        return int(round(max(LOWEST, min(HIGHEST, curve(light) + self.lean))))
+
+    def _learn(self, now: int) -> None:
+        """Your level here, as a lean from the curve: kept, and followed from now on."""
+        self.made = now
+        if self.smoothed is None:
+            return
+        lean = int(round(max(-LEAN_MOST, min(LEAN_MOST, now - curve(10 ** self.smoothed - 1)))))
+        if lean != self.lean:
+            self.lean = lean
+            self._keep_lean()
+            log(f"brightness: you set {now}%; brighter or dimmer than the light alone by {lean:+d}, kept")
+
+    def _kept_lean(self) -> int:
+        try:
+            with open(STATE, encoding="utf-8") as f:
+                return int(json.load(f).get("lean", 0))
+        except (OSError, ValueError, TypeError):
+            return 0
+
+    def _keep_lean(self) -> None:
+        try:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            with open(STATE, "w", encoding="utf-8") as f:
+                json.dump({"lean": self.lean}, f)
+        except OSError:
+            pass
+
+    def describe(self) -> dict:
+        return {"available": bool(self.folder) and available(), "on": self.timer.isActive(), "lean": self.lean}

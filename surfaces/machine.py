@@ -856,6 +856,10 @@ class Machine(QObject):
         elif re.fullmatch(r"\d{1,3}", change):
             # Without -e: the level is the reading the bar shows (`_brightness`), so the slider stays where it is let go.
             _run("brightnessctl", "-n2", "set", f"{min(max(int(change), 1), 100)}%")
+        # Yours: the brightness that follows the light learns how much brighter or dimmer you like it here (autobright.py).
+        auto = getattr(self.parent(), "autobright", None)
+        if auto is not None:
+            auto.set_by_you()
         self.refresh()
 
     def power(self, verb: str) -> None:
