@@ -192,14 +192,21 @@ tuning constants (autobright, scribble).
 
 ## 6. Progress
 
-- **1 — live bugs**: all fixed.
+- **1 — live bugs**: all fixed (plus one found on the way: Talaris's own notifications raised in the notification
+  server when closed).
 - **2 — by slot, not field name**: done. `entities.slotted()` / `slotValue()`; every create in core, the canvas's Bring in
   and the pages' mentions; the own calendar's reads.
 - **3 — one table per list**: done for the bar's items (`ui/barlist.js`, read by the pages and `settings.bar_list()`),
   the panels and commands (`PANELS`, `COMMANDS`, `Desktop._commands`, held together by `test_commands.py`) and the
   canvas ↔ drawer messages (`packages/canvas/src/protocol.ts`, the drawer's `fromCanvas`). Not yet: the bar's
   `panelsOpen` and the key list reading `PANELS`.
-- **4 — pages onto Kit**: the day helpers and the drawer's connection done. Left: `el()` ×18 (mind `aria-*: true`,
-  which Kit writes as an empty attribute), the segmented control, `Kit.store`, `failed`/`pressedAt`.
-- **5, 6, 7**: not started.
-
+- **4 — pages onto Kit**: done. One `Kit.el` (booleans said as each attribute means them), `Kit.seg`, `Kit.store`, the
+  day helpers; the drawer on `Surface.connect`. Left: `failed`/`pressedAt` copies, icons drawn locally.
+- **5 — canvas**: one debounce and one queue for every write (`commit()`, `save.test.ts`); ~320 lines of unreachable
+  Hermes features gone. Not done: moving React state onto `useSyncExternalStore` — with one queue it no longer causes
+  a bug, and it is the largest change left. `lib/block-events.ts` is still imported; whether it is dead needs a closer
+  look.
+- **6 — core wiring**: `keys.ts` and `errors.ts` leaves; routes matched most particular first; state files written
+  whole (`writeState`). Not done, deliberately: `startCore()` (one entry point loads every hook already), a shared
+  cache helper, and moving business logic out of server.ts's handlers — speed and tidiness, not faults.
+- **7 — the big splits**: not started. Worth doing only when one of those files is next changed for its own reasons.
