@@ -211,8 +211,13 @@ tuning constants (autobright, scribble).
   for its own fix). The drawer is one closure, its state in `canvas`, `writing` and `daily`, what other code reaches
   named on `window` at its top.
 - **5 — canvas**: one debounce and one queue for every write (`commit()`, `save.test.ts`); ~320 lines of unreachable
-  Hermes features gone. Not done: moving React state onto `useSyncExternalStore` — with one queue it no longer causes
-  a bug, and it is the largest change left. `lib/block-events.ts` (Hermes' live-sync bus, nothing listening) gone.
+  Hermes features gone. `lib/block-events.ts` (Hermes' live-sync bus, nothing listening) gone. Then: the document
+  lives only in api.ts, read as a store (`useSyncExternalStore`); a refused save is recovered from, not reloaded — a
+  stale one lays this page's changes over the newer document (`merge.ts`, `rebase`), undo steps too; light or dark
+  decided once (`mode.ts`, told by the drawer); parts talk through typed signals (`signals.ts`), not the DOM; one
+  keydown listener handing keys out by rank (`keys.ts`); CanvasView from 4,419 lines to 2,625, its view, document, find,
+  menus and snapping in hooks and components of their own (`components/view/`). Not split: the drag gestures, which
+  share too much state for a straight move. A line's label and arrow controls gone: canvas.json never kept them.
 - **6 — core wiring**: `keys.ts` and `errors.ts` leaves; routes matched most particular first; state files written
   whole (`writeState`). Then: `startCore()` (start.ts) starts what keeps the store consistent — mentions as edges, what
   completing a task does, sync told of this machine's writes — where before each began when its module happened to be
@@ -233,4 +238,14 @@ tuning constants (autobright, scribble).
   file. The Library is a file per part (`filespanel-*.js`, the card its own, `-main` last) — a straight split, sharing
   the page's names as Settings' first pass did. The glance's graph is glanceview-graph.js (`GlanceGraph`). Not done:
   tasks.js and people.js, closures on purpose (listeditor.js, taskviews.js, peek.js and mentions.js share their pages,
-  and a second top-level `$` is a syntax error) with no inner piece over 100 lines; and the canvas.
+  and a second top-level `$` is a syntax error) with no inner piece over 100 lines.
+- **The desktop's tangles** (section 2, Python): one meaning of open (`Overlay.is_open`) and the bar said again only by
+  `Bar.changed()`; one way to change the configuration (`Desktop.change_config`, checked and reconfigured, or
+  `remembered` for state kept in the file); programs started by `spawn.start`, or `hypr.launch` for what must land on
+  the workspace in front; Talaris's notices its own (`notifications.own`), no `notify-send`; modules ask rather than
+  reach in (one `files.choose` for the seven zenity choosers, one `_going`); the `getattr` guards nothing can reach
+  before its phase, gone. Dead functions gone.
+- **Hard-coded cases** (section 3): one table of meeting apps (`MEETING_APPS`; `ZoomWatch` is `MeetingWatch`); the
+  spelling language the system's; BlueBubbles found however it was installed; a DSI panel's light put out only on the
+  driver it was needed for (i915 — unconfirmed on the mini, which was off); the week's first day the locale's;
+  Syncthing devices matched by id. Left: the web app's deployment defaults (packages/web, being changed elsewhere).
