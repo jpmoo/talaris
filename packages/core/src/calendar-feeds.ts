@@ -16,6 +16,7 @@
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeState } from "./store.js";
 import { join } from "node:path";
 import { DATA_DIR } from "./vault.js";
 import { write as writeRecord, type Rec } from "./records.js";
@@ -31,7 +32,7 @@ function kept(): Record<string, Feed> {
 }
 function keep(all: Record<string, Feed>): void {
   mkdirSync(DATA_DIR, { recursive: true });
-  writeFileSync(FILE(), JSON.stringify(all), { mode: 0o600 });
+  writeState(FILE(), JSON.stringify(all), 0o600);
 }
 
 /** Every feed known, put-away ones too (so a machine that has one still puts it away). */

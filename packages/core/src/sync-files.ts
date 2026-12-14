@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { dirname, join, relative, sep } from "node:path";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { seal, unseal } from "./seal.js";
-import { readBytes, writeAtomic } from "./store.js";
+import { readBytes, writeAtomic, writeState } from "./store.js";
 import { allProjects as listProjects, findProject } from "./projects.js";
 import { MACHINERY, WRITING } from "./paths.js";
 import { syncing, write } from "./records.js";
@@ -39,7 +39,7 @@ function knownFiles(): Record<string, Known> {
 }
 function saveKnown(): void {
   mkdirSync(dirname(STATE()), { recursive: true });
-  writeFileSync(STATE(), JSON.stringify(knownFiles()));
+  writeState(STATE(), JSON.stringify(knownFiles()));
 }
 
 /** Where sealed bytes wait to travel: the sync folder's, when there is one (sync-folder.ts sets it), else here. */

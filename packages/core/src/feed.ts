@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeState } from "./store.js";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { ENTITIES_DIR } from "./vault.js";
@@ -44,7 +45,7 @@ function load(): { rows: Change[]; meta: Meta } {
     meta = JSON.parse(readFileSync(META(), "utf8")) as Meta;
   } catch {
     meta = { era: randomBytes(4).toString("hex"), floor: 0 };
-    writeFileSync(META(), JSON.stringify(meta));
+    writeState(META(), JSON.stringify(meta));
   }
   rows = [];
   if (existsSync(FILE())) {
@@ -74,8 +75,8 @@ export function record(object: string, op: Change["op"]): void {
     const kept = r.slice(-KEEP);
     m.floor = kept[0]!.seq - 1;
     rows = kept;
-    writeFileSync(FILE(), kept.map((x) => JSON.stringify(x)).join("\n") + "\n");
-    writeFileSync(META(), JSON.stringify(m));
+    writeState(FILE(), kept.map((x) => JSON.stringify(x)).join("\n") + "\n");
+    writeState(META(), JSON.stringify(m));
   }
 }
 
@@ -102,8 +103,8 @@ export function newEra(): void {
   const m: Meta = { era: randomBytes(4).toString("hex"), floor: 0 };
   rows = [];
   meta = m;
-  writeFileSync(FILE(), "");
-  writeFileSync(META(), JSON.stringify(m));
+  writeState(FILE(), "");
+  writeState(META(), JSON.stringify(m));
 }
 
 /** Read again from disk (under test, after the store moves). */

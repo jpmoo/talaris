@@ -25,6 +25,7 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { writeState } from "./store.js";
 import { hostname } from "node:os";
 import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ export function machine(): Machine {
   } catch {
     me = { id: `m_${randomBytes(6).toString("base64url").toLowerCase().replace(/[^a-z0-9]/g, "")}`, name: hostname() };
     mkdirSync(STATE_DIR, { recursive: true });
-    writeFileSync(MACHINE(), JSON.stringify(me));
+    writeState(MACHINE(), JSON.stringify(me));
   }
   return me;
 }

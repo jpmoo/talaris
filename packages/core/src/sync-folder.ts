@@ -21,6 +21,7 @@
  */
 
 import { viewBlob } from "./calendar-view.js";
+import { writeState } from "./store.js";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR, ENTITIES_DIR, readVault, storeKey } from "./vault.js";
@@ -150,7 +151,7 @@ function pull(folder: string): number {
     if (r.of.startsWith("plugin:") && !isInstalled(r.of.slice("plugin:".length))) { still.push(r); continue; }
     try { if (apply(r)) { n++; touched.add(whatOf(r.of)); } } catch (e) { console.log(`talaris-core: sync: ${r.of} not applied: ${(e as Error).message}`); }
   }
-  writeFileSync(SEEN(), JSON.stringify(seen));
+  writeState(SEEN(), JSON.stringify(seen));
   writeFileSync(WAITING(), JSON.stringify(still));
   return n;
 }

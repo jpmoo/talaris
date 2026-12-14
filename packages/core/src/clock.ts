@@ -17,6 +17,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeState } from "./store.js";
 import { join } from "node:path";
 import { DATA_DIR } from "./vault.js";
 import { machine, write as writeRecord, type Rec } from "./records.js";
@@ -36,7 +37,7 @@ function kept(): Clock | null {
 }
 function keep(c: Clock): void {
   mkdirSync(DATA_DIR, { recursive: true });
-  writeFileSync(FILE(), JSON.stringify(c));
+  writeState(FILE(), JSON.stringify(c));
 }
 
 /** Whether this machine follows the shared clock: nobody's screen is here (its surfaces are not running). */

@@ -29,6 +29,24 @@ export function writeAtomic(path: string, data: string | Buffer): void {
   renameSync(tmp, path);
 }
 
+/**
+ * Talaris's own state (a feed's index, this machine's id, what sync has seen…) written whole or not at all: to a
+ * file beside it, then put in its place, so a stop halfway leaves the last one rather than half of this one. Not
+ * `writeAtomic`, which is for what is in a project — recorded for sync and sealed where the project is.
+ */
+export function writeState(path: string, data: string, mode = 0o644): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(4).toString("hex")}.tmp`);
+  const fd = openSync(tmp, "w", mode);
+  try {
+    writeSync(fd, Buffer.from(data, "utf8"));
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(tmp, path);
+}
+
 export function writeJson(path: string, value: unknown): void {
   writeAtomic(path, JSON.stringify(value, null, 2) + "\n");
 }

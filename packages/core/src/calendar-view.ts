@@ -15,6 +15,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { writeState } from "./store.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR } from "./vault.js";
@@ -36,7 +37,7 @@ function load(): (View & { sha: string }) | null {
 function keep(view: View, sha: string): void {
   mkdirSync(DATA_DIR, { recursive: true });
   held = { ...view, sha };
-  writeFileSync(FILE(), JSON.stringify(held));
+  writeState(FILE(), JSON.stringify(held));
 }
 
 /** What a desktop machine read of its calendars, kept and sent on if it differs from what is kept. Answers whether it did. */
