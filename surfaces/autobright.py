@@ -17,6 +17,11 @@ taken as what you like here, kept from then on (and across restarts), not undone
 restores the level), and for any change it did not make and was not told of: that is yours, and learned.
 
 Changes are made a few points at a time, so the screen eases rather than jumps.
+
+**What is on the screen** (Settings, Power, "Dim for bright screens"; off until it is): a screen mostly white — a page,
+a document — is dimmed a few points, up to `CONTENT_MOST`, since the same level reads brighter there. Never brightened
+for a dark one. Seen from a capture of the built-in screen so small it is a smudge (grim, a few dozen pixels a side),
+averaged and let go at once: nothing of it is kept or logged. Smoothed, so moving between windows does not pump.
 """
 
 from __future__ import annotations
@@ -42,6 +47,9 @@ DEADBAND, STEP = 4, 5
 LOWEST, HIGHEST = 3, 100
 #: How far your lean may take it from the curve, either way.
 LEAN_MOST = 45
+#: Dimmed for a bright screen: from this mean brightness of what is shown (0 black, 1 white) up, by as much as
+#: `CONTENT_MOST` points for a screen all white. Looked at every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
+CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.55, 8, 2, 0.35
 #: The lean, kept across restarts (this machine's: its screen and its sensor).
 STATE = os.path.join(os.environ.get("TALARIS_STATE_DIR") or os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "talaris"), "brightness.json")
@@ -99,6 +107,9 @@ class AutoBright(QObject):
         self.made: int | None = None         # the level it last set, to tell its changes from anyone else's
         self.idle = False                    # the idle dimming has the screen
         self.moving_from: int | None = None  # the level an adjustment began at, while it is under way (said once done)
+        self.shown: float | None = None      # how bright what is on the screen is, smoothed (0 black, 1 white)
+        self.ticks = 0
+        self.looking: QProcess | None = None
         self.lean = self._kept_lean()
         self.claim: QProcess | None = None
         self.timer = QTimer(self)
@@ -107,6 +118,55 @@ class AutoBright(QObject):
         self.apply()
 
     # ------------------------------------------------------------ on or off
+
+    def content_wanted(self) -> bool:
+        """Dimming for a bright screen, as Settings says (off until it is)."""
+        return bool(self.desktop.config.get("power", {}).get("autoBrightContent", False))
+
+    def _look(self) -> None:
+        """A smudge of the built-in screen, its brightness averaged (`_seen`), and nothing of it kept."""
+        if self.looking and self.looking.state() != QProcess.ProcessState.NotRunning:
+            return
+        out = self._built_in()
+        if not out or not shutil.which("grim"):
+            return
+        self.looking = QProcess(self)
+        self.looking.setProgram("grim")
+        self.looking.setArguments(["-o", out, "-s", "0.03", "-t", "ppm", "-"])
+        self.looking.finished.connect(self._seen)
+        self.looking.start()
+
+    def _built_in(self) -> str:
+        """The laptop's own screen (eDP, DSI, LVDS): the one this backlight lights."""
+        try:
+            import hypr  # noqa: PLC0415
+            mons = json.loads(hypr.ask("j/monitors") or "[]")
+        except (OSError, ValueError):
+            return ""
+        return next((m["name"] for m in mons if str(m.get("name", "")).startswith(("eDP", "DSI", "LVDS"))), "")
+
+    def _seen(self, code: int, _status) -> None:
+        data = bytes(self.looking.readAllStandardOutput()) if self.looking else b""
+        self.looking = None
+        if code != 0 or not data.startswith(b"P6"):
+            return
+        try:
+            head, rest = data.split(b"\n", 3)[:3], data.split(b"\n", 3)[3]
+            w, h = map(int, head[1].split())
+        except (ValueError, IndexError):
+            return
+        n = w * h
+        if n <= 0 or len(rest) < 3 * n:
+            return
+        total = sum(0.2126 * rest[i] + 0.7152 * rest[i + 1] + 0.0722 * rest[i + 2] for i in range(0, 3 * n, 3))
+        mean = total / n / 255
+        self.shown = mean if self.shown is None else self.shown + CONTENT_SMOOTH * (mean - self.shown)
+
+    def _content(self) -> int:
+        """Points off for a bright screen: none below `CONTENT_FROM`, up to `CONTENT_MOST` for one all white."""
+        if not self.content_wanted() or self.shown is None or self.shown <= CONTENT_FROM:
+            return 0
+        return -int(round(CONTENT_MOST * min(1.0, (self.shown - CONTENT_FROM) / (1 - CONTENT_FROM))))
 
     def wanted(self) -> bool:
         return bool(self.desktop.config.get("power", {}).get("autoBright", True)) and bool(self.folder) and available()
@@ -161,6 +221,11 @@ class AutoBright(QObject):
     def _tick(self) -> None:
         if self.idle or not self.folder:
             return
+        self.ticks += 1
+        if self.content_wanted() and self.ticks % CONTENT_EVERY == 0:
+            self._look()
+        elif not self.content_wanted():
+            self.shown = None
         light = lux(self.folder)
         if light is None:
             return
@@ -188,14 +253,16 @@ class AutoBright(QObject):
 
     def _target(self) -> int:
         light = 10 ** (self.smoothed or 0) - 1
-        return int(round(max(LOWEST, min(HIGHEST, curve(light) + self.lean))))
+        return int(round(max(LOWEST, min(HIGHEST, curve(light) + self.lean + self._content()))))
 
     def _learn(self, now: int) -> None:
         """Your level here, as a lean from the curve: kept, and followed from now on."""
         self.made = now
         if self.smoothed is None:
             return
-        lean = int(round(max(-LEAN_MOST, min(LEAN_MOST, now - curve(10 ** self.smoothed - 1)))))
+        # Your lean is from the light's level as the screen's content had it then, so a bright page's dimming is not
+        # learned as your liking it dimmer.
+        lean = int(round(max(-LEAN_MOST, min(LEAN_MOST, now - curve(10 ** self.smoothed - 1) - self._content()))))
         if lean != self.lean:
             self.lean = lean
             self._keep_lean()
@@ -217,4 +284,5 @@ class AutoBright(QObject):
             pass
 
     def describe(self) -> dict:
-        return {"available": bool(self.folder) and available(), "on": self.timer.isActive(), "lean": self.lean}
+        return {"available": bool(self.folder) and available(), "on": self.timer.isActive(), "lean": self.lean,
+                "content": self.content_wanted()}

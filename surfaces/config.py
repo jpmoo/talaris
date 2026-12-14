@@ -138,7 +138,9 @@ DEFAULTS = {
               # lasts (power.py, ACTIVE): a video call and a shared screen do; listening keeps it awake but lets the display come.
               "active": {"listening": False, "meeting": True, "sharing": True},
               # The brightness following the light, where there is a sensor and a backlight (autobright.py).
-              "autoBright": True},
+              "autoBright": True,
+              # And a little dimmer while the screen is mostly white (autobright.py); off until it is turned on.
+              "autoBrightContent": False},
     # The space between the windows and whatever is round them — the bar, the
     # dock, the screen's edge — the same on every side.
     # outline: the focused window's border in the accent and the rest a line

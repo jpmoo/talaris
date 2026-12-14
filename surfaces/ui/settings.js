@@ -181,6 +181,7 @@ function draw() {
   const mins = (v) => (Number(v) === 0 ? "Never" : `${v} min`);
   $("power-on").classList.toggle("on", !!pw.managed);
   $("auto-bright").classList.toggle("on", pw.autoBright !== false);
+  $("auto-content").classList.toggle("on", !!pw.autoBrightContent);
   // What counts as in use (power.py, ACTIVE): each switch its own, the rest kept as they are.
   const active = { listening: false, meeting: true, sharing: true, ...(pw.active || {}) };
   for (const k of ["listening", "meeting", "sharing"]) $(`active-${k}`).classList.toggle("on", !!active[k]);
@@ -283,6 +284,7 @@ function trayRows() {
 
 $("power-on").addEventListener("click", () => save({ power: { managed: !cfg.power.managed } }));
 $("auto-bright").addEventListener("click", () => save({ power: { autoBright: cfg.power.autoBright === false } }));
+$("auto-content").addEventListener("click", () => save({ power: { autoBrightContent: !cfg.power.autoBrightContent } }));
 for (const k of ["listening", "meeting", "sharing"]) {
   $(`active-${k}`).addEventListener("click", () => {
     const active = { listening: false, meeting: true, sharing: true, ...(cfg.power.active || {}) };
@@ -1568,6 +1570,8 @@ function powerNote() {
     // Following the light: only where there is a light sensor and a backlight (autobright.py).
     const ab = st.autoBright || {};
     $("auto-bright-row").hidden = !ab.available;
+    // Dimming for a bright screen is part of following the light: shown only while that is on.
+    $("auto-content-row").hidden = !ab.available || cfg.power.autoBright === false;
     // What it does, and what your own changes have made of it: kept that much brighter or dimmer than the room calls for.
     if (ab.available) $("auto-bright-note").textContent = ab.lean
       ? `Brighter in a bright room, dimmer in a dim one. Kept ${Math.abs(ab.lean)} points ${ab.lean > 0 ? "brighter" : "dimmer"}, as you set it`
