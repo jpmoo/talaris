@@ -1064,8 +1064,8 @@
       drawCalendar();
     };
     const grid = el("div", { class: "cal-grid" });
-    for (const w of ["S", "M", "T", "W", "T", "F", "S"]) grid.append(el("span", { class: "cal-head" }, w));
-    for (let i = 0; i < first.getDay(); i++) grid.append(el("span"));
+    for (const w of Kit.weekLetters()) grid.append(el("span", { class: "cal-head" }, w));
+    for (let i = 0; i < Kit.weekDay(first); i++) grid.append(el("span"));
     for (let day = 1; day <= count; day++) {
       const date = `${daily.month}-${pad(day)}`;
       const n = words.get(date);

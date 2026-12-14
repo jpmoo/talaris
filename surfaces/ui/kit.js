@@ -76,8 +76,24 @@ const Kit = (() => {
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const sameDay = (a, b) => !!(a && b) && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  /** The Sunday a week starts on (as the calendar draws weeks), at midnight. */
-  const startOfWeek = (d) => addDays(startOfDay(d), -d.getDay());
+  /**
+   * The week's first day, as getDay() counts (0 Sunday … 6 Saturday): the machine's locale's (Intl.Locale's weekInfo,
+   * which counts 1 Monday … 7 Sunday), Sunday where the engine cannot say. Every week drawn starts on it — the
+   * calendar's, the month pickers', Notes' dailies — so it is said once, here.
+   */
+  const WEEK_START = (() => {
+    try {
+      const l = new Intl.Locale(navigator.language || "en-US");
+      const w = typeof l.getWeekInfo === "function" ? l.getWeekInfo() : l.weekInfo;
+      return w && w.firstDay ? w.firstDay % 7 : 0;
+    } catch { return 0; }
+  })();
+  /** How far into its week a day is: 0 on the week's first day. */
+  const weekDay = (d) => (d.getDay() - WEEK_START + 7) % 7;
+  /** The day its week starts on, at midnight. */
+  const startOfWeek = (d) => addDays(startOfDay(d), -weekDay(d));
+  /** The week's days in order from its first, a letter each, for a month's grid. */
+  const weekLetters = () => Array.from({ length: 7 }, (_, i) => "SMTWTFS"[(WEEK_START + i) % 7]);
   const days = (a, b) => Math.round((startOfDay(a) - startOfDay(b)) / 86400000);
   const asDate = (x) => (x instanceof Date ? x : new Date(x));
   // The year, only when it is not this one.
@@ -365,7 +381,7 @@ const Kit = (() => {
   // ------------------------------------------------------------ choosing a day, a time
 
   /**
-   * A month to choose a day in: Sunday first, today ringed, the chosen one
+   * A month to choose a day in: the week's first day first, today ringed, the chosen one
    * lit; ‹ › by the month. `chips`: quick choices under it, each
    * `[label, date | value]` (the standard set: `Kit.DAY_CHIPS`, with Clear when
    * `clear` is set) — the first a button, the rest in a pulldown beside it,
@@ -386,7 +402,7 @@ const Kit = (() => {
     const wrap = el("div", { class: "kit-mini" });
     const choose = (e, v) => { e.stopPropagation(); popAway(); pick(v); };
     const draw = () => {
-      const first = addDays(month0, -month0.getDay());
+      const first = startOfWeek(month0);
       const step = (n) => (e) => { e.stopPropagation(); month0 = new Date(month0.getFullYear(), month0.getMonth() + n, 1); draw(); };
       const prev = el("button", { class: "icon-btn", title: "The month before", onclick: step(-1) }), next = el("button", { class: "icon-btn", title: "The month after", onclick: step(1) });
       prev.innerHTML = Icons.prev(); next.innerHTML = Icons.next();
@@ -408,7 +424,7 @@ const Kit = (() => {
       wrap.replaceChildren(
         el("div", { class: "kit-mini-head" }, back, prev, el("span", { class: "m" }, month(month0)), next, on),
         el("div", { class: "kit-mini-grid" },
-          ["S", "M", "T", "W", "T", "F", "S"].map((d) => el("span", { class: "dow" }, d)),
+          weekLetters().map((d) => el("span", { class: "dow" }, d)),
           Array.from({ length: 42 }, (_, i) => {
             const d = addDays(first, i);
             return el("button", { class: "day" + (d.getMonth() !== month0.getMonth() ? " other" : "") + (sameDay(d, chosen) ? " on" : "") + (sameDay(d, new Date()) ? " today" : ""),
@@ -991,7 +1007,7 @@ const Kit = (() => {
     pickTag,
     undoable, UNDO_MS,
     links, linked, linkName,
-    place, el, seg, store, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay, startOfWeek,
+    place, el, seg, store, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay, weekDay, weekLetters, startOfWeek,
     parseDay, parseTime, pop, popAway, isOpen, openedBy, menu, choice, monthPicker, timeList, DAY_CHIPS,
     onClock, fromClock, core, draggable, dropZone, halves, carried, twice, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
   };

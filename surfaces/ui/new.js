@@ -57,7 +57,7 @@
   const pad = (n) => String(n).padStart(2, "0");
   // The day helpers are Kit's (kit.js): copies kept here had drifted.
   const { startOfDay, addDays, sameDay, isoDay } = Kit;
-  /** The first day a month's grid shows: the Sunday on or before its 1st. */
+  /** The first day a month's grid shows: the week's first day (Kit.startOfWeek) on or before its 1st. */
   const gridStart = (d) => Kit.startOfWeek(new Date(d.getFullYear(), d.getMonth(), 1));
   const dayLabel = (d) => Kit.day(d);
   const timeLabel = (m) => Kit.minutes(m);
