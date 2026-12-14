@@ -19,6 +19,7 @@ const EDGE_NAMES = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined) continue; // not written as "null" (as Kit.el)
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k === "class") e.className = v;
     else e.setAttribute(k, v);

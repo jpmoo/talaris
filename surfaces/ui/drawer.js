@@ -2075,6 +2075,8 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
   bridge = channel.objects.bridge;
   // The on-screen keyboard's button on its fields — the writing, a card's text — as every other page has it (surface.js).
   Surface.keyboard(bridge);
+  // "Open in…" on a link, as every other page has it: it was missing here, where the drawer connects for itself.
+  Surface.links(bridge);
   if (window.Peek && bridge.glanceAt) Peek.glanceThrough((key) => bridge.glanceAt(key));
   if (window.Peek && bridge.libraryAt) Peek.cardThrough((key) => bridge.libraryAt(key));
   bridge.replied.connect(onReply);

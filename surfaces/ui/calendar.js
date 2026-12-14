@@ -640,7 +640,7 @@ const cardCtx = () => ({ api: core, say, failed: (x) => say(x.message || "It did
   openMention: null,
   redraw: () => {}, close: closeEditor, saved: () => { fetchPlugins(); fetchRange(); } });
 let openedEvent = null; // the event whose card is open (not a new one): where the calendar is, with its day
-function open(e, isNew) {
+function openEditor(e, isNew) {
   popAway();
   ThingCard.putAway();
   openedEvent = isNew ? null : e;
@@ -650,11 +650,11 @@ function open(e, isNew) {
   $("editor").classList.add("open");
   setTimeout(() => { if (editing === card) card.focusTitle(); }, 30);
 }
-function edit(e) { open(e, false); }
+function edit(e) { openEditor(e, false); }
 function create(at, allDay) {
   if (!showing().some((c) => c.writable)) { say("No calendar on show can be written to", true); return; }
   const start = allDay ? startOfDay(at) : at;
-  open({ start: start.getTime(), end: allDay ? start.getTime() + DAY_MS : start.getTime() + 3600000, allDay }, true);
+  openEditor({ start: start.getTime(), end: allDay ? start.getTime() + DAY_MS : start.getTime() + 3600000, allDay }, true);
 }
 function closeEditor() { popAway(); ThingCard.putAway(); $("editor").classList.remove("open"); $("editor-box").replaceChildren(); editing = null; openedEvent = null; }
 
