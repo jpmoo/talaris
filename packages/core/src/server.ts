@@ -91,7 +91,7 @@ import * as activity from "./activity.js";
 import { addClip, clearClips, clipPicture, keepClips, listClips, pinClip, removeClip, type NewClip } from "./clipboard.js";
 import { setFolder as setSyncFolder, syncStatus, tick as syncTick } from "./sync-folder.js";
 import { seed } from "./sync-seed.js";
-import { setSyncing } from "./records.js";
+import { setDevice, setSyncing } from "./records.js";
 import { prefs, replacedFor, setPrefs } from "./sync-apply.js";
 import { keepWallpaper } from "./wallpapers.js";
 
@@ -213,6 +213,12 @@ route("GET", "/sync/replaced", (_r, _p, q) => {
 // Your settings, as the machines agree on them (sync-apply.ts): read by the screens as they start and when told,
 // and a change made here given to them to keep and record.
 route("GET", "/sync/prefs", () => prefs());
+// This machine's Syncthing device (records.ts, setDevice): said by Settings, Sync, as Syncthing says it.
+route("PUT", "/sync/device", async (req) => {
+  const { device } = await json<{ device?: string }>(req);
+  if (!device) throw new Conflict("a device id is needed");
+  return setDevice(device);
+});
 // A picture chosen as a wallpaper, copied into Talaris's own (wallpapers.ts): its path there, which travels.
 route("POST", "/wallpapers", async (req) => {
   const { path } = await json<{ path?: string }>(req);

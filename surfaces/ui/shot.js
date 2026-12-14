@@ -15,6 +15,7 @@
   let surface = { up: false };
 
   // Its own drawings, on a 24 grid: marked (sh), so its sizing and line weight touch these and not Icons' (shot.html).
+  // What Icons already draws (fit, copy, save, close) comes from there.
   const svg = (d) => `<svg class="sh" viewBox="0 0 24 24">${d}</svg>`;
   const ICON = {
     region: svg('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>'),
@@ -32,11 +33,7 @@
     redact: svg('<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 7v10M11 7v10M15 7v10M3 12h18"/>'),
     undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
     redo: svg('<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
-    fit: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
     one: svg('<path d="M3 12h4M17 12h4M12 3v4M12 17v4"/><circle cx="12" cy="12" r="3"/>'),
-    copy: svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
-    save: svg('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
-    close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   };
 
   // ---------------------------------------------------------------- choosing
@@ -377,7 +374,7 @@
   const TOOLS = [["move", "Move (V, or hold Space)"], ["pen", "Pen (P)"], ["marker", "Highlighter (H)"], ["arrow", "Arrow (A)"], ["rect", "Box (B)"], ["ellipse", "Oval (O)"], ["text", "Text (T)"], ["redact", "Hide (X)"], ["crop", "Crop (C)"]];
   function iconBtn(name, title, act, opts = {}) {
     const b = el("button", { class: "tool" + (opts.on ? " on" : ""), title, onclick: act, ...(opts.disabled ? { disabled: "" } : {}) });
-    b.innerHTML = ICON[name];
+    b.innerHTML = ICON[name] || Icons[name]();
     return b;
   }
   function drawTools() {

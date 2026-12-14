@@ -73,7 +73,6 @@ function mute(id) {
 try { mode = localStorage.getItem("talaris.calendar.mode") || "month"; } catch { /* fine */ }
 
 const DAY_MS = 86400000;
-// Weeks start on Sunday, as the bar's clock reads in en-US.
 const clock = (ms) => Kit.clock(ms);
 const colorOf = (id) => (calendars.find((c) => c.id === id) || {}).color || "var(--accent)";
 

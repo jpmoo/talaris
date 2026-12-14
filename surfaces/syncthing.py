@@ -43,8 +43,8 @@ def _get(base: str, key: str, path: str):
 
 def share(folder: str) -> dict:
     """
-    The Syncthing share at `folder`: {devices: [{name, me, connected, address, seen, have}]}, or {} where it is not
-    one. `have` is the share's percentage that device has (100 when it is up to date), or None where not known.
+    The Syncthing share at `folder`: {devices: [{id, name, me, connected, address, seen, have}]}, or {} where it is not
+    one. `id` is the device's own, which a rename leaves alone: what Talaris's machines are matched by. `have` is the share's percentage that device has (100 when it is up to date), or None where not known.
     """
     local = _local()
     if not local or not folder:
@@ -72,7 +72,7 @@ def share(folder: str) -> dict:
                 have = round(_get(base, key, f"/rest/db/completion?folder={found['id']}&device={dev}").get("completion", 0))
             except (OSError, ValueError):
                 pass
-        out.append({"name": names.get(dev, dev[:7]), "me": dev == me, "connected": dev == me or bool(c.get("connected")),
+        out.append({"id": dev, "name": names.get(dev, dev[:7]), "me": dev == me, "connected": dev == me or bool(c.get("connected")),
                     "address": c.get("address", ""), "seen": (stats.get(dev) or {}).get("lastSeen", ""), "have": have})
     out.sort(key=lambda x: (not x["me"], x["name"].lower()))
     return {"folder": found.get("label") or found["id"], "type": found.get("type", ""), "devices": out}

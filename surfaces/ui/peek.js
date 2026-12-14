@@ -247,7 +247,7 @@ window.Peek = (() => {
     // Flattened: replaceChildren takes nodes, and would write an array of groups out as text.
     card.replaceChildren(...[
       el("div", { class: "peek-head" },
-        el("span", { class: "label peek-kind" }, place && place.kind !== "page" ? PLACE[place.kind] || kindOf(got.kinds) : kindOf(got.kinds)),
+        el("span", { class: "label" }, place && place.kind !== "page" ? PLACE[place.kind] || kindOf(got.kinds) : kindOf(got.kinds)),
         el("span", { class: "peek-title" }, got.title),
         marked(el("button", { class: "icon-btn", title: "Close", onclick: close }), "close")),
       Array.isArray(props.emails) && props.emails.length ? el("div", { class: "peek-line" }, props.emails.join(", ")) : null,
@@ -257,7 +257,7 @@ window.Peek = (() => {
       opts.openUrl ? elsewhereButtons(got.entity, (u) => { close(); opts.openUrl(u); }) : null,
       glanceVia ? glanceButton(`e:${id}`, (k) => { close(); glanceVia(k); }) : null,
       order.map((name) => group(name, groups.get(name), api, opts)),
-      hide.size ? el("div", { class: "peek-line peek-hidden" }, hiddenSaid(hide.size)) : null,
+      hide.size ? el("div", { class: "peek-line" }, hiddenSaid(hide.size)) : null,
     ].flat().filter((x) => x != null));
   }
 

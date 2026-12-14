@@ -56,7 +56,7 @@
     const box = el("textarea", { class: "pchat-box", rows: "2", placeholder: `Talk with ${name}…` });
     const send = el("button", { class: "icon-btn pchat-send", title: "Send (Enter)" });
     send.innerHTML = Icons.send();
-    const clear = el("button", { class: "icon-btn pchat-clear", title: "Clear: forget this conversation" });
+    const clear = el("button", { class: "icon-btn", title: "Clear: forget this conversation" });
     clear.innerHTML = Icons.eraser();
     const root = el("div", { class: "pchat" },
       el("div", { class: "pchat-head" }, standing, el("span", { class: "spacer" }), clear),

@@ -20,12 +20,13 @@
 // `opts`: {project: () => id, openPlace: ({kind, project, where}) => …, openPerson: (id) => …,
 // openTask: (id) => …, openEvent: (calendar, uid, start) => …, tags: true where `#` offers tags}. A
 // page sets them once as `window.talarisMentionDefaults`, so a picker made
-// without them (a canvas note, inside the drawer) still has them.
+// without them (a canvas note, inside the drawer) still has them; a picker's
+// own are laid over those, so passing one does not lose the rest.
 
 "use strict";
 
 window.TalarisMentions = (api, open, opts) => {
-  const o = () => opts || window.talarisMentionDefaults || {};
+  const o = () => ({ ...(window.talarisMentionDefaults || {}), ...(opts || {}) });
   const project = () => (o().project ? o().project() || "" : "");
   // First name first, however the address book has it ("Cruz, Melissa"), as the core names those it knows (names.ts).
   const said = (name) => { const m = /^([^,]+),\s*([^,]+)$/.exec(name.trim()); return m && !/^(jr|sr|i{2,3}|iv|ph\.?d|ed\.?d|m\.?d|esq)\.?$/i.test(m[2].trim()) ? `${m[2].trim()} ${m[1].trim()}` : name.trim(); };

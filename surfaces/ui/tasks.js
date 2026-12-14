@@ -134,7 +134,6 @@
 
   // One pop-up at a time, the kit's (kit.js): placed under what opened it (or above, with more room there),
   // kept on screen, scrolling when long, put away by a press elsewhere or Escape — the same on every page.
-  const popPlace = (left, top, content, anchor) => Kit.pop({ x: left, y: top, opener: anchor || null }, content);
   const popUnder = (anchor, content) => Kit.pop(anchor, content);
   const popAway = () => Kit.popAway();
   const menuAt = (x, y, items) => Kit.menu({ x, y }, items);
@@ -247,7 +246,7 @@
       box.replaceChildren(...groups.map((g) => {
         const these = asks.filter((d) => (d.group || "") === g);
         const head = g ? `${these.length} ${g}.${these[0].prompt ? ` ${these[0].prompt}` : ""}` : these[0].pluginName;
-        return el("div", { class: "asks-group" }, el("div", { class: "asks-head" }, head), ...these.map((d) => el("div", { class: "ask" },
+        return el("div", {}, el("div", { class: "asks-head" }, head), ...these.map((d) => el("div", { class: "ask" },
           el("div", { class: "ask-q" }, d.title),
           d.detail ? el("div", { class: "ask-d" }, d.detail) : null,
           el("div", { class: "ask-acts" }, ...d.choices.filter((c) => !c.edit).map((c) => el("button", { class: "t-btn", onclick: async (e) => {
@@ -523,7 +522,7 @@
     const host = $("rows");
     if (!rows.length) { host.replaceChildren(Kit.empty("Nothing matches")); return; }
     let n = 0;
-    host.replaceChildren(el("div", { class: "list fmt-checklist" }, ...rows.map((r) => rowEl(r, "checklist", ++n, true))));
+    host.replaceChildren(el("div", { class: "list" }, ...rows.map((r) => rowEl(r, "checklist", ++n, true))));
   }
 
   function drawView() {

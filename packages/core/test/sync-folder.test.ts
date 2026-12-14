@@ -51,3 +51,10 @@ test("one page changed on both, in different places: merged, the same on both", 
   assert.equal(a.page, "ALPHA from the laptop\nbeta\ngamma\nDELTA from the mini");
   assert.equal(b.page, a.page);
 });
+
+test("a machine's Syncthing device, said once, is what the others know it by", () => {
+  const { machine } = run("xps", "device", { device: "AAAAAAA-BBBBBBB" });
+  const { others } = run("mini", "status");
+  const xps = others.find((o: { id: string }) => o.id === machine);
+  assert.equal(xps?.device, "AAAAAAA-BBBBBBB", "carried in its machine.json, beside its name");
+});

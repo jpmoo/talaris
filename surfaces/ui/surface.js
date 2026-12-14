@@ -169,7 +169,7 @@ const Surface = (() => {
     const btn = document.createElement("button");
     btn.className = "kb-btn";
     btn.title = "Keyboard";
-    btn.innerHTML = '<svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M6 13.5h1M17 13.5h1M9 13.5h6"/></svg>';
+    btn.innerHTML = Icons.keyboard();
     document.body.appendChild(btn);
     let up = false, field = null;
     const editable = (el) => el && (el.isContentEditable || el.tagName === "TEXTAREA"

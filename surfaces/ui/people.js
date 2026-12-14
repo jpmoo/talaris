@@ -61,9 +61,8 @@
   const titleKey = () => (typeof contact().title === "string" ? contact().title : "title");
   const emailKey = () => (typeof contact().email === "string" ? contact().email : null);
   const phoneKey = () => (typeof contact().phone === "string" ? contact().phone : null);
-  // The picture is the one-file attachment; the files, the many.
+  // The picture is the one-file attachment.
   const imageField = () => (ptype ? ptype.fields.find((f) => f.kind === "attachment" && !f.many) : null) || null;
-  const filesField = () => (ptype ? ptype.fields.find((f) => f.kind === "attachment" && f.many) : null) || null;
   // A card's organization and role land in the type's fields of those names, if it has them — vCard's words.
   const cardKey = (k) => (field(k) ? k : null);
 
@@ -434,12 +433,12 @@
     }
     return el("div", { class: "card" },
       el("div", { class: "c-main" },
-        el("div", { class: "label c-book" }, c.bookName || c.book),
+        el("div", { class: "label" }, c.bookName || c.book),
         el("div", { class: "c-name" }, c.name || "No name"),
         cardLines(c), also),
       el("div", { class: "c-acts" },
         // Only when it has something this person doesn't.
-        Object.keys(newFrom(c)).length ? el("button", { class: "t-btn", title: `Add what Talaris doesn't have yet (${Object.keys(newFrom(c)).map(lower).join(", ")}); nothing is overwritten`, onclick: () => copyCard(c) }, "Copy into Talaris") : null,
+        Object.keys(newFrom(c)).length ? el("button", { class: "t-btn", title: `Add what Talaris doesn't have yet (${Object.keys(newFrom(c)).map(ThingCard.lower).join(", ")}); nothing is overwritten`, onclick: () => copyCard(c) }, "Copy into Talaris") : null,
         el("button", { class: "t-btn", onclick: () => tie(key, false) }, "Disconnect")));
   }
   function likelyCard(c) {
@@ -749,7 +748,7 @@
         } catch (err) { failed(err); }
       };
       const other = it.kind === "pair" ? who(it.b) : el("div", { class: "c-main" },
-        el("div", { class: "label c-book" }, it.card.bookName || it.card.book),
+        el("div", { class: "label" }, it.card.bookName || it.card.book),
         el("div", { class: "c-name" }, it.card.name || "No name"), cardLines(it.card),
         it.others.length ? el("div", { class: "c-line c-also" }, `Also tied to ${it.others.map((o) => o.title).join(", ")}: made one too`) : null);
       const line = el("div", { class: "r-item" },

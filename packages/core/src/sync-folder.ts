@@ -6,7 +6,7 @@
  * by a folder that something else keeps in step — Syncthing, Nextcloud, a
  * network share. Talaris only writes into it and reads from it.
  *
- *   <folder>/<machine>/machine.json   its name
+ *   <folder>/<machine>/machine.json   its name, and its Syncthing device where it has said (records.ts, setDevice)
  *   <folder>/<machine>/log/NNNNNN     its log, as it writes it (records.ts), sealed line by line
  *   <folder>/blobs/<sha256>           a Library file's bytes, sealed (sync-files.ts)
  *   <folder>/attachments/<sha256>     an entity's attached file, as the store keeps it (already sealed)
@@ -60,7 +60,9 @@ function push(folder: string): void {
   const mine = join(folder, me.id);
   mkdirSync(join(mine, "log"), { recursive: true });
   const info = join(mine, "machine.json");
-  if (!existsSync(info)) writeFileSync(info, JSON.stringify({ id: me.id, name: me.name }));
+  // Written again when it changes: a device id said after the folder was first set up travels too.
+  const said = JSON.stringify({ id: me.id, name: me.name, ...(me.device ? { device: me.device } : {}) });
+  if (!existsSync(info) || readFileSync(info, "utf8") !== said) writeFileSync(info, said);
   // The store key's public record, for a machine joining (join.ts): its key is sealed to the recovery key, which
   // only the person has — so a joining machine takes the same key by typing that, and nothing here opens it.
   // Written again when it changes: a recovery key replaced (Settings, Data) is the one a machine joining types.
@@ -253,8 +255,8 @@ export function startSync(): void {
 }
 
 /** What Settings, Sync shows: the folder, this machine, the others seen there, what waits. */
-type Other = { id: string; name: string; records: number; wrote: string | null };
-export function syncStatus(): { on: boolean; folder: string | null; machine: { id: string; name: string }; others: Other[]; waiting: number;
+type Other = { id: string; name: string; device: string | null; records: number; wrote: string | null };
+export function syncStatus(): { on: boolean; folder: string | null; machine: { id: string; name: string; device?: string }; others: Other[]; waiting: number;
   last: string | null; came: string | null; error: string | null; what: string[] } {
   const folder = syncFolder();
   const me = machine();
@@ -262,14 +264,18 @@ export function syncStatus(): { on: boolean; folder: string | null; machine: { i
   if (folder && existsSync(folder)) {
     const seen = readState<Seen>(SEEN(), {});
     for (const id of readdirSync(folder).filter((n) => n.startsWith("m_") && n !== me.id)) {
-      let name = id;
-      try { name = (JSON.parse(readFileSync(join(folder, id, "machine.json"), "utf8")) as { name: string }).name; } catch { /* named by id */ }
+      let name = id, device: string | null = null;
+      try {
+        const m = JSON.parse(readFileSync(join(folder, id, "machine.json"), "utf8")) as { name: string; device?: string };
+        name = m.name;
+        device = m.device ?? null;
+      } catch { /* named by id */ }
       // When it last wrote anything to the folder (its newest log file): the last that could have come from it.
       let wrote: number | null = null;
       try {
         for (const f of readdirSync(join(folder, id, "log"))) wrote = Math.max(wrote ?? 0, statSync(join(folder, id, "log", f)).mtimeMs);
       } catch { /* nothing yet */ }
-      others.push({ id, name, records: seen[id]?.line ?? 0, wrote: wrote ? new Date(wrote).toISOString() : null });
+      others.push({ id, name, device, records: seen[id]?.line ?? 0, wrote: wrote ? new Date(wrote).toISOString() : null });
     }
   }
   return { on: syncing(), folder, machine: me, others, waiting: readState<Rec[]>(WAITING(), []).length, last: last.at, came: last.came, error: last.error, what: last.what };
