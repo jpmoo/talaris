@@ -53,7 +53,7 @@ LEAN_MOST = 45
 #: Dimmed for a bright screen: from this mean brightness of what is shown (0 black, 1 white) up, by as much as
 #: `CONTENT_MOST` of the level for a screen all white — a share, not points, so it feels the same at any level. Looked at
 #: every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
-CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.25, 1, 0.6
+CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.35, 1, 0.6
 #: Each change faded a point at a time, this far apart, rather than set at once: seen as a dimming, not a jump.
 FADE_MS = 300
 #: The lean, kept across restarts (this machine's: its screen and its sensor).
