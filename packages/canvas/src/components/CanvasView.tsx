@@ -425,45 +425,10 @@ export function CanvasView({
     }
   });
   /*
-   * Whether the desktop shows through — the Mac's `seeThrough`, and its reason:
-   * "off is for when the canvas is the work and the desktop is a distraction."
-   *
-   * Remembered per machine like the grid. A canvas is a place somebody settles
-   * into, and having to turn the blur off again every time it opens is the sort
-   * of small tax that makes a surface feel borrowed.
+   * No frosting here: the Mac's desk asked the canvas to be see-through or solid ("frost?", answered by the desk).
+   * Talaris's drawer keeps the canvas's paper solid itself and has no such setting, so the question went unanswered
+   * (spaghetti audit, 2026-12-14) and is gone.
    */
-  const [seeThrough, setSeeThrough] = useState(true);
-  useEffect(() => {
-    document.documentElement.classList.toggle("solid", !seeThrough);
-  }, [seeThrough]);
-
-  /*
-   * On the desk, frosting is the desk's business.
-   *
-   * It is one setting across three surfaces — the Mac keeps it in `DeskChrome`
-   * for exactly that reason — so the switch lives in the chrome every surface
-   * shares and this listens. A canvas opened on its own still has its own
-   * button, because then there is no desk to ask.
-   */
-  useEffect(() => {
-    if (window.parent === window) return;
-    const heard = (e: MessageEvent) => {
-      if (e.data?.talaria !== "frost") return;
-      setSeeThrough(Boolean(e.data.on));
-    };
-    addEventListener("message", heard);
-    /*
-     * And it asks, rather than waiting to be told.
-     *
-     * The desk announces the setting when it loads and again when a frame
-     * loads, and both of those can happen before this listener exists — on a
-     * reload the frame's `load` had already fired by the time the desk's module
-     * ran, so the canvas came back see-through on a desk that was not. A
-     * question from this side cannot be early.
-     */
-    window.parent.postMessage({ talaria: "frost?" }, "*");
-    return () => removeEventListener("message", heard);
-  }, []);
 
   /*
    * Talaris: the paper under the canvas is dots, graph lines, or nothing —
@@ -755,6 +720,19 @@ export function CanvasView({
       void api.patch(`/collections/${cid}`, p);
     }, 500);
   };
+  /**
+   * What waits in the debounce, handed to the document now. Undo and redo go through this first: an edit from the last
+   * half-second, still waiting, was written after the undo and put back part of what it took away (2026-12-14).
+   */
+  const flushPersist = () => {
+    if (persistTimer.current) { clearTimeout(persistTimer.current); persistTimer.current = undefined; }
+    const p = pendingPatch.current;
+    if (Object.keys(p).length === 0) return;
+    pendingPatch.current = {};
+    void api.patch(`/collections/${cid}`, p);
+  };
+  const undoNow = () => { flushPersist(); undo(); };
+  const redoNow = () => { flushPersist(); redo(); };
   const saveNotes = (next: CanvasNote[]) => {
     setNotes(next);
     persistProps({ canvas_notes: next });
@@ -2869,7 +2847,7 @@ export function CanvasView({
       } else if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
         // The canvas's undo (api.ts): ink, cards, notes, connections alike.
         e.preventDefault();
-        if (e.key.toLowerCase() === "y" || e.shiftKey) redo(); else undo();
+        if (e.key.toLowerCase() === "y" || e.shiftKey) redoNow(); else undoNow();
       } else if ((e.key === "Delete" || e.key === "Backspace") && selected.length > 0) {
         e.preventDefault();
         askRemove([...selected]);
@@ -4012,10 +3990,10 @@ export function CanvasView({
           </svg>
         </button>
         <span className="cv-tb-sep" />
-        <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!canUndo()} onClick={() => undo()}>
+        <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!canUndo()} onClick={() => undoNow()}>
           <Undo2 size={14} />
         </button>
-        <button className="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo()} onClick={() => redo()}>
+        <button className="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo()} onClick={() => redoNow()}>
           <Redo2 size={14} />
         </button>
         {!locked && (

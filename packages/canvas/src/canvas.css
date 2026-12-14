@@ -169,19 +169,6 @@ textarea {
     var(--cv-paper, color-mix(in srgb, CanvasText 4%, transparent));
 }
 
-/* Frosting off: the surface is solid and the desktop is gone. The toggle is the
- * Mac's, and so is the reason — the canvas is the work now. */
-.solid .cv-wrap,
-.solid body {
-  background-color: var(--surface-2);
-}
-.solid .cv-wrap {
-  background:
-    radial-gradient(circle, var(--border) 1px, transparent 1px) var(--cv-x, 0px) var(--cv-y, 0px) /
-      calc(24px * var(--cv-z, 1)) calc(24px * var(--cv-z, 1)),
-    var(--cv-paper, var(--surface-2));
-}
-.cv-frost-toggle.on { color: var(--accent); }
 
 /* --- The canvas's own chat -------------------------------------------------
  * A drawer at the right edge, and a pencil when it is shut. It must not look
