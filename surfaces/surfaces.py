@@ -68,7 +68,7 @@ from files_panel import FilesPanel
 from glance_panel import Glance
 from archive_panel import Archive
 from review_panel import Review
-from listen import Listener, ListenPanel, ZoomWatch
+from listen import Listener, ListenPanel, MeetingWatch
 from meeting_panel import Meeting
 from webapps import WebApps
 from desk import Desk
@@ -393,8 +393,8 @@ class Desktop(QObject):
         # The meeting page (meeting_panel.py): notes while it is listened to, and whose voice is whose.
         self.meeting = Meeting(profile, self)
         self.listener.changed.connect(self.meeting.tell)
-        # A Zoom meeting begun: listening offered (never started by itself); ended, stopping it offered.
-        self.zoom_watch = ZoomWatch(self, self.listener)
+        # A meeting begun (Zoom, Meet, Teams): listening offered (never started by itself); ended, stopping it offered.
+        self.meeting_watch = MeetingWatch(self, self.listener)
         # The project carousel: Super+Tab.
         self.jump = Jump(profile, self)
         # Screenshots, on Print: what to take, then the shot to mark up, keep or copy (screenshot.py).
