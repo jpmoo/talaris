@@ -184,11 +184,20 @@
       return [el("h3", {}, label), t];
     };
     parts.push(...area("summary", "Summary", Math.min(22, Math.max(5, Math.ceil((d.summary || "").length / 95) + (d.summary || "").split("\n").length))));
-    // The agenda as the meeting page left it: done or skipped as you marked it there, or heard come up by Morgan.
+    // The agenda as the meeting page left it: done or skipped as you marked it there, or heard come up by Morgan; marked
+    // again here, the summary's lines of what was not heard and what was skipped are written again (listen.ts).
     if (d.agenda && d.agenda.length) {
       const SIGN = { done: "✓", heard: "✓", skipped: "–", open: "" }, TIP = { done: "Done", heard: "Morgan heard it come up", skipped: "Skipped", open: "Not marked" };
-      parts.push(el("h3", {}, "Agenda"), el("div", { class: "agenda" }, ...d.agenda.map((x) => el("div", { class: `agenda-row ${x.mark}`, title: TIP[x.mark] || "" },
-        el("span", { class: "mark" }, SIGN[x.mark] || ""), el("span", { class: "item" }, x.item)))));
+      const markMenu = (at, x) => {
+        if (Kit.openedBy() === at) { Kit.popAway(); return; }
+        const set = (mark) => saving.then(() => edit({ agenda: { item: x.item, mark } }));
+        Kit.menu(at, [...(x.mark === "heard" ? [{ label: "Heard come up", on: true, act: () => {} }] : []),
+          { label: "Done", on: x.mark === "done", act: () => set("done") }, { label: "Skipped", on: x.mark === "skipped", act: () => set("skipped") },
+          { label: "Not done", on: x.mark === "open", act: () => set("open") }], { dots: true });
+      };
+      parts.push(el("h3", {}, "Agenda"), el("div", { class: "agenda" }, ...d.agenda.map((x) => el("div", { class: `agenda-row ${x.mark}` },
+        el("button", { class: "mark", title: `${TIP[x.mark] || ""}. Press to mark it done or skipped`, onclick: (e) => markMenu(e.currentTarget, x) }, SIGN[x.mark] || ""),
+        el("span", { class: "item" }, x.item)))));
     }
     parts.push(...area("outcome", "Where it stands", 2));
     const dec = el("textarea", { rows: "3", placeholder: "One per line" });
@@ -330,7 +339,7 @@
     const id = d.id;
     saving = saving.then(() => api("PATCH", `/listenings/${enc(id)}`, patch)).then((x) => {
       if (d && d.id === id) {
-        const redraw = "event" in patch || "people" in patch || "room" in patch;
+        const redraw = "event" in patch || "people" in patch || "room" in patch || "agenda" in patch;
         d = x;
         drafts = drafts.map((y) => (y.id === id ? x : y));
         if (redraw) draw();

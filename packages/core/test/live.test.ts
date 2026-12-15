@@ -240,6 +240,15 @@ test("agenda items marked done or skipped, or back to as Morgan heard it; skippe
   notReached = [];
   assert.deepEqual(got.agenda, [{ item: "PT Council", mark: "open" }, { item: "Budget", mark: "skipped" }]);
   assert.match(got.summary, /\*\*On the agenda, not heard:\*\* PT Council\n\n\*\*Skipped:\*\* Budget$/);
+  // Marked again in review: the summary's agenda lines written again, what else you wrote in it kept.
+  listen.editListening(d.id, { summary: got.summary.replace("Buses.", "Buses, as I put it.") });
+  listen.editListening(d.id, { agenda: { item: "PT Council", mark: "done" } });
+  let now = listen.getListening(d.id) as unknown as { summary: string; agenda: { item: string; mark: string }[] };
+  assert.equal(now.summary, "Buses, as I put it.\n\n**Skipped:** Budget");
+  listen.editListening(d.id, { agenda: { item: "Budget", mark: "open" } });
+  now = listen.getListening(d.id) as unknown as typeof now;
+  assert.equal(now.summary, "Buses, as I put it.\n\n**On the agenda, not heard:** Budget");
+  assert.deepEqual(now.agenda.map((x) => x.mark), ["done", "open"]);
   listen.discardListening(d.id);
 });
 

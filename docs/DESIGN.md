@@ -2028,7 +2028,8 @@ not, and whoever else came (anyone, by name: typed in the menu's box; someone ne
 count expected right; and the *Agenda*, a line pressed becoming a heading in the notes, each with a box beside it: ticked
 by Morgan as it comes up (dashed), and marked by you *done*, *skipped* (struck through, and not given Morgan to write
 under) or *not yet*. Stopped, the marks go to the review: shown beside the summary, and what Morgan says was not heard is less
-what was done, skipped or heard come up, with what was skipped said on its own line. What was said is never on it. Approved, the notes go into the daily note as they were written, under a heading
+what was done, skipped or heard come up, with what was skipped said on its own line; marked again there, those two lines are written again and the rest of
+the summary kept as you have it. What was said is never on it. Approved, the notes go into the daily note as they were written, under a heading
 of their own after what listening made of it, outside its markers, so nothing rewrites them; Morgan reads them too
 (`distill`'s `notes`, 1.19), for what mattered and how names are spelled. Discarded, they are kept or not as you say.
 

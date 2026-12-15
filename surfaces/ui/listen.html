@@ -74,8 +74,9 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .room { display: flex; align-items: center; gap: 10px; font-size: var(--t-md); margin: 0 0 8px; flex-wrap: wrap; }
 .room .room-n { width: 64px; font: inherit; font-size: var(--t-md); }
 .agenda-row { display: flex; align-items: flex-start; gap: 6px; padding: 2px 0; font-size: var(--t-md); }
-.agenda-row .mark { flex: none; width: 16px; height: 16px; margin-top: 2px; font-size: var(--t-sm); line-height: 14px; text-align: center; color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--muted) 55%, transparent); border-radius: 4px; }
+.agenda-row .mark { flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0; font: inherit; font-size: var(--t-sm); line-height: 16px; text-align: center; color: var(--accent-text);
+  background: none; border: 1px solid color-mix(in srgb, var(--muted) 55%, transparent); border-radius: 4px; cursor: pointer; }
+.agenda-row .mark:hover { background: var(--accent-hover); }
 .agenda-row.done .mark { border-color: var(--accent-text); }
 .agenda-row.heard .mark { border-style: dashed; }
 .agenda-row.skipped .mark, .agenda-row.skipped .item { color: var(--muted); }

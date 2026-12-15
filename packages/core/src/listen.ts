@@ -142,6 +142,8 @@ export interface Draft {
   roomSaid?: boolean;
   /** The agenda as the meeting page left it: each item done or skipped as you marked it, or heard come up by Morgan. */
   agenda?: AgendaMark[];
+  /** The agenda items Morgan said were not heard, as it said them: the summary's line of them made again as marks change. */
+  notReached?: string[];
   /** Which way of matching todos to open tasks it was matched by (`MATCHING`); an older one, matched again. */
   matched?: number;
   /** The voices as heard, before they were gathered: kept so the count can be changed again. */
@@ -699,11 +701,21 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
 function bySubject(got: Record<string, unknown>, agenda: AgendaMark[] = []): string {
   const topics = (Array.isArray(got.topics) ? got.topics as { title?: unknown; said?: unknown }[] : [])
     .map((t) => ({ title: String(t?.title ?? "").replace(/[*\n]+/g, " ").trim(), said: String(t?.said ?? "").replace(/\n{2,}/g, "\n").trim() })).filter((t) => t.title && t.said);
+  return [String(got.summary ?? "").trim(), ...topics.map((t) => `**${t.title}:** ${t.said}`), ...agendaLines(notReachedOf(got), agenda)].filter(Boolean).join("\n\n");
+}
+const notReachedOf = (got: Record<string, unknown>) => (Array.isArray(got.notReached) ? got.notReached : []).map((x) => String(x).trim()).filter(Boolean);
+const NOT_HEARD = "**On the agenda, not heard:** ", SKIPPED = "**Skipped:** ";
+/** The summary's lines of the agenda: what Morgan did not hear, less what is marked; then what was skipped. */
+function agendaLines(notReached: string[], agenda: AgendaMark[] = []): string[] {
   const settled = new Set(agenda.filter((x) => x.mark !== "open").map((x) => x.item.toLowerCase()));
   const skipped = agenda.filter((x) => x.mark === "skipped").map((x) => x.item);
-  const missed = (Array.isArray(got.notReached) ? got.notReached : []).map((x) => String(x).trim()).filter((x) => x && !settled.has(x.toLowerCase()));
-  return [String(got.summary ?? "").trim(), ...topics.map((t) => `**${t.title}:** ${t.said}`), ...(missed.length ? [`**On the agenda, not heard:** ${missed.join("; ")}`] : []),
-    ...(skipped.length ? [`**Skipped:** ${skipped.join("; ")}`] : [])].filter(Boolean).join("\n\n");
+  const missed = notReached.filter((x) => !settled.has(x.toLowerCase()));
+  return [...(missed.length ? [NOT_HEARD + missed.join("; ")] : []), ...(skipped.length ? [SKIPPED + skipped.join("; ")] : [])];
+}
+/** A mark changed in review: the summary's agenda lines made again, whatever else in it you have written kept as it is. */
+function restateAgenda(d: Draft): void {
+  const rest = d.summary.split(/\n{2,}/).filter((x) => !x.startsWith(NOT_HEARD) && !x.startsWith(SKIPPED));
+  d.summary = [...rest, ...agendaLines(d.notReached ?? [], d.agenda)].filter((x) => x.trim()).join("\n\n");
 }
 
 async function distill(id: string, lines: Heard["lines"], before: Before | null, again?: { guidance: string; keep: string[] }): Promise<void> {
@@ -748,6 +760,7 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
     const byTitle = new Map(projects.map((p) => [p.title, p.id]));
     d.state = "ready";
     d.summary = bySubject(got, d.agenda);
+    d.notReached = notReachedOf(got);
     // A Morgan older than 1.17 knew nothing of it: not said to have been used.
     d.used = Array.isArray(got.topics) ? about?.used ?? [] : [];
     d.readWith = Array.isArray(got.topics) ? key : "";
@@ -961,11 +974,17 @@ export async function rematchListening(id: string) {
 }
 
 /** A draft's lines changed in review: what it says, who each voice is, which event, what to keep. */
-export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent" | "notes">> & { people?: Record<string, string>; room?: number }) {
+export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent" | "notes">> & { people?: Record<string, string>; room?: number;
+  agenda?: { item: string; mark: AgendaMark["mark"] } }) {
   const d = read(id);
   if (typeof p.title === "string") d.title = p.title.slice(0, 200);
   if (typeof p.notes === "string") d.notes = p.notes;
   if (typeof p.summary === "string") d.summary = p.summary;
+  // An agenda item marked again: done, skipped, heard come up, or not marked.
+  if (p.agenda && ["done", "skipped", "heard", "open"].includes(p.agenda.mark)) {
+    const item = String(p.agenda.item ?? "").trim(), x = d.agenda?.find((y) => y.item === item);
+    if (x) { x.mark = p.agenda.mark; restateAgenda(d); }
+  }
   if (typeof p.outcome === "string") d.outcome = p.outcome;
   if (Array.isArray(p.decisions)) d.decisions = p.decisions.map(String).filter((x) => x.trim());
   if (Array.isArray(p.todos)) {
