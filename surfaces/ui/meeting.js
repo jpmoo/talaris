@@ -131,7 +131,7 @@
     const box = $("room");
     box.placeholder = String(m.voices.length || "");
     if (document.activeElement !== box) box.value = m.room ? String(m.room) : "";
-    box.title = m.room ? "How many people are here: the voices are kept to this many. Clear it to see them as detected"
+    box.title = m.room ? "How many people are here: the voices are kept to this many. Raise it when someone arrives; clear it to see them as detected"
       : `${m.voices.length} voice${m.voices.length === 1 ? "" : "s"} detected${m.expected ? `, ${m.expected} expected` : ""}. How many people are actually here?`;
   }
   function drawVoices() {

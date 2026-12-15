@@ -174,6 +174,41 @@ test("on the page: how many are here, and one voice said to be another, held as 
   assert.equal(dd.speakers.length, 2);
 });
 
+test("someone arrives: the count raised, and what was set stays — names, numbers — the newcomer their own voice", async () => {
+  const [a, b, c, d, e] = [person(), person(), person(), person(), person()];
+  const { id } = live.startLive({ from });
+  // Four, and one of them heard as two (d, like c): said to be 3, then someone else arrives and speaks.
+  const dc = d!.map((x, i) => x * 0.5 + c![i]! * 0.8);
+  live.heardLive({ id, turns: [say(a!, 0, 12), say(b!, 12, 10), say(c!, 22, 9), say(dc, 31, 8), say(a!, 39, 7), say(b!, 46, 6), say(c!, 52, 6), say(dc, 58, 6)] });
+  live.editLive({ id, room: 3 });
+  let on = await told();
+  const nb = on.voices.find((v) => v.seconds === 16)!.n;
+  live.editLive({ id, voice: { n: nb, person: matt.id } });
+  on = await told();
+  const before = new Map(on.voices.map((v) => [v.seconds, v.n]));
+  assert.equal(on.voices.length, 3);
+  live.heardLive({ id, turns: [say(e!, 70, 9), say(a!, 79, 5), say(e!, 84, 8)] });
+  assert.equal((await told()).voices.length, 3, "held to three, the newcomer put with someone");
+  live.editLive({ id, room: 4 });
+  on = await told();
+  assert.equal(on.voices.length, 4);
+  const newcomer = on.voices.find((v) => v.seconds === 17);
+  assert.ok(newcomer, JSON.stringify(on.voices));
+  assert.ok(![...before.values()].includes(newcomer.n), "a number of its own");
+  // The three as they were, each its own number still (the first has spoken 5 s more since).
+  const now = new Map([[19, 24], [16, 16], [29, 29]]);
+  for (const [secs, n] of before) assert.equal(on.voices.find((v) => v.n === n)?.seconds, now.get(secs), `voice ${n}`);
+  assert.equal(on.voices.find((v) => v.n === nb)!.name, "Matt Sams");
+  // Someone not invited said to be here: one more; one invited, or said again, no more.
+  live.editLive({ id, here: { "new:Dana Fry": true } });
+  assert.equal(((await told()) as Told & { room: number }).room, 5);
+  live.editLive({ id, here: { "new:Dana Fry": true, [tina.id]: true } });
+  assert.equal(((await told()) as Told & { room: number }).room, 5);
+  live.discardLive({ id });
+  // Morgan's look at what was said, still on its way: let it land here, not in the next test.
+  await new Promise((r) => setTimeout(r, 150));
+});
+
 test("only notes: a draft of them alone; discarded, kept or not as you say; one left unfinished is not lost", async () => {
   const { id } = live.startLive({ from });
   live.editLive({ id, notes: "Only this." });

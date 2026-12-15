@@ -315,8 +315,11 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
   if (typeof b.quiet === "boolean") panelOf(l).quiet = b.quiet;
   if (typeof b.waiting === "number") { if (b.waiting > 0) l.waiting = b.waiting; else delete l.waiting; }
   const moved = b.mention ? mentionAs(l, b.mention) : undefined;
+  // Someone not invited come in, with a count of how many are here given: one more.
+  const invited = b.here && l.room ? new Set((chosenOf(l, around(l))?.people ?? []).map((p) => p.id)) : null;
   for (const [id, is] of Object.entries(b.here ?? {})) {
     if (id === "me" || !(id.startsWith(NEW) ? id.length > NEW.length : listPeople().some((p) => p.id === id))) continue;
+    if (invited && is === true && l.here[id] !== true && !invited.has(id)) l.room = Math.min(40, l.room! + 1);
     if (is === null) delete l.here[id]; else l.here[id] = is;
   }
   if (b.room !== undefined) {

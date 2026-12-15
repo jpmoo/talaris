@@ -2022,7 +2022,8 @@ was begun in the margin (kept beside the text, not in it). Down the side, *Voice
 how long it has spoken and whether it is speaking now, to be told who it is, or that it is the *same voice as* another
 (one person detected twice: joined, and kept joined as more is heard), with *How many here?* beside the heading (the
 voices joined, the most alike first, until there are no more than that, never two you have each named — as the review's
-count does, which it becomes when the meeting stops); *Here* — who was invited, marked here or
+count does, which it becomes when the meeting stops; raised as someone arrives, the joins made before stay and the newcomer
+is their own voice, and someone uninvited marked here raises it by one); *Here* — who was invited, marked here or
 not, and whoever else came, which puts the count expected right; and the *Agenda*, a line pressed becoming a heading in
 the notes. What was said is never on it. Approved, the notes go into the daily note as they were written, under a heading
 of their own after what listening made of it, outside its markers, so nothing rewrites them; Morgan reads them too
