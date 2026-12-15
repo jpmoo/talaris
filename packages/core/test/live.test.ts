@@ -177,7 +177,8 @@ test("Morgan beside it: notes about once a minute, remarks unless quiet, never a
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(during.length, 0);
   // A minute of talk: looked at, by voice number since no one is named.
-  live.heardLive({ id, turns: [say(tina2, 30, 40, "the lunch order still has nobody on it this time around either")] as never });
+  // Someone else speaks after: what tina2 said is finished, and goes to Morgan.
+  live.heardLive({ id, turns: [say(tina2, 30, 40, "the lunch order still has nobody on it this time around either"), say(person(), 75, 12, "right, and that is how it stands")] as never });
   for (let i = 0; i < 100 && !(await told() as unknown as { panel: { sections: unknown[] } }).panel.sections.length; i++) await new Promise((r) => setTimeout(r, 20));
   const p = (await told() as unknown as { panel: { sections: { title: string }[]; remarks: { text: string }[]; quiet: boolean } }).panel;
   assert.equal(during[0]!.op, "follow");
@@ -227,14 +228,16 @@ test("Morgan writes of voices by number, named or not; the page names them (chip
   const ann = person(), id = (await told()).id;
   duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "No one yet." } : { ok: true, sections: [{ title: "Buses", points: ["Voice 1 will look."] }], remarks: [], covered: [] });
   during.length = 0;
-  live.heardLive({ id, turns: [say(ann, 1, 30, "first stretch of talk about the buses here"), say(ann, 40, 30, "second stretch about the lunch order today")] as never });
+  live.heardLive({ id, turns: [say(ann, 1, 30, "first stretch of talk about the buses here"), say(ann, 40, 30, "second stretch about the lunch order today"),
+    say(person(), 75, 12, "yes, that is right I think")] as never });
   for (let i = 0; i < 100 && !during.some((q) => q.op === "follow"); i++) await new Promise((r) => setTimeout(r, 20));
   const n = (await told()).voices[0]!.n;
   live.editLive({ id, voice: { n, person: tina.id } });
   during.length = 0;
   await live.askLive({ id, q: "Who has the buses?" });
   // Named, and still told to Morgan by number: who it is lives with the page.
-  assert.deepEqual([...new Set(during.at(-1)!.lines.map((x) => x.who))], [`Voice ${n}`]);
+  const whos = during.at(-1)!.lines.map((x) => x.who);
+  assert.ok(whos.includes(`Voice ${n}`) && whos.every((w) => /^Voice \d+$/.test(w)), whos.join(", "));
   const shown = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections.flatMap((x) => x.points);
   assert.ok(shown.length > 0);
   live.discardLive({ id });
@@ -246,7 +249,8 @@ test("one mention of a voice put right alone: its name in that line only, and no
   duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "Voice 2 said so, and Voice 2 again." }
     : { ok: true, sections: [{ title: "Buses", points: ["Voice 2 will look into it, as Voice 2 said.", "Voice 2 has the lunch."] }], remarks: [], covered: [] });
   const bob = person();
-  live.heardLive({ id, turns: [say(bob, 1, 30, "talk about the buses at some length here"), say(bob, 40, 30, "and more about the lunch order")] as never });
+  live.heardLive({ id, turns: [say(bob, 1, 30, "talk about the buses at some length here"), say(bob, 40, 30, "and more about the lunch order"),
+    say(person(), 75, 12, "ok, I can take that one")] as never });
   for (let i = 0; i < 100 && !(await told() as unknown as { panel: { sections: unknown[] } }).panel.sections.length; i++) await new Promise((r) => setTimeout(r, 20));
   const text = "Voice 2 will look into it, as Voice 2 said.";
   // The second mention in the first point: Matt, there alone.
@@ -301,4 +305,22 @@ test("similar turns: one voice holding two people, one of the second put right â
   // Named to someone else by hand: never taken.
   const kept = similarTurns([turnId(turns[4]!)], turns, voiceOf, new Set([turnId(turns[6]!)]));
   assert.ok(!kept.has(turnId(turns[6]!)));
+});
+
+test("Morgan is handed only what someone has finished saying: the one speaking now is waited for", async () => {
+  live.startLive({ from });
+  const id = (await told()).id;
+  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "-" } : { ok: true, sections: [], remarks: [], covered: [] });
+  during.length = 0;
+  const x = person(), y = person();
+  // x speaks a long while, and is still speaking: nothing yet.
+  live.heardLive({ id, turns: [say(x, 1, 30, "x begins a long point about the budget"), say(x, 32, 30, "x carries on about the budget")] as never });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(during.length, 0);
+  // y answers: x's part is finished and goes; y's, begun, waits.
+  live.heardLive({ id, turns: [say(y, 64, 20, "y answers about the budget")] as never });
+  for (let i = 0; i < 100 && !during.length; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(during[0]!.lines.length, 2);
+  assert.ok(during[0]!.lines.every((l) => l.text.startsWith("x ")));
+  live.discardLive({ id });
 });

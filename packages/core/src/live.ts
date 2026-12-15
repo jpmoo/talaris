@@ -338,6 +338,8 @@ function named(person: string): string {
 const FOLLOW_EVERY_MS = 60_000;
 /** Enough said since to be worth a look: about a minute of talk. */
 const FOLLOW_SECONDS = 45;
+/** Nothing heard for this long: whoever was speaking has finished, though no one else has spoken. */
+const FINISHED_MS = 8000;
 /** What a question is answered from, besides the notes: the last few minutes. */
 const ASK_RECENT_S = 5 * 60;
 
@@ -386,12 +388,23 @@ async function follow(): Promise<void> {
   if (!l || following) return;
   const p = panelOf(l), last = l.pauses.at(-1);
   if (last && last.to === undefined) return;
-  const fresh = said.slice(p.upTo);
-  if (Date.now() - p.at < FOLLOW_EVERY_MS || fresh.reduce((s, t) => s + t.seconds, 0) < FOLLOW_SECONDS) return;
+  if (Date.now() - p.at < FOLLOW_EVERY_MS) return;
+  // Only what someone has finished saying: up to the last change of voice. Whoever is speaking now is waited for, until
+  // another speaks or a pause; half a thought handed over was being finished by the model, wrongly (2026-12-15).
+  const waiting = said.slice(p.upTo);
+  // Not enough said yet to be worth it: not even who said it worked out (that regathers the voices, which costs).
+  if (waiting.reduce((s2, t) => s2 + t.seconds, 0) < FOLLOW_SECONDS) return;
+  const who = byWho(l, waiting);
+  let cut = 0;
+  for (let i = waiting.length - 1; i > 0; i--) if (who[i]!.who !== who[i - 1]!.who) { cut = i; break; }
+  const lastEnd = waiting.reduce((m, t) => Math.max(m, (t.t + t.seconds) * 1000), 0);
+  if (waiting.length && Date.now() - lastEnd > FINISHED_MS) cut = waiting.length;
+  const fresh = waiting.slice(0, cut);
+  if (fresh.reduce((s2, t) => s2 + t.seconds, 0) < FOLLOW_SECONDS) return;
   following = true;
   try {
-    const upTo = said.length;
-    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: p.sections.map(({ title, points }) => ({ title, points })), ...await aboutNow(l) })}`, 150_000);
+    const upTo = p.upTo + cut;
+    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: who.slice(0, cut), sections: p.sections.map(({ title, points }) => ({ title, points })), ...await aboutNow(l) })}`, 150_000);
     // Stopped, or another begun, meanwhile.
     if (current() !== l) return;
     p.at = Date.now();
@@ -403,10 +416,12 @@ async function follow(): Promise<void> {
     // its own from before.
     const before = new Map(p.sections.flatMap((x) => x.points.map((t, j) => [t, x.from?.[j] ?? []] as const)));
     const sent = fresh.map((t) => turnId(t));
+    // Morgan says what each point draws on (1.24): a new point that draws on nothing said is made up, and let go of.
+    const sourced = sections.some((x) => Array.isArray(x.from));
     p.sections = sections.map((x) => {
       const pts = (Array.isArray(x.points) ? x.points : []).map((y, j) => ({ text: String(y).trim(),
         from: (Array.isArray(x.from) && Array.isArray(x.from[j]) ? (x.from[j] as unknown[]) : []).map(Number).filter((n) => sent[n]).map((n) => sent[n]!) }))
-        .filter((y) => y.text && !quote(y.text));
+        .filter((y) => y.text && !quote(y.text) && (!sourced || y.from.length > 0 || before.has(y.text)));
       return { title: String(x.title ?? "").trim(), points: pts.map((y) => y.text), from: pts.map((y) => (y.from.length ? y.from : before.get(y.text) ?? [])) };
     }).filter((x) => x.title && x.points.length).slice(0, 30);
     p.covered = (Array.isArray(got.covered) ? got.covered : []).map(String);
