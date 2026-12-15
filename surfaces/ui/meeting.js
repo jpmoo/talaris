@@ -84,7 +84,9 @@
       { label: "Someone new…", act: () => newName(at, chosen) },
       ...(voice ? [{ label: "Someone else", title: "No one to name", act: () => chosen("") }] : []),
       ...(same && sameChoices(same).length ? [{ label: "Same voice as…", title: "Two voices detected for one person: joined from now on", act: () => setTimeout(() => sameAs(at, same), 0) }] : []), "sep",
-      ...(voice ? m.people.filter((p) => !near.includes(p)).map(item) : []), ...everyone.filter((p) => !ids.has(p.id)).map(item)]);
+      ...(voice ? m.people.filter((p) => !near.includes(p)).map(item) : []), ...everyone.filter((p) => !ids.has(p.id)).map(item)],
+      // A name typed that is no one's here: them, as someone new (a card made for them only if the meeting is kept).
+      { typed: (q) => ({ label: `Add “${q}”`, title: "Someone new, not among your people", act: () => chosen(`new:${q}`) }) });
   }
   // The other voices one may be said to be: heard the same way (in the room, or on the call).
   function sameChoices(n) {
@@ -132,7 +134,7 @@
     box.placeholder = String(m.voices.length || "");
     if (document.activeElement !== box) box.value = m.room ? String(m.room) : "";
     box.title = m.room ? "How many people are here: the voices are kept to this many. Raise it when someone arrives; clear it to see them as detected"
-      : `${m.voices.length} voice${m.voices.length === 1 ? "" : "s"} detected${m.expected ? `, ${m.expected} expected` : ""}. How many people are actually here?`;
+      : `${m.voices.length} voice${m.voices.length === 1 ? "" : "s"} detected${m.expected ? `, ${m.expected} expected` : ""}. How many people are actually here, you included?`;
   }
   function drawVoices() {
     drawRoom();
@@ -261,7 +263,7 @@
   });
 
   function drawPeople() {
-    $("count").textContent = m.expected ? `${m.expected} with you` : "";
+    $("count").textContent = m.expected ? `${m.expected}, you included` : "";
     const list = m.people.filter((p) => p.name);
     put("people", list, () => (list.length ? list.map((p) => el("button", { class: `person ${p.here === true ? "yes" : p.here === false ? "no" : "maybe"}`,
       title: p.here === true ? "Here. Press if not" : p.here === false ? "Not here. Press if so" : "Invited. Press if here, again if not",
@@ -274,9 +276,25 @@
     if (!m) return;
     const lines = m.agenda || [], text = ed ? ed.text : "";
     $("agenda-part").hidden = !lines.length;
-    const covered = new Set((m.panel && m.panel.covered) || []);
-    put("agenda", lines.map((x) => [x, text.includes(`## ${x}`), covered.has(x)]), () => lines.map((x) => el("button", { class: `item${text.includes(`## ${x}`) ? " used" : ""}${covered.has(x) ? " covered" : ""}`,
-      title: covered.has(x) ? "Has come up. Press to make it a heading in your notes" : "Make it a heading in your notes", onclick: () => { if (ed) ed.append(`## ${x}\n`); } }, x)));
+    const covered = new Set((m.panel && m.panel.covered) || []), marks = m.marks || {};
+    // Each item done or skipped as you say, or ticked by Morgan when it has come up (until you say otherwise).
+    const state = (x) => marks[x] || (covered.has(x) ? "heard" : "open");
+    const SIGN = { done: "✓", heard: "✓", skipped: "–", open: "" };
+    const TIP = { done: "Done", heard: "Morgan heard it come up", skipped: "Skipped", open: "Not yet" };
+    const markMenu = (at, x) => {
+      if (Kit.openedBy() === at) { Kit.popAway(); return; }
+      const now = marks[x] || "";
+      const set = (mark) => change({ agenda: { item: x, mark } });
+      Kit.menu(at, [{ label: "Done", on: now === "done", act: () => set("done") }, { label: "Skipped", on: now === "skipped", act: () => set("skipped") },
+        { label: "Not yet", on: now === "open" || (!now && !covered.has(x)), act: () => set(covered.has(x) ? "open" : null) },
+        ...(now && covered.has(x) ? ["sep", { label: "As Morgan heard it", title: "Ticked, as it has come up", act: () => set(null) }] : [])], { dots: true });
+    };
+    put("agenda", lines.map((x) => [x, text.includes(`## ${x}`), state(x)]), () => lines.map((x) => {
+      const s = state(x);
+      return el("div", { class: `agenda-row ${s}` },
+        el("button", { class: "mark", title: `${TIP[s]}. Press to mark it done or skipped`, onclick: (e) => markMenu(e.currentTarget, x) }, SIGN[s]),
+        el("button", { class: `item${text.includes(`## ${x}`) ? " used" : ""}`, title: "Make it a heading in your notes", onclick: () => { if (ed) ed.append(`## ${x}\n`); } }, x));
+    }));
   }
   function drawTitle() {
     const c = m && m.event >= 0 ? m.candidates[m.event] : null;

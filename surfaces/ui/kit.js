@@ -305,14 +305,18 @@ const Kit = (() => {
    * A menu: items `{label, act, on, color, sub, title, disabled}` or "sep".
    * Under `at` (an element, or {x, y}); the arrow keys move through it and
    * Enter chooses; longer than eight, a box on top narrows it as it is typed
-   * (Enter there takes the first left).
+   * (Enter there takes the first left). `opts.typed(q)`: an item made of what
+   * was typed, shown below what matches it (and the box always there), for
+   * a choice that need not be in the list — someone new by name.
    */
   function menu(at, items, opts = {}) {
     let hot = -1, buttons = [];
     const real = items.filter((it) => it !== "sep" && !it.head);
     const list = el("div", { class: "menu-list", role: "menu" });
     const draw = (q = "") => {
-      const shown = q ? real.filter((it) => matches(q, it.label)) : items;
+      const made = q.trim() && opts.typed ? opts.typed(q.trim()) : null;
+      const found = q ? real.filter((it) => matches(q, it.label)) : items;
+      const shown = made ? [...found, ...(found.length ? ["sep"] : []), made] : found;
       buttons = [];
       hot = -1;
       list.replaceChildren(...shown.map((it) => {
@@ -341,7 +345,7 @@ const Kit = (() => {
       }
     };
     draw();
-    const filter = real.length > 8 ? el("input", { type: "text", class: "kit-filter", spellcheck: "false", placeholder: "Find" }) : null;
+    const filter = real.length > 8 || opts.typed ? el("input", { type: "text", class: "kit-filter", spellcheck: "false", placeholder: opts.typed ? "Find, or a new name" : "Find" }) : null;
     if (filter) filter.addEventListener("input", () => draw(filter.value));
     const box = el("div", { tabindex: "-1" }, filter, list);
     if (opts.width) box.style.minWidth = `${opts.width}px`;

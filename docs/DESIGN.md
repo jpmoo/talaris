@@ -2023,9 +2023,11 @@ how long it has spoken and whether it is speaking now, to be told who it is, or 
 (one person detected twice: joined, and kept joined as more is heard), with *How many here?* beside the heading (the
 voices joined, the most alike first, until there are no more than that, never two you have each named — as the review's
 count does, which it becomes when the meeting stops; raised as someone arrives, the joins made before stay and the newcomer
-is their own voice, and someone uninvited marked here raises it by one); *Here* — who was invited, marked here or
-not, and whoever else came, which puts the count expected right; and the *Agenda*, a line pressed becoming a heading in
-the notes. What was said is never on it. Approved, the notes go into the daily note as they were written, under a heading
+is their own voice, and someone uninvited marked here raises it by one; both counts are with you); *Here* — who was invited, marked here or
+not, and whoever else came (anyone, by name: typed in the menu's box, someone new if no one of yours), which puts the
+count expected right; and the *Agenda*, a line pressed becoming a heading in the notes, each with a box beside it: ticked
+by Morgan as it comes up (dashed), and marked by you *done*, *skipped* (struck through, and not given Morgan to write
+under) or *not yet*. What was said is never on it. Approved, the notes go into the daily note as they were written, under a heading
 of their own after what listening made of it, outside its markers, so nothing rewrites them; Morgan reads them too
 (`distill`'s `notes`, 1.19), for what mattered and how names are spelled. Discarded, they are kept or not as you say.
 

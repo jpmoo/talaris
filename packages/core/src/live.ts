@@ -37,6 +37,8 @@ const SAID = () => join(DIR(), "said");
  */
 const HELD = () => join(DIR(), "held");
 
+type Mark = "done" | "skipped" | "open";
+const MARKS = new Set<Mark>(["done", "skipped", "open"]);
 interface Live {
   id: string;
   from: number;
@@ -55,6 +57,8 @@ interface Live {
   room?: number;
   /** Voices you said are one ("Same as…"), each by its turns then: joined from then on, as more is heard. */
   same?: string[][];
+  /** Agenda items you marked, by their text: done, skipped, or not yet (over Morgan's saying it has come up). */
+  marks?: Record<string, Mark>;
   /** Morgan's side of the page; let go of with the rest when the meeting stops, and never in the daily note. */
   panel?: Panel;
   /** Stopped while sound was still held for Morgan (ms): the draft is made when the last of it has been heard. */
@@ -200,10 +204,10 @@ export function discardLive(q: { id?: string; keep?: boolean; again?: boolean })
     const c = chosenOf(l, around(l));
     day = keepNotes({ from: l.from, notes: l.notes, eventId: c?.entity ?? "", title: c?.title ?? "Meeting" });
   }
-  const { notes, times, here, event, room } = l;
+  const { notes, times, here, event, room, marks } = l;
   forget();
   if (q.again) {
-    now = { id: newId("live"), from: Date.now(), pauses: [], notes, times, here, named: [], ...(event ? { event } : {}), ...(room ? { room } : {}) };
+    now = { id: newId("live"), from: Date.now(), pauses: [], notes, times, here, named: [], ...(event ? { event } : {}), ...(room ? { room } : {}), ...(marks ? { marks } : {}) };
     save(now);
     return { ok: true, id: now.id };
   }
@@ -284,7 +288,7 @@ export async function getLive() {
   const pause = l.pauses.at(-1);
   return {
     on: true, id: l.id, from: l.from, paused: Boolean(pause && pause.to === undefined), continues: l.continues ?? "",
-    event: m ? all.indexOf(m) : -1, candidates: all.map(({ title, start, end, source }) => ({ title, start, end, source })), agenda, expected, room: l.room ?? 0,
+    event: m ? all.indexOf(m) : -1, candidates: all.map(({ title, start, end, source }) => ({ title, start, end, source })), agenda, marks: l.marks ?? {}, expected, room: l.room ?? 0,
     notes: l.notes, times: l.times,
     people: [...people.values()].map((p) => ({ ...p, here: l.here[p.id] ?? (whoHere(l).includes(p.id) ? true : null) })),
     panel: panelShown(l),
@@ -301,7 +305,7 @@ export function liveBrief() {
 }
 
 /** Changed on its page: the notes, which meeting it is, who is there, who a voice is (by its number). */
-export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; room?: number | null; same?: { n: number; as: number }; continues?: string; quiet?: boolean; waiting?: number;
+export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; agenda?: { item: string; mark: Mark | null }; room?: number | null; same?: { n: number; as: number }; continues?: string; quiet?: boolean; waiting?: number;
   mention?: { in: "title" | "point" | "remark" | "answer"; section?: number; point?: number; at?: number; text: string; nth: number; person: string } }) {
   // The last of the notes, saved as it was stopped: the draft's.
   if (b.id && current()?.id !== b.id && typeof b.notes === "string") { draftNotes(b.id, b.notes); return { ok: true }; }
@@ -327,6 +331,11 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
     if (n) l.room = n; else delete l.room;
   }
   if (b.same) sameAs(l, Number(b.same.n), Number(b.same.as));
+  if (b.agenda && String(b.agenda.item ?? "").trim()) {
+    const item = String(b.agenda.item).trim().slice(0, 200), mark = b.agenda.mark;
+    l.marks ??= {};
+    if (mark && MARKS.has(mark)) l.marks[item] = mark; else delete l.marks[item];
+  }
   if (b.voice) {
     const v = voicesNow(l, expectedNow(l, chosenOf(l, around(l)))).find((x) => x.n === b.voice!.n);
     if (!v) throw new Conflict("that voice has been joined to another");
@@ -405,7 +414,9 @@ function quoted(): (text: string) => boolean {
 
 async function aboutNow(l: Live) {
   const m = chosenOf(l, around(l));
-  return { title: m?.title ?? "", agenda: await agendaOf(m), people: (m?.people ?? []).map((p) => p.name).filter(Boolean).slice(0, 60), notes: l.notes.slice(0, 8000) };
+  // Skipped is not to be written up under: Morgan is not told of it.
+  const skipped = new Set(Object.keys(l.marks ?? {}).filter((x) => l.marks![x] === "skipped"));
+  return { title: m?.title ?? "", agenda: (await agendaOf(m)).filter((x) => !skipped.has(x)), people: (m?.people ?? []).map((p) => p.name).filter(Boolean).slice(0, 60), notes: l.notes.slice(0, 8000) };
 }
 
 const morganSaid = (got: Record<string, unknown> | null): string =>
@@ -453,7 +464,8 @@ async function follow(): Promise<void> {
         .filter((y) => y.text && !quote(y.text) && (!sourced || y.from.length > 0 || before.has(y.text)));
       return { title: String(x.title ?? "").trim(), points: pts.map((y) => y.text), from: pts.map((y) => (y.from.length ? y.from : before.get(y.text) ?? [])) };
     }).filter((x) => x.title && x.points.length).slice(0, 30);
-    p.covered = (Array.isArray(got.covered) ? got.covered : []).map(String);
+    // Come up once, come up: Morgan, told only what is new, may not name it again.
+    p.covered = [...new Set([...p.covered, ...(Array.isArray(got.covered) ? got.covered : []).map(String)])];
     if (!p.quiet) {
       for (const r of (Array.isArray(got.remarks) ? got.remarks : []) as { kind?: unknown; text?: unknown }[]) {
         const text = String(r.text ?? "").trim();

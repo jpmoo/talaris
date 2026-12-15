@@ -209,6 +209,27 @@ test("someone arrives: the count raised, and what was set stays — names, numbe
   await new Promise((r) => setTimeout(r, 150));
 });
 
+test("agenda items marked done or skipped, or back to as Morgan heard it; skipped is not given Morgan to write under", async () => {
+  const { id } = live.startLive({ from });
+  live.editLive({ id, agenda: { item: "Budget", mark: "skipped" } });
+  live.editLive({ id, agenda: { item: "PT Council", mark: "done" } });
+  let on = (await live.getLive()) as unknown as { marks: Record<string, string> };
+  assert.deepEqual(on.marks, { Budget: "skipped", "PT Council": "done" });
+  live.editLive({ id, agenda: { item: "PT Council", mark: null } });
+  live.editLive({ id, agenda: { item: "Budget", mark: "nonsense" as never } });
+  on = (await live.getLive()) as unknown as { marks: Record<string, string> };
+  assert.deepEqual(on.marks, {});
+  live.editLive({ id, agenda: { item: "Budget", mark: "skipped" } });
+  // What Morgan is told of the meeting: the agenda without what was skipped.
+  during.length = 0;
+  const [a, b] = [person(), person()];
+  live.heardLive({ id, turns: [say(a!, 0, 30), say(a!, 30, 25), say(b!, 60, 5)] });
+  for (let i = 0; i < 50 && !during.length; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual((during[0] as unknown as { agenda: string[] }).agenda, ["PT Council"]);
+  live.discardLive({ id });
+  await new Promise((r) => setTimeout(r, 150));
+});
+
 test("only notes: a draft of them alone; discarded, kept or not as you say; one left unfinished is not lost", async () => {
   const { id } = live.startLive({ from });
   live.editLive({ id, notes: "Only this." });
