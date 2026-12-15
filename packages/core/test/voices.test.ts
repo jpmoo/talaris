@@ -55,3 +55,37 @@ test("a long meeting is gathered quickly, and the count expected keeps voices le
   assert.equal(gather(drift, 1).speakers.length, 1);
   assert.equal(gather(drift, 2).speakers.length, 2);
 });
+
+test("voices said to be one are joined, but never the room with the call, nor two said to be different people", async () => {
+  const { turnId } = await import("../src/voices.js");
+  const [a, b] = [person(), person()];
+  const turns = [say(a!, 0, 10), say(b!, 10, 9), say(a!, 19, 8), say(b!, 27, 7)];
+  assert.equal(gather(turns).speakers.length, 2);
+  const same = [[turnId(turns[0]!), turnId(turns[1]!)]];
+  assert.equal(gather(turns, 0, [], { same }).speakers.length, 1, "joined, later turns too");
+  // Each said to be someone else: kept apart.
+  const named = [{ person: "A", turns: [turnId(turns[0]!)] }, { person: "B", turns: [turnId(turns[1]!)] }];
+  assert.equal(gather(turns, 0, named, { same }).speakers.length, 2);
+  // One said to be someone: the joined voice is theirs.
+  const one = gather(turns, 0, [named[0]!], { same }).speakers;
+  assert.deepEqual(one.map((v) => [v.person, v.seconds]), [["A", 34]]);
+  const call = [say(a!, 0, 10), say(b!, 10, 9, 0.5, "x", "call")];
+  assert.equal(gather(call, 0, [], { same: [call.map(turnId)] }).speakers.length, 2);
+});
+
+test("how many are there: the most alike joined until no more, never two each said to be someone", async () => {
+  const { turnId } = await import("../src/voices.js");
+  const [a, b, c, d] = [person(), person(), person(), person()];
+  // c is mostly a: the first two joined are those.
+  const ca = c!.map((x, i) => x * 0.85 + a![i]! * 0.4);
+  const turns = [say(a!, 0, 10), say(b!, 10, 9), say(ca, 19, 8), say(d!, 27, 7), say(a!, 34, 6), say(b!, 40, 6), say(ca, 46, 6), say(d!, 52, 6)];
+  assert.equal(gather(turns).speakers.length, 4);
+  const three = gather(turns, 0, [], { room: 3 });
+  assert.equal(three.speakers.length, 3);
+  assert.equal(three.lines[0]!.speaker, three.lines[2]!.speaker, "the two most alike");
+  assert.equal(gather(turns, 0, [], { room: 2 }).speakers.length, 2);
+  assert.equal(gather(turns, 0, [], { room: 6 }).speakers.length, 4, "never more than heard");
+  // Every voice said to be someone: none joined, whatever the count.
+  const named = [0, 1, 2, 3].map((i) => ({ person: `P${i}`, turns: [turnId(turns[i]!)] }));
+  assert.equal(gather(turns, 0, named, { room: 2 }).speakers.length, 4);
+});

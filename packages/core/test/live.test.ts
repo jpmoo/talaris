@@ -145,6 +145,35 @@ test("two people named in what was heard as one voice: shared out between them",
   live.discardLive({ id });
 });
 
+test("on the page: how many are here, and one voice said to be another, held as more is heard and into the draft", async () => {
+  const [a, b, c, d] = [person(), person(), person(), person()];
+  const { id } = live.startLive({ from });
+  live.heardLive({ id, turns: [say(a!, 0, 12), say(b!, 12, 10), say(c!, 22, 9), say(d!, 31, 8)] });
+  assert.equal((await told()).voices.length, 4);
+  live.editLive({ id, room: 3 });
+  let on = (await told()) as Told & { room: number };
+  assert.equal(on.room, 3);
+  assert.equal(on.voices.length, 3);
+  assert.equal(on.expected, 3);
+  live.editLive({ id, room: null });
+  on = (await told()) as Told & { room: number };
+  assert.equal(on.voices.length, 4, "cleared: as heard");
+  assert.equal(on.room, 0);
+  // Voice 4 is Voice 1: joined, and what each says later stays joined.
+  const n4 = on.voices.find((v) => v.seconds === 8)!.n, n1 = on.voices.find((v) => v.seconds === 12)!.n;
+  live.editLive({ id, same: { n: n4, as: n1 } });
+  live.heardLive({ id, turns: [say(d!, 40, 6), say(a!, 46, 6)] });
+  on = (await told()) as Told & { room: number };
+  assert.equal(on.voices.length, 3);
+  assert.deepEqual(on.voices.map((v) => v.seconds).sort((x, y) => y - x), [32, 10, 9]);
+  assert.throws(() => live.editLive({ id, same: { n: 99, as: n1 } }), /joined to another/);
+  live.editLive({ id, room: 2 });
+  const draft = live.stopLive({ id, to: from + 60_000 }) as { id: string };
+  const dd = await settled(draft.id) as unknown as { room?: number; speakers: unknown[] };
+  assert.equal(dd.room, 2, "the count goes to review");
+  assert.equal(dd.speakers.length, 2);
+});
+
 test("only notes: a draft of them alone; discarded, kept or not as you say; one left unfinished is not lost", async () => {
   const { id } = live.startLive({ from });
   live.editLive({ id, notes: "Only this." });

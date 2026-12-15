@@ -74,7 +74,7 @@
   // Who may be chosen: whoever is here or was invited first, then everyone.
   let everyone = [];
   const readPeople = () => api("GET", "/listenings/choices").then((c) => { everyone = c.people.slice().sort((a, b) => a.name.localeCompare(b.name)); }).catch(() => {});
-  function pickPerson(at, chosen, { voice = false, current = "" } = {}) {
+  function pickPerson(at, chosen, { voice = false, current = "", same = 0 } = {}) {
     if (Kit.openedBy() === at) { Kit.popAway(); return; }
     const spoken = new Set(m.voices.filter((v) => v.settled && v.person).map((v) => v.person));
     const near = m.people.filter((p) => p.here !== false && (voice ? p.id === current || !spoken.has(p.id) : p.here !== true));
@@ -82,8 +82,23 @@
     const item = (p) => ({ label: p.name, on: p.id === current, act: () => chosen(p.id) });
     Kit.menu(at, [...near.map(item), ...(voice ? [{ label: "You", on: current === "me", act: () => chosen("me") }] : []),
       { label: "Someone new…", act: () => newName(at, chosen) },
-      ...(voice ? [{ label: "Someone else", title: "No one to name", act: () => chosen("") }] : []), "sep",
+      ...(voice ? [{ label: "Someone else", title: "No one to name", act: () => chosen("") }] : []),
+      ...(same && sameChoices(same).length ? [{ label: "Same voice as…", title: "Two voices detected for one person: joined from now on", act: () => setTimeout(() => sameAs(at, same), 0) }] : []), "sep",
       ...(voice ? m.people.filter((p) => !near.includes(p)).map(item) : []), ...everyone.filter((p) => !ids.has(p.id)).map(item)]);
+  }
+  // The other voices one may be said to be: heard the same way (in the room, or on the call).
+  function sameChoices(n) {
+    const v = m.voices.find((x) => x.n === n);
+    return v ? m.voices.filter((x) => x.n !== n && x.channel === v.channel).sort((a, b) => a.n - b.n) : [];
+  }
+  const voiceLabel = (v) => (v.person === "me" ? "You" : v.name ? `${v.name}${v.settled ? "" : "?"} (Voice ${v.n})` : `Voice ${v.n}`);
+  // One voice said to be another (live.ts, `sameAs`): joined, and kept so as more is heard.
+  function sameAs(at, n) {
+    if (Kit.openedBy() === at) Kit.popAway();
+    Kit.menu(at, sameChoices(n).map((v) => ({ label: voiceLabel(v), act: () => {
+      Kit.say($("msg"), `Voice ${n} joined to ${voiceLabel(v)}`, false, 6000);
+      change({ same: { n, as: v.n } });
+    } })));
   }
   function newName(at, chosen) {
     const input = el("input", { type: "text", placeholder: "Their name", spellcheck: "false" });
@@ -105,7 +120,22 @@
   }
   // Heard and told a few seconds after it is said: "speaking now" is the last moments.
   const NOW_MS = 12_000;
+  // How many people are here (live.ts, `room`): the voices joined, the most alike first, until there are no more.
+  $("room").addEventListener("change", (e) => {
+    if (!m) return;
+    const want = Math.max(0, parseInt(e.target.value, 10) || 0);
+    if (want) Kit.say($("msg"), "Gathering voices…", false, 4000);
+    change({ room: want || null });
+  });
+  function drawRoom() {
+    const box = $("room");
+    box.placeholder = String(m.voices.length || "");
+    if (document.activeElement !== box) box.value = m.room ? String(m.room) : "";
+    box.title = m.room ? "How many people are here: the voices are kept to this many. Clear it to see them as detected"
+      : `${m.voices.length} voice${m.voices.length === 1 ? "" : "s"} detected${m.expected ? `, ${m.expected} expected` : ""}. How many people are actually here?`;
+  }
   function drawVoices() {
+    drawRoom();
     const rows = m.voices.slice().sort((a, b) => a.n - b.n).map((v) => ({ ...v, now: l.up && !l.paused && Date.now() - v.last < NOW_MS,
       mins: v.seconds < 60 ? `${Math.round(v.seconds / 10) * 10 || 10} s` : `${Math.round(v.seconds / 60)} min` }));
     put("voices", rows.map((v) => [v.n, v.person, v.name, v.settled, v.now, v.mins, v.now ? 0 : clock(v.last), v.channel]), () => {
@@ -115,13 +145,13 @@
         const set = (person) => change({ voice: { n: v.n, person } });
         const cls = `voice${v.now ? " now" : ""}`;
         if (v.settled) {
-          const row = el("div", { class: `${cls} known`, title: "Press if it is someone else", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true, current: v.person }) },
+          const row = el("div", { class: `${cls} known`, title: "Press if it is someone else", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true, current: v.person, same: v.n }) },
             el("span", { class: "lamp" }), el("div", { class: "who" }, el("div", { class: "name" }, v.name || `Voice ${v.n}`), el("small", {}, told)));
           return row;
         }
         const sure = v.person
-          ? [el("button", { class: "t-btn small", onclick: () => set(v.person) }, "Yes"), el("button", { class: "t-btn small", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true }) }, "No…")]
-          : [el("button", { class: "t-btn small", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true }) }, "Who?")];
+          ? [el("button", { class: "t-btn small", onclick: () => set(v.person) }, "Yes"), el("button", { class: "t-btn small", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true, same: v.n }) }, "No…")]
+          : [el("button", { class: "t-btn small", onclick: (e) => pickPerson(e.currentTarget, set, { voice: true, same: v.n }) }, "Who?")];
         return el("div", { class: `${cls} ask` }, el("span", { class: "lamp" }),
           el("div", { class: "who" }, el("div", { class: "name" }, v.person ? (v.person === "me" ? "You?" : `${v.name}?`) : `Voice ${v.n}`), el("small", {}, told)), el("div", { class: "acts" }, ...sure));
       });
@@ -137,10 +167,10 @@
     const label = now.person === "me" ? "You" : now.name || (now.person ? "" : `Voice ${now.n}`);
     put("speaking", [now.n, now.person, now.name, now.settled], () => {
       box.classList.toggle("known", now.settled);
-      box.onclick = now.settled ? (e) => pickPerson(e.currentTarget, set, { voice: true, current: now.person }) : null;
+      box.onclick = now.settled ? (e) => pickPerson(e.currentTarget, set, { voice: true, current: now.person, same: now.n }) : null;
       box.title = now.settled ? "Press if it is someone else" : "";
       if (now.settled) return [el("div", { class: "row" }, el("span", { class: "lamp" }), el("span", { class: "guess" }, `${label} speaking`))];
-      const ask = (e) => { e.stopPropagation(); pickPerson(e.currentTarget, set, { voice: true }); };
+      const ask = (e) => { e.stopPropagation(); pickPerson(e.currentTarget, set, { voice: true, same: now.n }); };
       return [el("div", { class: "q" }, "Who is speaking now?"),
         el("div", { class: "row" }, el("span", { class: "lamp" }),
           el("span", { class: "guess" }, now.person ? `${label}?` : `Voice ${now.n}`),
@@ -188,6 +218,7 @@
               { label: "Just this mention…", act: () => setTimeout(() => justHere(anchor), 0) },
               { label: `Everywhere ${label === hit[0] ? hit[0] : `${label} (Voice ${n})`} is…`,
                 act: () => setTimeout(() => pickPerson(anchor, (person) => change({ voice: { n, person } }), { voice: true, current: v.person || "" }), 0) },
+              ...(sameChoices(n).length ? [{ label: `${hit[0]} is the same voice as…`, act: () => setTimeout(() => sameAs(anchor, n), 0) }] : []),
             ]);
           } }, label));
       }

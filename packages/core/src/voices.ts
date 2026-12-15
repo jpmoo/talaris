@@ -136,8 +136,82 @@ function hold(said: Turn[], whose: string[], named: Named[]): void {
   }
 }
 
+/**
+ * Voices you said are one, and how many people you said are there, as the meeting goes (2026-12-15).
+ * `same`: groups of turns, each said to be one voice (a voice joined to another by hand, by the turns each had then):
+ *   every voice with a turn in a group is joined, but never one in the room with one on the call, nor two said to be
+ *   different people.
+ * `room`: how many people there are: the two voices most alike joined, then the next two, until there are no more
+ *   than that — as review's count does (listen.ts, `regroup`) — but never two you have each said who they are.
+ */
+export interface Joins { same?: string[][]; room?: number }
+
+function join(said: Turn[], whose: string[], { same = [], room = 0 }: Joins): void {
+  if (!same.length && !(room > 0)) return;
+  const keys = [...new Set(whose)];
+  const up = new Map(keys.map((k) => [k, k]));
+  const root = (k: string): string => { let r = k; while (up.get(r) !== r) r = up.get(r)!; up.set(k, r); return r; };
+  const sound = (k: string) => (k.startsWith("call") ? "call" : "mic");
+  const personOf = (k: string) => { const i = k.indexOf("="); return i < 0 ? null : k.slice(i + 1).replace(/#\d+$/, ""); };
+  // Of the voices in one, the one it is called by: someone said, then said to be no one known, then the longest.
+  const seconds = new Map<string, number>();
+  said.forEach((t, i) => seconds.set(whose[i]!, (seconds.get(whose[i]!) ?? 0) + t.seconds));
+  const rank = (k: string) => (personOf(k) ? 2e9 : personOf(k) === "" ? 1e9 : 0) + (seconds.get(k) ?? 0);
+  const members = new Map(keys.map((k) => [k, [k]]));
+  const unite = (a: string, b: string) => {
+    const [x, y] = [root(a), root(b)];
+    if (x === y) return;
+    const [keep, gone] = rank(x) >= rank(y) ? [x, y] : [y, x];
+    up.set(gone, keep);
+    members.set(keep, [...members.get(keep)!, ...members.get(gone)!]);
+    members.delete(gone);
+  };
+  // Said to be different people: two named, not the same one.
+  const apart = (a: string, b: string) => {
+    const pa = new Set(members.get(root(a))!.map(personOf).filter((p): p is string => Boolean(p)));
+    const pb = new Set(members.get(root(b))!.map(personOf).filter((p): p is string => Boolean(p)));
+    return pa.size > 0 && pb.size > 0 && ![...pa].some((p) => pb.has(p));
+  };
+  const at = new Map(said.map((t, i) => [turnId(t), i]));
+  for (const group of same) {
+    const ks = [...new Set(group.map((id) => at.get(id)).filter((i): i is number => i !== undefined).map((i) => whose[i]!))];
+    for (const s of ["mic", "call"]) {
+      const of = ks.filter((k) => sound(k) === s);
+      for (const k of of.slice(1)) if (!apart(of[0]!, k)) unite(of[0]!, k);
+    }
+  }
+  if (room > 0) {
+    // Each voice's middle, by how long each of its turns is.
+    const sum = new Map<string, { v: number[]; w: number }>();
+    said.forEach((t, i) => {
+      if (!t.vector?.length) return;
+      const r = root(whose[i]!), u = unit(t.vector.map(Number)), s = sum.get(r) ?? { v: new Array<number>(u.length).fill(0), w: 0 };
+      u.forEach((x, k) => { s.v[k] = (s.v[k] ?? 0) + x * t.seconds; });
+      s.w += t.seconds;
+      sum.set(r, s);
+    });
+    const settled = (r: string) => members.get(r)!.some((k) => personOf(k) !== null);
+    for (;;) {
+      const roots = [...members.keys()];
+      if (roots.length <= room) break;
+      let best: [string, string] | null = null, top = -Infinity;
+      for (let i = 0; i < roots.length; i++) for (let j = i + 1; j < roots.length; j++) {
+        const a = roots[i]!, b = roots[j]!;
+        if (sound(a) !== sound(b) || (settled(a) && settled(b)) || apart(a, b) || !sum.has(a) || !sum.has(b)) continue;
+        const x = dot(unit(sum.get(a)!.v), unit(sum.get(b)!.v));
+        if (x > top) { top = x; best = [a, b]; }
+      }
+      if (!best) break;
+      const [a, b] = best, sa = sum.get(a)!, sb = sum.get(b)!;
+      unite(a, b);
+      sum.set(root(a), { v: sa.v.map((x, k) => x + (sb.v[k] ?? 0)), w: sa.w + sb.w });
+    }
+  }
+  for (let i = 0; i < whose.length; i++) whose[i] = root(whose[i]!);
+}
+
 /** A meeting's turns as lines by voice, and the voices, the one heard longest first. `expected`: how many in the room. */
-export function gather(turns: Turn[], expected = 0, named: Named[] = []): { lines: { speaker: string; text: string }[]; speakers: Voice[] } {
+export function gather(turns: Turn[], expected = 0, named: Named[] = [], joins: Joins = {}): { lines: { speaker: string; text: string }[]; speakers: Voice[] } {
   const said = [...turns].sort((a, b) => a.t - b.t);
   const whose = new Array<string>(said.length).fill("");
   for (const channel of ["mic", "call"]) {
@@ -148,6 +222,7 @@ export function gather(turns: Turn[], expected = 0, named: Named[] = []): { line
     here.forEach(({ i }, j) => { if (of[j]! >= 0) last = of[j]!; whose[i] = `${channel}${last}`; });
   }
   hold(said, whose, named);
+  join(said, whose, joins);
   const voices = [...new Set(whose)].map((key) => {
     const mine = said.filter((_, i) => whose[i] === key);
     const printed = mine.map((t, i) => ({ i, seconds: t.seconds, v: t.vector?.length ? unit(t.vector.map(Number)) : [] })).filter((p) => p.v.length);

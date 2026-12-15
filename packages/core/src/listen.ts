@@ -514,6 +514,8 @@ export interface Heard {
   /** Voices you named as it went, and how many were expected, as you put it right: told with `said`. */
   named?: Named[];
   expected?: number;
+  /** Voices you said are one as it went (voices.ts, `Joins`): by their turns. */
+  same?: string[][];
   /** The times listened to, where it was paused. */
   parts?: { from: number; to: number }[];
   notes?: string;
@@ -591,7 +593,7 @@ export function takeHeard(h: Heard) {
   if (Array.isArray(h.said) && h.said.length) {
     const said = h.said.map((t) => ({ t: Number(t.t) || 0, channel: t.channel === "call" ? "call" : "mic", seconds: Number(t.seconds) || 0, text: String(t.text ?? ""),
       vector: Array.isArray(t.vector) ? t.vector.map(Number) : null }));
-    h = { ...h, ...gather(said, Number(h.room) || (h.expected ?? expectedInRoom(h.from, h.to, said)), h.named) };
+    h = { ...h, ...gather(said, Number(h.room) || (h.expected ?? expectedInRoom(h.from, h.to, said)), h.named, { same: h.same }) };
   }
   if (!Array.isArray(h.lines) || !h.lines.length) throw new Conflict("nothing was heard");
   const fresh = cleanSpeakers(h.speakers);

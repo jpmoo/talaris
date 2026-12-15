@@ -2019,7 +2019,10 @@ minute for half an hour, or at Try again in the review; after a restart of the c
 opened from the notification as listening begins, the red dot's menu, or the launcher; never by itself, and never a
 panel, which would dim the meeting behind it. On the left, *your notes*, in the Notes editor, each line with the time it
 was begun in the margin (kept beside the text, not in it). Down the side, *Voices* — each by a number that stays its own,
-how long it has spoken and whether it is speaking now, to be told who it is; *Here* — who was invited, marked here or
+how long it has spoken and whether it is speaking now, to be told who it is, or that it is the *same voice as* another
+(one person detected twice: joined, and kept joined as more is heard), with *How many here?* beside the heading (the
+voices joined, the most alike first, until there are no more than that, never two you have each named — as the review's
+count does, which it becomes when the meeting stops); *Here* — who was invited, marked here or
 not, and whoever else came, which puts the count expected right; and the *Agenda*, a line pressed becoming a heading in
 the notes. What was said is never on it. Approved, the notes go into the daily note as they were written, under a heading
 of their own after what listening made of it, outside its markers, so nothing rewrites them; Morgan reads them too

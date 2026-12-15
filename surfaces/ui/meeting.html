@@ -46,6 +46,8 @@ aside { border-left: 1px solid var(--line); overflow-y: auto; overflow-x: hidden
 h3 { font-size: var(--t-xs); letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 18px 0 6px; display: flex; align-items: center; gap: 6px; }
 h3 .n { letter-spacing: 0; text-transform: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 h3 .icon-btn { margin: -4px 0; }
+h3 .room { display: flex; align-items: center; gap: 6px; font-size: var(--t-xs); }
+h3 .room input { width: 52px; font: inherit; font-size: var(--t-sm); padding: 2px 4px; }
 .voice { display: flex; align-items: center; gap: 9px; padding: 6px 8px; font-size: var(--t-md); border-radius: var(--radius-row); }
 .voice .lamp { width: 8px; height: 8px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--muted) 45%, transparent); }
 .voice.now .lamp { background: var(--ok, var(--accent)); }
@@ -112,7 +114,7 @@ h3 .icon-btn { margin: -4px 0; }
     <div id="log"></div>
     <form id="ask"><input type="text" id="question" placeholder="Ask Morgan…" spellcheck="true" autocomplete="off"></form>
     <div id="sofar-part" hidden><h3>So far <span class="n" id="behind"></span></h3><div id="sofar" class="sofar"></div></div>
-    <h3>Voices</h3>
+    <h3>Voices <label class="n room">How many here? <input id="room" type="number" min="0" max="40"></label></h3>
     <div id="voices"></div>
     <h3>Here <span class="n" id="count"></span><button class="icon-btn" id="add" title="Someone else is here"></button></h3>
     <div id="people"></div>
