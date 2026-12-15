@@ -222,20 +222,20 @@ test("sound held for Morgan: kept sealed, listed without the sound, read by key,
   assert.equal((live.heldLive() as unknown[]).length, 0);
 });
 
-test("a voice named after Morgan wrote of it by number: shown by name, and told to her so", async () => {
+test("Morgan writes of voices by number, named or not; the page names them (chips), so a correction changes every mention", async () => {
   live.startLive({ from });
   const ann = person(), id = (await told()).id;
+  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "No one yet." } : { ok: true, sections: [{ title: "Buses", points: ["Voice 1 will look."] }], remarks: [], covered: [] });
+  during.length = 0;
   live.heardLive({ id, turns: [say(ann, 1, 30, "first stretch of talk about the buses here"), say(ann, 40, 30, "second stretch about the lunch order today")] as never });
-  for (let i = 0; i < 100 && !(await told() as unknown as { panel: { sections: unknown[] } }).panel.sections.length; i++) await new Promise((r) => setTimeout(r, 20));
-  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "Voice 1 has it." } : { ok: true, sections: [{ title: "Buses", points: ["Voice 1 will look into it."] }], remarks: [], covered: [] });
-  // What Morgan wrote before anyone was named:
-  const before = (await told() as unknown as { panel: { sections: { points: string[] }[] }; voices: { n: number }[] });
-  const n = before.voices[0]!.n;
+  for (let i = 0; i < 100 && !during.some((q) => q.op === "follow"); i++) await new Promise((r) => setTimeout(r, 20));
+  const n = (await told()).voices[0]!.n;
   live.editLive({ id, voice: { n, person: tina.id } });
-  const shown = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections.flatMap((x) => x.points).join(" ");
-  assert.doesNotMatch(shown, new RegExp(`Voice ${n}\\b`));
   during.length = 0;
   await live.askLive({ id, q: "Who has the buses?" });
-  assert.doesNotMatch(JSON.stringify(during.at(-1)!.sections), new RegExp(`Voice ${n}\\b`));
+  // Named, and still told to Morgan by number: who it is lives with the page.
+  assert.deepEqual([...new Set(during.at(-1)!.lines.map((x) => x.who))], [`Voice ${n}`]);
+  const shown = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections.flatMap((x) => x.points);
+  assert.ok(shown.length > 0);
   live.discardLive({ id });
 });

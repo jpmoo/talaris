@@ -79,6 +79,11 @@ h3 .icon-btn { margin: -4px 0; }
 #ask { display: flex; gap: 6px; margin-top: 8px; }
 #ask input { flex: 1; min-width: 0; }
 #quiet { margin-left: auto; letter-spacing: 0; text-transform: none; font-size: var(--t-xs); }
+.chip { display: inline; font: inherit; font-size: .92em; line-height: 1.2; padding: 0 6px; margin: 0 1px; border: 0; border-radius: 9px; cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); white-space: nowrap; }
+.chip:hover { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+.chip.named { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.chip.gone { cursor: default; color: var(--muted); background: color-mix(in srgb, var(--muted) 15%, transparent); }
 .sofar h4 { font-size: var(--t-md); font-weight: 500; margin: 10px 0 2px; }
 .sofar ul { margin: 0; padding-left: 18px; font-size: var(--t-sm); line-height: 1.4; }
 .sofar li { margin: 2px 0; }

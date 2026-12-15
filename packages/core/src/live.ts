@@ -341,36 +341,22 @@ const ASK_RECENT_S = 5 * 60;
 let following = false;
 const panelOf = (l: Live): Panel => (l.panel ??= { sections: [], upTo: 0, at: 0, remarks: [], asked: [], covered: [], quiet: false });
 
+/**
+ * Morgan's side as the page draws it. She writes of each voice by its number ("Voice 2"), always: the page shows that as
+ * a chip with whoever the voice has been said to be, and pressing it names or corrects it — so a correction changes
+ * every mention at once, and nothing she wrote has to be written again.
+ */
 function panelShown(l: Live) {
   const p = panelOf(l);
-  // A voice named since Morgan wrote of it as "Voice 2" is shown by its name.
-  const as = voiceNames(l, "You");
-  const sections = p.sections.map((x) => ({ title: renamed(x.title, as), points: x.points.map((y) => renamed(y, as)) }));
-  return { sections, remarks: p.remarks.slice(-30).map((r) => ({ ...r, text: renamed(r.text, as) })), asked: p.asked.slice(-30).map((a) => ({ ...a, a: renamed(a.a, as) })),
-    covered: p.covered, quiet: p.quiet, following, error: p.error ?? "", behind: said.length - p.upTo };
+  return { sections: p.sections, remarks: p.remarks.slice(-30), asked: p.asked.slice(-30), covered: p.covered, quiet: p.quiet, following, error: p.error ?? "",
+    behind: said.length - p.upTo };
 }
 
-/** Who each numbered voice has been said to be: its number to a name (`me`, what the user is called here). */
-function voiceNames(l: Live, me: string): Map<number, string> {
-  const out = new Map<number, string>();
-  for (const v of voicesNow(l, expectedNow(l, chosenOf(l, around(l))))) {
-    if (v.person) out.set(v.n, v.person === "me" ? me : personName(v.person) || `Voice ${v.n}`);
-  }
-  return out;
-}
-const renamed = (text: string, as: Map<number, string>) => text.replace(/\bVoice (\d+)\b/g, (whole, n) => as.get(Number(n)) ?? whole);
-/** Morgan's notes with the voices named since, as she is to read them again: her next update writes them so. */
-const sectionsFor = (l: Live, p: Panel) => {
-  const as = voiceNames(l, "The user");
-  return p.sections.map((x) => ({ title: renamed(x.title, as), points: x.points.map((y) => renamed(y, as)) }));
-};
-
-/** Each turn by who it is, as far as you have said: a voice not yet named by its number, as the page calls it. */
+/** Each turn by its voice's number, as the page calls it ("Voice 2"): who that is, the page says (panelShown). */
 function byWho(l: Live, turns: Turn[]): { who: string; text: string }[] {
   const names = new Map<string, string>();
   for (const v of voicesNow(l, expectedNow(l, chosenOf(l, around(l))))) {
-    const who = v.person === "me" ? "The user" : v.person ? personName(v.person) || `Voice ${v.n}` : `Voice ${v.n}`;
-    for (const id of v.turns) names.set(id, who);
+    for (const id of v.turns) names.set(id, `Voice ${v.n}`);
   }
   return turns.map((t) => ({ who: names.get(turnId(t)) ?? "Someone", text: t.text }));
 }
@@ -402,7 +388,7 @@ async function follow(): Promise<void> {
   following = true;
   try {
     const upTo = said.length;
-    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: sectionsFor(l, p), ...await aboutNow(l) })}`, 150_000);
+    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: p.sections, ...await aboutNow(l) })}`, 150_000);
     // Stopped, or another begun, meanwhile.
     if (current() !== l) return;
     p.at = Date.now();
@@ -432,7 +418,7 @@ export async function askLive(b: { id?: string; q?: string }) {
   const p = panelOf(l);
   const end = said.reduce((m, t) => Math.max(m, t.t + t.seconds), 0);
   const recent = said.filter((t) => t.t + t.seconds >= end - ASK_RECENT_S);
-  const got = await morganCommand(`meeting ${JSON.stringify({ op: "ask", question: q, lines: byWho(l, recent), sections: sectionsFor(l, p),
+  const got = await morganCommand(`meeting ${JSON.stringify({ op: "ask", question: q, lines: byWho(l, recent), sections: p.sections,
     asked: p.asked.slice(-6).map(({ q: qq, a }) => ({ q: qq, a })), ...await aboutNow(l) })}`, 100_000);
   if (current() !== l) throw new NotFound("the meeting has stopped");
   if (!got?.ok) throw new Conflict(morganSaid(got));
