@@ -1056,7 +1056,7 @@ function sectionText(id: string, x: { title: string; eventId: string; eventTitle
 }
 
 /** Someone named who had no card: one made, or the one of that exact name, if made since. */
-function makePerson(name: string): string {
+export function makePerson(name: string): string {
   const there = listPeople().find((p) => p.title.trim().toLowerCase() === name.toLowerCase());
   return there?.id ?? createEntity({ role: "person", slots: { title: name } }).id;
 }

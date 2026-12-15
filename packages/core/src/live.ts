@@ -24,7 +24,7 @@ import { listPeople } from "./entities.js";
 import { spokenName } from "./names.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
 import { gather, similarTurns, turnId, type Named, type Turn, type Voice } from "./voices.js";
-import { NEW, draftNotes, guessVoices, keepNotes, personName, takeHeard, takeNotes } from "./listen.js";
+import { NEW, draftNotes, guessVoices, keepNotes, makePerson, personName, takeHeard, takeNotes } from "./listen.js";
 import { morganCommand } from "./morgan-describe.js";
 
 const DIR = () => join(DATA_DIR, "listenings", "live");
@@ -321,8 +321,10 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
   const moved = b.mention ? mentionAs(l, b.mention) : undefined;
   // Someone not invited come in, with a count of how many are here given: one more.
   const invited = b.here && l.room ? new Set((chosenOf(l, around(l))?.people ?? []).map((p) => p.id)) : null;
-  for (const [id, is] of Object.entries(b.here ?? {})) {
-    if (id === "me" || !(id.startsWith(NEW) ? id.length > NEW.length : listPeople().some((p) => p.id === id))) continue;
+  for (const [said, is] of Object.entries(b.here ?? {})) {
+    if (said === "me" || !(said.startsWith(NEW) ? said.slice(NEW.length).trim() : listPeople().some((p) => p.id === said))) continue;
+    // Someone new: a card for them, now (or the one of that name).
+    const id = named(said);
     if (invited && is === true && l.here[id] !== true && !invited.has(id)) l.room = Math.min(40, l.room! + 1);
     if (is === null) delete l.here[id]; else l.here[id] = is;
   }
@@ -363,12 +365,13 @@ function sameAs(l: Live, n: number, as: number): void {
   l.same = [...groups.filter((g) => !touching.includes(g)), [...new Set([...touching.flat(), ...mine])]];
 }
 
-/** Someone new by the name of someone there is: them. */
+/** Someone new: the one of that name there is, or a card made for them as they are named (2026-12-15). */
 function named(person: string): string {
   if (!person.startsWith(NEW)) return person;
   const name = person.slice(NEW.length).trim().slice(0, 120);
+  if (!name) return "";
   const there = listPeople().filter((p) => spokenName(p.title).toLowerCase() === spokenName(name).toLowerCase());
-  return there.length === 1 ? there[0]!.id : name ? NEW + name : "";
+  return there.length === 1 ? there[0]!.id : makePerson(name);
 }
 
 // ------------------------------------------------------------ Morgan beside it

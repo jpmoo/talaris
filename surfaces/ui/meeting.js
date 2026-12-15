@@ -85,7 +85,7 @@
       ...(voice ? [{ label: "Someone else", title: "No one to name", act: () => chosen("") }] : []),
       ...(same && sameChoices(same).length ? [{ label: "Same voice as…", title: "Two voices detected for one person: joined from now on", act: () => setTimeout(() => sameAs(at, same), 0) }] : []), "sep",
       ...(voice ? m.people.filter((p) => !near.includes(p)).map(item) : []), ...everyone.filter((p) => !ids.has(p.id)).map(item)],
-      // A name typed that is no one's here: them, as someone new (a card made for them only if the meeting is kept).
+      // A name typed that is no one's here: them, as someone new (a person card made for them at once: live.ts, `named`).
       { typed: (q) => ({ label: `Add “${q}”`, title: "Someone new, not among your people", act: () => chosen(`new:${q}`) }) });
   }
   // The other voices one may be said to be: heard the same way (in the room, or on the call).

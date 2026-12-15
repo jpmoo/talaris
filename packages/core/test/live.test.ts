@@ -202,6 +202,10 @@ test("someone arrives: the count raised, and what was set stays — names, numbe
   // Someone not invited said to be here: one more; one invited, or said again, no more.
   live.editLive({ id, here: { "new:Dana Fry": true } });
   assert.equal(((await told()) as Told & { room: number }).room, 5);
+  // Someone new is a card at once, and here by it.
+  const dana = entities.listPeople().find((p) => p.title === "Dana Fry");
+  assert.ok(dana, "a card made");
+  assert.equal((await told()).people.find((p) => p.id === dana.id)?.here, true);
   live.editLive({ id, here: { "new:Dana Fry": true, [tina.id]: true } });
   assert.equal(((await told()) as Told & { room: number }).room, 5);
   live.discardLive({ id });
