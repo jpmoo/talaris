@@ -161,3 +161,55 @@ export function gather(turns: Turn[], expected = 0, named: Named[] = []): { line
   return { lines: said.map((t, i) => ({ speaker: label.get(whose[i]!)!, text: t.text })),
     speakers: voices.map(({ key, ...v }) => ({ label: label.get(key)!, ...v, seconds: Math.round(v.seconds) })) };
 }
+
+/** As alike as this to the turns put right, and more like them than like the rest of its own voice: theirs too. */
+const SIMILAR = 0.55;
+
+/**
+ * Turns put right by hand (`seed`: the turns behind one point Morgan wrote), and every other turn that sounds like them:
+ * BoardMind's way (app/review.py, move_segment with `similar`). A turn goes with them when it is at least SIMILAR alike
+ * to what has been gathered and more like it than like the rest of the voice it is in; what is gathered is gathered
+ * again from its own middle, up to four times. A voice of more than two turns is never taken whole, the one the seed
+ * came from included. `voiceOf`: each turn's voice now; `keep`: turns not to be taken (named by hand to someone).
+ */
+export function similarTurns(seed: string[], turns: Turn[], voiceOf: Map<string, string>, keep: Set<string> = new Set()): Set<string> {
+  const unit = (v: number[]) => { const n = Math.sqrt(dot(v, v)) || 1; return v.map((x) => x / n); };
+  const emb = new Map<string, number[]>();
+  for (const t of turns) if (t.vector?.length) emb.set(turnId(t), unit(t.vector));
+  const seeds = seed.filter((id) => emb.has(id));
+  if (!seeds.length) return new Set(seed);
+  const pool = [...emb.keys()].filter((id) => voiceOf.has(id) && !keep.has(id));
+  const by = new Map<string, string[]>();
+  for (const id of pool) by.set(voiceOf.get(id)!, [...(by.get(voiceOf.get(id)!) ?? []), id]);
+  const add = (a: number[], b: number[], k = 1) => a.map((x, i) => x + k * (b[i] ?? 0));
+  const zero = () => new Array(emb.get(seeds[0]!)!.length).fill(0) as number[];
+  const sums = new Map([...by].map(([v, ids]) => [v, ids.reduce((s, id) => add(s, emb.get(id)!), zero())]));
+  const centre = (ids: Iterable<string>) => unit([...ids].reduce((s, id) => add(s, emb.get(id)!), zero()));
+  let middle = centre(seeds);
+  let chosen = new Set(seeds);
+  for (let round = 0; round < 4; round++) {
+    const next = new Set(seeds);
+    for (const id of pool) {
+      const v = voiceOf.get(id)!;
+      // The rest of its own voice: without it, and without what has already been gathered from that voice.
+      let rest = add(sums.get(v)!, emb.get(id)!, -1);
+      for (const k of chosen) if (k !== id && voiceOf.get(k) === v) rest = add(rest, emb.get(k)!, -1);
+      const n = Math.sqrt(dot(rest, rest));
+      const own = n > 1e-6 ? dot(emb.get(id)!, rest) / n : 0;
+      const alike = dot(emb.get(id)!, middle);
+      if (alike >= SIMILAR && alike > own) next.add(id);
+    }
+    const same = next.size === chosen.size && [...next].every((id) => chosen.has(id));
+    chosen = next;
+    if (same) break;
+    middle = centre(chosen);
+  }
+  // Never a whole voice of more than two turns: that is renaming the voice, which is done on the voice itself.
+  const from = new Set(seeds.map((id) => voiceOf.get(id)));
+  for (const [v, ids] of by) {
+    if (ids.length > 2 && ids.every((id) => chosen.has(id))) {
+      for (const id of ids) if (!from.has(v) || !seeds.includes(id)) chosen.delete(id);
+    }
+  }
+  return chosen;
+}

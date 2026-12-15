@@ -263,3 +263,42 @@ test("one mention of a voice put right alone: its name in that line only, and no
   pts = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections[0]!.points;
   live.discardLive({ id });
 });
+
+test("one mention put right moves the voice behind it too: the point's turns, and those that sound like them, not the rest", async () => {
+  live.startLive({ from });
+  const id = (await told()).id;
+  const a = person(), b = person();
+  // Morgan, as she does: each point by the label of the line it draws on, and which line that was.
+  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "-" } : { ok: true,
+    sections: [{ title: "Rooms", points: [`${(q as unknown as { lines: { who: string }[] }).lines[0]!.who} opened it.`, `${(q as unknown as { lines: { who: string }[] }).lines[1]!.who} will draft the room plan.`], from: [[0], [1]] }], remarks: [], covered: [] });
+  live.heardLive({ id, turns: [say(a, 1, 25, "a opens the meeting with some words"), say(b, 30, 25, "b offers to draft the plan for rooms"),
+    say(a, 60, 25, "a says more about the schedule here"), say(b, 90, 25, "b talks about rooms again at length"), say(b, 120, 25, "b finishes on the rooms")] as never });
+  for (let i = 0; i < 100 && !(await told() as unknown as { panel: { sections: unknown[] } }).panel.sections.length; i++) await new Promise((r) => setTimeout(r, 20));
+  const text = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections[0]!.points[1]!;
+  assert.match(text, /^Voice \d+ will draft/);
+  const r = live.editLive({ id, mention: { in: "point", section: 0, point: 1, text, nth: 0, person: matt.id } }) as { moved?: { turns: number; seconds: number } };
+  // The turn behind the point is Matt's now. (b's voice is b alone: the rest of it sounds as much like itself, and stays —
+  // putting a whole voice right is "everywhere", on the voice.)
+  assert.ok(r.moved && r.moved.turns >= 1);
+  assert.ok(((await told()).voices.find((v) => v.person === matt.id)?.seconds ?? 0) >= 25);
+  // And the line itself says so.
+  assert.equal((await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections[0]!.points[1], "Matt Sams will draft the room plan.");
+  live.discardLive({ id });
+});
+
+test("similar turns: one voice holding two people, one of the second put right — the second's others go with it, none of the first's", async () => {
+  const { similarTurns, turnId } = await import("../src/voices.js");
+  let k = 7;
+  const r = () => { k = (k * 1103515245 + 12345) % 2147483648; return k / 2147483648 - 0.5; };
+  const who = () => Array.from({ length: 128 }, r);
+  const ann = who(), cy = who();
+  const turn = (p: number[], t: number) => ({ t, channel: "mic", seconds: 10, text: "x", vector: p.map((x) => x + r() * 0.15) });
+  const turns = [turn(ann, 1), turn(ann, 20), turn(ann, 40), turn(ann, 60), turn(cy, 80), turn(cy, 100), turn(cy, 120)];
+  // All one voice, as a room's one microphone can make two people.
+  const voiceOf = new Map(turns.map((t) => [turnId(t), "1"]));
+  const got = similarTurns([turnId(turns[4]!)], turns, voiceOf);
+  assert.deepEqual([...got].sort(), turns.slice(4).map(turnId).sort());
+  // Named to someone else by hand: never taken.
+  const kept = similarTurns([turnId(turns[4]!)], turns, voiceOf, new Set([turnId(turns[6]!)]));
+  assert.ok(!kept.has(turnId(turns[6]!)));
+});

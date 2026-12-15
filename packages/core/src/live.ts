@@ -23,7 +23,7 @@ import { Conflict, NotFound, BadRequest } from "./errors.js";
 import { listPeople } from "./entities.js";
 import { spokenName } from "./names.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
-import { gather, turnId, type Named, type Turn, type Voice } from "./voices.js";
+import { gather, similarTurns, turnId, type Named, type Turn, type Voice } from "./voices.js";
 import { NEW, draftNotes, guessVoices, keepNotes, personName, takeHeard, takeNotes } from "./listen.js";
 import { morganCommand } from "./morgan-describe.js";
 
@@ -65,7 +65,8 @@ interface Live {
  * said is dropped here all the same.
  */
 interface Panel {
-  sections: { title: string; points: string[] }[];
+  /** `from`, beside `points`: the turns each point draws on (Morgan says, 1.24), so one can be put right by voice. */
+  sections: { title: string; points: string[]; from?: string[][] }[];
   /** How many of the turns the notes have read, and when they last did. */
   upTo: number;
   at: number;
@@ -306,7 +307,7 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
   if (typeof b.continues === "string") { if (b.continues) l.continues = b.continues; else delete l.continues; }
   if (typeof b.quiet === "boolean") panelOf(l).quiet = b.quiet;
   if (typeof b.waiting === "number") { if (b.waiting > 0) l.waiting = b.waiting; else delete l.waiting; }
-  if (b.mention) mentionAs(l, b.mention);
+  const moved = b.mention ? mentionAs(l, b.mention) : undefined;
   for (const [id, is] of Object.entries(b.here ?? {})) {
     if (id === "me" || !(id.startsWith(NEW) ? id.length > NEW.length : listPeople().some((p) => p.id === id))) continue;
     if (is === null) delete l.here[id]; else l.here[id] = is;
@@ -322,7 +323,7 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
     if (person && person !== "me") l.here[person] = true;
   }
   save(l);
-  return { ok: true };
+  return { ok: true, ...(moved ? { moved } : {}) };
 }
 /** Someone new by the name of someone there is: them. */
 function named(person: string): string {
@@ -350,8 +351,8 @@ const panelOf = (l: Live): Panel => (l.panel ??= { sections: [], upTo: 0, at: 0,
  */
 function panelShown(l: Live) {
   const p = panelOf(l);
-  return { sections: p.sections, remarks: p.remarks.slice(-30), asked: p.asked.slice(-30), covered: p.covered, quiet: p.quiet, following, error: p.error ?? "",
-    behind: said.length - p.upTo };
+  return { sections: p.sections.map(({ title, points }) => ({ title, points })), remarks: p.remarks.slice(-30), asked: p.asked.slice(-30), covered: p.covered,
+    quiet: p.quiet, following, error: p.error ?? "", behind: said.length - p.upTo };
 }
 
 /** Each turn by its voice's number, as the page calls it ("Voice 2"): who that is, the page says (panelShown). */
@@ -390,16 +391,24 @@ async function follow(): Promise<void> {
   following = true;
   try {
     const upTo = said.length;
-    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: p.sections, ...await aboutNow(l) })}`, 150_000);
+    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: p.sections.map(({ title, points }) => ({ title, points })), ...await aboutNow(l) })}`, 150_000);
     // Stopped, or another begun, meanwhile.
     if (current() !== l) return;
     p.at = Date.now();
     if (!got?.ok) { p.error = morganSaid(got); save(l); return; }
     delete p.error;
     const quote = quoted();
-    const sections = (Array.isArray(got.sections) ? got.sections : []) as { title?: unknown; points?: unknown }[];
-    p.sections = sections.map((x) => ({ title: String(x.title ?? "").trim(), points: (Array.isArray(x.points) ? x.points : []).map((y) => String(y).trim()).filter((y) => y && !quote(y)) }))
-      .filter((x) => x.title && x.points.length).slice(0, 30);
+    const sections = (Array.isArray(got.sections) ? got.sections : []) as { title?: unknown; points?: unknown; from?: unknown }[];
+    // The turns behind each point: those of the lines Morgan names, from what was sent; a point she kept as it was keeps
+    // its own from before.
+    const before = new Map(p.sections.flatMap((x) => x.points.map((t, j) => [t, x.from?.[j] ?? []] as const)));
+    const sent = fresh.map((t) => turnId(t));
+    p.sections = sections.map((x) => {
+      const pts = (Array.isArray(x.points) ? x.points : []).map((y, j) => ({ text: String(y).trim(),
+        from: (Array.isArray(x.from) && Array.isArray(x.from[j]) ? (x.from[j] as unknown[]) : []).map(Number).filter((n) => sent[n]).map((n) => sent[n]!) }))
+        .filter((y) => y.text && !quote(y.text));
+      return { title: String(x.title ?? "").trim(), points: pts.map((y) => y.text), from: pts.map((y) => (y.from.length ? y.from : before.get(y.text) ?? [])) };
+    }).filter((x) => x.title && x.points.length).slice(0, 30);
     p.covered = (Array.isArray(got.covered) ? got.covered : []).map(String);
     if (!p.quiet) {
       for (const r of (Array.isArray(got.remarks) ? got.remarks : []) as { kind?: unknown; text?: unknown }[]) {
@@ -420,7 +429,7 @@ export async function askLive(b: { id?: string; q?: string }) {
   const p = panelOf(l);
   const end = said.reduce((m, t) => Math.max(m, t.t + t.seconds), 0);
   const recent = said.filter((t) => t.t + t.seconds >= end - ASK_RECENT_S);
-  const got = await morganCommand(`meeting ${JSON.stringify({ op: "ask", question: q, lines: byWho(l, recent), sections: p.sections,
+  const got = await morganCommand(`meeting ${JSON.stringify({ op: "ask", question: q, lines: byWho(l, recent), sections: p.sections.map(({ title, points }) => ({ title, points })),
     asked: p.asked.slice(-6).map(({ q: qq, a }) => ({ q: qq, a })), ...await aboutNow(l) })}`, 100_000);
   if (current() !== l) throw new NotFound("the meeting has stopped");
   if (!got?.ok) throw new Conflict(morganSaid(got));
@@ -482,6 +491,8 @@ function mentionAs(l: Live, m: { in: string; section?: number; point?: number; a
     if (k < Number(m.nth)) throw new Conflict("that mention is not there");
     return out;
   };
+  let moved: { turns: number; seconds: number } | undefined;
+  if (m.in === "point") moved = moveTurnsOf(l, p, Number(m.section), Number(m.point), m.text, Number(m.nth), person);
   if (m.in === "title") {
     const x = p.sections[Number(m.section)];
     if (!x) throw new Conflict("Morgan's notes changed just then; try again");
@@ -499,4 +510,30 @@ function mentionAs(l: Live, m: { in: string; section?: number; point?: number; a
     if (!a) throw new Conflict("that answer is not there");
     a.a = swap(a.a);
   } else throw new BadRequest("a mention is in a title, a point, a remark or an answer");
+  return moved;
+}
+
+/**
+ * The voice behind one mention put right, not only its words: the turns the point draws on that are in the voice
+ * mentioned, and every turn that sounds like them (voices.ts, similarTurns), are said to be `person`'s. Nothing, where
+ * Morgan did not say what the point draws on (one before 1.24).
+ */
+function moveTurnsOf(l: Live, p: Panel, section: number, point: number, text: string, nth: number, person: string) {
+  const behind = p.sections[section]?.from?.[point] ?? [];
+  const n = Number([...text.matchAll(/\bVoice (\d+)\b/g)][nth]?.[1]);
+  if (!behind.length || !n) return undefined;
+  const voiceOf = new Map<string, string>();
+  for (const v of voicesNow(l, expectedNow(l, chosenOf(l, around(l))))) for (const id of v.turns) voiceOf.set(id, String(v.n));
+  const seed = behind.filter((id) => voiceOf.get(id) === String(n));
+  if (!seed.length) return undefined;
+  // Named by hand to someone else: theirs, not taken.
+  const keep = new Set(l.named.filter((x) => x.person !== person).flatMap((x) => x.turns));
+  const take = similarTurns(seed, said, voiceOf, keep);
+  l.named = l.named.map((x) => ({ ...x, turns: x.turns.filter((id) => !take.has(id)) })).filter((x) => x.turns.length);
+  const mine = l.named.find((x) => x.person === person);
+  if (mine) mine.turns = [...new Set([...mine.turns, ...take])];
+  else l.named.push({ person, turns: [...take] });
+  if (person && person !== "me") l.here[person] = true;
+  const length = new Map(said.map((t) => [turnId(t), t.seconds]));
+  return { turns: take.size, seconds: Math.round([...take].reduce((s2, id) => s2 + (length.get(id) ?? 0), 0)) };
 }

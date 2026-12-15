@@ -164,7 +164,16 @@
       if (hit.index > at) out.push(text.slice(at, hit.index));
       const n = Number(hit[1]), v = m.voices.find((x) => x.n === n), k = nth++;
       // Who said this one thing, alone: their name written in place of the voice here.
-      const justHere = (anchor) => pickPerson(anchor, (person) => change({ mention: { ...where, text, nth: k, person } }), { voice: true });
+      const justHere = (anchor) => pickPerson(anchor, (person) => api("PATCH", "/live", { id: m.id, mention: { ...where, text, nth: k, person } }).then((r) => {
+        // The voice behind it put right too, with what sounds like it (live.ts, moveTurnsOf): said how much.
+        if (r && r.moved && r.moved.turns) {
+          const who = person === "me" ? "yours" : person.startsWith("new:") ? `${person.slice(4)}'s`
+            : `${(m.people.find((x) => x.id === person) || everyone.find((x) => x.id === person) || { name: "theirs" }).name}'s`;
+          const mins = r.moved.seconds < 60 ? `${r.moved.seconds} s` : `about ${Math.round(r.moved.seconds / 60)} min`;
+          Kit.say($("msg"), `${r.moved.turns} stretch${r.moved.turns === 1 ? "" : "es"}, ${mins}, now ${who}`, false, 8000);
+        }
+        return look();
+      }).catch(failed), { voice: true });
       if (!v) {
         out.push(el("button", { class: "chip gone", title: "This voice has since been joined to another. Press to say who said this",
           onclick: (e) => justHere(e.currentTarget) }, hit[0]));
