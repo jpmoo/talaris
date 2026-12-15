@@ -322,7 +322,6 @@ const Morgan = (() => {
       name: mgInput(m.name), userName: mgInput(m.userName), wakeWord: mgInput(m.wakeWord), interruptWord: mgInput(m.interruptWord),
       followUpSeconds: el("input", {}), timeZone: mgInput(m.timeZone, { placeholder: here }),
       home: mgInput(m.home, { placeholder: "Portland, Maine — or 43.66, -70.26" }),
-      publicAddress: mgInput(m.publicAddress, { placeholder: "wss://example.org/heymorgan" }),
     };
     let units = m.weatherUnits || "auto";
     const unitsPick = choiceOf([["auto", "By time zone"], ["f", "°F"], ["c", "°C"]], units, (u) => { units = u; });
@@ -355,7 +354,6 @@ const Morgan = (() => {
       mgRow("Home", "The weather here when a device cannot say where it is (a speaker); with Location on, this computer says", inputs.home),
       mgRow("Weather in", "", unitsPick),
       mgRow("Known voices only", "Answer only voices it has been taught", known),
-      mgRow("Reached from outside at", "Its address through the internet, for a device whose usual way is blocked (a network that lets no Tailscale through). Each device learns it as it connects", inputs.publicAddress),
       el("div", { class: "row" }, el("span", { class: "name" }), el("span", { class: "what" },
         el("button", { class: "t-btn", onclick: save }, "Save to Morgan"), el("span", { class: "note", style: "margin:0" }, "Some changes restart Morgan for a moment"))));
   }
