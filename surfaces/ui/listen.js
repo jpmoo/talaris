@@ -183,7 +183,14 @@
       t.addEventListener("change", () => edit({ [key]: t.value }));
       return [el("h3", {}, label), t];
     };
-    parts.push(...area("summary", "Summary", Math.min(22, Math.max(5, Math.ceil((d.summary || "").length / 95) + (d.summary || "").split("\n").length))), ...area("outcome", "Where it stands", 2));
+    parts.push(...area("summary", "Summary", Math.min(22, Math.max(5, Math.ceil((d.summary || "").length / 95) + (d.summary || "").split("\n").length))));
+    // The agenda as the meeting page left it: done or skipped as you marked it there, or heard come up by Morgan.
+    if (d.agenda && d.agenda.length) {
+      const SIGN = { done: "✓", heard: "✓", skipped: "–", open: "" }, TIP = { done: "Done", heard: "Morgan heard it come up", skipped: "Skipped", open: "Not marked" };
+      parts.push(el("h3", {}, "Agenda"), el("div", { class: "agenda" }, ...d.agenda.map((x) => el("div", { class: `agenda-row ${x.mark}`, title: TIP[x.mark] || "" },
+        el("span", { class: "mark" }, SIGN[x.mark] || ""), el("span", { class: "item" }, x.item)))));
+    }
+    parts.push(...area("outcome", "Where it stands", 2));
     const dec = el("textarea", { rows: "3", placeholder: "One per line" });
     dec.value = d.decisions.join("\n");
     dec.addEventListener("change", () => edit({ decisions: dec.value.split("\n").map((x) => x.trim()).filter(Boolean) }));

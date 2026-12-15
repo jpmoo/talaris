@@ -24,7 +24,7 @@ import { listPeople } from "./entities.js";
 import { spokenName } from "./names.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
 import { gather, similarTurns, turnId, type Named, type Turn, type Voice } from "./voices.js";
-import { NEW, draftNotes, guessVoices, keepNotes, makePerson, personName, takeHeard, takeNotes } from "./listen.js";
+import { NEW, draftNotes, guessVoices, keepNotes, makePerson, personName, takeHeard, takeNotes, type AgendaMark } from "./listen.js";
 import { morganCommand } from "./morgan-describe.js";
 
 const DIR = () => join(DATA_DIR, "listenings", "live");
@@ -177,7 +177,8 @@ export function stopLive(b: { id?: string; to?: number; lost?: number; continues
   const last = said.reduce((m, t) => Math.max(m, (t.t + t.seconds) * 1000), l.from);
   const to = Number(b.to) || Math.round(last);
   const all = meetingsAround(l.from, to), chosen = chosenOf(l, all);
-  const there = { notes: l.notes, live: l.id, here: whoHere(l), away: Object.keys(l.here).filter((id) => l.here[id] === false),
+  const agenda = agendaMarks(l);
+  const there = { notes: l.notes, live: l.id, here: whoHere(l), away: Object.keys(l.here).filter((id) => l.here[id] === false), ...(agenda.length ? { agenda } : {}),
     event: l.event ? (chosen ? keyOf(chosen) : "none") : undefined };
   if (!said.length) {
     if (!l.notes.trim()) { forget(); throw new Conflict("nothing was heard"); }
@@ -257,6 +258,15 @@ function voicesNow(l: Live, expected: number): (Voice & { n: number })[] {
   return told.voices.map((v) => ({ ...v, n: numbers.get(v.turns[0] ?? "") ?? 0 }));
 }
 
+/** The agenda as the page last had it, for the draft (stopping is not waited on to read it again). */
+let lastAgenda: { live: string; lines: string[] } | null = null;
+/** Each agenda item as you marked it, or as Morgan heard it come up, for the review. */
+function agendaMarks(l: Live): AgendaMark[] {
+  const covered = new Set(l.panel?.covered ?? []), marks = l.marks ?? {};
+  const items = [...new Set([...(lastAgenda?.live === l.id ? lastAgenda.lines : []), ...Object.keys(marks), ...covered])];
+  return items.map((item) => ({ item, mark: marks[item] ?? (covered.has(item) ? "heard" : "open") }));
+}
+
 /** The agenda's lines: what the notes on it and its invitation say, as given, to be read and made headings of. */
 let reading: Meeting | undefined;
 const agendas = cacheBy(5 * 60_000, () => readAgenda(reading!), 20);
@@ -277,6 +287,7 @@ export async function getLive() {
   const all = around(l), m = chosenOf(l, all), agenda = await agendaOf(m);
   // Stopped while the agenda was read.
   if (current() !== l) return { on: false };
+  lastAgenda = { live: l.id, lines: agenda };
   void follow();
   const expected = expectedNow(l, m);
   const voices = guessVoices(voicesNow(l, expected));

@@ -140,6 +140,8 @@ export interface Draft {
   away?: string[];
   /** You said the count (0, as heard, too): not guessed again when another event is chosen. */
   roomSaid?: boolean;
+  /** The agenda as the meeting page left it: each item done or skipped as you marked it, or heard come up by Morgan. */
+  agenda?: AgendaMark[];
   /** Which way of matching todos to open tasks it was matched by (`MATCHING`); an older one, matched again. */
   matched?: number;
   /** The voices as heard, before they were gathered: kept so the count can be changed again. */
@@ -506,6 +508,8 @@ const meetingKey = (d: Draft): string => { const e = d.event >= 0 ? d.candidates
 
 export const personName = (id: string) => { if (id === "me") return "You"; if (id.startsWith(NEW)) return id.slice(NEW.length); try { return spokenName(titleOf(getEntity(id))); } catch { return ""; } };
 
+export interface AgendaMark { item: string; mark: "done" | "skipped" | "heard" | "open" }
+
 export interface Heard {
   from: number;
   to: number;
@@ -516,6 +520,7 @@ export interface Heard {
   expected?: number;
   /** Voices you said are one as it went (voices.ts, `Joins`): by their turns. */
   same?: string[][];
+  agenda?: AgendaMark[];
   /** The times listened to, where it was paused. */
   parts?: { from: number; to: number }[];
   notes?: string;
@@ -619,11 +624,17 @@ export function takeHeard(h: Heard) {
 
 const whichEvent = (all: Meeting[], said?: string) => (said === undefined ? (all.length ? 0 : -1) : all.findIndex((e) => `${e.entity ?? `${e.calendar}/${e.uid}`}@${e.start}` === said));
 /** What the meeting page brought: your notes, and who you said was there. */
-const ofPage = (h: Pick<Heard, "notes" | "live" | "here" | "away">) => ({ ...(h.live ? { live: h.live } : {}), ...(h.notes?.trim() ? { notes: h.notes } : {}),
-  ...(h.here?.length ? { here: h.here } : {}), ...(h.away?.length ? { away: h.away } : {}) });
+const ofPage = (h: Pick<Heard, "notes" | "live" | "here" | "away" | "agenda">) => ({ ...(h.live ? { live: h.live } : {}), ...(h.notes?.trim() ? { notes: h.notes } : {}),
+  ...(h.here?.length ? { here: h.here } : {}), ...(h.away?.length ? { away: h.away } : {}), ...(h.agenda?.length ? { agenda: h.agenda } : {}) });
+/** An earlier part's agenda and a later one's: what the later part says of an item, unless it only did not hear it. */
+const laterAgenda = (was: AgendaMark[] = [], now: AgendaMark[] = []): AgendaMark[] => {
+  const by = new Map(was.map((x) => [x.item, x]));
+  for (const x of now) { const old = by.get(x.item); if (!old || old.mark === "open" || x.mark === "done" || x.mark === "skipped") by.set(x.item, x); }
+  return [...by.values()];
+};
 
 /** Nothing was heard, but notes were taken: a draft of them alone. */
-export function takeNotes(h: Pick<Heard, "from" | "to" | "notes" | "live" | "here" | "away" | "event">) {
+export function takeNotes(h: Pick<Heard, "from" | "to" | "notes" | "live" | "here" | "away" | "event" | "agenda">) {
   const candidates = meetingsAround(h.from, h.to), at = whichEvent(candidates, h.event);
   const d: Draft = { id: newId("lis"), state: "ready", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }], title: candidates[at]?.title ?? "Meeting",
     summary: "", outcome: "", decisions: [], todos: [], speakers: [], candidates, event: at, makeEvent: false, ...ofPage(h) };
@@ -672,7 +683,8 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   d.to = Math.max(d.to, h.to);
   if (h.lost) d.lost = Math.round((d.lost ?? 0) + h.lost);
   const page = ofPage(h);
-  Object.assign(d, page, { ...(d.notes && page.notes ? { notes: `${d.notes.trimEnd()}\n\n${page.notes}` } : {}), here: [...new Set([...(d.here ?? []), ...(h.here ?? [])])] });
+  Object.assign(d, page, { ...(d.notes && page.notes ? { notes: `${d.notes.trimEnd()}\n\n${page.notes}` } : {}), here: [...new Set([...(d.here ?? []), ...(h.here ?? [])])],
+    ...(d.agenda || h.agenda ? { agenda: laterAgenda(d.agenda, h.agenda) } : {}) });
   d.state = "distilling";
   d.error = undefined;
   save(d);
@@ -680,13 +692,18 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   return shown(d);
 }
 
-/** The summary as it is kept and edited, one text: what it came to, then each subject by its name, then what was planned and not heard. */
-function bySubject(got: Record<string, unknown>): string {
+/**
+ * The summary as it is kept and edited, one text: what it came to, then each subject by its name, then what was planned
+ * and not heard — less what you marked done or skipped on the meeting page, or Morgan heard come up — and what you skipped.
+ */
+function bySubject(got: Record<string, unknown>, agenda: AgendaMark[] = []): string {
   const topics = (Array.isArray(got.topics) ? got.topics as { title?: unknown; said?: unknown }[] : [])
     .map((t) => ({ title: String(t?.title ?? "").replace(/[*\n]+/g, " ").trim(), said: String(t?.said ?? "").replace(/\n{2,}/g, "\n").trim() })).filter((t) => t.title && t.said);
-  const missed = (Array.isArray(got.notReached) ? got.notReached : []).map((x) => String(x).trim()).filter(Boolean);
-  return [String(got.summary ?? "").trim(), ...topics.map((t) => `**${t.title}:** ${t.said}`), ...(missed.length ? [`**On the agenda, not heard:** ${missed.join("; ")}`] : [])]
-    .filter(Boolean).join("\n\n");
+  const settled = new Set(agenda.filter((x) => x.mark !== "open").map((x) => x.item.toLowerCase()));
+  const skipped = agenda.filter((x) => x.mark === "skipped").map((x) => x.item);
+  const missed = (Array.isArray(got.notReached) ? got.notReached : []).map((x) => String(x).trim()).filter((x) => x && !settled.has(x.toLowerCase()));
+  return [String(got.summary ?? "").trim(), ...topics.map((t) => `**${t.title}:** ${t.said}`), ...(missed.length ? [`**On the agenda, not heard:** ${missed.join("; ")}`] : []),
+    ...(skipped.length ? [`**Skipped:** ${skipped.join("; ")}`] : [])].filter(Boolean).join("\n\n");
 }
 
 async function distill(id: string, lines: Heard["lines"], before: Before | null, again?: { guidance: string; keep: string[] }): Promise<void> {
@@ -730,7 +747,7 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
     d.error = undefined;
     const byTitle = new Map(projects.map((p) => [p.title, p.id]));
     d.state = "ready";
-    d.summary = bySubject(got);
+    d.summary = bySubject(got, d.agenda);
     // A Morgan older than 1.17 knew nothing of it: not said to have been used.
     d.used = Array.isArray(got.topics) ? about?.used ?? [] : [];
     d.readWith = Array.isArray(got.topics) ? key : "";

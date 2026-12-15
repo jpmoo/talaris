@@ -29,6 +29,8 @@ const pages = await import("../src/pages.js");
 const threads = await import("../src/threads.js");
 const view = await import("../src/calendar-view.js");
 
+// What Morgan says of the agenda, read once the meeting is stopped: the items it did not hear.
+let notReached: string[] = [];
 const asked: { notes?: string; lines: { who: string; text: string }[]; about?: { invited: string[] } }[] = [];
 // Morgan beside the meeting (`meeting`, 1.21): what it was asked, and what it says.
 const during: { op: string; lines: { who: string; text: string }[]; question?: string; sections?: unknown[] }[] = [];
@@ -41,7 +43,7 @@ const morgan: Server = createServer((c) => {
     if (!got.includes("\n")) return;
     if (got.startsWith("meeting ")) { const q = JSON.parse(got.slice(8)); during.push(q); c.end(JSON.stringify(duringReply(q)) + "\n"); return; }
     asked.push(JSON.parse(got.slice(got.indexOf(" ") + 1)));
-    c.end(JSON.stringify({ ok: true, summary: "Buses.", outcome: "", decisions: [], todos: [], topics: [], notReached: [] }) + "\n");
+    c.end(JSON.stringify({ ok: true, summary: "Buses.", outcome: "", decisions: [], todos: [], topics: [], notReached }) + "\n");
   });
 });
 await new Promise<void>((ok) => morgan.listen(sock, ok));
@@ -228,10 +230,17 @@ test("agenda items marked done or skipped, or back to as Morgan heard it; skippe
   during.length = 0;
   const [a, b] = [person(), person()];
   live.heardLive({ id, turns: [say(a!, 0, 30), say(a!, 30, 25), say(b!, 60, 5)] });
-  for (let i = 0; i < 50 && !during.length; i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 250 && !during.length; i++) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual((during[0] as unknown as { agenda: string[] }).agenda, ["PT Council"]);
-  live.discardLive({ id });
+  // Stopped: the marks go to the review, and what Morgan did not hear is less what was skipped.
   await new Promise((r) => setTimeout(r, 150));
+  notReached = ["PT Council", "Budget"];
+  const d = live.stopLive({ id, to: from + 120_000 }) as { id: string };
+  const got = await settled(d.id) as unknown as { agenda: { item: string; mark: string }[]; summary: string };
+  notReached = [];
+  assert.deepEqual(got.agenda, [{ item: "PT Council", mark: "open" }, { item: "Budget", mark: "skipped" }]);
+  assert.match(got.summary, /\*\*On the agenda, not heard:\*\* PT Council\n\n\*\*Skipped:\*\* Budget$/);
+  listen.discardListening(d.id);
 });
 
 test("only notes: a draft of them alone; discarded, kept or not as you say; one left unfinished is not lost", async () => {
