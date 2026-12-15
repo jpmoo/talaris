@@ -445,7 +445,7 @@ const Morgan = (() => {
         el("button", { class: "t-btn", onclick: look }, "Look"),
         el("button", { class: "t-btn", onclick: () => { const u = url.value.trim(); if (u && u !== savedUrl) setConfig({ "ollama.url": u }); else say("Nothing changed"); } }, "Use it")),
       models,
-      el("h3", {}, "The Oracle"),
+      el("h3", {}, "Claude"),
       el("p", { class: "note", style: "margin:0 0 6px" }, "Claude, for what the local model cannot do. Its sign-in is its own, apart from any other Claude login here."),
       mgRow("Model", "", segOf(plans, oracle, (v) => setConfig({ "oracle.model": v }))),
       accountRow);
@@ -864,7 +864,7 @@ const Morgan = (() => {
         mgRow("Access key", "For a URL that needs one", key),
         ...(client ? [mgRowWhere()] : []),
         el("div", { class: "row" }, el("span", { class: "name" }), el("span", { class: "what" }, el("button", { class: "t-btn", onclick: add }, "Add"))),
-        el("p", { class: "note" }, "Servers that need a browser sign-in cannot be added here; those are reached through the Oracle."));
+        el("p", { class: "note" }, "Servers that need a browser sign-in cannot be added here; those are reached through Claude."));
     };
     draw();
   }

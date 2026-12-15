@@ -23,7 +23,7 @@ const LOOK = {
   listening: { glyph: "microphone", title: "Listening" },
   transcribing: { glyph: "ear", title: "Listening" },
   thinking: { glyph: "brain", title: "Thinking" },
-  consulting: { glyph: "eye", title: "Consulting the Oracle" },
+  consulting: { glyph: "eye", title: "Asking Claude" },
   speaking: { glyph: "volume", title: "" },
   idle: { glyph: "microphone", title: "" },
 };
@@ -75,7 +75,7 @@ function hear(text) {
       $("caption").textContent = `Looking at the ${e.source}`;
       break;
     case "consult":
-      $("caption").textContent = "Asking the Oracle";
+      $("caption").textContent = "Asking Claude";
       break;
     case "error":
       $("caption").textContent = e.message || "";

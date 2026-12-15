@@ -55,7 +55,7 @@
   header { border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--panel) var(--alpha, 100%), transparent); padding: 6px 0; flex: none; }
   .controls { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
   .controls .name { display: none; }
-  /* Always one line ("Consulting the Oracle" is long): the talk-to name and the meter give way instead. */
+  /* Always one line ("Asking Claude" may be long): the talk-to name and the meter give way instead. */
   .controls .state { color: var(--dim); font-size: var(--t-sm); white-space: nowrap; flex: none; }
   .controls .spacer { flex: 1; }
 
@@ -286,7 +286,7 @@
 "use strict";
 const md = window.markdownit({ html: false, linkify: true, breaks: true });
 const $ = (id) => document.getElementById(id);
-const STATES = { idle: "", listening: "Listening", transcribing: "Listening", thinking: "Thinking", consulting: "Consulting the Oracle", speaking: "Speaking" };
+const STATES = { idle: "", listening: "Listening", transcribing: "Listening", thinking: "Thinking", consulting: "Asking Claude", speaking: "Speaking" };
 const WORKING = new Set(["thinking", "consulting", "transcribing"]);
 // The same icons, by the same names, as the panel in the bar (noctalia/service.luau, chat.luau).
 const ICONS = [["calculate", "calculator"], ["calendar", "calendar"], ["event", "calendar"], ["task", "checklist"], ["todo", "checklist"], ["search", "search"], ["find", "search"], ["mail", "mail"], ["message", "message"], ["note", "notes"], ["block", "notes"], ["project", "folders"], ["tag", "tag"], ["list_folder", "folder"], ["folder", "folder"], ["file", "file-text"], ["read", "file-text"], ["collection", "stack-2"], ["canvas", "layout-board"], ["daily", "sun"], ["web", "world"], ["fetch", "world"], ["type", "category"]];
@@ -431,7 +431,7 @@ function message(who, text, oracle, record, at) {
   if (oracle) {
     const fold = el("details", "oracle");
     const summary = el("summary");
-    summary.append(icon("sparkles"), "What the Oracle said");
+    summary.append(icon("sparkles"), "What Claude said");
     fold.append(summary);
     const said = el("div", "body");
     said.innerHTML = md.render(oracle);
@@ -442,7 +442,7 @@ function message(who, text, oracle, record, at) {
 }
 
 // The heads steps are folded under, since the last message: one for each place Morgan went, in the order first gone.
-const ORACLE = ["oracle", "sparkles", "Oracle"], MEMORY = ["memory", "brain", "Memory"], OWN_TOOLS = ["own", "tool", "Tools"];
+const ORACLE = ["oracle", "sparkles", "Claude"], MEMORY = ["memory", "brain", "Memory"], OWN_TOOLS = ["own", "tool", "Tools"];
 // Where a tool is: the Oracle's own (Claude's, capitalized or mcp__…, or said so), a service's (server__tool), or Morgan's.
 function headOf(tool, oracle) {
   if (oracle || /^[A-Z]/.test(tool) || tool.startsWith("mcp__")) return ORACLE;
@@ -716,7 +716,7 @@ function hear(line) {
     case "review": for (const box of document.querySelectorAll(`#log .msg[data-t="${e.t}"]`)) review(box, e.t, e.notes); break;
     case "rated": for (const box of document.querySelectorAll(`#log .msg[data-t="${e.t}"]`)) { box.classList.toggle("hidden", e.vote === "down"); box.classList.toggle("good", e.vote === "up"); } break;
     case "oracle": heldOracle = heldOracle ? `${heldOracle}\n\n${e.text}` : e.text; break;
-    case "consult": act("sparkles", "Asked the Oracle", e.question, undefined, ORACLE); break;
+    case "consult": act("sparkles", "Asked Claude", e.question, undefined, ORACLE); break;
     case "tool": { // the service is said by the head it is under
       const [glyphName, title, detail] = toolCard(e.name, e.args);
       lastTool = act(glyphName, title.replace(/ · [^·]*$/, ""), detail, undefined, headOf(e.name, e.oracle));

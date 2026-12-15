@@ -142,7 +142,7 @@ function onState(s) {
   $("morgan").classList.toggle("on", !!s.morganOpen);
   $("morgan").title = now === "absent" ? "Morgan is not running"
     : ({ listening: "Morgan is listening", transcribing: "Morgan is listening", thinking: "Morgan is thinking",
-         consulting: "Morgan is consulting the Oracle", speaking: "Morgan is speaking" })[now] || "Morgan (Super+Shift+M)";
+         consulting: "Morgan is asking Claude", speaking: "Morgan is speaking" })[now] || "Morgan (Super+Shift+M)";
   for (const [id, kind] of [["vol", "volume"], ["power", "power"], ["net", "network"], ["bt", "bluetooth"], ["bell", "notifications"]]) {
     $(id).classList.toggle("on", s.popup === kind);
   }
