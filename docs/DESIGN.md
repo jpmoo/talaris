@@ -2007,8 +2007,11 @@ the first time are kept as they are, and only the new ones made. Discarded, the 
 already, and unmuted after): "Morgan" said in a meeting does not wake it to answer into the meeting. *The machine
 stays awake*: Talaris's idle file is written without dimming, the lock, the screen going off or suspend — the desktop
 display still comes — and a sleep block is held. *Morgan out of reach* (the network, Tailscale, home-server down): a
-stretch that cannot be heard is held in memory and tried again, soon and then every half minute, the pill saying how
-much is held; after stopping, for ten minutes more, then given up and the review says how much was missed. A
+stretch that cannot be heard is held and tried again, soon and then every half minute, the pill saying how much is
+held. Held, it is sealed on disk by the core (live.ts, `held`) and gone the moment Morgan has heard it — your choice,
+2026-12-15, after a school network that blocks Tailscale nearly cost a meeting; until then held sound was in memory
+only. Stopped while some is held, the meeting waits, sealed: no new one can begin, and the draft is made by itself
+once Morgan has heard the rest — tried at every start of Talaris too, so neither a restart nor a logout loses it. A
 distilling that fails for want of Morgan keeps the words in the core's memory (never on disk) and tries again every
 minute for half an hour, or at Try again in the review; after a restart of the core, the sealed words are tried.
 

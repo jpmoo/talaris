@@ -198,3 +198,44 @@ test("Morgan beside it: notes about once a minute, remarks unless quiet, never a
   live.discardLive({ id });
   assert.equal((await live.getLive()).on, false);
 });
+
+test("sound held for Morgan: kept sealed, listed without the sound, read by key, gone when heard, and with the meeting when it goes", async () => {
+  live.startLive({ from });
+  const id = (await told()).id;
+  const pcm = Buffer.from("secret sound").toString("base64");
+  const { key } = live.holdLive({ id, channel: "mic", began: s + 5, seconds: 12, pcm });
+  const listed = live.heldLive() as { key: string; live: string; seconds: number; pcm?: string }[];
+  assert.deepEqual(listed.map((h) => [h.key, h.live, h.seconds, "pcm" in h]), [[key, id, 12, false]]);
+  assert.equal((live.heldLive(key) as { pcm: string }).pcm, pcm);
+  const onDisk = readFileSync(join(process.env.TALARIS_DATA_DIR!, "listenings", "live", "held", key));
+  assert.ok(!onDisk.toString("utf8").includes(pcm) && !onDisk.toString("utf8").includes("secret"), "sealed, not plain");
+  // Stopped while some is held: it waits, and no other meeting can be begun meanwhile.
+  live.editLive({ id, waiting: Date.now() });
+  assert.equal((live.liveBrief() as { held: number; waiting?: number }).held, 1);
+  assert.throws(() => live.startLive({ from: Date.now() }), /still waiting/);
+  live.unholdLive(key);
+  assert.equal((live.heldLive() as unknown[]).length, 0);
+  // Discarded with some held: that goes too.
+  live.editLive({ id, waiting: 0 });
+  live.holdLive({ id, channel: "call", began: s + 30, seconds: 4, pcm });
+  live.discardLive({ id });
+  assert.equal((live.heldLive() as unknown[]).length, 0);
+});
+
+test("a voice named after Morgan wrote of it by number: shown by name, and told to her so", async () => {
+  live.startLive({ from });
+  const ann = person(), id = (await told()).id;
+  live.heardLive({ id, turns: [say(ann, 1, 30, "first stretch of talk about the buses here"), say(ann, 40, 30, "second stretch about the lunch order today")] as never });
+  for (let i = 0; i < 100 && !(await told() as unknown as { panel: { sections: unknown[] } }).panel.sections.length; i++) await new Promise((r) => setTimeout(r, 20));
+  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "Voice 1 has it." } : { ok: true, sections: [{ title: "Buses", points: ["Voice 1 will look into it."] }], remarks: [], covered: [] });
+  // What Morgan wrote before anyone was named:
+  const before = (await told() as unknown as { panel: { sections: { points: string[] }[] }; voices: { n: number }[] });
+  const n = before.voices[0]!.n;
+  live.editLive({ id, voice: { n, person: tina.id } });
+  const shown = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections.flatMap((x) => x.points).join(" ");
+  assert.doesNotMatch(shown, new RegExp(`Voice ${n}\\b`));
+  during.length = 0;
+  await live.askLive({ id, q: "Who has the buses?" });
+  assert.doesNotMatch(JSON.stringify(during.at(-1)!.sections), new RegExp(`Voice ${n}\\b`));
+  live.discardLive({ id });
+});

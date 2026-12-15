@@ -14,7 +14,7 @@
  */
 
 import { cacheBy } from "./cache.js";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { seal, unseal } from "./seal.js";
@@ -30,6 +30,12 @@ import { morganCommand } from "./morgan-describe.js";
 const DIR = () => join(DATA_DIR, "listenings", "live");
 const ABOUT = () => join(DIR(), "meeting");
 const SAID = () => join(DIR(), "said");
+/**
+ * Sound the listener could not hand to Morgan (out of reach: a network that blocks the way home), kept here sealed
+ * until Morgan has heard it, then gone (you chose this, 2026-12-15: a blocked network had nearly cost a meeting). A
+ * stretch a file, `<live>.<n>`; never answered to any page.
+ */
+const HELD = () => join(DIR(), "held");
 
 interface Live {
   id: string;
@@ -47,6 +53,8 @@ interface Live {
   named: Named[];
   /** Morgan's side of the page; let go of with the rest when the meeting stops, and never in the daily note. */
   panel?: Panel;
+  /** Stopped while sound was still held for Morgan (ms): the draft is made when the last of it has been heard. */
+  waiting?: number;
 }
 
 /**
@@ -96,6 +104,7 @@ function save(l: Live): void {
   writeAtomic(ABOUT(), seal(storeKey(), JSON.stringify(l)));
 }
 function forget(): void {
+  if (now) for (const k of heldKeys(now.id)) rmSync(join(HELD(), k), { force: true });
   rmSync(ABOUT(), { force: true });
   rmSync(SAID(), { force: true });
   now = null;
@@ -110,6 +119,8 @@ function forget(): void {
 
 /** Listening begun. One left unfinished (Talaris went down, and it was not gone on with) is made its draft first. */
 export function startLive(b: { from?: number }) {
+  // One stopped and waiting for Morgan to hear what is held: not ended without it.
+  if (current()?.waiting) throw new Conflict("the last meeting is still waiting for Morgan to hear the rest of it");
   if (current()) { try { stopLive({}); } catch (e) { if (current()) throw e; /* else nothing was heard, and nothing written */ } }
   now = { id: newId("live"), from: Number(b.from) || Date.now(), pauses: [], notes: "", times: [], here: {}, named: [] };
   save(now);
@@ -278,11 +289,11 @@ export async function getLive() {
 export function liveBrief() {
   const l = current();
   return l ? { on: true, id: l.id, from: l.from, turns: said.length, seconds: Math.round(said.reduce((s, t) => s + t.seconds, 0)), notes: Boolean(l.notes.trim()), last: Math.round(said.reduce((m, t) => Math.max(m, (t.t + t.seconds) * 1000), 0)),
-    paused: Boolean(l.pauses.at(-1) && l.pauses.at(-1)!.to === undefined) } : { on: false };
+    paused: Boolean(l.pauses.at(-1) && l.pauses.at(-1)!.to === undefined), held: heldKeys(l.id).length, ...(l.waiting ? { waiting: l.waiting } : {}) } : { on: false };
 }
 
 /** Changed on its page: the notes, which meeting it is, who is there, who a voice is (by its number). */
-export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; continues?: string; quiet?: boolean }) {
+export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; continues?: string; quiet?: boolean; waiting?: number }) {
   // The last of the notes, saved as it was stopped: the draft's.
   if (b.id && current()?.id !== b.id && typeof b.notes === "string") { draftNotes(b.id, b.notes); return { ok: true }; }
   const l = the(b.id);
@@ -293,6 +304,7 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
   if (typeof b.event === "number") { const m = around(l)[b.event]; l.event = m ? keyOf(m) : "none"; }
   if (typeof b.continues === "string") { if (b.continues) l.continues = b.continues; else delete l.continues; }
   if (typeof b.quiet === "boolean") panelOf(l).quiet = b.quiet;
+  if (typeof b.waiting === "number") { if (b.waiting > 0) l.waiting = b.waiting; else delete l.waiting; }
   for (const [id, is] of Object.entries(b.here ?? {})) {
     if (id === "me" || !(id.startsWith(NEW) ? id.length > NEW.length : listPeople().some((p) => p.id === id))) continue;
     if (is === null) delete l.here[id]; else l.here[id] = is;
@@ -331,9 +343,27 @@ const panelOf = (l: Live): Panel => (l.panel ??= { sections: [], upTo: 0, at: 0,
 
 function panelShown(l: Live) {
   const p = panelOf(l);
-  return { sections: p.sections, remarks: p.remarks.slice(-30), asked: p.asked.slice(-30), covered: p.covered, quiet: p.quiet, following, error: p.error ?? "",
-    behind: said.length - p.upTo };
+  // A voice named since Morgan wrote of it as "Voice 2" is shown by its name.
+  const as = voiceNames(l, "You");
+  const sections = p.sections.map((x) => ({ title: renamed(x.title, as), points: x.points.map((y) => renamed(y, as)) }));
+  return { sections, remarks: p.remarks.slice(-30).map((r) => ({ ...r, text: renamed(r.text, as) })), asked: p.asked.slice(-30).map((a) => ({ ...a, a: renamed(a.a, as) })),
+    covered: p.covered, quiet: p.quiet, following, error: p.error ?? "", behind: said.length - p.upTo };
 }
+
+/** Who each numbered voice has been said to be: its number to a name (`me`, what the user is called here). */
+function voiceNames(l: Live, me: string): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const v of voicesNow(l, expectedNow(l, chosenOf(l, around(l))))) {
+    if (v.person) out.set(v.n, v.person === "me" ? me : personName(v.person) || `Voice ${v.n}`);
+  }
+  return out;
+}
+const renamed = (text: string, as: Map<number, string>) => text.replace(/\bVoice (\d+)\b/g, (whole, n) => as.get(Number(n)) ?? whole);
+/** Morgan's notes with the voices named since, as she is to read them again: her next update writes them so. */
+const sectionsFor = (l: Live, p: Panel) => {
+  const as = voiceNames(l, "The user");
+  return p.sections.map((x) => ({ title: renamed(x.title, as), points: x.points.map((y) => renamed(y, as)) }));
+};
 
 /** Each turn by who it is, as far as you have said: a voice not yet named by its number, as the page calls it. */
 function byWho(l: Live, turns: Turn[]): { who: string; text: string }[] {
@@ -372,7 +402,7 @@ async function follow(): Promise<void> {
   following = true;
   try {
     const upTo = said.length;
-    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: p.sections, ...await aboutNow(l) })}`, 150_000);
+    const got = await morganCommand(`meeting ${JSON.stringify({ op: "follow", lines: byWho(l, fresh), sections: sectionsFor(l, p), ...await aboutNow(l) })}`, 150_000);
     // Stopped, or another begun, meanwhile.
     if (current() !== l) return;
     p.at = Date.now();
@@ -402,7 +432,7 @@ export async function askLive(b: { id?: string; q?: string }) {
   const p = panelOf(l);
   const end = said.reduce((m, t) => Math.max(m, t.t + t.seconds), 0);
   const recent = said.filter((t) => t.t + t.seconds >= end - ASK_RECENT_S);
-  const got = await morganCommand(`meeting ${JSON.stringify({ op: "ask", question: q, lines: byWho(l, recent), sections: p.sections,
+  const got = await morganCommand(`meeting ${JSON.stringify({ op: "ask", question: q, lines: byWho(l, recent), sections: sectionsFor(l, p),
     asked: p.asked.slice(-6).map(({ q: qq, a }) => ({ q: qq, a })), ...await aboutNow(l) })}`, 100_000);
   if (current() !== l) throw new NotFound("the meeting has stopped");
   if (!got?.ok) throw new Conflict(morganSaid(got));
@@ -412,4 +442,38 @@ export async function askLive(b: { id?: string; q?: string }) {
   p.asked = p.asked.slice(-100);
   save(l);
   return { answer };
+}
+
+// ------------------------------------------------------------ sound held for Morgan
+
+const heldKeys = (live?: string) => {
+  try { return readdirSync(HELD()).filter((k) => /^[\w-]+\.[\w-]+$/.test(k) && (!live || k.startsWith(`${live}.`))); } catch { return []; }
+};
+
+/** A stretch the listener could not hand to Morgan: kept sealed. Answers its key. */
+export function holdLive(b: { id?: string; channel?: string; began?: number; seconds?: number; pcm?: string }) {
+  const l = the(b.id);
+  if (!b.pcm) throw new BadRequest("no sound to hold");
+  mkdirSync(HELD(), { recursive: true, mode: 0o700 });
+  const key = `${l.id}.${newId("held")}`;
+  const kept = { channel: b.channel === "call" ? "call" : "mic", began: Number(b.began) || 0, seconds: Number(b.seconds) || 0, pcm: String(b.pcm) };
+  writeAtomic(join(HELD(), key), seal(storeKey(), JSON.stringify(kept)));
+  return { key };
+}
+
+/** What is held, oldest first: `pcm` only when asked for one (the listener, to try Morgan again). */
+export function heldLive(key?: string) {
+  const read = (k: string) => JSON.parse(unseal(storeKey(), readFileSync(join(HELD(), k))).toString("utf8")) as { channel: string; began: number; seconds: number; pcm: string };
+  if (key) {
+    if (!heldKeys().includes(key)) throw new NotFound("nothing held by that key");
+    return { key, ...read(key) };
+  }
+  return heldKeys().map((k) => { try { const { pcm: _p, ...rest } = read(k); return { key: k, live: k.split(".")[0], ...rest }; } catch { return null; } })
+    .filter((x): x is NonNullable<typeof x> => x !== null).sort((a, b) => a.began - b.began);
+}
+
+/** Heard by Morgan at last (or let go of): gone from here. */
+export function unholdLive(key: string) {
+  if (heldKeys().includes(key)) rmSync(join(HELD(), key), { force: true });
+  return { ok: true };
 }

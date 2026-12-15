@@ -803,6 +803,11 @@ route("POST", "/live/heard", async (req) => live.heardLive(await json<Parameters
 route("POST", "/live/pause", async (req) => live.pauseLive(await json<Parameters<typeof live.pauseLive>[0]>(req)));
 route("POST", "/live/ask", async (req) => live.askLive(await json<Parameters<typeof live.askLive>[0]>(req)));
 route("POST", "/live/stop", async (req) => live.stopLive(await json<Parameters<typeof live.stopLive>[0]>(req)));
+// Sound the listener could not hand to Morgan, kept sealed until it can (live.ts). The listener's only: no page asks.
+route("POST", "/live/held", async (req) => live.holdLive(await json<Parameters<typeof live.holdLive>[0]>(req)));
+route("GET", "/live/held", () => live.heldLive());
+route("GET", "/live/held/:key", (_r, [key]) => live.heldLive(key!));
+route("DELETE", "/live/held/:key", (_r, [key]) => live.unholdLive(key!));
 route("DELETE", "/live", (_r, _p, q) => live.discardLive({ ...(q.get("id") ? { id: q.get("id")! } : {}), keep: q.get("notes") === "keep", again: q.has("again") }));
 route("GET", "/people/:id/voice", (_r, [id]) => ({ voice: listening.hasVoice(id!) }));
 route("DELETE", "/people/:id/voice", (_r, [id]) => { listening.forgetVoice(id!); return { ok: true }; });
