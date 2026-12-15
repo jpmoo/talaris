@@ -293,7 +293,8 @@ export function liveBrief() {
 }
 
 /** Changed on its page: the notes, which meeting it is, who is there, who a voice is (by its number). */
-export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; continues?: string; quiet?: boolean; waiting?: number }) {
+export function editLive(b: { id?: string; notes?: string; times?: number[]; event?: number; here?: Record<string, boolean | null>; voice?: { n: number; person: string }; continues?: string; quiet?: boolean; waiting?: number;
+  mention?: { in: "title" | "point" | "remark" | "answer"; section?: number; point?: number; at?: number; text: string; nth: number; person: string } }) {
   // The last of the notes, saved as it was stopped: the draft's.
   if (b.id && current()?.id !== b.id && typeof b.notes === "string") { draftNotes(b.id, b.notes); return { ok: true }; }
   const l = the(b.id);
@@ -305,6 +306,7 @@ export function editLive(b: { id?: string; notes?: string; times?: number[]; eve
   if (typeof b.continues === "string") { if (b.continues) l.continues = b.continues; else delete l.continues; }
   if (typeof b.quiet === "boolean") panelOf(l).quiet = b.quiet;
   if (typeof b.waiting === "number") { if (b.waiting > 0) l.waiting = b.waiting; else delete l.waiting; }
+  if (b.mention) mentionAs(l, b.mention);
   for (const [id, is] of Object.entries(b.here ?? {})) {
     if (id === "me" || !(id.startsWith(NEW) ? id.length > NEW.length : listPeople().some((p) => p.id === id))) continue;
     if (is === null) delete l.here[id]; else l.here[id] = is;
@@ -462,4 +464,39 @@ export function heldLive(key?: string) {
 export function unholdLive(key: string) {
   if (heldKeys().includes(key)) rmSync(join(HELD(), key), { force: true });
   return { ok: true };
+}
+
+/**
+ * One mention of a voice in what Morgan wrote ("Voice 2" in one point, remark or answer) said to be someone, that one
+ * alone: their name written in its place. Only if the line still reads as the page had it — Morgan's notes are written
+ * again about once a minute, and a correction must not land on a line that has changed meanwhile.
+ */
+function mentionAs(l: Live, m: { in: string; section?: number; point?: number; at?: number; text: string; nth: number; person: string }) {
+  const p = panelOf(l);
+  const person = named(String(m.person ?? ""));
+  const name = person === "me" ? "You" : person.startsWith(NEW) ? person.slice(NEW.length) : person ? personName(person) || "Someone" : "Someone";
+  const swap = (text: string) => {
+    if (text !== m.text) throw new Conflict("Morgan's notes changed just then; try again");
+    let k = -1;
+    const out = text.replace(/\bVoice \d+\b/g, (whole) => (++k === Number(m.nth) ? name : whole));
+    if (k < Number(m.nth)) throw new Conflict("that mention is not there");
+    return out;
+  };
+  if (m.in === "title") {
+    const x = p.sections[Number(m.section)];
+    if (!x) throw new Conflict("Morgan's notes changed just then; try again");
+    x.title = swap(x.title);
+  } else if (m.in === "point") {
+    const x = p.sections[Number(m.section)];
+    if (!x || typeof x.points[Number(m.point)] !== "string") throw new Conflict("Morgan's notes changed just then; try again");
+    x.points[Number(m.point)] = swap(x.points[Number(m.point)]!);
+  } else if (m.in === "remark") {
+    const r = p.remarks.find((x) => x.at === Number(m.at));
+    if (!r) throw new Conflict("that remark is not there");
+    r.text = swap(r.text);
+  } else if (m.in === "answer") {
+    const a = p.asked.find((x) => x.at === Number(m.at));
+    if (!a) throw new Conflict("that answer is not there");
+    a.a = swap(a.a);
+  } else throw new BadRequest("a mention is in a title, a point, a remark or an answer");
 }

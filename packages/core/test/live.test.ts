@@ -239,3 +239,27 @@ test("Morgan writes of voices by number, named or not; the page names them (chip
   assert.ok(shown.length > 0);
   live.discardLive({ id });
 });
+
+test("one mention of a voice put right alone: its name in that line only, and not if the line has changed meanwhile", async () => {
+  live.startLive({ from });
+  const id = (await told()).id;
+  duringReply = (q) => (q.op === "ask" ? { ok: true, answer: "Voice 2 said so, and Voice 2 again." }
+    : { ok: true, sections: [{ title: "Buses", points: ["Voice 2 will look into it, as Voice 2 said.", "Voice 2 has the lunch."] }], remarks: [], covered: [] });
+  const bob = person();
+  live.heardLive({ id, turns: [say(bob, 1, 30, "talk about the buses at some length here"), say(bob, 40, 30, "and more about the lunch order")] as never });
+  for (let i = 0; i < 100 && !(await told() as unknown as { panel: { sections: unknown[] } }).panel.sections.length; i++) await new Promise((r) => setTimeout(r, 20));
+  const text = "Voice 2 will look into it, as Voice 2 said.";
+  // The second mention in the first point: Matt, there alone.
+  live.editLive({ id, mention: { in: "point", section: 0, point: 0, text, nth: 1, person: matt.id } });
+  let pts = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections[0]!.points;
+  assert.deepEqual(pts, ["Voice 2 will look into it, as Matt Sams said.", "Voice 2 has the lunch."]);
+  // A line that has changed since the page drew it: refused, not guessed at.
+  assert.throws(() => live.editLive({ id, mention: { in: "point", section: 0, point: 0, text, nth: 0, person: matt.id } }), /changed/);
+  // In an answer, by when it was given; you, as "You".
+  const { answer } = await live.askLive({ id, q: "Who?" });
+  const at = (await told() as unknown as { panel: { asked: { at: number }[] } }).panel.asked.at(-1)!.at;
+  live.editLive({ id, mention: { in: "answer", at, text: answer, nth: 0, person: "me" } });
+  assert.equal((await told() as unknown as { panel: { asked: { a: string }[] } }).panel.asked.at(-1)!.a, "You said so, and Voice 2 again.");
+  pts = (await told() as unknown as { panel: { sections: { points: string[] }[] } }).panel.sections[0]!.points;
+  live.discardLive({ id });
+});

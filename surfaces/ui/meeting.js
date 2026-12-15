@@ -155,18 +155,32 @@
   // Morgan writes of each voice by its number ("Voice 2"): shown as a chip with whoever it has been said to be (a guess
   // with a "?"), pressed to name it or put it right. A number gathered into another since is said plainly.
   const whoIs = () => m.voices.map((v) => [v.n, v.person, v.name, v.settled]);
-  function chipped(text) {
+  // `where`: which of Morgan's lines this is ({in: "point", section, point} | {in: "remark" | "answer", at}), so that one
+  // mention alone can be put right.
+  function chipped(text, where) {
     const out = [];
-    let at = 0;
+    let at = 0, nth = 0;
     for (const hit of String(text).matchAll(/\bVoice (\d+)\b/g)) {
       if (hit.index > at) out.push(text.slice(at, hit.index));
-      const n = Number(hit[1]), v = m.voices.find((x) => x.n === n);
-      if (!v) out.push(el("span", { class: "chip gone", title: "This voice has since been joined to another" }, hit[0]));
-      else {
+      const n = Number(hit[1]), v = m.voices.find((x) => x.n === n), k = nth++;
+      // Who said this one thing, alone: their name written in place of the voice here.
+      const justHere = (anchor) => pickPerson(anchor, (person) => change({ mention: { ...where, text, nth: k, person } }), { voice: true });
+      if (!v) {
+        out.push(el("button", { class: "chip gone", title: "This voice has since been joined to another. Press to say who said this",
+          onclick: (e) => justHere(e.currentTarget) }, hit[0]));
+      } else {
         const name = v.person === "me" ? "You" : v.name;
         const label = v.person && name ? (v.settled ? name : `${name}?`) : hit[0];
-        out.push(el("button", { class: `chip${v.settled ? " named" : ""}`, title: v.settled ? `Voice ${n}. Press if it is someone else` : `Voice ${n}. Press to say who`,
-          onclick: (e) => pickPerson(e.currentTarget, (person) => change({ voice: { n, person } }), { voice: true, current: v.person || "" }) }, label));
+        out.push(el("button", { class: `chip${v.settled ? " named" : ""}`, title: `Voice ${n}. Press to say who: here, or everywhere`,
+          onclick: (e) => {
+            const anchor = e.currentTarget;
+            if (Kit.openedBy() === anchor) { Kit.popAway(); return; }
+            Kit.menu(anchor, [
+              { label: "Just this mention…", act: () => setTimeout(() => justHere(anchor), 0) },
+              { label: `Everywhere ${label === hit[0] ? hit[0] : `${label} (Voice ${n})`} is…`,
+                act: () => setTimeout(() => pickPerson(anchor, (person) => change({ voice: { n, person } }), { voice: true, current: v.person || "" }), 0) },
+            ]);
+          } }, label));
       }
       at = hit.index + hit[0].length;
     }
@@ -178,11 +192,11 @@
     const p = m.panel || { sections: [], remarks: [], asked: [], covered: [], quiet: false, following: false, error: "", behind: 0 };
     $("quiet").textContent = p.quiet ? "Quiet" : "Speaks up";
     $("quiet").classList.toggle("primary", p.quiet);
-    const items = [...p.remarks.map((r) => ({ at: r.at, kind: r.kind, text: r.text })), ...p.asked.flatMap((a) => [{ at: a.at - 1, mine: true, text: a.q }, { at: a.at, text: a.a }])].sort((a, b) => a.at - b.at);
+    const items = [...p.remarks.map((r) => ({ at: r.at, kind: r.kind, text: r.text })), ...p.asked.flatMap((a) => [{ at: a.at - 1, mine: true, text: a.q }, { at: a.at, text: a.a, answer: true }])].sort((a, b) => a.at - b.at);
     const had = drawn.get("log");
     put("log", [items, waiting, p.error, whoIs()], () => {
       const out = items.map((x) => (x.mine ? el("div", { class: "said mine" }, x.text)
-        : el("div", { class: "said" }, el("small", {}, `${x.kind ? `${KIND[x.kind] || "Note"} · ` : ""}${clock(x.at)}`), ...chipped(x.text))));
+        : el("div", { class: "said" }, el("small", {}, `${x.kind ? `${KIND[x.kind] || "Note"} · ` : ""}${clock(x.at)}`), ...chipped(x.text, { in: x.answer ? "answer" : "remark", at: x.at }))));
       if (waiting) out.push(el("div", { class: "said mine" }, waiting), el("div", { class: "said waiting" }, "Thinking…"));
       if (p.error) out.push(el("p", { class: "quiet" }, p.error));
       if (!out.length) out.push(el("p", { class: "quiet" }, p.quiet ? "Quiet. Ask anything" : "Morgan speaks up for a new subject or something left hanging. Ask anything"));
@@ -192,7 +206,8 @@
     if (drawn.get("log") !== had) $("log").scrollTop = $("log").scrollHeight;
     $("sofar-part").hidden = !p.sections.length;
     $("behind").textContent = p.following ? "updating…" : "";
-    put("sofar", [p.sections, whoIs()], () => p.sections.map((x) => el("div", {}, el("h4", {}, ...chipped(x.title)), el("ul", {}, ...x.points.map((t) => el("li", {}, ...chipped(t)))))));
+    put("sofar", [p.sections, whoIs()], () => p.sections.map((x, i) => el("div", {}, el("h4", {}, ...chipped(x.title, { in: "title", section: i })),
+      el("ul", {}, ...x.points.map((t, j) => el("li", {}, ...chipped(t, { in: "point", section: i, point: j })))))));
   }
   $("quiet").addEventListener("click", () => m && change({ quiet: !(m.panel && m.panel.quiet) }));
   $("ask").addEventListener("submit", (e) => {
