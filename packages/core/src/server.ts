@@ -7,6 +7,13 @@ import { setCatalog } from "./catalog.js";
 import * as clock from "./clock.js";
 import * as review from "./review.js";
 import * as fitness from "./fitness.js";
+import * as gut from "./gut.js";
+/** Each day between two: its health (fitness.ts) and its gut check (gut.ts), where either is known. */
+function healthAndGut(from: string, to: string) {
+  const g = gut.gutDays(from, to), h = fitness.healthDays(from, to), out: Record<string, fitness.Day & { gut?: gut.Gut }> = {};
+  for (const day of new Set([...Object.keys(h), ...Object.keys(g)])) out[day] = { ...(h[day] ?? {}), ...(g[day] ? { gut: g[day] } : {}) };
+  return out;
+}
 import { publish as publishView, viewRange } from "./calendar-view.js";
 import * as calendarFeeds from "./calendar-feeds.js";
 import * as notesM from "./notes.js";
@@ -821,6 +828,10 @@ route("POST", "/health/sign-in", async (req) => fitness.beginSignIn(Number((awai
 route("DELETE", "/health/sign-in", () => fitness.signOut());
 route("GET", "/health/today", (_r, _p, q) => fitness.healthToday(q.has("fresh")));
 route("GET", "/health/raw", (_r, _p, q) => fitness.healthRaw(q.get("path") ?? ""));
+// Day by day (fitness.ts, gut.ts): each day's health and how you said it went, for the trends and Morgan.
+route("GET", "/health/days", (_r, _p, q) => healthAndGut(q.get("from") ?? "", q.get("to") ?? ""));
+route("GET", "/gut", (_r, _p, q) => gut.gutDays(q.get("from") ?? "", q.get("to") ?? ""));
+route("PUT", "/gut/:day", async (req, [day]) => gut.setGut(day!, await json<Record<string, number | null>>(req) as never));
 route("GET", "/calendar/feeds", () => calendarFeeds.feeds());
 route("PUT", "/calendar/feeds/:id", async (req, [id]) => calendarFeeds.tell(id, await json<Record<string, unknown>>(req)));
 route("GET", "/calendar/view", (_r, _p, q) => viewRange(Number(q.get("from") ?? 0), Number(q.get("to") ?? 0)));

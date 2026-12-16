@@ -66,7 +66,7 @@ BAR = 34
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
           "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "notifications": (388, 464),
           "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200), "brightness": (272, 96),
-          "listen": (332, 420), "fitness": (332, 452)}
+          "listen": (332, 420), "fitness": (332, 452), "trends": (720, 600)}
 
 #: A popup nobody touches puts itself away — later for the ones where a
 #: password is typed or a scan is waited on.
@@ -253,6 +253,24 @@ class BarBridge(Bridge):
 
     #: Pushed to the popup: the clipboard's history changed (clipboard.py); read it again.
     clips = Signal()
+
+    @Slot()
+    def trendsOpen(self) -> None:  # noqa: N802 — called from the page by this name
+        """The Health popup's Trends: the graphs, in a wider popup where the Health one was (Health's again from its Back)."""
+        bar = self.owner.desktop.bar
+        bar.opened_at = time.monotonic()
+        bar.popup.show("trends")
+
+    @Slot()
+    def healthBack(self) -> None:  # noqa: N802 — called from the page by this name
+        bar = self.owner.desktop.bar
+        bar.opened_at = time.monotonic()
+        bar.popup.show("fitness")
+
+    @Slot(str, str, result=str)
+    def healthDays(self, start: str, end: str) -> str:  # noqa: N802 — called from the page by this name
+        """Each day's health and gut check between two days, for the graphs: what the core keeps, no Google asked."""
+        return json.dumps(get_json(f"/health/days?from={start}&to={end}", {}) or {})
 
     @Slot()
     def fitnessNow(self) -> None:  # noqa: N802 — called from the page by this name

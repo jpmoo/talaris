@@ -378,6 +378,21 @@ latest, sealed, and answer with it — when, and by which machine. **Morgan has 
 hers alone as `where` is, read fresh as asked; once read in a conversation,
 Claude is not consulted again in it (heymorgan's PRIVATE_TOOLS).
 
+**Gut check** (gut.ts, gutcheck.js; 2026-12-16): how a day went, said by you on
+its daily page — three rows of stops between labelled ends: the day (loss,
+draw, win), energy (low to high, four) and mood (bad to good, four). A stop
+pressed is kept at once, pressed again taken back; the page itself is never
+made by it. Kept sealed and carried by sync (`gut:<day>`). **Day by day**, the
+tracker's days are kept too (`hday:<day>`: steps, the sleep that ended that
+morning, resting heart rate, HRV, SpO2), and the last year read again from
+Google once a day by the machine signed in. **Trends**, from the Health popup:
+one small chart a measure (never two scales on one axis), sharing the days —
+a week, a month, three months or a year, the measures chosen as chips — a
+break in the line where a day has nothing, hovering reading every chart at a
+day. **Morgan** has them as `health_history` (each day a line, then what goes
+with what worked out — sleep against mood and energy, and so on — said to be
+weak where it is) and `gut_check` (said by voice), both hers alone and private.
+
 ### The dock
 
 Along the bottom: open applications, grouped by the project whose workspace

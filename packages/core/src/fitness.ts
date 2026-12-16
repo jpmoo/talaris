@@ -198,8 +198,96 @@ export async function healthToday(fresh = false): Promise<(Today & { connected: 
 
 function refresh(): Promise<Today> {
   if (reading) return reading;
-  reading = readAll().then((t) => { cache = t; carry(t); return t; }).finally(() => { reading = null; });
+  reading = readAll().then((t) => { cache = t; carry(t); keepToday(t); void backfill(); return t; }).finally(() => { reading = null; });
   return reading;
+}
+
+// ------------------------------------------------------------ day by day
+
+/**
+ * Each day's health, kept for seeing what goes with what (the Health popup's calendar, Morgan's health_history, beside
+ * the gut check, gut.ts): its steps, the sleep that ended that morning, its resting heart rate, HRV and SpO2. Filled as
+ * the day is read, and once a day the last BACKFILL days are read again from Google, so a day the laptop was closed
+ * is filled too. Sealed, and carried to the other machines by sync (`hday:<day>`), a field at a time.
+ */
+export interface Day { steps?: number; asleep?: number; inBed?: number; stages?: Record<string, number>; restingHeartRate?: number; hrv?: number; spo2?: number }
+const DAYS = () => join(DATA_DIR, "health-days.sealed");
+/** A year: as far as the Health popup's trends go. */
+const BACKFILL = 366;
+let days: Record<string, Day> | null = null;
+function loadDays(): Record<string, Day> {
+  if (days) return days;
+  try { days = existsSync(DAYS()) ? JSON.parse(unseal(storeKey(), readFileSync(DAYS())).toString("utf8")) as Record<string, Day> : {}; } catch { days = {}; }
+  return days;
+}
+const saveDays = () => writeAtomic(DAYS(), seal(storeKey(), JSON.stringify(loadDays())));
+
+/** What is newly known of a day, kept, and said to the others. Nothing new, nothing written. */
+export function keepDay(day: string, d: Day, save = true): boolean {
+  const all = loadDays(), was = all[day] ?? {}, set: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(d) as [keyof Day, unknown][]) {
+    if (v === null || v === undefined || (typeof v === "number" && !Number.isFinite(v))) continue;
+    if (JSON.stringify(was[k]) !== JSON.stringify(v)) set[k] = v;
+  }
+  if (!Object.keys(set).length) return false;
+  all[day] = { ...was, ...set } as Day;
+  if (save) saveDays();
+  writeRecord({ of: `hday:${day}`, set });
+  return true;
+}
+function keepToday(t: Today): void {
+  keepDay(t.day, { ...(t.steps !== null ? { steps: t.steps } : {}), ...(t.restingHeartRate !== null ? { restingHeartRate: t.restingHeartRate } : {}),
+    ...(t.hrv !== null ? { hrv: t.hrv } : {}), ...(t.spo2 !== null ? { spo2: t.spo2 } : {}) });
+  if (t.sleep) keepDay(dayOf(new Date(t.sleep.end)), { asleep: t.sleep.asleep, inBed: t.sleep.inBed, stages: t.sleep.stages });
+}
+/** Another machine's day (sync-apply.ts). */
+export function applyHealthDay(r: Rec): boolean {
+  const day = r.of.slice("hday:".length);
+  if (!/^\d{4}-\d\d-\d\d$/.test(day) || !r.set) return false;
+  const all = loadDays();
+  all[day] = { ...(all[day] ?? {}), ...(r.set as Day) };
+  saveDays();
+  return true;
+}
+/** The days between two (inclusive) as kept. */
+export function healthDays(from: string, to: string): Record<string, Day> {
+  const out: Record<string, Day> = {};
+  for (const [day, d] of Object.entries(loadDays())) if (day >= from && day <= to) out[day] = d;
+  return out;
+}
+
+let backfilled = "";
+/** The last BACKFILL days read again from Google, once a day, by the machine signed in. */
+async function backfill(): Promise<void> {
+  const today = dayOf(new Date());
+  if (backfilled === today || !secret(REFRESH)) return;
+  backfilled = today;
+  try {
+    const now = new Date(), end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), start = new Date(end.getTime() - (BACKFILL + 1) * 86_400_000);
+    const found: Record<string, Day> = {};
+    const add = (day: string, d: Day) => { found[day] = { ...(found[day] ?? {}), ...d }; };
+    // Steps a roll-up of at most 90 days at a time (aggregate-data's limit).
+    for (let from = start; from < end; from = new Date(Math.min(end.getTime(), from.getTime() + 90 * 86_400_000))) {
+      const to = new Date(Math.min(end.getTime(), from.getTime() + 90 * 86_400_000));
+      const steps = await call("dataTypes/steps/dataPoints:dailyRollUp", { method: "POST", body: { range: { start: civil(from), end: civil(to) }, windowSizeDays: 1 } }).catch(() => ({}));
+      for (const [day, n] of stepsByDay(steps)) add(day, { steps: n });
+    }
+    let token = "", sleeps: Record<string, unknown>[] = [];
+    for (let page = 0; page < 20; page++) {
+      const got = await call(`dataTypes/sleep/dataPoints:reconcile?filter=${encodeURIComponent(`sleep.interval.civil_end_time >= "${dayOf(start)}"`)}&pageSize=25${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`).catch(() => ({} as Record<string, unknown>));
+      sleeps = [...sleeps, ...((got.dataPoints ?? []) as Record<string, unknown>[])];
+      token = String(got.nextPageToken ?? "");
+      if (!token) break;
+    }
+    for (const [day, s] of sleepByDay({ dataPoints: sleeps })) add(day, { asleep: s.asleep, inBed: s.inBed, stages: s.stages });
+    for (const [type, field] of [["daily-resting-heart-rate", "restingHeartRate"], ["daily-heart-rate-variability", "hrv"], ["daily-oxygen-saturation", "spo2"]] as const) {
+      const got = await call(`dataTypes/${type}/dataPoints?pageSize=1000`).catch(() => ({}));
+      for (const [day, v] of numbersByDay(got)) if (day >= dayOf(start)) add(day, { [field]: v } as Day);
+    }
+    let any = false;
+    for (const [day, d] of Object.entries(found)) any = keepDay(day, d, false) || any;
+    if (any) saveDays();
+  } catch { backfilled = ""; }
 }
 
 // ------------------------------------------------------------ carried to the other machines
@@ -299,6 +387,14 @@ export function latestHeart(got: Record<string, unknown>): { bpm: number; at: st
  * read so, because the docs do not say these types' field names.
  */
 export function latestNumber(got: Record<string, unknown>, since: Date): number | null {
+  const found = [...numbersByDay(got)].map(([day, value]) => ({ day, value }));
+  found.sort((a, b) => b.day.localeCompare(a.day));
+  const top = found.find((f) => f.day >= dayOf(since));
+  return top ? top.value : null;
+}
+
+/** A daily measure's value for each day it has one (latestNumber's reading of a point), to one decimal. */
+export function numbersByDay(got: Record<string, unknown>): Map<string, number> {
   const found: { day: string; value: number }[] = [];
   for (const p of (got.dataPoints ?? []) as Record<string, unknown>[]) {
     let day = "", value: number | null = null;
@@ -317,9 +413,31 @@ export function latestNumber(got: Record<string, unknown>, since: Date): number 
     walk(p, "");
     if (value !== null && day) found.push({ day, value });
   }
-  found.sort((a, b) => b.day.localeCompare(a.day));
-  const top = found.find((f) => f.day >= dayOf(since));
-  return top ? Math.round(top.value * 10) / 10 : null;
+  return new Map(found.map((f) => [f.day, Math.round(f.value * 10) / 10]));
+}
+
+/** Steps for each day of a daily roll-up, by its civil start. */
+export function stepsByDay(got: Record<string, unknown>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const p of (got.rollupDataPoints ?? []) as { civilStartTime?: { date?: { year: number; month: number; day: number } }; steps?: { countSum?: unknown } }[]) {
+    const d = p.civilStartTime?.date, n = num(p.steps?.countSum);
+    if (d && n !== null) out.set(`${d.year}-${pad(d.month)}-${pad(d.day)}`, n);
+  }
+  return out;
+}
+
+/** Each morning's sleep (the day it ended on, here): the main one if Google says, else the longest. */
+export function sleepByDay(got: Record<string, unknown>): Map<string, Sleep> {
+  const by = new Map<string, Record<string, unknown>[]>();
+  for (const p of (got.dataPoints ?? []) as { sleep?: { interval?: { endTime?: string } } }[]) {
+    const end = p.sleep?.interval?.endTime;
+    if (!end) continue;
+    const day = dayOf(new Date(end));
+    by.set(day, [...(by.get(day) ?? []), p as Record<string, unknown>]);
+  }
+  const out = new Map<string, Sleep>();
+  for (const [day, pts] of by) { const s = sleepOf({ dataPoints: pts }); if (s) out.set(day, s); }
+  return out;
 }
 
 /** The tracker: the one synced most lately. */

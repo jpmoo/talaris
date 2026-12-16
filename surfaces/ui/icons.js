@@ -164,6 +164,13 @@ const Icons = (() => {
   // Health (the Health item): a heart; steps: a shoe's print, two of them.
   const heart = () => svg('<path d="M8 13.5S2.5 10 2.5 6.2A2.9 2.9 0 0 1 8 4.8a2.9 2.9 0 0 1 5.5 1.4C13.5 10 8 13.5 8 13.5z"/>');
   const steps = () => svg('<path d="M4.5 2.5c1.5 0 2 1.6 2 3.2S5.8 9 4.5 9 2.5 7.6 2.5 5.7s.5-3.2 2-3.2zM3 10.5h3l-.4 2a1.1 1.1 0 0 1-2.2 0zM11.5 5c1.5 0 2 1.6 2 3.2s-.7 3.3-2 3.3-2-1.4-2-3.3.5-3.2 2-3.2zM10 13h3"/>');
+  // The gut check's ends (gutcheck.js): a loss and a win; energy low and high; mood bad and good.
+  const loss = () => svg('<circle cx="8" cy="8" r="5.5"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/>');
+  const trophy = () => svg('<path d="M5 2.5h6v3.5a3 3 0 0 1-6 0zM5 3.5H3a2 2 0 0 0 2 2.5M11 3.5h2a2 2 0 0 1-2 2.5M8 9v2.5M5.5 13.5h5M6.5 11.5h3"/>');
+  const energyLow = () => svg('<rect x="1.5" y="5" width="11.5" height="6" rx="1.2"/><path d="M14.5 7v2"/><path d="M3.5 7v2" stroke-width="2"/>');
+  const energyHigh = () => svg('<path d="M9 1.5 3.5 9h4L7 14.5 12.5 7h-4z"/>');
+  const frown = () => svg('<circle cx="8" cy="8" r="6"/><path d="M5.5 11.2c1.4-1.4 3.6-1.4 5 0"/><path d="M6 6.3h.01M10 6.3h.01" stroke-width="2"/>');
+  const smile = () => svg('<circle cx="8" cy="8" r="6"/><path d="M5.3 9.4c1.5 1.7 3.9 1.7 5.4 0"/><path d="M6 6.3h.01M10 6.3h.01" stroke-width="2"/>');
   const said = () => svg('<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>');
   const event = () => svg('<rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>');
   /** The weekly review: a week's page, ticked. */
@@ -221,5 +228,5 @@ const Icons = (() => {
   const typewriter = () => svg('<path d="M2.5 8h11" stroke-width="2"/><path d="M4 4.5h8M4 11.5h8" opacity=".4"/><path d="M5.5 1.8h5M5.5 14.2h5" opacity=".2"/>');
   // Talaris's mark, the feather wing (talaria.svg), in the color of what it is on: the Talaris menu's button.
   const talaris = () => '<svg class="ic" width="16" height="16" viewBox="0 0 32 32" fill="currentColor" stroke="none"><path d="M28.665 25.537c-1.966-1.094-3.116-2.962-3.232-4.673-0.619-9.164-15.889-10.357-23.662-19.509l-0 0c0.403 11.661 13.204 11.604 20.744 17.449-4.879-2.113-12.876-1.649-18.664-5.404 2.7 8.775 12.332 5.886 19.406 8.271-4.212-0.411-9.768 1.968-15.020 0.086 4.638 7.31 10.654 2.427 16.483 2.47-2.94 0.749-5.977 4.025-10.036 3.718 4.946 4.76 7.536 0.139 11.079-1.633-0.357 0.425-0.583 0.967-0.61 1.565-0.064 1.443 1.054 2.665 2.497 2.73s2.665-1.054 2.73-2.497c0.052-1.169-0.672-2.193-1.716-2.574z"/></svg>';
-  return { map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display, heart, steps };
+  return { map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display, heart, steps, loss, trophy, energyLow, energyHigh, frown, smile };
 })();

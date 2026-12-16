@@ -88,3 +88,42 @@ test("carried to the other machines: another's reading kept, sealed, the newest 
   assert.equal(readFileSync(kept).includes(Buffer.from("jpmoo-XPS")), false, "sealed");
   assert.equal(fitness.applyHealth({ of: "health:", set: {} } as never), false);
 });
+
+test("gut check: said a field at a time, taken back, refused out of range, kept sealed, another machine's applied", async () => {
+  const gut = await import("../src/gut.js");
+  const { existsSync, readFileSync } = await import("node:fs");
+  assert.deepEqual(gut.setGut("2026-12-14", { outcome: 1, mood: 3 }), { outcome: 1, mood: 3 });
+  assert.deepEqual(gut.setGut("2026-12-14", { energy: 2, mood: null }), { outcome: 1, energy: 2 });
+  assert.throws(() => gut.setGut("2026-12-14", { mood: 5 as never }), /mood is one of/);
+  assert.throws(() => gut.setGut("yesterday", { mood: 2 }), /YYYY-MM-DD/);
+  assert.equal(gut.applyGut({ of: "gut:2026-12-13", set: { energy: 4, mood: 9 } } as never), true);
+  assert.deepEqual(gut.gutDays("2026-12-13", "2026-12-14"), { "2026-12-13": { energy: 4 }, "2026-12-14": { outcome: 1, energy: 2 } });
+  const f = join(sandbox, "data", "gut.sealed");
+  assert.equal(existsSync(f) && !readFileSync(f).includes(Buffer.from("outcome")), true, "sealed");
+});
+
+test("health day by day: what is new kept, a day's sleep by the morning it ended; Google's history read by day", () => {
+  assert.equal(fitness.keepDay("2026-12-10", { steps: 4000 }), true);
+  assert.equal(fitness.keepDay("2026-12-10", { steps: 4000 }), false, "nothing new, nothing written");
+  assert.equal(fitness.applyHealthDay({ of: "hday:2026-12-10", set: { asleep: 400 } } as never), true);
+  assert.deepEqual(fitness.healthDays("2026-12-10", "2026-12-10"), { "2026-12-10": { steps: 4000, asleep: 400 } });
+  const steps = fitness.stepsByDay({ rollupDataPoints: [{ civilStartTime: { date: { year: 2026, month: 12, day: 8 } }, steps: { countSum: "812" } }, { civilStartTime: { date: { year: 2026, month: 12, day: 9 } } }] });
+  assert.deepEqual([...steps], [["2026-12-08", 812]]);
+  const night = (end: string, mins: string, main: boolean) => ({ sleep: { interval: { startTime: "2026-12-08T03:00:00Z", endTime: end }, metadata: { mainSleep: main }, summary: { minutesAsleep: mins } } });
+  const byDay = fitness.sleepByDay({ dataPoints: [night("2026-12-08T12:00:00Z", "380", true), night("2026-12-08T19:00:00Z", "30", false)] });
+  assert.equal(byDay.size, 1);
+  assert.equal([...byDay.values()][0]!.asleep, 380, "the main sleep, not the nap");
+  assert.deepEqual([...fitness.numbersByDay({ dataPoints: [{ x: { date: { year: 2026, month: 12, day: 7 }, bpm: "61" } }, { x: { date: { year: 2026, month: 12, day: 8 }, bpm: "63" } }] })], [["2026-12-07", 61], ["2026-12-08", 63]]);
+});
+
+test("Morgan's history: a line a day, and what goes with what worked out, said to be weak with few days", async () => {
+  const { historySaid } = await import("../src/mcp.js");
+  const rows: Record<string, unknown> = {};
+  for (let i = 1; i <= 10; i++) rows[`2026-12-${String(i).padStart(2, "0")}`] = { asleep: 300 + i * 20, steps: 5000 + i * 100, gut: { mood: i <= 5 ? 2 : 3, energy: i <= 3 ? 1 : 3, outcome: i % 3 - 1 } };
+  const said = historySaid(rows as never, "2026-12-01", "2026-12-10");
+  assert.match(said, /2026-12-01 \(\w{3}\): slept 5\.3 h, 5100 steps, day: draw, energy 1\/4, mood 2\/4/);
+  assert.match(said, /Sleep \(h\) and mood: r = 0\.87 over 10 days/);
+  assert.match(said, /Average mood after under 6 h of sleep: 2; 6–7 h: 2; 7 h or more: 3/);
+  assert.match(said, /never be passed to the Oracle/);
+  assert.match(historySaid({}, "2026-12-01", "2026-12-02"), /Nothing recorded/);
+});

@@ -418,7 +418,7 @@ const HERMES_NAMES = new Set(hermesTools(core).map((t) => t.name));
  * that connects. `share` is asked first; nothing kept local is fetched.
  */
 export const MORGAN_CLIENT = "heymorgan";
-const MORGANS_ONLY = new Set(["work_patterns", "work_log", "where", "health"]);
+const MORGANS_ONLY = new Set(["work_patterns", "work_log", "where", "health", "health_history", "gut_check"]);
 const STAYS = "What this returns is the person's private activity: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service. Use it to suggest, never to act.";
 const share = async () => (await core<ActivitySettings>("GET", "/activity/settings")).share;
 const daysOf = (v: unknown, d: number) => Math.min(365, Math.max(1, Math.floor(Number(v)) || d));
@@ -514,6 +514,90 @@ TOOLS.push({
 });
 
 /**
+ * The person's days side by side (fitness.ts's health, gut.ts's gut check): for "what trends do you see", "how does my
+ * sleep go with my mood". Each day as a line, then what goes with what, worked out here — a small model is not to be
+ * trusted with sums. To Morgan alone, and never to the Oracle.
+ */
+type DayRow = { steps?: number; asleep?: number; inBed?: number; stages?: Record<string, number>; restingHeartRate?: number; hrv?: number; spo2?: number;
+  gut?: { outcome?: number; energy?: number; mood?: number } };
+const OUTCOME = { "-1": "loss", "0": "draw", "1": "win" } as Record<string, string>;
+function pearson(pairs: [number, number][]): number | null {
+  if (pairs.length < 5) return null;
+  const n = pairs.length, mx = pairs.reduce((s, p) => s + p[0], 0) / n, my = pairs.reduce((s, p) => s + p[1], 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (const [x, y] of pairs) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; }
+  return sxx && syy ? Math.round((sxy / Math.sqrt(sxx * syy)) * 100) / 100 : null;
+}
+const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+export function historySaid(rows: Record<string, DayRow>, from: string, to: string): string {
+  const days = Object.keys(rows).sort();
+  if (!days.length) return `Nothing recorded between ${from} and ${to}: no tracker days and no gut checks.`;
+  const lines = days.map((d) => {
+    const r = rows[d]!, g = r.gut ?? {}, bits: string[] = [];
+    if (r.asleep != null) bits.push(`slept ${(r.asleep / 60).toFixed(1)} h${r.stages?.deep != null ? ` (deep ${r.stages.deep} min, REM ${r.stages.rem ?? 0} min)` : ""}`);
+    if (r.steps != null) bits.push(`${r.steps} steps`);
+    if (r.restingHeartRate != null) bits.push(`resting HR ${r.restingHeartRate}`);
+    if (r.hrv != null) bits.push(`HRV ${r.hrv}`);
+    if (r.spo2 != null) bits.push(`SpO2 ${r.spo2}%`);
+    if (g.outcome != null) bits.push(`day: ${OUTCOME[String(g.outcome)]}`);
+    if (g.energy != null) bits.push(`energy ${g.energy}/4`);
+    if (g.mood != null) bits.push(`mood ${g.mood}/4`);
+    return `${d} (${new Date(`${d}T12:00`).toLocaleDateString("en-US", { weekday: "short" })}): ${bits.join(", ") || "nothing"}`;
+  });
+  // What goes with what: the night's sleep (the sleep that ended that morning) against the day it led into.
+  const pairs = (x: (r: DayRow) => number | undefined, y: (r: DayRow) => number | undefined) =>
+    days.map((d) => [x(rows[d]!), y(rows[d]!)] as const).filter((p): p is readonly [number, number] => p[0] != null && p[1] != null).map((p) => [p[0], p[1]] as [number, number]);
+  const sleepH = (r: DayRow) => (r.asleep != null ? r.asleep / 60 : undefined);
+  const stats: string[] = [];
+  const corr = (name: string, p: [number, number][]) => { const r = pearson(p); if (r !== null) stats.push(`${name}: r = ${r} over ${p.length} days`); };
+  corr("Sleep (h) and mood", pairs(sleepH, (r) => r.gut?.mood));
+  corr("Sleep (h) and energy", pairs(sleepH, (r) => r.gut?.energy));
+  corr("Sleep (h) and the day's outcome", pairs(sleepH, (r) => r.gut?.outcome));
+  corr("Deep sleep (min) and energy", pairs((r) => r.stages?.deep, (r) => r.gut?.energy));
+  corr("Steps and mood", pairs((r) => r.steps, (r) => r.gut?.mood));
+  corr("Resting heart rate and energy", pairs((r) => r.restingHeartRate, (r) => r.gut?.energy));
+  corr("HRV and mood", pairs((r) => r.hrv, (r) => r.gut?.mood));
+  for (const [what, of] of [["mood", (r: DayRow) => r.gut?.mood], ["energy", (r: DayRow) => r.gut?.energy]] as const) {
+    const band = (lo: number, hi: number) => mean(days.map((d) => rows[d]!).filter((r) => { const h = sleepH(r); return h != null && h >= lo && h < hi; }).map(of).filter((v): v is number => v != null));
+    const [a, b, c] = [band(0, 6), band(6, 7), band(7, 24)];
+    if ([a, b, c].filter((v) => v !== null).length >= 2) stats.push(`Average ${what} after under 6 h of sleep: ${a ?? "—"}; 6–7 h: ${b ?? "—"}; 7 h or more: ${c ?? "—"}`);
+  }
+  const avg = (f: (r: DayRow) => number | undefined) => mean(days.map((d) => f(rows[d]!)).filter((v): v is number => v != null));
+  stats.unshift(`Averages: sleep ${avg(sleepH) ?? "—"} h, steps ${avg((r) => r.steps) ?? "—"}, resting HR ${avg((r) => r.restingHeartRate) ?? "—"}, mood ${avg((r) => r.gut?.mood) ?? "—"}/4, energy ${avg((r) => r.gut?.energy) ?? "—"}/4`);
+  return `${days.length} days, ${from} to ${to}. Mood and energy are 1 (bad, low) to 4 (good, high); a day is a loss, draw or win as the person said.\n${lines.join("\n")}\n\nWorked out from these (r runs from -1 to 1; under about 0.3 either way is weak, and a handful of days proves little — say so):\n${stats.join("\n")}\n\nThis is the person's private health data: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service. Describe patterns plainly; do not diagnose.`;
+}
+TOOLS.push({
+  name: "health_history",
+  description: "The person's days side by side: each day's sleep (and its stages), steps, resting heart rate, HRV and blood oxygen from their tracker, with their own gut check of the day (a loss, draw or win; energy 1–4; mood 1–4) — and what goes with what (sleep against mood and energy, and so on), already worked out. Use it for \"what trends do you see\", \"how does my sleep affect my mood\", \"how has my week been\". Private: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service.",
+  inputSchema: { type: "object", properties: { days: { type: "number", description: "The last this many days (default 30, at most 366)." } } },
+  annotations: { readOnlyHint: true, title: "My health, day by day" },
+  run: async (a) => {
+    const n = Math.min(366, Math.max(2, Math.floor(Number(a.days)) || 30));
+    const to = localDate(), from = localDate(new Date(Date.now() - (n - 1) * 86_400_000));
+    return historySaid(await core<Record<string, DayRow>>("GET", `/health/days?from=${from}&to=${to}`), from, to);
+  },
+});
+TOOLS.push({
+  name: "gut_check",
+  description: "Record the person's gut check for a day, as they tell you: how the day went (loss, draw or win), their energy (1 low to 4 high) and their mood (1 bad to 4 good) — any of them. The day is today unless they say another. It shows on that day's daily page. Private, as their health is.",
+  inputSchema: { type: "object", properties: {
+    day: { type: "string", description: "YYYY-MM-DD; today if left out." },
+    outcome: { type: "string", enum: ["loss", "draw", "win"] },
+    energy: { type: "number", description: "1 (low) to 4 (high)." },
+    mood: { type: "number", description: "1 (bad) to 4 (good)." } } },
+  annotations: { readOnlyHint: false, title: "Gut check" },
+  run: async (a) => {
+    const day = typeof a.day === "string" && /^\d{4}-\d\d-\d\d$/.test(a.day) ? a.day : localDate();
+    const patch: Record<string, number> = {};
+    if (typeof a.outcome === "string" && a.outcome in { loss: 1, draw: 1, win: 1 }) patch.outcome = { loss: -1, draw: 0, win: 1 }[a.outcome as "loss"];
+    for (const k of ["energy", "mood"] as const) if (a[k] != null) patch[k] = Math.round(Number(a[k]));
+    if (!Object.keys(patch).length) return "Nothing to record: say how the day went, the energy or the mood.";
+    const g = await core<{ outcome?: number; energy?: number; mood?: number }>("PUT", `/gut/${day}`, patch);
+    return `Recorded for ${day}: ${[g.outcome != null ? `a ${OUTCOME[String(g.outcome)]}` : "", g.energy != null ? `energy ${g.energy}/4` : "", g.mood != null ? `mood ${g.mood}/4` : ""].filter(Boolean).join(", ")}.`;
+  },
+});
+
+/**
  * Which of them this server offers (`talaris-core mcp --desktop` or `--data`; both, by default). Morgan's brain may run
  * on a machine with no screen (home-server), beside a device that has one (the laptop): the brain keeps a Talaris of
  * its own for the data — tasks, calendar, pages, people — there whether the laptop is on or not (`--data`), and the
@@ -521,7 +605,8 @@ TOOLS.push({
  */
 // Health is the data side's (fitness.ts carries the laptop's readings to Morgan's brain by sync), so Morgan has it from
 // every device, the laptop on or not.
-const DESKTOP = new Set([...SCREEN_TOOLS, ...[...MORGANS_ONLY].filter((n) => n !== "health")]);
+const DATA_SIDE = new Set(["health", "health_history", "gut_check"]);
+const DESKTOP = new Set([...SCREEN_TOOLS, ...[...MORGANS_ONLY].filter((n) => !DATA_SIDE.has(n))]);
 const SIDE = process.argv.includes("--desktop") ? "desktop" : process.argv.includes("--data") ? "data" : "all";
 const onSide = (name: string) => SIDE === "all" || (SIDE === "desktop") === DESKTOP.has(name);
 
@@ -537,7 +622,7 @@ export function toolsFor(client: string): Tool[] {
  * desktop's. Writes and lookups by name are left as they are. Said after followZone, on the user's clock.
  */
 const DATED = new Set(["talaris_tasks", "task_find", "task_info", "calendar_events", "daily_review", "daily_note_get",
-  "talaris_context", "project_info", "work_log", "work_patterns", "where", "talaris_now", "health"]);
+  "talaris_context", "project_info", "work_log", "work_patterns", "where", "talaris_now", "health", "health_history"]);
 const todaySaid = () => `Today is ${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })} (${localDate()}).`;
 
 /** The tools a client is offered as `tools/list` says them, without how each runs: for the web's MCP (packages/web). */

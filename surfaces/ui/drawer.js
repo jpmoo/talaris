@@ -1205,6 +1205,8 @@
         (() => { const b = el("button", { class: "icon-btn", title: writing.open ? "Zen — just the page, full screen (F11; Esc to leave)" : "Open a page first", onclick: () => zen(true) });
           b.innerHTML = Icons.zen();
           if (!writing.open) b.disabled = true; return b; })(), modes),
+      // A daily page's gut check (gutcheck.js): how the day went, said without making the page.
+      el("div", { id: "gutHost", hidden: true }),
       el("div", { class: "editor", id: "editorHost" }),
       el("div", { class: "page-files", id: "pageFiles" }),
       el("div", { class: "page-tags", id: "pageTags" }));
@@ -1222,6 +1224,7 @@
     if (mine !== writing.seq) return;
     $("body").replaceChildren(side, pane);
     if (side === tree) scrollBack(tree, listKey, top);
+    if (window.GutCheck && daily.scope === "daily" && isDaily(writing.open)) { $("gutHost").hidden = false; GutCheck.draw($("gutHost"), writing.open.slice(DAILY.length + 1), core); }
     $("count").textContent = daily.scope === "daily" ? "HOME · DAILY" : `${here().code} · ${count} PAGE${count === 1 ? "" : "S"}`;
     const actions = [sideToggle(side, LIST_KEY, "list")];
     if (!daily.on) { const nb = iconBtn(Icons.newPage(), "New page", () => newPage(inHome() ? PAGES : null)); nb.id = "new-page"; actions.push(" ", nb); }
