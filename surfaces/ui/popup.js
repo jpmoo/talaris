@@ -514,6 +514,12 @@ function drawBlue() {
 }
 
 function onPanel(p) {
+  if (p.kind === "fitness") {
+    $("hl-now").disabled = false;
+    $("hl-now").textContent = "Refresh";
+    if (document.body.dataset.popup === "fitness") drawHealthOf(p.state || {});
+    return;
+  }
   if (p.kind === "network") {
     wifi = p.state;
     // A row closed after what was done in it (joined, forgotten), not by a scan coming in while a password is typed.
@@ -551,6 +557,13 @@ const STAGES = [["deep", "Deep", "var(--accent)"], ["rem", "REM", "color-mix(in 
 const hhmm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
 const hlAt = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 $("hl-settings").onclick = () => bridge && bridge.openSettings("health");
+// Refresh: Google read now (bar.py, read_fitness), the panel drawn again when it answers (onPanel).
+$("hl-now").onclick = () => {
+  if (!bridge || !bridge.fitnessNow) return;
+  $("hl-now").disabled = true;
+  $("hl-now").textContent = "Reading…";
+  bridge.fitnessNow();
+};
 // The bar's `fitness` answers through the channel, as every slot does here: asked, then drawn when it comes.
 function drawHealth() {
   if (bridge && bridge.fitness) bridge.fitness((text) => { let f = {}; try { f = JSON.parse(text); } catch { /* nothing to show */ } drawHealthOf(f); });

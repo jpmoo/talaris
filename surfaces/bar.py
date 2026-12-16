@@ -254,6 +254,11 @@ class BarBridge(Bridge):
     #: Pushed to the popup: the clipboard's history changed (clipboard.py); read it again.
     clips = Signal()
 
+    @Slot()
+    def fitnessNow(self) -> None:  # noqa: N802 — called from the page by this name
+        """The popup's Refresh: Google asked now, not when the last reading is ten minutes old."""
+        self.owner.desktop.bar.read_fitness(fresh=True)
+
     @Slot(result=str)
     def fitness(self) -> str:
         """Today's health for its popup: as the bar has it, the core asked again for anything newer."""
@@ -927,17 +932,23 @@ class Bar(QObject):
         if self.popup.kind == "notifications":
             self.popup.bridge.state.emit(json.dumps(self.popup.describe()))
 
-    def read_fitness(self) -> None:
-        """Today's health (steps, sleep, heart), as the core last read it."""
-        threading.Thread(target=lambda: self._fitness_got.emit(json.dumps(get_json("/health/today", {}) or {})), daemon=True).start()
+    def read_fitness(self, fresh: bool = False) -> None:
+        """Today's health (steps, sleep, heart), as the core last read it — or, `fresh`, read from Google now (the popup's
+        Refresh), the popup told when it comes."""
+        path = "/health/today?fresh=1" if fresh else "/health/today"
+        threading.Thread(target=lambda: self._fitness_got.emit(json.dumps({**(get_json(path, {}, timeout=60) or {}), **({"_fresh": True} if fresh else {})})), daemon=True).start()
 
     def _got_fitness(self, text: str) -> None:
         try:
             now = json.loads(text)
         except ValueError:
             return
+        if not isinstance(now, dict):
+            return
+        if now.pop("_fresh", False):
+            self.popup.bridge.panel.emit(json.dumps({"kind": "fitness", "state": now}))
         if now != self.fitness:
-            self.fitness = now if isinstance(now, dict) else {}
+            self.fitness = now
             self.changed()
         # Signed in, and the first reading on its way (the core reads Google behind its answer): asked again shortly,
         # not at the next two-minute turn — the item stayed away four minutes after signing in (2026-12-15).
