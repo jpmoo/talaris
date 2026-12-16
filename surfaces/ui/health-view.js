@@ -111,14 +111,24 @@ const Trends = (() => {
   onEl("tr-back", (e) => { e.innerHTML = Icons.prev(); e.onclick = () => bridge && bridge.healthBack(); });
   onEl("hl-trends", (e) => { e.onclick = () => bridge && bridge.trendsOpen && bridge.trendsOpen(); });
 
+  // The legend is the switches: each measure a chip with its line's color, pressed to show or hide its line. A
+  // measure keeps its color whatever else is shown (color follows the measure, never its place in the list).
   function controls() {
     const seg = $("tr-range");
     seg.replaceChildren(...RANGES.map(([v, label]) => { const b = document.createElement("button"); b.textContent = label; b.className = v === range ? "on" : "";
       b.onclick = () => { range = v; localStorage.setItem("trends:range", JSON.stringify(v)); open(); }; return b; }));
-    $("tr-metrics").replaceChildren(...METRICS.map((m) => { const b = document.createElement("button"); b.textContent = m.name; b.className = shown.includes(m.key) ? "on" : "";
-      b.setAttribute("aria-pressed", String(shown.includes(m.key)));
-      b.onclick = () => { shown = shown.includes(m.key) ? shown.filter((k) => k !== m.key) : METRICS.map((x) => x.key).filter((k) => k === m.key || shown.includes(k));
-        localStorage.setItem("trends:shown", JSON.stringify(shown)); controls(); plot(); }; return b; }));
+    $("tr-metrics").replaceChildren(...METRICS.map((m, i) => {
+      const on = shown.includes(m.key), b = document.createElement("button");
+      b.className = on ? "on" : "";
+      b.style.setProperty("--sw", `var(--series-${i + 1})`);
+      b.setAttribute("aria-pressed", String(on));
+      b.title = on ? `Hide ${m.name}` : `Show ${m.name}`;
+      const sw = document.createElement("i");
+      b.append(sw, m.name);
+      b.onclick = () => { shown = on ? shown.filter((k) => k !== m.key) : [...shown, m.key];
+        localStorage.setItem("trends:shown", JSON.stringify(shown)); controls(); plot(); };
+      return b;
+    }));
   }
 
   function open() {
@@ -130,50 +140,48 @@ const Trends = (() => {
     bridge.healthDays(days[0], days[days.length - 1], (text) => { try { data = JSON.parse(text) || {}; } catch { data = {}; } plot(); });
   }
 
+  /**
+   * One chart, a line a measure in its own color. Steps and mood share no scale, so each line is drawn on its own:
+   * from the lowest it reaches in these days to the highest (a gauge from its first stop to its last) — the chart's
+   * height is each measure's range, said as such, and hovering reads the real values. Never two axes.
+   */
   function plot() {
     const host = $("tr-plot");
-    const rows = METRICS.filter((m) => shown.includes(m.key));
+    const rows = METRICS.map((m, i) => ({ m, i })).filter(({ m }) => shown.includes(m.key));
     if (!rows.length) { host.replaceChildren(note("Choose a measure above")); return; }
-    const W = Math.max(300, host.clientWidth - 12), H = Math.max(120, host.clientHeight - 6);
-    const L = 96, R = 10, rowH = H / rows.length, inner = (y0) => [y0 + 18, y0 + rowH - 8];
+    const W = Math.max(300, host.clientWidth - 12), H = Math.max(140, host.clientHeight - 6);
+    const L = 10, R = 10, T = 10, B = 22;
     const x = (i) => L + (days.length === 1 ? 0 : (i * (W - L - R)) / (days.length - 1));
-    const svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Trends over the last ${days.length} days` });
-    const series = rows.map((m, r) => {
+    const svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Trends over the last ${days.length} days: ${rows.map((r) => r.m.name).join(", ")}` });
+    // A quiet frame: the top and bottom of every line's own range, and the middle.
+    for (const f of [0, 0.5, 1]) svg.append(mk("line", { x1: L, x2: W - R, y1: T + f * (H - T - B), y2: T + f * (H - T - B), class: "grid" }));
+    const series = rows.map(({ m, i }) => {
       const vals = days.map((d) => (data[d] ? m.of(data[d]) : null));
       const have = vals.filter((v) => v != null);
       let [lo, hi] = m.fixed || [Math.min(...have), Math.max(...have)];
-      if (!m.fixed && have.length) { const padY = (hi - lo) * 0.1 || Math.abs(hi) * 0.05 || 1; lo -= padY; hi += padY; }
-      const [top, bottom] = inner(r * rowH);
-      const y = (v) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
-      svg.append(mk("text", { x: 4, y: r * rowH + 13, class: "name" }, m.name));
-      svg.append(mk("line", { x1: L, x2: W - R, y1: bottom, y2: bottom, class: "grid" }));
-      if (!have.length) { svg.append(mk("text", { x: L, y: (top + bottom) / 2 + 4, class: "tick" }, "Nothing in these days")); return { m, vals, y }; }
-      // Its scale, said at its two ends: the measure's own range, or the gauge's ends.
-      const [a, b] = m.ends || [m.fmt(m.fixed ? m.fixed[0] : Math.min(...have)), m.fmt(m.fixed ? m.fixed[1] : Math.max(...have))];
-      svg.append(mk("text", { x: L - 6, y: m.fixed ? y(m.fixed[1]) + 4 : y(Math.max(...have)) + 4, class: "tick", "text-anchor": "end" }, b));
-      svg.append(mk("text", { x: L - 6, y: m.fixed ? y(m.fixed[0]) + 4 : y(Math.min(...have)) + 4, class: "tick", "text-anchor": "end" }, a));
-      // The line, broken where a day has nothing; a day alone, a dot.
+      if (!m.fixed && hi === lo) { lo -= 1; hi += 1; }
+      const y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+      const color = `var(--series-${i + 1})`;
       let d = "", run = 0;
-      vals.forEach((v, i) => {
+      vals.forEach((v, k) => {
         if (v == null) { run = 0; return; }
-        d += `${run ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-        const alone = (i === 0 || vals[i - 1] == null) && (i === vals.length - 1 || vals[i + 1] == null);
-        if (alone) svg.append(mk("circle", { cx: x(i), cy: y(v), r: 2.5, class: "dot" }));
+        d += `${run ? "L" : "M"}${x(k).toFixed(1)},${y(v).toFixed(1)}`;
+        if ((k === 0 || vals[k - 1] == null) && (k === vals.length - 1 || vals[k + 1] == null)) svg.append(mk("circle", { cx: x(k), cy: y(v), r: 3, fill: color }));
         run++;
       });
-      if (d) svg.append(mk("path", { d, class: "line" }));
-      return { m, vals, y };
+      if (d) svg.append(mk("path", { d, class: "line", style: `stroke:${color}` }));
+      return { m, vals, y, color, empty: !have.length };
     });
-    // The days along the bottom: first, middle and last.
+    if (series.every((s) => s.empty)) svg.append(mk("text", { x: W / 2, y: H / 2, class: "tick", "text-anchor": "middle" }, "Nothing in these days"));
     for (const i of [0, Math.floor((days.length - 1) / 2), days.length - 1]) {
       const t = new Date(`${days[i]}T12:00`);
-      svg.append(mk("text", { x: x(i), y: H - 1, class: "tick", "text-anchor": i === 0 ? "start" : i === days.length - 1 ? "end" : "middle" },
+      svg.append(mk("text", { x: x(i), y: H - 6, class: "tick", "text-anchor": i === 0 ? "start" : i === days.length - 1 ? "end" : "middle" },
         t.toLocaleDateString([], { month: "short", day: "numeric" })));
     }
-    // Hover: a line down every chart at the day nearest, its values read out above.
-    const cross = mk("line", { y1: 0, y2: H - 12, class: "cross", visibility: "hidden" });
-    const marks = series.map(() => mk("circle", { r: 4, class: "here", visibility: "hidden" }));
-    const hit = mk("rect", { x: L, y: 0, width: W - L - R, height: H, fill: "transparent" });
+    // Hover: a line down at the day nearest, a dot on each line, the real values read out above (each by its color).
+    const cross = mk("line", { y1: T, y2: H - B, class: "cross", visibility: "hidden" });
+    const marks = series.map((s) => mk("circle", { r: 4.5, class: "here", style: `fill:${s.color}`, visibility: "hidden" }));
+    const hit = mk("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
     svg.append(cross, ...marks, hit);
     const read = (e) => {
       const box = svg.getBoundingClientRect(), px = ((e.clientX - box.left) / box.width) * W;
@@ -182,12 +190,14 @@ const Trends = (() => {
       series.forEach((s, k) => { const v = s.vals[i]; marks[k].setAttribute("visibility", v == null ? "hidden" : "visible"); if (v != null) { marks[k].setAttribute("cx", x(i)); marks[k].setAttribute("cy", s.y(v)); } });
       const t = new Date(`${days[i]}T12:00`), out = $("tr-read");
       out.replaceChildren(Object.assign(document.createElement("b"), { textContent: t.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) }),
-        ...series.map((s) => { const v = s.vals[i]; const sp = document.createElement("span"); sp.className = v == null ? "muted" : ""; sp.textContent = ` · ${s.m.name} ${v == null ? "—" : s.m.fmt(v)}`; return sp; }));
+        ...series.map((s) => { const v = s.vals[i], sp = document.createElement("span"); sp.className = `tr-v${v == null ? " muted" : ""}`;
+          const sw = document.createElement("i"); sw.style.background = s.color; sp.append(sw, `${s.m.name} ${v == null ? "—" : s.m.fmt(v)}`); return sp; }));
     };
     hit.addEventListener("pointermove", read);
     hit.addEventListener("pointerdown", read);
-    hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); marks.forEach((m) => m.setAttribute("visibility", "hidden")); });
+    hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); marks.forEach((mk2) => mk2.setAttribute("visibility", "hidden")); });
     host.replaceChildren(svg);
+    $("tr-read").textContent = "Each line runs from its lowest to its highest in these days. Point at a day for the values.";
   }
   addEventListener("resize", () => { if (trendsShown()) plot(); });
   return { open };

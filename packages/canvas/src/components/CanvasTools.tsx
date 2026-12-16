@@ -533,12 +533,14 @@ export function CanvasTools() {
     setBringing({ x: (box?.left ?? 0) + (box?.width ?? 800) / 2, y: (box?.top ?? 0) + (box?.height ?? 600) / 2, kind });
   };
 
+  // A pen's tap made a click here (below): the browser's own, if one comes too (Chromium's does), not a second.
+  const penClicked = useRef(0);
   const tool = (key: string, title: string, node: React.ReactNode, onClick?: () => void) => (
     <button
       key={key}
       className={`tool${dragging === key ? " lifted" : ""}`}
       title={title}
-      onClick={onClick}
+      onClick={() => { if (performance.now() - penClicked.current > 700) onClick?.(); }}
       // Dragged onto the surface, in the Mac's own words: the placing is the
       // work. A plain click still drops one in the middle, for a pointer that
       // would rather not drag.
@@ -546,11 +548,15 @@ export function CanvasTools() {
         if ((key !== "text" && key !== "mind" && !DROPS[key]) || e.button !== 0) return;
         e.preventDefault();
         setDragging(key);
+        const button = e.currentTarget, sx = e.clientX, sy = e.clientY, pen = e.pointerType === "pen";
         const finish = (up: PointerEvent) => {
           window.removeEventListener("pointerup", finish);
           setDragging(null);
           const over = window.document.elementFromPoint(up.clientX, up.clientY);
-          if (over?.closest(".cv-wrap")) dropAt(key, up.clientX, up.clientY);
+          if (over?.closest(".cv-wrap")) { dropAt(key, up.clientX, up.clientY); return; }
+          // A pen's tap, lifted where it went down: a click. Safari sends a pen no click once its press was kept from
+          // starting a drag (preventDefault, above), where a finger's still comes — so the pen did nothing (2026-12-16).
+          if (pen && onClick && over instanceof Node && button.contains(over) && Math.hypot(up.clientX - sx, up.clientY - sy) < 10) { penClicked.current = performance.now(); onClick(); }
         };
         window.addEventListener("pointerup", finish);
       }}
