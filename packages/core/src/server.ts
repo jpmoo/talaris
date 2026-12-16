@@ -820,6 +820,7 @@ route("PUT", "/health/client", async (req) => fitness.setHealthClient(await json
 route("POST", "/health/sign-in", () => fitness.beginSignIn());
 route("DELETE", "/health/sign-in", () => fitness.signOut());
 route("GET", "/health/today", (_r, _p, q) => fitness.healthToday(q.has("fresh")));
+route("GET", "/health/raw", (_r, _p, q) => fitness.healthRaw(q.get("path") ?? ""));
 route("GET", "/calendar/feeds", () => calendarFeeds.feeds());
 route("PUT", "/calendar/feeds/:id", async (req, [id]) => calendarFeeds.tell(id, await json<Record<string, unknown>>(req)));
 route("GET", "/calendar/view", (_r, _p, q) => viewRange(Number(q.get("from") ?? 0), Number(q.get("to") ?? 0)));

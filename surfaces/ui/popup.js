@@ -558,8 +558,10 @@ function drawHealth() {
   $("hl-dev").textContent = f.device ? [f.device.name, f.device.battery != null ? `${f.device.battery}%` : "", f.device.lastSync ? `synced ${hlAt(f.device.lastSync)}` : ""].filter(Boolean).join(" · ") : "";
   if (!f.connected || f.reading) {
     $("hl-now").replaceChildren();
-    rows.replaceChildren(note(f.reading ? "Reading…" : f.error || "Not signed in to Google Health. Settings › Health signs you in."));
+    // No answer at all (the core restarting) is not "signed out"; a first reading on its way is asked again shortly.
+    rows.replaceChildren(note(!("connected" in f) ? "Talaris isn't answering just now. Trying again…" : f.reading ? "Reading…" : f.error || "Not signed in to Google Health. Settings › Health signs you in."));
     refit();
+    if (!("connected" in f) || f.reading) setTimeout(() => { if (document.body.dataset.popup === "fitness") drawHealth(); }, 3000);
     return;
   }
   const now = $("hl-now");

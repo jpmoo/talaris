@@ -939,6 +939,10 @@ class Bar(QObject):
         if now != self.fitness:
             self.fitness = now if isinstance(now, dict) else {}
             self.changed()
+        # Signed in, and the first reading on its way (the core reads Google behind its answer): asked again shortly,
+        # not at the next two-minute turn — the item stayed away four minutes after signing in (2026-12-15).
+        if isinstance(now, dict) and now.get("reading"):
+            QTimer.singleShot(8000, self.read_fitness)
 
     def read_reminders(self, cancel: str = "") -> None:
         """

@@ -159,6 +159,12 @@ async function call(path: string, init: { method?: string; body?: unknown } = {}
   return got;
 }
 
+/** Google's answer to one read-only path as it came (Settings' problems, and putting a reading right): GET only. */
+export async function healthRaw(path: string): Promise<Record<string, unknown>> {
+  if (!/^(dataTypes|pairedDevices|identity)[\w\-/:.?=&%"<>!* ]*$/.test(path)) throw new BadRequest("not a Google Health path");
+  return call(path);
+}
+
 // ------------------------------------------------------------ what is read
 
 let cache: Today | null = null;
