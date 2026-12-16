@@ -1224,7 +1224,7 @@
     if (mine !== writing.seq) return;
     $("body").replaceChildren(side, pane);
     if (side === tree) scrollBack(tree, listKey, top);
-    if (window.GutCheck && daily.scope === "daily" && isDaily(writing.open)) { $("gutHost").hidden = false; GutCheck.draw($("gutHost"), writing.open.slice(DAILY.length + 1), core); }
+    if (typeof GutCheck !== "undefined" && daily.scope === "daily" && isDaily(writing.open)) { $("gutHost").hidden = false; GutCheck.draw($("gutHost"), writing.open.slice(DAILY.length + 1), core); }
     $("count").textContent = daily.scope === "daily" ? "HOME · DAILY" : `${here().code} · ${count} PAGE${count === 1 ? "" : "S"}`;
     const actions = [sideToggle(side, LIST_KEY, "list")];
     if (!daily.on) { const nb = iconBtn(Icons.newPage(), "New page", () => newPage(inHome() ? PAGES : null)); nb.id = "new-page"; actions.push(" ", nb); }
