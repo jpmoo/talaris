@@ -106,6 +106,17 @@ test("heard, matched by voice, distilled; approved into the daily note with its 
   const ev = entities.getEntity(r.event!) as unknown as { "talaris:meetings": { id: string; day: string; where: string; project: string }[] };
   assert.deepEqual(ev["talaris:meetings"].map((x) => [x.id, x.day, x.where, x.project]), [[r.meeting, day, `Daily/${day}`, threads.homeId()]]);
   assert.match(note, new RegExp(`<!-- talaris:listening ${r.meeting} -->`));
+  // Read back out of the daily note for Morgan, as one approved before it kept them would be (backfillMorgan).
+  const back = listen.sectionsIn(day, note);
+  assert.equal(back.length, 1);
+  assert.equal(back[0]!.id, r.meeting);
+  assert.match(back[0]!.text, /^Speaker 2 and You went over the budget\.|went over the budget/);
+  assert.match(back[0]!.text, /Where it stands: Open until the quotes come in\./);
+  assert.match(back[0]!.text, /Decided\n- Keep Sora flat/);
+  assert.ok(!/talaris:|\*\*/.test(back[0]!.text), back[0]!.text);
+  assert.ok(back[0]!.title && !back[0]!.title.includes("talaris:"), back[0]!.title);
+  const sent = await listen.backfillMorgan();
+  assert.ok(sent.found >= 1 && sent.held === 0, JSON.stringify(sent));
   assert.match(note, new RegExp(`\\[@Dina Madden\\]\\(talaris:${dina.id}\\)`));
   assert.match(note, /Dina Madden and You went over the budget/);
   assert.match(note, /\*\*Decided\*\*\n- Keep Sora flat/);

@@ -2105,7 +2105,9 @@ voiceprint is kept without a consent step. These were Jeff's calls, made knowing
 what it came to — the summary, where it stands, the decisions, the tasks, as approved, links made plain — go to Morgan's
 brain by the section's id, kept beside its transcript and embedded, so a turn about it brings it back unasked and
 `search_conversations` finds it. A meeting gone on with after a break is kept again in its place. One Morgan cannot take
-then (not reached, its memory held) waits sealed in `listenings/for-morgan` and is sent again every ten minutes.
+then (not reached, its memory held) waits sealed in `listenings/for-morgan` and is sent again every ten minutes. Those
+approved before (2026-12-15) are read back out of the daily notes' sections and sent the same way by
+`POST /listenings/backfill-morgan`, by each section's id, so running it again keeps nothing twice.
 
 *The event knows where its meeting's notes are*: approved, the event's entity keeps `talaris:meetings` (Talaris's own,
 which the account never hears of) — the section's id, the day, the daily note — and its card has a *Meeting* row, this

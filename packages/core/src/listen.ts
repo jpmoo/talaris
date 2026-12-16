@@ -41,7 +41,7 @@ import { likeness } from "./meaning.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
 import { spokenName } from "./names.js";
 import { gather, type Named, type Turn, type Voice } from "./voices.js";
-import { readPage, writePage } from "./pages.js";
+import { pageTree, readPage, writePage } from "./pages.js";
 import { homeId } from "./threads.js";
 import { localDate } from "./localtime.js";
 import { morganCommand } from "./morgan-describe.js";
@@ -1245,6 +1245,49 @@ export function tellHeld(now = false): Promise<void> {
   return telling;
 }
 setInterval(() => { void tellHeld(); }, 10 * 60_000).unref();
+
+/**
+ * Meetings approved before Morgan kept them (2026-12-15): read back out of the daily notes' sections — the title and the
+ * time from the heading, who from "With …", the rest as written there, links made plain — and sent as one approved now
+ * would be, by the section's id, so Morgan keeps each once however often this is run. Answers how many were found and
+ * how many Morgan took.
+ */
+export async function backfillMorgan(): Promise<{ found: number; sent: number; held: number }> {
+  const days = (pageTree(homeId()).find((n) => n.path === "Daily")?.children ?? []).map((n) => n.path.replace(/^Daily\//, "")).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d));
+  let found = 0;
+  for (const day of days) {
+    for (const x of sectionsIn(day, readDay(day))) { put(join(FOR_MORGAN(), `${safe(x.id)}.sealed`), FOR_MORGAN(), x); found++; }
+  }
+  const before = heldCount();
+  await tellHeld(true);
+  // Sent a batch at a time: what is still held after one go is tried again while Morgan keeps taking them.
+  for (let last = before, now = heldCount(); now && now < last; last = now, now = heldCount()) await tellHeld(true);
+  const held = heldCount();
+  return { found, sent: Math.max(0, before - held), held };
+}
+const heldCount = () => (existsSync(FOR_MORGAN()) ? readdirSync(FOR_MORGAN()).filter((f) => f.endsWith(".sealed")).length : 0);
+/** A day's meeting sections, as Morgan is sent them. */
+export function sectionsIn(day: string, text: string): ForMorgan[] {
+  const out: ForMorgan[] = [];
+  const plain = (x: string) => x.replace(/\[@?([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|\s)\*([^*\n]+)\*/g, "$1$2").trim();
+  for (const m of text.matchAll(/<!-- talaris:listening (\S+) -->([\s\S]*?)<!-- \/talaris:listening -->/g)) {
+    const blocks = m[2]!.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+    const head = blocks.find((b) => b.startsWith("### "));
+    if (!head) continue;
+    const cut = head.lastIndexOf(" · ");
+    const title = plain(head.slice(4, cut > 0 ? cut : undefined)) || "Meeting";
+    const time = cut > 0 ? /(\d{1,2}):(\d\d)\s*([AP]M)?/i.exec(head.slice(cut)) : null;
+    const [y, mo, d] = day.split("-").map(Number);
+    const hour = time ? (Number(time[1]) % 12) + (/p/i.test(time[3] ?? "") ? 12 : 0) + (!time[3] && Number(time[1]) === 12 ? 12 : 0) : 9;
+    const at = new Date(y!, mo! - 1, d!, hour, time ? Number(time[2]) : 0).getTime();
+    const by = blocks.find((b) => /\*From AI listening/.test(b)) ?? "";
+    const who = /^With (.*?)\.\s/.exec(by);
+    const people = who ? plain(who[1]!).split(/,\s*/).filter(Boolean) : [];
+    const rest = blocks.filter((b) => b !== head && b !== by && !/waits for your review/.test(b)).map(plain).filter(Boolean).join("\n\n");
+    if (rest) out.push({ op: "keep", id: m[1]!, at, title, people, text: rest.slice(0, 6000) });
+  }
+  return out;
+}
 
 /** For the review's pickers: people and projects. */
 export function listeningChoices() {

@@ -784,6 +784,8 @@ route("PUT", "/calendar/view", async (req) => publishView(await json<Parameters<
 route("POST", "/listenings", async (req) => listening.takeHeard(await json<listening.Heard>(req)));
 route("GET", "/listenings", (_r, _p, q) => listening.listListenings(q.get("day") || undefined));
 route("GET", "/listenings/choices", () => listening.listeningChoices());
+// Meetings approved before Morgan kept them, read out of the daily notes and sent (heymorgan 1.25).
+route("POST", "/listenings/backfill-morgan", () => listening.backfillMorgan());
 route("GET", "/listenings/recent", () => listening.recentListenings());
 // What was written in last, in any project (recent.ts): `kind` page or canvas, newest first.
 route("GET", "/recent", (_r, _p, q) => recentlyEdited(q.get("kind") === "canvas" ? "canvas" : "page", Number(q.get("limit") ?? 5)));
