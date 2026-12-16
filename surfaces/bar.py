@@ -66,7 +66,7 @@ BAR = 34
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
           "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "notifications": (388, 464),
           "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200), "brightness": (272, 96),
-          "listen": (332, 420)}
+          "listen": (332, 420), "fitness": (332, 452)}
 
 #: A popup nobody touches puts itself away — later for the ones where a
 #: password is typed or a scan is waited on.
@@ -253,6 +253,11 @@ class BarBridge(Bridge):
 
     #: Pushed to the popup: the clipboard's history changed (clipboard.py); read it again.
     clips = Signal()
+
+    @Slot(result=str)
+    def fitness(self) -> str:
+        """Today's health for its popup: as the bar has it, the core asked again for anything newer."""
+        return json.dumps(get_json("/health/today", {}) or {})
 
     @Slot(result=str)
     def clipboard(self) -> str:
@@ -693,6 +698,7 @@ class Popup(QObject):
 class Bar(QObject):
     #: Morgan's answer about its reminders, from the thread that asked, to the popup on Qt's own thread.
     _reminders = Signal(str)
+    _fitness_got = Signal(str)
 
     def __init__(self, config: dict, profile: QWebEngineProfile, desktop) -> None:
         super().__init__(desktop)
@@ -742,6 +748,14 @@ class Bar(QObject):
         self._health_poll = QTimer(self)
         self._health_poll.timeout.connect(self._read_health)
         self._health_poll.start(HEALTH_EVERY_MS)
+        # Health from a tracker (the core's fitness.ts): the Health item, read from the core every two minutes off Qt's
+        # thread; the core answers at once with what it read last and reads Google again behind it when that is old.
+        self.fitness: dict = {}
+        self._fitness_got.connect(self._got_fitness)
+        self._fitness_poll = QTimer(self)
+        self._fitness_poll.timeout.connect(self.read_fitness)
+        self._fitness_poll.start(120_000)
+        QTimer.singleShot(4000, self.read_fitness)
 
     def went(self) -> None:
         """A project gone to: the bar's name of it flashes — the bar brought out a moment first, if it hides."""
@@ -863,6 +877,8 @@ class Bar(QObject):
             "keyboard": _keyboard_state(),
             # The power button's badge: 0 none, 1 yellow, 2 red, and why (sysmon.health).
             "health": self.health,
+            # Health from a tracker (fitness.ts), and what its item shows (Settings › Health).
+            "fitness": {**self.fitness, "shows": (self.desktop.config.get("health") or {}).get("shows", "steps")},
             # Displays plugged in, and how they are shown (displays.py): the display button, while there is one.
             "displays": self.desktop.displays.describe() if getattr(self.desktop, "displays", None) else {"external": []},
             "morganOpen": bool(getattr(self.desktop, "morgan", None) and self.desktop.morgan.is_open),
@@ -910,6 +926,19 @@ class Bar(QObject):
         self.changed()
         if self.popup.kind == "notifications":
             self.popup.bridge.state.emit(json.dumps(self.popup.describe()))
+
+    def read_fitness(self) -> None:
+        """Today's health (steps, sleep, heart), as the core last read it."""
+        threading.Thread(target=lambda: self._fitness_got.emit(json.dumps(get_json("/health/today", {}) or {})), daemon=True).start()
+
+    def _got_fitness(self, text: str) -> None:
+        try:
+            now = json.loads(text)
+        except ValueError:
+            return
+        if now != self.fitness:
+            self.fitness = now if isinstance(now, dict) else {}
+            self.changed()
 
     def read_reminders(self, cancel: str = "") -> None:
         """
@@ -1077,7 +1106,7 @@ class Bar(QObject):
                   "files": "Library", "canvas": "Canvas", "writing": "Notes", "day": "Date", "time": "Time", "weather": "Weather",
                   "loc": "Location in use", "shot": "Screenshot", "clipboard": "Clipboard", "theme": "Light/dark", "net": "Wi-Fi",
                   "bt": "Bluetooth", "vol": "Volume", "bat": "Battery", "bat-n": "Battery percent", "bell": "Notifications", "power": "Power",
-                  "bright": "Brightness"}
+                  "bright": "Brightness", "fitness": "Health"}
     #: Off until asked for (ui/barlayout.js, OPT_IN): shown when `shown` names them.
     OPT_IN = ("bright", "net-n")
     #: An item's percentage, shown or not from its menu.

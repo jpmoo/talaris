@@ -358,6 +358,22 @@ not always reach the window that is fullscreen. Super+Escape, which puts
 everything away and which Talaris binds itself, now also puts a fullscreen
 window back in its tile and tells it so.
 
+**Health, after the weather** (2026-12-15): a tracker's day — a Fitbit Air, or
+anything that syncs to Google Health — through the Google Health API (the
+Fitbit Web API was switched off 2026-11-02), by the core's `fitness.ts`. The
+item shows today's steps, last night's sleep, the resting heart rate, or only
+its icon, as Settings › Health says; its popup has the rest (sleep and its
+stages, the latest heart rate, HRV, SpO2, the tracker's battery and last sync).
+**Your own Google client**: a Desktop app client in a Cloud project of your own
+("Talaris Health"), published unverified — one user, a warning clicked past,
+and a sign-in that does not lapse as a Testing one does each week. Google would
+not publish it without a home page and a privacy policy on a domain of your
+own: the web app serves `/talaris/about` and `/talaris/privacy` openly. The
+client's id and secret and the refresh token are in the keyring; signing in is
+Google's page in your browser, back to a listener on 127.0.0.1 (PKCE). What is
+read is held in memory only, read again every ten minutes as the bar asks
+(every two), each measure on its own.
+
 ### The dock
 
 Along the bottom: open applications, grouped by the project whose workspace

@@ -161,6 +161,9 @@ const Icons = (() => {
   const display = () => svg('<rect x="2" y="2.5" width="12" height="8.5" rx="1"/><path d="M6 14h4M8 11v3"/>');
   // How the machine is doing: a pulse.
   const activity = () => svg('<path d="M1.5 8.5h3l1.8-4.5 3.4 8 1.8-3.5h3"/>');
+  // Health (the Health item): a heart; steps: a shoe's print, two of them.
+  const heart = () => svg('<path d="M8 13.5S2.5 10 2.5 6.2A2.9 2.9 0 0 1 8 4.8a2.9 2.9 0 0 1 5.5 1.4C13.5 10 8 13.5 8 13.5z"/>');
+  const steps = () => svg('<path d="M4.5 2.5c1.5 0 2 1.6 2 3.2S5.8 9 4.5 9 2.5 7.6 2.5 5.7s.5-3.2 2-3.2zM3 10.5h3l-.4 2a1.1 1.1 0 0 1-2.2 0zM11.5 5c1.5 0 2 1.6 2 3.2s-.7 3.3-2 3.3-2-1.4-2-3.3.5-3.2 2-3.2zM10 13h3"/>');
   const said = () => svg('<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>');
   const event = () => svg('<rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>');
   /** The weekly review: a week's page, ticked. */
@@ -218,5 +221,5 @@ const Icons = (() => {
   const typewriter = () => svg('<path d="M2.5 8h11" stroke-width="2"/><path d="M4 4.5h8M4 11.5h8" opacity=".4"/><path d="M5.5 1.8h5M5.5 14.2h5" opacity=".2"/>');
   // Talaris's mark, the feather wing (talaria.svg), in the color of what it is on: the Talaris menu's button.
   const talaris = () => '<svg class="ic" width="16" height="16" viewBox="0 0 32 32" fill="currentColor" stroke="none"><path d="M28.665 25.537c-1.966-1.094-3.116-2.962-3.232-4.673-0.619-9.164-15.889-10.357-23.662-19.509l-0 0c0.403 11.661 13.204 11.604 20.744 17.449-4.879-2.113-12.876-1.649-18.664-5.404 2.7 8.775 12.332 5.886 19.406 8.271-4.212-0.411-9.768 1.968-15.020 0.086 4.638 7.31 10.654 2.427 16.483 2.47-2.94 0.749-5.977 4.025-10.036 3.718 4.946 4.76 7.536 0.139 11.079-1.633-0.357 0.425-0.583 0.967-0.61 1.565-0.064 1.443 1.054 2.665 2.497 2.73s2.665-1.054 2.73-2.497c0.052-1.169-0.672-2.193-1.716-2.574z"/></svg>';
-  return { map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display };
+  return { map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display, heart, steps };
 })();

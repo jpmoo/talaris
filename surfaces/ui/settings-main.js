@@ -28,6 +28,7 @@
     if (page === "wifi") { working("wifi-msg", "Reading…"); shared.bridge.panelRead("network", false); }
     if (page === "bluetooth") { working("bt-msg", "Reading…"); shared.bridge.panelRead("bluetooth", false); }
     if (page === "power") Power.showPower();
+    if (page === "health") Health.load();
     if (page === "data") Data.loadData();
     if (page === "sync-page") Sync.loadSync();
     if (page === "plugins") Plugins.loadPlugins();

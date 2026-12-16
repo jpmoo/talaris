@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+
+/**
+ * Health, from a tracker (DESIGN, *Health*): a Fitbit Air, or anything that syncs to Google Health, read through the
+ * Google Health API (the Fitbit Web API was switched off on 2026-11-02). Today's steps, last night's sleep, the
+ * resting heart rate, HRV and SpO2 Google worked out, the latest heart rate, and the tracker's battery and last sync —
+ * for the bar's Health item and its popup.
+ *
+ * **Your own Google sign-in.** Google gives no shared client for this: you make one (a Desktop app client, in a Google
+ * Cloud project of your own with the Google Health API on), and type its id and secret into Settings › Health. Both,
+ * and the refresh token the sign-in gives, are kept in the login keyring, never in a file. Signing in is Google's own
+ * page in your browser, coming back to a listener here on 127.0.0.1 for as long as it takes (PKCE, a state checked).
+ *
+ * **Read, never written; kept in memory.** What was read is held here for the bar, read again when it is ten minutes
+ * old and something asks; nothing of it is written anywhere. Each measure is read on its own, so one Google does not
+ * have (or answers oddly) leaves the rest.
+ */
+
+import { createHash, randomBytes } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import { BadRequest, Conflict } from "./errors.js";
+import { forgetSecret, getSecret, setSecret } from "./vault.js";
+
+const API = "https://health.googleapis.com/v4/users/me";
+const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
+const TOKEN = "https://oauth2.googleapis.com/token";
+const SCOPES = ["activity_and_fitness", "health_metrics_and_measurements", "sleep", "settings"].map((s) => `https://www.googleapis.com/auth/googlehealth.${s}.readonly`);
+const ID = "health:clientId", SECRET = "health:clientSecret", REFRESH = "health:refreshToken";
+/** Read again once this old, when asked. */
+const STALE_MS = 10 * 60_000;
+/** A sign-in not finished in this long is let go of, and its listener closed. */
+const SIGN_IN_MS = 10 * 60_000;
+
+export interface Sleep { start: string; end: string; asleep: number; inBed: number; stages: Record<string, number> }
+export interface Today {
+  day: string;
+  steps: number | null;
+  sleep: Sleep | null;
+  restingHeartRate: number | null;
+  heartRate: { bpm: number; at: string } | null;
+  hrv: number | null;
+  spo2: number | null;
+  device: { name: string; battery: number | null; batteryStatus: string; lastSync: string } | null;
+  /** When it was read; what could not be, by measure, said plainly (for Settings, not the bar). */
+  at: number;
+  problems: Record<string, string>;
+}
+
+const secret = (name: string): string => { try { return getSecret(name) ?? ""; } catch { return ""; } };
+
+// ------------------------------------------------------------ your client, and signing in
+
+/** What Settings › Health shows: whether a client is there, and whether you are signed in. Never the secrets. */
+export function healthStatus() {
+  const id = secret(ID);
+  return { client: Boolean(id && secret(SECRET)), clientId: id, connected: Boolean(secret(REFRESH)), signingIn: Boolean(pending),
+    ...(lastError ? { error: lastError } : {}), ...(cache ? { at: cache.at, problems: cache.problems } : {}) };
+}
+
+/** Your client's id and secret, typed in Settings: kept in the keyring. A new client signs you out of the old. */
+export function setHealthClient(b: { clientId?: string; clientSecret?: string }) {
+  const id = String(b.clientId ?? "").trim(), sec = b.clientSecret === undefined ? undefined : String(b.clientSecret).trim();
+  if (!id) { forgetSecret(ID); forgetSecret(SECRET); signOut(); return healthStatus(); }
+  if (!/\.apps\.googleusercontent\.com$/.test(id)) throw new BadRequest("a Google client id ends in .apps.googleusercontent.com");
+  if (id !== secret(ID)) signOut();
+  setSecret(ID, id);
+  if (sec) setSecret(SECRET, sec);
+  return healthStatus();
+}
+
+let pending: { server: Server; state: string; verifier: string; redirect: string; timer: NodeJS.Timeout } | null = null;
+let lastError = "";
+
+/** Signing in begun: a listener on 127.0.0.1, and Google's page to open in the browser (the page opens it). */
+export async function beginSignIn(): Promise<{ url: string }> {
+  const id = secret(ID), sec = secret(SECRET);
+  if (!id || !sec) throw new Conflict("type your Google client's id and secret first");
+  endSignIn();
+  const state = randomBytes(16).toString("hex"), verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const server = createServer((req, res) => {
+    const u = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (u.pathname !== "/") { res.writeHead(404).end(); return; }
+    const page = (title: string, said: string) => {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;margin:4em auto;max-width:32em"><h2>${title}</h2><p>${said}</p>`);
+    };
+    if (u.searchParams.get("state") !== state) { page("Not signed in", "That answer was not for this sign-in. Start again from Settings › Health."); return; }
+    const code = u.searchParams.get("code");
+    if (!code) { lastError = u.searchParams.get("error") ?? "Google did not sign you in"; page("Not signed in", `Google said: ${lastError}. You can close this tab.`); endSignIn(); return; }
+    void tokens({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: pending!.redirect }).then((t) => {
+      if (!t.refresh_token) throw new Error("Google gave no refresh token; remove Talaris's access in your Google account and sign in again");
+      setSecret(REFRESH, t.refresh_token);
+      access = { token: t.access_token, until: Date.now() + (Number(t.expires_in) || 3600) * 1000 - 60_000 };
+      lastError = "";
+      cache = null;
+      page("Signed in", "Talaris can read your health data now. You can close this tab.");
+      void refresh();
+    }, (e: Error) => { lastError = e.message; page("Not signed in", `${e.message}. You can close this tab.`); }).finally(endSignIn);
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const port = (server.address() as { port: number }).port, redirect = `http://127.0.0.1:${port}`;
+  pending = { server, state, verifier, redirect, timer: setTimeout(endSignIn, SIGN_IN_MS) };
+  pending.timer.unref?.();
+  const q = new URLSearchParams({ client_id: id, redirect_uri: redirect, response_type: "code", scope: SCOPES.join(" "), access_type: "offline", prompt: "consent",
+    state, code_challenge: challenge, code_challenge_method: "S256" });
+  return { url: `${AUTH}?${q}` };
+}
+function endSignIn(): void {
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pending.server.close();
+  pending = null;
+}
+
+/** Signed out: the refresh token let go of here (and revoked at Google, as far as it can be). */
+export function signOut() {
+  const r = secret(REFRESH);
+  if (r) void fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(r)}`, { method: "POST", signal: AbortSignal.timeout(10_000) }).catch(() => {});
+  forgetSecret(REFRESH);
+  access = null;
+  cache = null;
+  return healthStatus();
+}
+
+let access: { token: string; until: number } | null = null;
+async function tokens(body: Record<string, string>): Promise<{ access_token: string; expires_in?: number; refresh_token?: string }> {
+  const res = await fetch(TOKEN, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: AbortSignal.timeout(20_000),
+    body: new URLSearchParams({ client_id: secret(ID), client_secret: secret(SECRET), ...body }) });
+  const got = await res.json().catch(() => ({})) as Record<string, string>;
+  if (!res.ok) throw new Error(got.error_description || got.error || `Google answered ${res.status}`);
+  return got as never;
+}
+async function accessToken(): Promise<string> {
+  if (access && Date.now() < access.until) return access.token;
+  const r = secret(REFRESH);
+  if (!r) throw new Conflict("not signed in to Google Health");
+  try {
+    const t = await tokens({ grant_type: "refresh_token", refresh_token: r });
+    access = { token: t.access_token, until: Date.now() + (Number(t.expires_in) || 3600) * 1000 - 60_000 };
+    return access.token;
+  } catch (e) {
+    // Revoked, or expired (a client left in Testing gives tokens for 7 days): signed out, and said so.
+    if (/invalid_grant|expired|revoked/i.test((e as Error).message)) { forgetSecret(REFRESH); lastError = "Google's sign-in has expired: sign in again in Settings › Health"; }
+    throw e;
+  }
+}
+async function call(path: string, init: { method?: string; body?: unknown } = {}): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API}/${path}`, { method: init.method ?? "GET", signal: AbortSignal.timeout(20_000),
+    headers: { Authorization: `Bearer ${await accessToken()}`, Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}) },
+    ...(init.body ? { body: JSON.stringify(init.body) } : {}) });
+  const got = await res.json().catch(() => ({})) as Record<string, unknown>;
+  if (!res.ok) {
+    const err = (got.error ?? {}) as { message?: string; status?: string; details?: { reason?: string }[] };
+    if (JSON.stringify(err).includes("ACCOUNT_NOT_LINKED")) throw new Error("your Google account is not linked to Google Health yet (the Google Health app does it)");
+    throw new Error(err.message || err.status || `Google answered ${res.status}`);
+  }
+  return got;
+}
+
+// ------------------------------------------------------------ what is read
+
+let cache: Today | null = null;
+let reading: Promise<Today> | null = null;
+
+/** What was read, at once (the bar asks often, and must never wait); read again behind it when it is old. `fresh`: waited for. */
+export async function healthToday(fresh = false): Promise<(Today & { connected: true }) | { connected: boolean; reading?: boolean; error?: string }> {
+  if (!secret(REFRESH)) return { connected: false, ...(lastError ? { error: lastError } : {}) };
+  const old = !cache || Date.now() - cache.at > STALE_MS || cache.day !== dayOf(new Date());
+  if (old || fresh) { const r = refresh(); if (fresh) await r.catch(() => {}); }
+  return cache ? { ...cache, connected: true } : { connected: true, reading: true, ...(lastError ? { error: lastError } : {}) };
+}
+
+function refresh(): Promise<Today> {
+  if (reading) return reading;
+  reading = readAll().then((t) => { cache = t; return t; }).finally(() => { reading = null; });
+  return reading;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const civil = (d: Date) => ({ date: { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }, time: { hours: 0, minutes: 0, seconds: 0, nanos: 0 } });
+
+async function readAll(): Promise<Today> {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), tomorrow = new Date(today.getTime() + 86_400_000);
+  const weekAgo = new Date(today.getTime() - 7 * 86_400_000);
+  const problems: Record<string, string> = {};
+  const one = async <T>(name: string, f: () => Promise<T>): Promise<T | null> => {
+    try { return await f(); } catch (e) { problems[name] = (e as Error).message; return null; }
+  };
+  const q = (filter: string, size = 25) => `filter=${encodeURIComponent(filter)}&pageSize=${size}`;
+  const [steps, sleep, resting, heart, hrv, spo2, device] = await Promise.all([
+    one("steps", async () => stepsOf(await call("dataTypes/steps/dataPoints:dailyRollUp", { method: "POST", body: { range: { start: civil(today), end: civil(tomorrow) }, windowSizeDays: 1 } }))),
+    one("sleep", async () => sleepOf(await call(`dataTypes/sleep/dataPoints:reconcile?${q(`sleep.interval.civil_end_time >= "${dayOf(new Date(today.getTime() - 86_400_000))}T12:00:00" AND sleep.interval.civil_end_time < "${dayOf(tomorrow)}"`)}`))),
+    one("restingHeartRate", async () => latestNumber(await call("dataTypes/daily-resting-heart-rate/dataPoints?pageSize=10"), weekAgo)),
+    one("heartRate", async () => latestHeart(await call(`dataTypes/heart-rate/dataPoints?${q(`heart_rate.sample_time.physical_time >= "${new Date(now.getTime() - 3 * 3_600_000).toISOString()}"`, 1000)}`))),
+    one("hrv", async () => latestNumber(await call("dataTypes/daily-heart-rate-variability/dataPoints?pageSize=10"), weekAgo)),
+    one("spo2", async () => latestNumber(await call("dataTypes/daily-oxygen-saturation/dataPoints?pageSize=10"), weekAgo)),
+    one("device", async () => deviceOf(await call("pairedDevices"))),
+  ]);
+  if (Object.keys(problems).length === 7) lastError = Object.values(problems)[0]!;
+  else lastError = "";
+  return { day: dayOf(now), steps, sleep, restingHeartRate: resting, heartRate: heart, hrv, spo2, device, at: Date.now(), problems };
+}
+
+// ------------------------------------------------------------ Google's answers, read (exported for the tests)
+
+const num = (v: unknown): number | null => { const n = typeof v === "string" ? Number(v) : typeof v === "number" ? v : NaN; return Number.isFinite(n) ? n : null; };
+
+/** Today's steps, from a daily roll-up: none worn, null; worn and still, 0. */
+export function stepsOf(got: Record<string, unknown>): number | null {
+  const points = (got.rollupDataPoints ?? []) as { steps?: { countSum?: unknown } }[];
+  const sums = points.map((p) => num(p.steps?.countSum)).filter((n): n is number => n !== null);
+  return sums.length ? sums.reduce((a, b) => a + b, 0) : null;
+}
+
+/** Last night's sleep: the main one if Google says which, else the longest. */
+export function sleepOf(got: Record<string, unknown>): Sleep | null {
+  type P = { sleep?: { interval?: { startTime?: string; endTime?: string }; metadata?: { mainSleep?: boolean; main?: boolean }; summary?: Record<string, unknown> & { stagesSummary?: { type?: string; minutes?: unknown }[] } } };
+  const all = ((got.dataPoints ?? []) as P[]).map((p) => p.sleep).filter((s): s is NonNullable<P["sleep"]> => Boolean(s?.interval?.endTime));
+  if (!all.length) return null;
+  const asleep = (s: (typeof all)[number]) => num(s.summary?.minutesAsleep) ?? 0;
+  const main = all.find((s) => s.metadata?.mainSleep || s.metadata?.main) ?? all.sort((a, b) => asleep(b) - asleep(a))[0]!;
+  const stages: Record<string, number> = {};
+  for (const x of main.summary?.stagesSummary ?? []) if (x.type) stages[x.type.toLowerCase()] = num(x.minutes) ?? 0;
+  return { start: main.interval!.startTime ?? "", end: main.interval!.endTime!, asleep: asleep(main),
+    inBed: num(main.summary?.minutesInSleepPeriod) ?? asleep(main) + (num(main.summary?.minutesAwake) ?? 0), stages };
+}
+
+/** The latest heart rate in what came back, by its sample time. */
+export function latestHeart(got: Record<string, unknown>): { bpm: number; at: string } | null {
+  const pts = ((got.dataPoints ?? []) as { heartRate?: { beatsPerMinute?: unknown; sampleTime?: { physicalTime?: string } } }[])
+    .map((p) => ({ bpm: num(p.heartRate?.beatsPerMinute), at: p.heartRate?.sampleTime?.physicalTime ?? "" })).filter((p) => p.bpm !== null && p.at);
+  pts.sort((a, b) => b.at.localeCompare(a.at));
+  return pts[0] ? { bpm: pts[0].bpm!, at: pts[0].at } : null;
+}
+
+/**
+ * The newest value of a daily measure (resting heart rate, HRV, SpO2), not older than `since`: each point's day found
+ * wherever it says it (a civil date, or a time), and its value as the one number it holds that is not part of a date —
+ * read so, because the docs do not say these types' field names.
+ */
+export function latestNumber(got: Record<string, unknown>, since: Date): number | null {
+  const found: { day: string; value: number }[] = [];
+  for (const p of (got.dataPoints ?? []) as Record<string, unknown>[]) {
+    let day = "", value: number | null = null;
+    const walk = (v: unknown, key: string) => {
+      if (v && typeof v === "object") {
+        const o = v as Record<string, unknown>;
+        if (typeof o.year === "number" && typeof o.month === "number" && typeof o.day === "number") { day ||= `${o.year}-${pad(o.month)}-${pad(o.day)}`; return; }
+        for (const [k, x] of Object.entries(o)) walk(x, k);
+        return;
+      }
+      if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v)) { day ||= v.slice(0, 10); return; }
+      if (/name|offset|count|status|version|type|nanos|seconds/i.test(key)) return;
+      const n = num(v);
+      if (n !== null && value === null) value = n;
+    };
+    walk(p, "");
+    if (value !== null && day) found.push({ day, value });
+  }
+  found.sort((a, b) => b.day.localeCompare(a.day));
+  const top = found.find((f) => f.day >= dayOf(since));
+  return top ? Math.round(top.value * 10) / 10 : null;
+}
+
+/** The tracker: the one synced most lately. */
+export function deviceOf(got: Record<string, unknown>): Today["device"] {
+  const all = ((got.pairedDevices ?? got.devices ?? []) as Record<string, unknown>[]).map((d) => ({
+    name: String(d.deviceVersion ?? d.deviceType ?? "Tracker"), battery: num(d.batteryLevel), batteryStatus: String(d.batteryStatus ?? ""), lastSync: String(d.lastSyncTime ?? "") }));
+  all.sort((a, b) => b.lastSync.localeCompare(a.lastSync));
+  return all[0] ?? null;
+}

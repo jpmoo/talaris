@@ -122,13 +122,13 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 /* The weather beside the clock: the sky's icon and the temperature, muted as the day is — its own button,
    lit by its own hover and while its popup is out, never the clock's. */
 #middle { display: flex; align-items: center; gap: 2px; }
-#weather { display: flex; align-items: center; gap: 4px; height: var(--control); padding: 0 8px; font-size: var(--t-md); letter-spacing: 1px;
+#weather, #fitness { display: flex; align-items: center; gap: 4px; height: var(--control); padding: 0 8px; font-size: var(--t-md); letter-spacing: 1px;
   color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer;
   border: 1px solid transparent; border-radius: var(--radius-control); }
-#weather .ic { width: 14px; height: 14px; }
-#weather:empty, #weather.bar-hidden { display: none; }
-#weather:hover { color: var(--accent-text); }
-#weather.on { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-text); }
+#weather .ic, #fitness .ic { width: 14px; height: 14px; }
+#weather:empty, #weather.bar-hidden, #fitness:empty, #fitness.bar-hidden { display: none; }
+#weather:hover, #fitness:hover { color: var(--accent-text); }
+#weather.on, #fitness.on { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-text); }
 /* Something looking for where you are (location.py): a pin, in the accent, while it is. */
 #loc { display: flex; align-items: center; color: var(--accent-text); padding: 0 4px; }
 #loc .ic { width: 14px; height: 14px; }
@@ -204,7 +204,7 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
     <button id="review" class="bar-item" title="Weekly review (Super+Shift+R)"></button>
   </div>
   <!-- The middle: the clock (the calendar), and beside it the weather (its own popup) — each its own button. -->
-  <span id="middle" data-region="middle"><button id="listening" class="bar-item" hidden></button><span id="clock"><span class="day" id="day"></span><span id="time"></span></span><span id="weather"></span></span>
+  <span id="middle" data-region="middle"><button id="listening" class="bar-item" hidden></button><span id="clock"><span class="day" id="day"></span><span id="time"></span></span><span id="weather"></span><span id="fitness"></span></span>
   <div class="side end" data-region="end">
     <span id="loc" hidden></span>
     <span id="tray"></span>

@@ -35,11 +35,28 @@ $("shot").innerHTML = Icons.camera();
 /** What can be left off the bar (Settings, Bar). Settings itself cannot: it is the way back. */
 const BAR_ITEMS = BAR_LIST.items; // barlist.js
 
+/**
+ * Health from a tracker, after the weather: steps, last night's sleep, the resting heart rate, or the heart alone, as
+ * Settings › Health has it. Nothing until you are signed in and something has been read.
+ */
+const hm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
+function drawFitness(f) {
+  const el = $("fitness");
+  if (!f.connected || f.reading) { drawn(el, ""); el.title = ""; return; }
+  const shows = f.shows || "steps";
+  const text = shows === "steps" && f.steps != null ? f.steps.toLocaleString() : shows === "sleep" && f.sleep ? hm(f.sleep.asleep)
+    : shows === "heart" && f.restingHeartRate != null ? `${Math.round(f.restingHeartRate)}` : "";
+  const icon = shows === "steps" ? Icons.steps() : shows === "sleep" ? Icons.moon() : Icons.heart();
+  drawn(el, icon + (text ? `<span>${text}</span>` : ""));
+  el.title = [f.steps != null ? `${f.steps.toLocaleString()} steps today` : "", f.sleep ? `${hm(f.sleep.asleep)} asleep last night` : "",
+    f.restingHeartRate != null ? `Resting heart rate ${Math.round(f.restingHeartRate)}` : ""].filter(Boolean).join(" · ") || "Health";
+}
+
 function onState(s) {
   const folded = !!(state.look || {}).trayFold;
   state = s;
   // A button whose popup is out shows it, as a pressed button would.
-  const out = { network: "net", bluetooth: "bt", volume: "vol", brightness: "bright", power: "power", battery: "bat", projects: "where", notifications: "bell", clipboard: "clipboard", weather: "weather", display: "display" };
+  const out = { network: "net", bluetooth: "bt", volume: "vol", brightness: "bright", power: "power", battery: "bat", projects: "where", notifications: "bell", clipboard: "clipboard", weather: "weather", display: "display", fitness: "fitness" };
   for (const [kind, id] of Object.entries(out)) $(id).classList.toggle("on", s.popup === kind);
   $("clock").classList.toggle("on", !!s.calendarOpen);
   $("ask").classList.toggle("on", !!s.launcherOpen);
@@ -108,6 +125,7 @@ function onState(s) {
   const weatherShows = (s.look || {}).weatherShows || "both";
   drawn($("weather"), w ? (weatherShows !== "temp" ? Icons.sky(w.icon, w.day) : "") + (weatherShows !== "sky" ? `<span>${w.temp}°</span>` : "") : "");
   $("weather").title = w ? `${w.sky}, ${w.temp}${w.unit}` : "";
+  drawFitness(s.fitness || {});
   $("loc").hidden = !where.looking;
   if (where.looking) { drawn($("loc"), Icons.pin_place()); $("loc").title = "Something is using your location"; }
   $("clock").classList.toggle("bar-hidden", hidden.has("day") && hidden.has("time"));
@@ -351,6 +369,8 @@ $("writing").addEventListener("click", () => bridge && bridge.openPanel("writing
 $("clock").addEventListener("click", () => bridge && bridge.calendar());
 // The weather, in the clock: its own popup (the hours, and the days), not the calendar.
 $("weather").addEventListener("click", (e) => { e.stopPropagation(); if (bridge) bridge.popupAt("weather", under("weather")); });
+// Health (the core's fitness.ts): its own popup, the rest of the day's health.
+$("fitness").addEventListener("click", (e) => { e.stopPropagation(); if (bridge) bridge.popupAt("fitness", under("fitness")); });
 // Wi-Fi and Bluetooth open centered under their buttons.
 const under = (id) => { const r = $(id).getBoundingClientRect(); return r.left + r.width / 2; };
 $("net").addEventListener("click", () => bridge && bridge.popupAt("network", under("net")));

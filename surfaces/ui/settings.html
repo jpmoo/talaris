@@ -311,6 +311,7 @@ footer #msg.err, .note.err { color: var(--danger); }
     <button data-page="clipboard-page">Clipboard</button>
     <button data-page="activity-page">Activity</button>
     <button data-page="location-page">Location</button>
+    <button data-page="health">Health</button>
     <button data-page="apps-page">Applications</button>
     <span class="group">Your data</span>
     <button data-page="data">Data</button>
@@ -541,6 +542,17 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div class="row"><span class="name">Codes from texts<small id="cb-codes-note"></small></span><span class="what"><button class="switch" id="cb-codes"></button></span></div>
       <p class="note">A sign-in code texted to you goes onto the clipboard, but not into its history.</p>
     </section>
+    <section id="health">
+      <h2>Health</h2>
+      <p class="note">Your tracker's day on the bar — a Fitbit Air, or anything that syncs to Google Health — read through the Google Health API with your own Google client. Read only; held in memory, never written anywhere.</p>
+      <div class="row"><span class="name">On the bar<small>What the Health item shows; the rest is in its popup</small></span><span class="what"><span class="seg" id="hl-shows"></span></span></div>
+      <h3>Google</h3>
+      <div class="row"><span class="name">Client ID<small>A Desktop app client from your Google Cloud project</small></span><span class="what"><input type="text" id="hl-id" spellcheck="false" autocomplete="off" placeholder="….apps.googleusercontent.com" style="width:22em"></span></div>
+      <div class="row"><span class="name">Client secret<small>Kept in the login keyring, never shown again</small></span><span class="what"><input type="password" id="hl-secret" autocomplete="off" style="width:22em"><button class="t-btn" id="hl-save">Keep</button></span></div>
+      <div class="row"><span class="name">Google Health<small id="hl-state"></small></span><span class="what"><button class="t-btn primary" id="hl-sign">Sign in…</button></span></div>
+      <div id="hl-problems"></div>
+      <p class="note" id="hl-msg"></p>
+    </section>
     <section id="location-page">
       <h2>Location</h2>
       <div class="row"><span class="name">Location<small id="lc-status"></small></span><span class="what"><button class="switch" id="lc-on"></button></span></div>
@@ -706,6 +718,7 @@ footer #msg.err, .note.err { color: var(--danger); }
 <script src="settings-wallpaper.js"></script>
 <script src="settings-power.js"></script>
 <script src="settings-accounts.js"></script>
+<script src="settings-health.js"></script>
 <script src="settings-network.js"></script>
 <script src="settings-data.js"></script>
 <script src="settings-display.js"></script>

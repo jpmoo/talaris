@@ -108,6 +108,7 @@ function slider(id, value, toText, onDone) {
 
 function draw() {
   if (!shared.cfg) return;
+  if (typeof Health !== "undefined") Health.drawShows();
   const t = shared.cfg.theme;
   // Appearance.
   seg("mode", [["dark", "Dark"], ["light", "Light"]], t.mode, (mode) => { Picker.accentMode(mode); save({ theme: { mode } }); });

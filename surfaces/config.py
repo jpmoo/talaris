@@ -78,6 +78,9 @@ DEFAULTS = {
     # What is done through Talaris, kept for suggestions about how you work
     # (activity.py): off until turned on; each choice is yours (Settings, Activity).
     "activity": {"enabled": False, "grain": "actions", "keep": 90, "suggest": "morgan", "share": "summary"},
+    # Health from a tracker (the core's fitness.ts, Settings › Health): what the bar's Health item shows — steps,
+    # sleep, heart (resting heart rate) or icon. The Google client and its sign-in are in the keyring, never here.
+    "health": {"shows": "steps"},
     # Where you are (location.py): nothing at all until `on`; then each use as it says.
     "location": {"on": False, "apps": {}, "weather": True, "units": "auto", "zone": True, "sunTheme": False,
                  "hoursAhead": 12, "nightLight": False, "warmth": 4000, "morgan": False, "ignored": []},

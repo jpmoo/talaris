@@ -54,7 +54,7 @@ from overlay import Overlay
 from views import TYPE_AREAS, TYPE_MAX, TYPE_MIN, ZOOMS, log, zoom
 
 #: What Settings may ask the core for.
-SETTINGS_ROUTES = re.compile(r"^/(vault|backups|entities|entity-types|projects|plugins|tasks/statuses|meaning)(/|$|\?)"
+SETTINGS_ROUTES = re.compile(r"^/(vault|backups|entities|entity-types|projects|plugins|tasks/statuses|meaning|health)(/|$|\?)"
                              # The Sync page's two readings: the machines, and what was replaced. It never had them, and
                              # showed nothing past "This machine" until 2026-11-26.
                              r"|^/sync(/replaced)?(\?|$)")
@@ -257,6 +257,9 @@ def _checked(c: dict) -> str:
         return "The clipboard keeps 10 to 500 clips"
     if not isinstance(cb.get("codes", False), bool):
         return "Codes from texts are on or off"
+    # Health (the core's fitness.ts): what its bar item shows.
+    if (c.get("health") or {}).get("shows", "steps") not in ("steps", "sleep", "heart", "icon"):
+        return "The Health item shows steps, sleep, heart rate, or just its icon"
     loc = c.get("location", {})
     if not all(isinstance(loc.get(k, False), bool) for k in ("on", "weather", "zone", "sunTheme", "nightLight", "morgan")) \
             or loc.get("units", "auto") not in ("auto", "c", "f") or not 2500 <= int(loc.get("warmth", 4000)) <= 6000 \

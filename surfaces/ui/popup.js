@@ -290,6 +290,7 @@ function onState(s) {
   if (s.popup && bridge && bridge.shownDrawn) { const shown = s.shown; requestAnimationFrame(() => requestAnimationFrame(() => bridge.shownDrawn(shown))); }
   disarm();
   if (opening && s.popup === "weather") { forecast = null; wxMode = "hours"; drawWeather(); }
+  if (opening && s.popup === "fitness") drawHealth();
   if (opening && (s.popup === "network" || s.popup === "bluetooth")) {
     open = { key: "", busy: "", armed: "", scanning: false };
     typedPw = { key: "", value: "" };
@@ -540,6 +541,69 @@ function onPanel(p) {
 // Now, large; then the hours ahead Settings says, or (the switch) the next 10 days — fetched each time it opens (location.py).
 let forecast = null;
 let wxMode = "hours";
+/**
+ * Health (the core's fitness.ts, through the bar's `fitness`): today's steps big; last night's sleep, its stages as a
+ * bar; the resting heart rate, the latest, HRV and SpO2, each as Google worked it out; the tracker's battery and last
+ * sync. Only what Google has is shown; not signed in, said, with the way to Settings.
+ */
+const STAGES = [["deep", "Deep", "var(--accent)"], ["rem", "REM", "color-mix(in srgb, var(--accent) 60%, var(--surface))"],
+  ["light", "Light", "color-mix(in srgb, var(--accent) 30%, var(--surface))"], ["awake", "Awake", "color-mix(in srgb, var(--muted) 45%, transparent)"]];
+const hhmm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
+const hlAt = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+$("hl-settings").onclick = () => bridge && bridge.openSettings("health");
+function drawHealth() {
+  let f = {};
+  try { f = JSON.parse(bridge.fitness()); } catch { /* nothing to show */ }
+  const rows = $("hl-rows");
+  $("hl-dev").textContent = f.device ? [f.device.name, f.device.battery != null ? `${f.device.battery}%` : "", f.device.lastSync ? `synced ${hlAt(f.device.lastSync)}` : ""].filter(Boolean).join(" · ") : "";
+  if (!f.connected || f.reading) {
+    $("hl-now").replaceChildren();
+    rows.replaceChildren(note(f.reading ? "Reading…" : f.error || "Not signed in to Google Health. Settings › Health signs you in."));
+    refit();
+    return;
+  }
+  const now = $("hl-now");
+  now.innerHTML = `${Icons.steps()}<span class="t">${f.steps != null ? f.steps.toLocaleString() : "—"}</span><span class="s"><b>steps today</b>${f.at ? `<span>as of ${hlAt(new Date(f.at).toISOString())}</span>` : ""}</span>`;
+  const row = (what, value, more = "") => {
+    const r = document.createElement("div");
+    r.className = "hl-row";
+    r.innerHTML = `<span class="what"></span><span class="v"></span>`;
+    r.firstChild.textContent = what;
+    r.lastChild.textContent = value;
+    if (more) { const m = document.createElement("small"); m.textContent = more; r.lastChild.append(m); }
+    return r;
+  };
+  const out = [];
+  if (f.sleep) {
+    const s = f.sleep, r = row("Sleep", hhmm(s.asleep), `${hlAt(s.start)}–${hlAt(s.end)}`);
+    const total = STAGES.reduce((n, [k]) => n + (s.stages[k] || 0), 0);
+    if (total) {
+      const bar = document.createElement("div");
+      bar.className = "hl-stages";
+      const key = document.createElement("div");
+      key.className = "hl-key";
+      for (const [k, label, color] of STAGES) {
+        if (!s.stages[k]) continue;
+        const seg = document.createElement("span");
+        seg.style.cssText = `width:${(100 * s.stages[k]) / total}%;background:${color}`;
+        bar.append(seg);
+        const item = document.createElement("span");
+        item.innerHTML = `<i style="background:${color}"></i>`;
+        item.append(`${label} ${hhmm(s.stages[k])}`);
+        key.append(item);
+      }
+      r.append(bar, key);
+    }
+    out.push(r);
+  }
+  if (f.restingHeartRate != null) out.push(row("Resting heart rate", `${Math.round(f.restingHeartRate)}`, "bpm"));
+  if (f.heartRate) out.push(row("Heart rate", `${Math.round(f.heartRate.bpm)}`, `bpm at ${hlAt(f.heartRate.at)}`));
+  if (f.hrv != null) out.push(row("Heart rate variability", `${Math.round(f.hrv)}`, "ms"));
+  if (f.spo2 != null) out.push(row("Blood oxygen", `${f.spo2}`, "%"));
+  rows.replaceChildren(...(out.length ? out : [note("Nothing yet today")]));
+  refit();
+}
+
 function drawWeather(error) {
   const f = forecast;
   const seg = $("wx-mode");
