@@ -68,7 +68,7 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 .wx-now .s b { font-weight: 500; color: var(--text); }
 #wx-rows { flex: 1; min-height: 0; overflow: auto; }
 /* Health (the Health item): today's steps big, then a row each — sleep with its stages as a bar, the heart, the blood's oxygen. */
-.hl-dev { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; }
+.hl-dev { flex: 1; min-width: 0; color: var(--muted); font-size: var(--t-sm); letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hl-rows { flex: 1; min-height: 0; overflow: auto; }
 .hl-row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px; padding: 5px 10px; font-size: var(--t-md); }
 .hl-row .what { color: var(--muted); }
@@ -78,7 +78,7 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 .hl-stages span { display: block; height: 100%; }
 .hl-key { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: var(--t-sm); }
 .hl-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
-.hl-foot { display: flex; justify-content: flex-end; padding: 6px 10px 2px; }
+.hl-foot { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); margin-top: 4px; }
 .wx-row { display: grid; grid-template-columns: 76px 20px 1fr auto; align-items: center; gap: 8px; padding: 4px 10px; font-size: var(--t-md);
   border-radius: var(--radius-row); font-variant-numeric: tabular-nums; }
 .wx-row:hover { background: var(--accent-wash); }
@@ -324,10 +324,10 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
   <div id="wx-rows"></div>
 </div>
 <div class="panel menu" id="fitness">
-  <div class="hint"><span>Health</span><span class="hl-dev" id="hl-dev"></span></div>
+  <div class="hint"><span>Health</span></div>
   <div class="wx-now" id="hl-now"></div>
   <div id="hl-rows"></div>
-  <div class="hl-foot"><button class="t-btn small" id="hl-settings">Settings</button></div>
+  <div class="hl-foot"><span class="hl-dev" id="hl-dev"></span><button class="t-btn small" id="hl-settings">Settings</button></div>
 </div>
 <div class="panel menu" id="trayicons">
   <div class="hint"><span>Tray</span></div>
