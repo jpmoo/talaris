@@ -404,6 +404,9 @@ async function handle(req, res) {
 
   // The sign-in page and what it needs: open to anyone.
   if (path === "/login") return send(res, 200, readFileSync(join(PUBLIC, "login.html"), "utf8").replace(/<head>/i, `<head>${APP_HEAD}`), TYPES[".html"]);
+  // What Talaris is, and its privacy policy: open to anyone — Google's sign-in for Health (the core's fitness.ts) links
+  // them from its consent screen, and will not publish a client without them (2026-12-15).
+  if (path === "/about" || path === "/privacy") return send(res, 200, readFileSync(join(PUBLIC, `${path.slice(1)}.html`), "utf8"), TYPES[".html"], { "cache-control": "max-age=3600" });
   // A home-screen app (an iPhone's Add to Home Screen): its manifest and icons, open to anyone, as a browser asks for
   // them without the session — one app, opening within /talaris, not a link that leaves for Safari at each press.
   if (path === "/manifest.webmanifest") return send(res, 200, readFileSync(join(PUBLIC, "manifest.webmanifest")), "application/manifest+json", { "cache-control": "max-age=3600" });

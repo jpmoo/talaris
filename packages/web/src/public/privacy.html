@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Talaris — Privacy policy</title>
+<script>(() => { const q = matchMedia("(prefers-color-scheme: light)"); const set = () => { document.documentElement.dataset.mode = q.matches ? "light" : "dark"; }; set(); q.addEventListener("change", set); })();</script>
+<link rel="stylesheet" href="ui/tokens.css">
+<style>
+body { font-family: var(--font, system-ui); background: var(--bg, #1b1b1b); color: var(--text, #eee); margin: 0; }
+main { max-width: 40em; margin: 0 auto; padding: 3em 1.5em; line-height: 1.6; }
+h1 { font-weight: 500; letter-spacing: 1px; }
+h2 { font-weight: 500; font-size: 1.1em; margin-top: 2em; }
+a { color: var(--accent-text, #9cf); }
+.muted { color: var(--muted, #999); }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy policy</h1>
+<p class="muted">Talaris · last changed December 15, 2026</p>
+<p>Talaris is a personal desktop for Linux, used by its owner on their own computers. This policy covers the health
+data Talaris reads from Google Health, and the rest of what it keeps.</p>
+<h2>What is read from Google Health</h2>
+<p>When you sign in to Google from Talaris (Settings › Health), Talaris asks Google for read-only access to your
+activity and fitness data, health metrics and measurements, sleep data, and Google Health settings (your tracker's
+battery and last sync). With it, Talaris reads the day's steps, last night's sleep, your heart rate, resting heart
+rate, heart-rate variability and blood oxygen, and shows them on its bar.</p>
+<h2>How it is used and kept</h2>
+<ul>
+<li>It is used only to show you your own figures, on your own computer.</li>
+<li>It is held in memory while Talaris runs, and never written to disk, to any server, or to anyone else.</li>
+<li>It is not sold, shared, used for advertising, or used to train any model.</li>
+<li>Your Google sign-in (its refresh token) and the client's credentials are kept in your computer's login keyring.</li>
+<li>Nothing is ever written back to Google Health.</li>
+</ul>
+<p>Talaris's use of information received from Google APIs adheres to the
+<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+including the Limited Use requirements.</p>
+<h2>Stopping</h2>
+<p>Sign out in Settings › Health, which also revokes Talaris's access at Google, or remove Talaris at
+<a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>. Either way, what was in
+memory goes when Talaris next reads, and nothing remains.</p>
+<h2>The rest of Talaris</h2>
+<p>Everything else Talaris keeps — notes, tasks, calendars, people, what was heard in meetings — stays on its owner's
+own computers and servers, encrypted where it is stored.</p>
+<h2>Contact</h2>
+<p>Questions go to the support address shown on Google's sign-in screen for Talaris.</p>
+</main>
+</body>
+</html>
