@@ -372,7 +372,9 @@ own: the web app serves `/talaris/about` and `/talaris/privacy` openly. The
 client's id and secret and the refresh token are in the keyring; signing in is
 Google's page in your browser, back to a listener on 127.0.0.1 (PKCE). What is
 read is held in memory only, read again every ten minutes as the bar asks
-(every two), each measure on its own.
+(every two), each measure on its own. **Morgan has it** as the `health` tool (mcp.ts),
+hers alone as `where` is, read fresh as asked; once read in a conversation,
+Claude is not consulted again in it (heymorgan's PRIVATE_TOOLS).
 
 ### The dock
 

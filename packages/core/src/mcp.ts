@@ -418,7 +418,7 @@ const HERMES_NAMES = new Set(hermesTools(core).map((t) => t.name));
  * that connects. `share` is asked first; nothing kept local is fetched.
  */
 export const MORGAN_CLIENT = "heymorgan";
-const MORGANS_ONLY = new Set(["work_patterns", "work_log", "where"]);
+const MORGANS_ONLY = new Set(["work_patterns", "work_log", "where", "health"]);
 const STAYS = "What this returns is the person's private activity: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service. Use it to suggest, never to act.";
 const share = async () => (await core<ActivitySettings>("GET", "/activity/settings")).share;
 const daysOf = (v: unknown, d: number) => Math.min(365, Math.max(1, Math.floor(Number(v)) || d));
@@ -474,6 +474,40 @@ TOOLS.push({
 });
 
 /**
+ * The person's health today, from their tracker through Google Health (fitness.ts, Settings › Health): to Morgan alone,
+ * as their location is, and never to the Oracle. Read fresh as it is asked.
+ */
+type HealthToday = { connected: boolean; reading?: boolean; error?: string; day?: string; steps?: number | null;
+  sleep?: { start: string; end: string; asleep: number; inBed: number; stages: Record<string, number> } | null;
+  restingHeartRate?: number | null; heartRate?: { bpm: number; at: string } | null; hrv?: number | null; spo2?: number | null;
+  device?: { name: string; battery: number | null; lastSync: string } | null };
+const hm = (min: number) => `${Math.floor(min / 60)} h ${Math.round(min % 60)} min`;
+const clockOf = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+export function healthSaid(h: HealthToday): string {
+  if (!h.connected) return "The person has not connected a tracker to Talaris (Settings › Health). Do not guess at their health.";
+  if (h.reading || !h.day) return "Their tracker's readings are being fetched just now; ask again in a moment.";
+  const parts: string[] = [];
+  parts.push(h.steps != null ? `Steps today: ${h.steps.toLocaleString("en-US")}.` : "No steps recorded today yet.");
+  if (h.sleep) {
+    const st = Object.entries(h.sleep.stages).filter(([, m]) => m).map(([k, m]) => `${k} ${hm(m)}`).join(", ");
+    parts.push(`Last night: asleep ${hm(h.sleep.asleep)}, from ${clockOf(h.sleep.start)} to ${clockOf(h.sleep.end)}${st ? ` (${st})` : ""}.`);
+  } else parts.push("No sleep recorded for last night.");
+  if (h.restingHeartRate != null) parts.push(`Resting heart rate: ${Math.round(h.restingHeartRate)} bpm.`);
+  if (h.heartRate) parts.push(`Latest heart rate: ${Math.round(h.heartRate.bpm)} bpm at ${clockOf(h.heartRate.at)}.`);
+  if (h.hrv != null) parts.push(`Heart rate variability: ${Math.round(h.hrv)} ms.`);
+  if (h.spo2 != null) parts.push(`Blood oxygen: ${h.spo2}%.`);
+  if (h.device) parts.push(`Tracker: ${h.device.name}${h.device.battery != null ? `, battery ${h.device.battery}%` : ""}${h.device.lastSync ? `, last synced ${clockOf(h.device.lastSync)}` : ""}.`);
+  return `${parts.join(" ")} This is the person's private health data: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service. Do not diagnose; say what it shows, and suggest a doctor for anything worrying.`;
+}
+TOOLS.push({
+  name: "health",
+  description: "The person's health today from their fitness tracker (a Fitbit Air, through Google Health): today's steps, last night's sleep and its stages, resting and latest heart rate, heart rate variability, blood oxygen, and the tracker's battery and last sync. Use it for \"how did I sleep\", \"how many steps\", \"what's my heart rate\", and the like. What it returns is private: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service.",
+  inputSchema: { type: "object", properties: {} },
+  annotations: { readOnlyHint: true, title: "My health today" },
+  run: async () => healthSaid(await core<HealthToday>("GET", "/health/today?fresh=1")),
+});
+
+/**
  * Which of them this server offers (`talaris-core mcp --desktop` or `--data`; both, by default). Morgan's brain may run
  * on a machine with no screen (home-server), beside a device that has one (the laptop): the brain keeps a Talaris of
  * its own for the data — tasks, calendar, pages, people — there whether the laptop is on or not (`--data`), and the
@@ -495,7 +529,7 @@ export function toolsFor(client: string): Tool[] {
  * desktop's. Writes and lookups by name are left as they are. Said after followZone, on the user's clock.
  */
 const DATED = new Set(["talaris_tasks", "task_find", "task_info", "calendar_events", "daily_review", "daily_note_get",
-  "talaris_context", "project_info", "work_log", "work_patterns", "where", "talaris_now"]);
+  "talaris_context", "project_info", "work_log", "work_patterns", "where", "talaris_now", "health"]);
 const todaySaid = () => `Today is ${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })} (${localDate()}).`;
 
 /** The tools a client is offered as `tools/list` says them, without how each runs: for the web's MCP (packages/web). */

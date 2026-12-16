@@ -551,9 +551,11 @@ const STAGES = [["deep", "Deep", "var(--accent)"], ["rem", "REM", "color-mix(in 
 const hhmm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
 const hlAt = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 $("hl-settings").onclick = () => bridge && bridge.openSettings("health");
+// The bar's `fitness` answers through the channel, as every slot does here: asked, then drawn when it comes.
 function drawHealth() {
-  let f = {};
-  try { f = JSON.parse(bridge.fitness()); } catch { /* nothing to show */ }
+  if (bridge && bridge.fitness) bridge.fitness((text) => { let f = {}; try { f = JSON.parse(text); } catch { /* nothing to show */ } drawHealthOf(f); });
+}
+function drawHealthOf(f) {
   const rows = $("hl-rows");
   $("hl-dev").textContent = f.device ? [f.device.name, f.device.battery != null ? `${f.device.battery}%` : "", f.device.lastSync ? `synced ${hlAt(f.device.lastSync)}` : ""].filter(Boolean).join(" · ") : "";
   if (!f.connected || f.reading) {
