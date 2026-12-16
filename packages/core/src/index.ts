@@ -117,6 +117,10 @@ async function main(): Promise<void> {
 if (process.argv[2] === "mcp") {
   const { serveMcp } = await import("./mcp.js");
   serveMcp();
+} else if (process.argv[2] === "health") {
+  // `talaris-core health sign-in`: Google Health signed in from a terminal, for a core with no screen (health-cli.ts).
+  const { healthCli } = await import("./health-cli.js");
+  process.exit(await healthCli(process.argv.slice(3)));
 } else main().catch((e) => {
   console.error("talaris-core:", e instanceof Error ? e.message : e);
   // 78 is "configuration error": the unit does not restart on it, so a second

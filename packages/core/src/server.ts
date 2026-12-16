@@ -817,7 +817,7 @@ route("DELETE", "/people/:id/voice", (_r, [id]) => { listening.forgetVoice(id!);
 // Health, from a tracker through Google Health (fitness.ts): your client and signing in, for Settings; today's, for the bar.
 route("GET", "/health/status", () => fitness.healthStatus());
 route("PUT", "/health/client", async (req) => fitness.setHealthClient(await json<{ clientId?: string; clientSecret?: string }>(req)));
-route("POST", "/health/sign-in", () => fitness.beginSignIn());
+route("POST", "/health/sign-in", async (req) => fitness.beginSignIn(Number((await json<{ port?: number }>(req).catch((): { port?: number } => ({}))).port) || 0));
 route("DELETE", "/health/sign-in", () => fitness.signOut());
 route("GET", "/health/today", (_r, _p, q) => fitness.healthToday(q.has("fresh")));
 route("GET", "/health/raw", (_r, _p, q) => fitness.healthRaw(q.get("path") ?? ""));

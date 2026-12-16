@@ -74,3 +74,17 @@ test("Google's answers read: steps, sleep, the latest heart rate, daily measures
     { deviceType: "TRACKER", batteryStatus: "HIGH", batteryLevel: 88, lastSyncTime: "2026-12-15T07:05:00Z", deviceVersion: "Fitbit Air" },
     { deviceType: "PHONE", lastSyncTime: "2026-12-01T00:00:00Z" }] }), { name: "Fitbit Air", battery: 88, batteryStatus: "HIGH", lastSync: "2026-12-15T07:05:00Z" });
 });
+
+test("carried to the other machines: another's reading kept, sealed, the newest only, answered when not signed in here", async () => {
+  const { existsSync, readFileSync } = await import("node:fs");
+  const day = fitness.dayOf(new Date());
+  const t = (at: number, steps: number) => ({ day, steps, sleep: null, restingHeartRate: 58, heartRate: null, hrv: null, spo2: null, device: null, at, problems: {} });
+  assert.equal(fitness.applyHealth({ of: "health:", set: { today: t(2000, 900), by: "jpmoo-XPS" } } as never), true);
+  assert.equal(fitness.applyHealth({ of: "health:", set: { today: t(1000, 100), by: "jpmoo-XPS" } } as never), true, "an older one: taken, and let go");
+  const got = await fitness.healthToday() as { connected: boolean; steps: number; by: string };
+  assert.deepEqual([got.connected, got.steps, got.by], [true, 900, "jpmoo-XPS"]);
+  const kept = join(sandbox, "data", "health.sealed");
+  assert.equal(existsSync(kept), true);
+  assert.equal(readFileSync(kept).includes(Buffer.from("jpmoo-XPS")), false, "sealed");
+  assert.equal(fitness.applyHealth({ of: "health:", set: {} } as never), false);
+});

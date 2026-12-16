@@ -371,8 +371,10 @@ not publish it without a home page and a privacy policy on a domain of your
 own: the web app serves `/talaris/about` and `/talaris/privacy` openly. The
 client's id and secret and the refresh token are in the keyring; signing in is
 Google's page in your browser, back to a listener on 127.0.0.1 (PKCE). What is
-read is held in memory only, read again every ten minutes as the bar asks
-(every two), each measure on its own. **Morgan has it** as the `health` tool (mcp.ts),
+read is read again every ten minutes as the bar asks (every two), each
+measure on its own, and **carried to the other machines by sync** (`health:`,
+sealed): the laptop says what it read, and home-server and the decks keep the
+latest, sealed, and answer with it — when, and by which machine. **Morgan has it** as the `health` tool (mcp.ts),
 hers alone as `where` is, read fresh as asked; once read in a conversation,
 Claude is not consulted again in it (heymorgan's PRIVATE_TOOLS).
 

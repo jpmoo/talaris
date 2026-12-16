@@ -29,6 +29,7 @@
 
 import { applyView } from "./calendar-view.js";
 import { applyClock } from "./clock.js";
+import { applyHealth } from "./fitness.js";
 import { applyFeed } from "./calendar-feeds.js";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -126,7 +127,7 @@ export function replacedFor(of?: string): Replaced[] {
 // ------------------------------------------------------------ applying
 
 /** Whether this Talaris knows what a record is about: one from a newer Talaris may not be, yet (sync-folder.ts keeps it). */
-const KINDS = ["runner:", "pstate:", "plugin:", "e:", "page:", "canvas:", "item:", "clink:", "region:", "project:", "pfile:", "sealed:", "file:", "once:", "wallpaper:", "calview:", "clock:", "feed:"];
+const KINDS = ["runner:", "pstate:", "plugin:", "e:", "page:", "canvas:", "item:", "clink:", "region:", "project:", "pfile:", "sealed:", "file:", "once:", "wallpaper:", "calview:", "clock:", "feed:", "health:"];
 export function known(r: Rec): boolean {
   return KINDS.some((k) => r.of.startsWith(k)) || ["merged", "suggest", "prefs"].includes(r.of);
 }
@@ -539,6 +540,8 @@ export function apply(r: Rec): boolean {
         if (r.of === "calview:") return applyView(r);
         // Where the user is, said by the machine that follows them (clock.ts).
         if (r.of === "clock:") return applyClock(r);
+        // Health as the machine signed in to Google Health read it (fitness.ts).
+        if (r.of === "health:") return applyHealth(r);
         // A calendar feed brought in or put away on another machine (calendar-feeds.ts).
         if (r.of.startsWith("feed:")) return applyFeed(r);
         if (r.of.startsWith("wallpaper:")) {

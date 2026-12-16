@@ -480,14 +480,20 @@ TOOLS.push({
 type HealthToday = { connected: boolean; reading?: boolean; error?: string; day?: string; steps?: number | null;
   sleep?: { start: string; end: string; asleep: number; inBed: number; stages: Record<string, number> } | null;
   restingHeartRate?: number | null; heartRate?: { bpm: number; at: string } | null; hrv?: number | null; spo2?: number | null;
-  device?: { name: string; battery: number | null; lastSync: string } | null };
+  device?: { name: string; battery: number | null; lastSync: string } | null; at?: number; by?: string };
 const hm = (min: number) => `${Math.floor(min / 60)} h ${Math.round(min % 60)} min`;
 const clockOf = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 export function healthSaid(h: HealthToday): string {
   if (!h.connected) return "The person has not connected a tracker to Talaris (Settings › Health). Do not guess at their health.";
   if (h.reading || !h.day) return "Their tracker's readings are being fetched just now; ask again in a moment.";
   const parts: string[] = [];
-  parts.push(h.steps != null ? `Steps today: ${h.steps.toLocaleString("en-US")}.` : "No steps recorded today yet.");
+  // Another machine's reading, carried by sync: when, and that newer may not have been read since.
+  if (h.by && h.at) {
+    const when = new Date(h.at), today = localDate() === h.day;
+    parts.push(`As read ${today ? "today" : `on ${when.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}`} at ${when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} by their ${h.by} (nothing newer has been read since; say so if it matters).`);
+  }
+  const that = !h.by || localDate() === h.day ? "today" : "that day";
+  parts.push(h.steps != null ? `Steps ${that}: ${h.steps.toLocaleString("en-US")}.` : `No steps recorded ${that} yet.`);
   if (h.sleep) {
     const st = Object.entries(h.sleep.stages).filter(([, m]) => m).map(([k, m]) => `${k} ${hm(m)}`).join(", ");
     parts.push(`Last night: asleep ${hm(h.sleep.asleep)}, from ${clockOf(h.sleep.start)} to ${clockOf(h.sleep.end)}${st ? ` (${st})` : ""}.`);
@@ -513,7 +519,9 @@ TOOLS.push({
  * its own for the data — tasks, calendar, pages, people — there whether the laptop is on or not (`--data`), and the
  * laptop offers only what is its own — its screen, its windows, its activity (`--desktop`). Two of the same never.
  */
-const DESKTOP = new Set([...SCREEN_TOOLS, ...MORGANS_ONLY]);
+// Health is the data side's (fitness.ts carries the laptop's readings to Morgan's brain by sync), so Morgan has it from
+// every device, the laptop on or not.
+const DESKTOP = new Set([...SCREEN_TOOLS, ...[...MORGANS_ONLY].filter((n) => n !== "health")]);
 const SIDE = process.argv.includes("--desktop") ? "desktop" : process.argv.includes("--data") ? "data" : "all";
 const onSide = (name: string) => SIDE === "all" || (SIDE === "desktop") === DESKTOP.has(name);
 

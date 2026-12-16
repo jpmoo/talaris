@@ -12,15 +12,24 @@
  * and the refresh token the sign-in gives, are kept in the login keyring, never in a file. Signing in is Google's own
  * page in your browser, coming back to a listener here on 127.0.0.1 for as long as it takes (PKCE, a state checked).
  *
- * **Read, never written; kept in memory.** What was read is held here for the bar, read again when it is ten minutes
- * old and something asks; nothing of it is written anywhere. Each measure is read on its own, so one Google does not
- * have (or answers oddly) leaves the rest.
+ * **Read, never written to Google.** What was read is held here for the bar, read again when it is ten minutes old and
+ * something asks. Each measure is read on its own, so one Google does not have (or answers oddly) leaves the rest.
+ *
+ * **Carried to your other machines** by Talaris's own sync (`health:`, sealed in its log, as everything it carries is):
+ * the machine signed in (the laptop) says what it read, and the others — Morgan's brain on home-server, the decks —
+ * keep the latest, sealed, and answer with it, saying when it was read and by which machine. So Morgan has it from
+ * every device; while the laptop is closed nothing newer is read (decided 2026-12-15, over a second sign-in).
  */
 
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { BadRequest, Conflict } from "./errors.js";
-import { forgetSecret, getSecret, setSecret } from "./vault.js";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA_DIR, forgetSecret, getSecret, setSecret, storeKey } from "./vault.js";
+import { machine, write as writeRecord, type Rec } from "./records.js";
+import { seal, unseal } from "./seal.js";
+import { writeAtomic } from "./store.js";
 
 const API = "https://health.googleapis.com/v4/users/me";
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -72,8 +81,12 @@ export function setHealthClient(b: { clientId?: string; clientSecret?: string })
 let pending: { server: Server; state: string; verifier: string; redirect: string; timer: NodeJS.Timeout } | null = null;
 let lastError = "";
 
-/** Signing in begun: a listener on 127.0.0.1, and Google's page to open in the browser (the page opens it). */
-export async function beginSignIn(): Promise<{ url: string }> {
+/**
+ * Signing in begun: a listener on 127.0.0.1, and Google's page to open in the browser (the page opens it). `port`: the
+ * listener's, fixed — a machine with no screen (Morgan's brain, on home-server) signs in through a tunnel from one that
+ * has one (`talaris-core health sign-in`, ssh -L), which needs to know the port before it starts.
+ */
+export async function beginSignIn(port = 0): Promise<{ url: string }> {
   const id = secret(ID), sec = secret(SECRET);
   if (!id || !sec) throw new Conflict("type your Google client's id and secret first");
   endSignIn();
@@ -99,8 +112,8 @@ export async function beginSignIn(): Promise<{ url: string }> {
       void refresh();
     }, (e: Error) => { lastError = e.message; page("Not signed in", `${e.message}. You can close this tab.`); }).finally(endSignIn);
   });
-  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
-  const port = (server.address() as { port: number }).port, redirect = `http://127.0.0.1:${port}`;
+  await new Promise<void>((ok, fail) => { server.once("error", fail); server.listen(Math.max(0, Math.min(65535, Math.floor(port) || 0)), "127.0.0.1", ok); });
+  const redirect = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   pending = { server, state, verifier, redirect, timer: setTimeout(endSignIn, SIGN_IN_MS) };
   pending.timer.unref?.();
   const q = new URLSearchParams({ client_id: id, redirect_uri: redirect, response_type: "code", scope: SCOPES.join(" "), access_type: "offline", prompt: "consent",
@@ -171,8 +184,13 @@ let cache: Today | null = null;
 let reading: Promise<Today> | null = null;
 
 /** What was read, at once (the bar asks often, and must never wait); read again behind it when it is old. `fresh`: waited for. */
-export async function healthToday(fresh = false): Promise<(Today & { connected: true }) | { connected: boolean; reading?: boolean; error?: string }> {
-  if (!secret(REFRESH)) return { connected: false, ...(lastError ? { error: lastError } : {}) };
+export async function healthToday(fresh = false): Promise<(Today & { connected: true; by?: string }) | { connected: boolean; reading?: boolean; error?: string }> {
+  if (!secret(REFRESH)) {
+    // Not signed in here: what the machine that is signed in last said, if it has (another machine's, by sync).
+    const k = keptHere();
+    if (k) return { ...k, connected: true };
+    return { connected: false, ...(lastError ? { error: lastError } : {}) };
+  }
   const old = !cache || Date.now() - cache.at > STALE_MS || cache.day !== dayOf(new Date());
   if (old || fresh) { const r = refresh(); if (fresh) await r.catch(() => {}); }
   return cache ? { ...cache, connected: true } : { connected: true, reading: true, ...(lastError ? { error: lastError } : {}) };
@@ -180,8 +198,41 @@ export async function healthToday(fresh = false): Promise<(Today & { connected: 
 
 function refresh(): Promise<Today> {
   if (reading) return reading;
-  reading = readAll().then((t) => { cache = t; return t; }).finally(() => { reading = null; });
+  reading = readAll().then((t) => { cache = t; carry(t); return t; }).finally(() => { reading = null; });
   return reading;
+}
+
+// ------------------------------------------------------------ carried to the other machines
+
+/** What another machine read and said, kept sealed here: the latest, and which machine read it. */
+export type Carried = Today & { by: string };
+const KEPT = () => join(DATA_DIR, "health.sealed");
+let carried: Carried | null | undefined;
+let said = "";
+/** Said to the others when something but the moment of reading changed (or an hour has gone by without saying). */
+function carry(t: Today): void {
+  if (!Object.keys(t.problems).length || t.steps !== null || t.sleep || t.heartRate) {
+    const { at: _a, problems: _p, ...what } = t;
+    const now = JSON.stringify(what);
+    if (now === said.split("\n")[0] && Date.now() - Number(said.split("\n")[1] ?? 0) < 3_600_000) return;
+    said = `${now}\n${Date.now()}`;
+    writeRecord({ of: "health:", set: { today: { ...t, problems: {} }, by: machine().name } });
+  }
+}
+function keptHere(): Carried | null {
+  if (carried !== undefined) return carried;
+  try { carried = existsSync(KEPT()) ? JSON.parse(unseal(storeKey(), readFileSync(KEPT())).toString("utf8")) as Carried : null; } catch { carried = null; }
+  return carried;
+}
+/** Another machine's reading arrived (sync-apply.ts): the latest kept, sealed; an older one let go. */
+export function applyHealth(r: Rec): boolean {
+  const t = r.set?.today as Today | undefined;
+  if (!t || typeof t !== "object" || typeof t.at !== "number") return false;
+  const was = keptHere();
+  if (was && was.at >= t.at) return true;
+  carried = { ...t, problems: {}, by: String(r.set?.by ?? "") };
+  writeAtomic(KEPT(), seal(storeKey(), JSON.stringify(carried)));
+  return true;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
