@@ -21,6 +21,15 @@ Settings: appearance, where things go, the keys, and Morgan.
 .rd-file .name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; display: block; }
 .rd-doing { color: var(--muted); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; display: block; }
 html, body { height: 100%; }
+/* A window (its expand button, as the other panels have): the whole window, no shadow's room, no corners — and it
+   stays while you go to another window to copy something in, as a panel does not (2026-12-15). */
+html[data-window] #win { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+html[data-window] #done { display: none; }
+/* Health's client: long ids, in a box that shrinks with the panel rather than pushing the page sideways. */
+#health .what { min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
+#hl-id, #hl-secret { width: 100%; max-width: 22em; min-width: 8em; }
+nav .label { display: flex; align-items: center; justify-content: space-between; }
+nav .label .icon-btn { margin: -4px -4px -4px 0; }
 #win {
   /* Room round it for its shadow (--menu-shadow reaches 14 above, 22 beside, 30 below): the surface is its size, not the screen's. */
   position: absolute; inset: 14px 22px 30px; display: grid; grid-template-columns: 180px 1fr; grid-template-rows: 1fr auto;
@@ -291,7 +300,7 @@ footer #msg.err, .note.err { color: var(--danger); }
 <body>
 <div id="win" data-arrives>
   <nav>
-    <span class="label">SETTINGS</span>
+    <span class="label">SETTINGS<button class="icon-btn" id="grow" title="Open as a window"></button></span>
     <!-- The pages in a few groups: how the desktop looks and works, what it connects to, the machine, what is kept, and what adds to it. -->
     <span class="group">Desktop</span>
     <button data-page="look">Look and feel</button>
@@ -547,8 +556,8 @@ footer #msg.err, .note.err { color: var(--danger); }
       <p class="note">Your tracker's day on the bar — a Fitbit Air, or anything that syncs to Google Health — read through the Google Health API with your own Google client. Read only; held in memory, never written anywhere.</p>
       <div class="row"><span class="name">On the bar<small>What the Health item shows; the rest is in its popup</small></span><span class="what"><span class="seg" id="hl-shows"></span></span></div>
       <h3>Google</h3>
-      <div class="row"><span class="name">Client ID<small>A Desktop app client from your Google Cloud project</small></span><span class="what"><input type="text" id="hl-id" spellcheck="false" autocomplete="off" placeholder="….apps.googleusercontent.com" style="width:22em"></span></div>
-      <div class="row"><span class="name">Client secret<small>Kept in the login keyring, never shown again</small></span><span class="what"><input type="password" id="hl-secret" autocomplete="off" style="width:22em"><button class="t-btn" id="hl-save">Keep</button></span></div>
+      <div class="row"><span class="name">Client ID<small>A Desktop app client from your Google Cloud project</small></span><span class="what"><input type="text" id="hl-id" spellcheck="false" autocomplete="off" placeholder="….apps.googleusercontent.com"></span></div>
+      <div class="row"><span class="name">Client secret<small>Kept in the login keyring, never shown again</small></span><span class="what"><input type="password" id="hl-secret" autocomplete="off"><button class="t-btn" id="hl-save">Keep</button></span></div>
       <div class="row"><span class="name">Google Health<small id="hl-state"></small></span><span class="what"><button class="t-btn primary" id="hl-sign">Sign in…</button></span></div>
       <div id="hl-problems"></div>
       <p class="note" id="hl-msg"></p>

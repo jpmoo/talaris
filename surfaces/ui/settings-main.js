@@ -7,6 +7,16 @@
 "use strict";
 
 (() => {
+  // A window of it (overlay.py, `to_window`): the same page, which stays while you work in another window.
+  const WINDOW = new URLSearchParams(location.search).has("window");
+  if (WINDOW) document.documentElement.dataset.window = "1";
+  $("grow").innerHTML = WINDOW ? Icons.shrink() : Icons.grow();
+  $("grow").title = WINDOW ? "Back to a panel" : "Open as a window — it stays while you use other windows";
+  $("grow").addEventListener("click", () => shared.bridge && shared.bridge.grow());
+  // The page it was on, carried between the panel and the window (overlay.py, `_carry`).
+  let goTo = "";
+  window.talarisPlace = () => currentPage();
+  window.talarisGoTo = (page) => { if (typeof page !== "string" || !page) return; if (shared.cfg) show(page); else goTo = page; };
   for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => show(b.dataset.page));
   $("done").addEventListener("click", () => shared.bridge && shared.bridge.file());
   addEventListener("keydown", (e) => {
@@ -41,7 +51,7 @@
 
   function reload(page) {
     Picker.forgetAccent();
-    shared.bridge.config((text) => { const c = JSON.parse(text); shared.cfg = c.config; shared.fonts = c.fonts; draw(); show(page); });
+    shared.bridge.config((text) => { const c = JSON.parse(text); shared.cfg = c.config; shared.fonts = c.fonts; draw(); show(goTo || page); goTo = ""; });
   }
 
   // Opening, or a page asked for, starts fresh; any other state — the theme
@@ -77,7 +87,9 @@
       if (shared.blueBubbles !== !!s.blueBubbles) { shared.blueBubbles = !!s.blueBubbles; if (shared.cfg) System.drawClipboard(); }
       if (s.location && JSON.stringify(s.location) !== JSON.stringify(shared.where)) { shared.where = s.location; if (shared.cfg) System.drawLocation(); }
       if (s.motion) motionNow = { ...s.motion, viewport: s.viewport };
-      if (s.up && !wasUp) Motion.arrive($("win"), how());
+      // A window is up whenever it is shown: it has no coming and going of its own.
+      if (WINDOW) s = { ...s, up: !!s.windowed };
+      if (s.up && !wasUp && !WINDOW) Motion.arrive($("win"), how());
       // A page asked for (Settings, Bar from the bar's menu): gone to once for each asking, however often the state is said.
       const asked = s.pageAsked !== undefined && s.pageAsked !== pageAskedSeen;
       if (shared.bridge && s.up && (!wasUp || asked)) reload(asked && s.page ? s.page : wasUp ? currentPage() : "look");

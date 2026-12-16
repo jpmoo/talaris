@@ -778,13 +778,10 @@ class Settings(Overlay):
         # asked what to show, and it showed Look.
         self.page = page
         self.page_asked = getattr(self, "page_asked", 0) + 1
-        # Already out: the page asked for is said all the same.
-        if self.up:
+        # Already out, as a panel or a window: the page asked for is said all the same.
+        if self.up or self.windowed:
             self.bridge.state.emit(json.dumps(self.describe()))
         super().open()
-
-    def grow(self) -> None:
-        """A box, not a panel: there is no window of it."""
 
     def opened(self) -> None:
         self.desktop.bar.changed()
