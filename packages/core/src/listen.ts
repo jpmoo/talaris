@@ -28,7 +28,7 @@
  * already made kept as they are and only the new ones made.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { seal, unseal } from "./seal.js";
@@ -1191,11 +1191,51 @@ export function approveListening(id: string) {
   const kept: Approved = { id: keepId, day, approved: Date.now(), from: d.from, to: d.to, parts, title: d.title, event: eventId, eventTitle,
     summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
   put(approvedFile(keepId), APPROVED(), kept);
+  // Morgan keeps it too (heymorgan 1.25), to bring back when talk turns to it: by the id the daily note's section has,
+  // so a meeting gone on with after a break is kept again in its place.
+  const plain = (x: string) => x.replace(/\[@?([^\]]*)\]\([^)]*\)/g, "$1").trim();
+  const forMorgan = [plain(kept.summary), kept.outcome.trim() ? `Where it stands: ${plain(kept.outcome)}` : "",
+    kept.decisions.length ? `Decided:\n${kept.decisions.map((x) => `- ${plain(x)}`).join("\n")}` : "",
+    tasks.length || theirs.length ? `To do:\n${[...tasks.map((x) => `- ${plain(x.title)} (the user's)`), ...theirs.map((x) => `- ${plain(x.title)}${x.who ? ` (${plain(whoSaid(x.who))})` : ""}`)].join("\n")}` : ""]
+    .filter(Boolean).join("\n\n");
+  if (forMorgan) tellMorgan({ op: "keep", id: keepId, at: d.from, title: eventId ? eventTitle : d.title, people: people.map(personName).filter(Boolean), text: forMorgan });
   rmSync(file(id), { force: true });
   dropWords(id);
   heldWords.delete(id);
   return { ok: true, day, event: eventId || null, tasks: tasks.length, theirs: theirs.length, people: people.length, meeting: keepId };
 }
+
+/**
+ * Meetings for Morgan to keep (heymorgan 1.25, `meeting`'s `keep`), sent as they are approved: one Morgan could not take
+ * then (not reached, its memory held) is held here, sealed, and sent again a while later, the oldest first. A Morgan
+ * older than 1.25 answers without the id: held, and tried again only every few hours, as that one runs a model for it.
+ */
+const FOR_MORGAN = () => join(DIR(), "for-morgan");
+type ForMorgan = { op: "keep"; id: string; at: number; title: string; people: string[]; text: string };
+let telling: Promise<void> | null = null;
+let tooOldUntil = 0;
+export function tellMorgan(x: ForMorgan): Promise<void> {
+  put(join(FOR_MORGAN(), `${safe(x.id)}.sealed`), FOR_MORGAN(), x);
+  return tellHeld(true);
+}
+export function tellHeld(now = false): Promise<void> {
+  if (telling) return telling;
+  if (!now && Date.now() < tooOldUntil) return Promise.resolve();
+  telling = (async () => {
+    const dir = FOR_MORGAN();
+    const held = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".sealed")).map((f) => join(dir, f)).sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs) : [];
+    for (const path of held) {
+      let x: ForMorgan;
+      try { x = take<ForMorgan>(path); } catch { rmSync(path, { force: true }); continue; }
+      const got = await morganCommand(`meeting ${JSON.stringify(x)}`, 60_000).catch(() => null);
+      if (got?.ok && got.id === x.id) { rmSync(path, { force: true }); continue; }
+      if (got?.ok) tooOldUntil = Date.now() + 6 * 3_600_000;
+      break;
+    }
+  })().finally(() => { telling = null; });
+  return telling;
+}
+setInterval(() => { void tellHeld(); }, 10 * 60_000).unref();
 
 /** For the review's pickers: people and projects. */
 export function listeningChoices() {

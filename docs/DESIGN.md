@@ -2101,6 +2101,12 @@ when you start it keeps it there. What is approved is a note like any other you 
 the sound is never kept, and the words not past review, to be one. No announcement and no excluded kinds of meeting are built in; a
 voiceprint is kept without a consent step. These were Jeff's calls, made knowingly.
 
+*Morgan keeps each meeting too* (heymorgan 1.25, `meeting`'s `keep`): approved, its when, title, who was there and
+what it came to — the summary, where it stands, the decisions, the tasks, as approved, links made plain — go to Morgan's
+brain by the section's id, kept beside its transcript and embedded, so a turn about it brings it back unasked and
+`search_conversations` finds it. A meeting gone on with after a break is kept again in its place. One Morgan cannot take
+then (not reached, its memory held) waits sealed in `listenings/for-morgan` and is sent again every ten minutes.
+
 ## The compositor is a backend
 
 Decided 2026-10-23. Talaris needs two things from a compositor, and they are not

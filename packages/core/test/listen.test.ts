@@ -40,6 +40,8 @@ const morgan: Server = createServer((c) => {
     got += d;
     if (!got.includes("\n")) return;
     const line = got.trim();
+    // A meeting approved, for Morgan to keep (1.25): taken, and not counted among what was asked.
+    if (line.startsWith("meeting ")) { c.end(JSON.stringify({ ok: true, id: JSON.parse(line.slice(8)).id }) + "\n"); return; }
     asked.push(line);
     if (line.startsWith("revise ")) { c.end(JSON.stringify({ ok: true, ...revised }) + "\n"); return; }
     const req = JSON.parse(line.slice(line.indexOf(" ") + 1)) as { projects: string[] };

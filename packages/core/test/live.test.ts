@@ -34,7 +34,7 @@ let notReached: string[] = [];
 const asked: { notes?: string; lines: { who: string; text: string }[]; about?: { invited: string[] } }[] = [];
 // Morgan beside the meeting (`meeting`, 1.21): what it was asked, and what it says.
 const during: { op: string; lines: { who: string; text: string }[]; question?: string; sections?: unknown[] }[] = [];
-let duringReply = (q: { op: string }): Record<string, unknown> => (q.op === "ask" ? { ok: true, answer: "Tina has it." }
+let duringReply = (q: { op: string; id?: string }): Record<string, unknown> => (q.op === "keep" ? { ok: true, id: q.id } : q.op === "ask" ? { ok: true, answer: "Tina has it." }
   : { ok: true, sections: [{ title: "Buses", points: ["Tina will look into the routes."] }], remarks: [{ kind: "hanging", text: "No one has the lunch order." }], covered: [] });
 const morgan: Server = createServer((c) => {
   let got = "";
@@ -126,9 +126,30 @@ test("named as it goes: the voice holds to who you said, one not there is not ex
   assert.match(asked.at(-1)!.notes!, /Ask @Tina/);
   assert.deepEqual(asked.at(-1)!.about!.invited.sort(), ["Soraya Vale", "Tina Ponce"]);
   assert.equal(asked.at(-1)!.lines.filter((l) => l.who === "Tina Ponce").length, 3);
+  during.length = 0;
   const r = listen.approveListening(d.id);
   const note = pages.readPage(threads.homeId(), `Daily/${r.day}`);
   assert.match(note, /With .*\[@Soraya Vale\]/, "there, though not heard by name");
+  // Morgan keeps it too (1.25): by the section's id, the event's title, who was there by name, what it came to, no links.
+  for (let i = 0; i < 100 && !during.some((q) => q.op === "keep"); i++) await new Promise((res) => setTimeout(res, 20));
+  const kept = during.find((q) => q.op === "keep") as unknown as { id: string; title: string; people: string[]; text: string; at: number };
+  assert.equal(kept.id, r.meeting);
+  assert.equal(kept.title, "Central Staff");
+  assert.equal(kept.at, from);
+  assert.deepEqual(kept.people.sort(), ["Soraya Vale", "Tina Ponce"]);
+  assert.match(kept.text, /^Buses\./);
+  assert.ok(!kept.text.includes("talaris:"), kept.text);
+  // Morgan not taking it: held, and sent again later.
+  const was = duringReply;
+  duringReply = (q) => (q.op === "keep" ? { ok: false, error: "Morgan's memory is held" } : was(q));
+  await listen.tellMorgan({ op: "keep", id: "met-held", at: from, title: "Held", people: [], text: "Kept later." });
+  const heldDir = join(sandbox, "data", "listenings", "for-morgan");
+  assert.equal(existsSync(join(heldDir, "met-held.sealed")), true);
+  duringReply = was;
+  during.length = 0;
+  await listen.tellHeld(true);
+  assert.equal(existsSync(join(heldDir, "met-held.sealed")), false);
+  assert.equal((during[0] as unknown as { id: string }).id, "met-held");
   assert.ok(note.trimEnd().endsWith("### My notes · Central Staff · 8:45 AM\n\n## Buses\n- Ask @Tina about March"), note);
 });
 
