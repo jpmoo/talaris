@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Copyright (c) 2026 Jeff Moore -->
+<!--
+  Health, in a window of its own (bar.py, health_window): today's figures down the side, the Trends graphs filling
+  the rest — as the bar's popup draws them (health-view.js), with room. Opened from the popup's expand button; an
+  ordinary window, tiled, kept, closed as any window is.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Health</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="health.css">
+<style>
+html, body { height: 100%; margin: 0; background: var(--surface); color: var(--text); font-family: var(--font); }
+#win { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+#side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: 10px 6px; }
+#main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 6px 6px; }
+.hint { display: flex; align-items: center; gap: 8px; padding: 2px 10px 8px; font-size: var(--t-xs); letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.hint > span:first-child { flex: 1; }
+#main .hint > span:first-child { flex: 1; }
+#hl-rows { flex: none; }
+.hl-foot { margin-top: auto; flex-wrap: wrap; }
+.tr-plot { flex: 1; }
+@media (max-width: 760px) { #win { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } #side { border-right: 0; border-bottom: 1px solid var(--line); max-height: 45vh; } }
+</style>
+</head>
+<body>
+<div id="win">
+  <div id="side">
+    <div class="hint"><span>Health</span></div>
+    <div class="wx-now" id="hl-now"></div>
+    <div id="hl-rows"></div>
+    <div class="hl-foot"><span class="hl-dev" id="hl-dev"></span><button class="t-btn small" id="hl-refresh" title="Read from Google now. The tracker itself syncs through the Google Health app on your phone">Refresh</button><button class="t-btn small" id="hl-settings">Settings</button></div>
+  </div>
+  <div id="main" class="panel-like">
+    <div class="hint"><span>Trends</span><span class="seg" id="tr-range"></span></div>
+    <div class="tr-metrics" id="tr-metrics"></div>
+    <div class="tr-read" id="tr-read"></div>
+    <div class="tr-plot" id="tr-plot"></div>
+  </div>
+</div>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="icons.js"></script>
+<script src="surface.js"></script>
+<script src="kit.js"></script>
+<script>
+"use strict";
+// What health-view.js asks of its page: its bridge, `$`, `note`, `refit`, and whether its parts are out (always, here).
+let bridge = null;
+const $ = (id) => document.getElementById(id);
+const note = (text) => Kit.empty(text);
+const refit = () => {};
+const healthShown = () => true;
+const trendsShown = () => true;
+</script>
+<script src="health-view.js"></script>
+<script>
+"use strict";
+Surface.connect({ onState: () => {} }).then((b) => {
+  bridge = b;
+  // A reading asked for (Refresh, here or in the popup): drawn as it comes.
+  b.panel.connect((text) => {
+    const p = JSON.parse(text);
+    if (p.kind !== "fitness") return;
+    $("hl-refresh").disabled = false;
+    $("hl-refresh").textContent = "Refresh";
+    drawHealthOf(p.state || {});
+    Trends.open();
+  });
+  drawHealth();
+  Trends.open();
+  // Kept current while it is open, as the bar is.
+  setInterval(() => { drawHealth(); Trends.open(); }, 120_000);
+});
+</script>
+</body>
+</html>

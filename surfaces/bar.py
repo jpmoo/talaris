@@ -262,6 +262,13 @@ class BarBridge(Bridge):
         bar.popup.show("trends")
 
     @Slot()
+    def healthWindow(self) -> None:  # noqa: N802 — called from the page by this name
+        """The popup's expand button: Health in a window of its own, the popup put away."""
+        bar = self.owner.desktop.bar
+        bar.close_popup()
+        bar.health_window()
+
+    @Slot()
     def healthBack(self) -> None:  # noqa: N802 — called from the page by this name
         bar = self.owner.desktop.bar
         bar.opened_at = time.monotonic()
@@ -949,6 +956,26 @@ class Bar(QObject):
         self.changed()
         if self.popup.kind == "notifications":
             self.popup.bridge.state.emit(json.dumps(self.popup.describe()))
+
+    def health_window(self) -> None:
+        """
+        Health in a window of its own (ui/health.html): today's figures and the Trends graphs, with room — an ordinary
+        window, tiled as the rest, sharing the popup's bridge (its readings, its Refresh). Made once, brought forward
+        after; closed as any window is, and made afresh the next time.
+        """
+        win = getattr(self, "_health_win", None)
+        if win is not None and win.isVisible():
+            win.raise_()
+            win.activateWindow()
+            return
+        win = make_view(self.popup.profile, "health-window", "talaris-ui://ui/health.html", self.popup.bridge, self)
+        win.setWindowTitle("Health")
+        win.resize(1000, 680)
+        win.show()
+        self._health_win = win
+        # Its theme, as the popup's state says it: the window's page hears the popup's bridge.
+        QTimer.singleShot(900, lambda: self.popup.bridge.state.emit(json.dumps(self.popup.describe())))
+        log("bar: health window opened")
 
     def read_fitness(self, fresh: bool = False) -> None:
         """Today's health (steps, sleep, heart), as the core last read it — or, `fresh`, read from Google now (the popup's

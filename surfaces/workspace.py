@@ -48,6 +48,8 @@ class DrawerBridge(Bridge):
         r"|^/files(\?|$)|^/files/(move|shortcut)$"
         # A daily page's badge: drafts from listening for that day, waiting for review (listen.py).
         r"|^/listenings\?day=\d{4}-\d\d-\d\d$"
+        # A daily page's gut check (gutcheck.js): the day's, read and said.
+        r"|^/gut\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$|^/gut/\d{4}-\d\d-\d\d$"
         # Recent (drawer.js): the pages or canvases written in last, in any project.
         r"|^/recent\?kind=(page|canvas)&limit=\d+$")
 
