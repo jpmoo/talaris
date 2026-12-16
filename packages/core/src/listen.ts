@@ -1191,6 +1191,15 @@ export function approveListening(id: string) {
   const kept: Approved = { id: keepId, day, approved: Date.now(), from: d.from, to: d.to, parts, title: d.title, event: eventId, eventTitle,
     summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
   put(approvedFile(keepId), APPROVED(), kept);
+  // The event says where its meeting's notes are (its card opens the daily note there): kept on its entity, Talaris's
+  // own, which the account never hears of; a series' entity has each occurrence's, by day.
+  if (eventId) {
+    try {
+      const had = (getEntity(eventId) as unknown as Record<string, unknown>)["talaris:meetings"];
+      const list = (Array.isArray(had) ? had as { id: string }[] : []).filter((x) => x?.id !== keepId);
+      updateEntity(eventId, { "talaris:meetings": [...list, { id: keepId, day, at: d.from, project: homeId(), where: dayPath(day) }].slice(-200) } as never);
+    } catch { /* the event gone meanwhile */ }
+  }
   // Morgan keeps it too (heymorgan 1.25), to bring back when talk turns to it: by the id the daily note's section has,
   // so a meeting gone on with after a break is kept again in its place.
   const plain = (x: string) => x.replace(/\[@?([^\]]*)\]\([^)]*\)/g, "$1").trim();

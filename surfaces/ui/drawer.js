@@ -862,6 +862,8 @@
     if (writing.paperOf !== writing.open) paperFor(writing.open);
     drawPageFiles();
     writing.editor.focus();
+    // Opened to a section (a meeting's, from its event): there, once the page is in.
+    if (writing.reveal && writing.editor.reveal) { writing.editor.reveal(writing.reveal); writing.reveal = null; }
     pageMap.draw();
   }
 
@@ -1614,6 +1616,12 @@
   /** Open on a page or a canvas, `{page|canvas, project}`: from another surface (`show`), or the Recent menu. */
   async function showTarget(target) {
     if (!(state.drawer === "canvas" ? target.canvas : target.page)) return;
+    // A page asked at a section, `<page>#listening:<id>`: a meeting's, kept between its markers (the core's listen.ts).
+    if (target.page && target.page.includes("#")) {
+      const [page, at] = target.page.split("#");
+      target = { ...target, page };
+      writing.reveal = at.startsWith("listening:") ? `<!-- talaris:listening ${at.slice(10)} -->` : null;
+    }
     // Opened where you are: another project's is looked through, the workspace left as it is; whatever was being
     // looked through gives way. A daily page is the same from every project.
     const onDaily = target.page && target.page.startsWith(`${DAILY}/`);

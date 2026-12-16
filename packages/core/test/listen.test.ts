@@ -102,6 +102,10 @@ test("heard, matched by voice, distilled; approved into the daily note with its 
   assert.ok(r.event, "an event made");
   const note = pages.readPage(threads.homeId(), `Daily/${day}`);
   assert.match(note, /\*From AI listening, reviewed\.\*/);
+  // The event says where its meeting's notes are: that day's daily note, at the section, by its id.
+  const ev = entities.getEntity(r.event!) as unknown as { "talaris:meetings": { id: string; day: string; where: string; project: string }[] };
+  assert.deepEqual(ev["talaris:meetings"].map((x) => [x.id, x.day, x.where, x.project]), [[r.meeting, day, `Daily/${day}`, threads.homeId()]]);
+  assert.match(note, new RegExp(`<!-- talaris:listening ${r.meeting} -->`));
   assert.match(note, new RegExp(`\\[@Dina Madden\\]\\(talaris:${dina.id}\\)`));
   assert.match(note, /Dina Madden and You went over the budget/);
   assert.match(note, /\*\*Decided\*\*\n- Keep Sora flat/);

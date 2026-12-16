@@ -2107,6 +2107,11 @@ brain by the section's id, kept beside its transcript and embedded, so a turn ab
 `search_conversations` finds it. A meeting gone on with after a break is kept again in its place. One Morgan cannot take
 then (not reached, its memory held) waits sealed in `listenings/for-morgan` and is sent again every ten minutes.
 
+*The event knows where its meeting's notes are*: approved, the event's entity keeps `talaris:meetings` (Talaris's own,
+which the account never hears of) — the section's id, the day, the daily note — and its card has a *Meeting* row, this
+occurrence's (a series' entity has every one, by day), whose button opens the daily note at that section
+(`Daily/<day>#listening:<id>` through `openPlace`; the drawer has the editor `reveal` the section's marker).
+
 ## The compositor is a backend
 
 Decided 2026-10-23. Talaris needs two things from a compositor, and they are not

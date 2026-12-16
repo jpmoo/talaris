@@ -321,6 +321,7 @@ window.EventCard = (() => {
         editing.projects = r.projects || [];
         paintProjects();
         showConnected(g);
+        paintMeetings(g && g.entity);
       } catch { loadMine(); /* not there yet: the mirror will reach it */ }
     };
     // After the card is whole: an entity known already (one of Talaris's) is read at once, and fills rows made below.
@@ -421,6 +422,22 @@ window.EventCard = (() => {
         });
       }).catch(() => { /* the account out of reach: nothing to add */ });
     }
+
+    // ---- the meeting as it was listened to and approved: its section of that day's daily note (the core's listen.ts keeps
+    // `talaris:meetings` on the event's entity, which the account never hears of). A series' entity has every one: this
+    // occurrence's day's are shown. Pressed, the daily note opens at that section.
+    const meetingsHost = el("div", { class: "ev-chips" });
+    const meetingsRow = row("Meeting", meetingsHost);
+    meetingsRow.hidden = true;
+    const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const paintMeetings = (o) => {
+      const all = o && Array.isArray(o["talaris:meetings"]) ? o["talaris:meetings"] : [];
+      const mine = all.filter((x) => x && x.id && x.where && (!e.start || x.day === dayOf(e.start)));
+      meetingsRow.hidden = !mine.length;
+      meetingsHost.replaceChildren(...mine.map((x) => el("button", { class: "t-btn small", title: `Open ${x.where} at this meeting's notes`,
+        onclick: () => bridge && bridge.openPlace && bridge.openPlace("page", x.project, `${x.where}#listening:${x.id}`) },
+        mine.length > 1 ? `Notes from ${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Notes from the meeting")));
+    };
 
     // ---- your notes, on an account's event: kept on its entity, in its type's notes (the event profile's body, never a
     // name), as its projects and files are — so a sync carries them (Hermes Notes' notes on a meeting are here), and the
@@ -622,7 +639,7 @@ window.EventCard = (() => {
     projectsRow.hidden = feedEvent;
     const card = el("div", { class: "ev-card" },
       row("Title", title), row("Calendar", calBtn), row("All day", allDay), row("Starts", sd, st), row("Ends", ed, et), row("Where", whereShown),
-      projectsRow, filesRow, mineRow, detailsRow, fromAccountRow,
+      projectsRow, filesRow, meetingsRow, mineRow, detailsRow, fromAccountRow,
       freqRow, daysRow, endsRow, whoRow, whoNote, answerRow, whichRow, acts, connectedHost);
     card.save = save;
     card.focusTitle = () => title.focus();

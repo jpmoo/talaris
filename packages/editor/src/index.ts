@@ -580,6 +580,8 @@ export interface Editor {
   append(text: string): void;
   /** The find box out (find.ts), for a page asked with the focus elsewhere. */
   find(): void;
+  /** The first place these words are, at the top of the view with the cursor at the line after: a section opened to. */
+  reveal(text: string): boolean;
   /** A quote level in (1) or out (-1) on the lines chosen (quote.ts). */
   quote(dir: 1 | -1): void;
   /** The lines chosen made a bulleted or numbered list, or their markers taken away (lists.ts). */
@@ -772,6 +774,14 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
       view.focus();
     },
     find() { if (!options.singleLine) openFind(view); },
+    reveal(text: string) {
+      const at = view.state.doc.toString().indexOf(text);
+      if (at < 0) return false;
+      const line = view.state.doc.lineAt(at);
+      const next = line.number < view.state.doc.lines ? view.state.doc.line(line.number + 1).from : line.to;
+      view.dispatch({ selection: EditorSelection.cursor(next), effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 24 }) });
+      return true;
+    },
     quote(dir: 1 | -1) { quoteLevel(dir)(view); view.focus(); },
     indent(dir: 1 | -1) {
       const did = listShift(dir)(view) || (inCodeHere(view.state) && (dir > 0 ? indentMore : indentLess)(view));
