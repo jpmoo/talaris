@@ -424,6 +424,17 @@ class Power(QObject):
         action = lid.get(which, "nothing" if which == "docked" else "suspend")
         log(f"power: lid closed ({which}): {action}")
         if action == "suspend":
+            # A meeting still being listened to holds sleep off (keep_awake): the lid shut is leaving, so it ends here,
+            # its draft made as any stop makes it, and then the machine sleeps. Left on, on 2026-12-16 — the call over,
+            # the listening not — it kept the laptop awake in a bag until the battery was gone.
+            listener = getattr(self.desktop, "listener", None)
+            if listener is not None and getattr(listener, "up", False):
+                log("power: the lid shut while listening to a meeting: listening stopped, its draft kept")
+                listener.stop()
+                try:
+                    self.desktop.notifications.own("Listening stopped", "The lid closed during a meeting. What was heard is kept, for review.", [], None)
+                except Exception:  # noqa: BLE001 — a note not shown is no reason not to sleep
+                    pass
             self._lid_suspend()
         elif action == "lock":
             spawn.start("loginctl", "lock-session")
