@@ -203,7 +203,6 @@ const Trends = (() => {
     hit.addEventListener("pointerdown", read);
     hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); marks.forEach((mk2) => mk2.setAttribute("visibility", "hidden")); });
     host.replaceChildren(svg);
-    $("tr-read").textContent = "Each line runs from its lowest to its highest in these days. Point at a day for the values.";
   }
   addEventListener("resize", () => { if (trendsShown()) plot(); });
   return { open };
