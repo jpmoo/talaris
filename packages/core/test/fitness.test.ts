@@ -142,8 +142,10 @@ test("scores: effort guessed from the calendar (away is light, overlaps once, ma
   const declined = s.effortGuess("2026-12-15", [ev("All day workshop", at(8), at(18), { attendees: [{ email: "me@x.org", answer: "declined" }] })], new Set(["me@x.org"]));
   assert.equal(declined.busyMinutes, 0, "declined: not busy");
   assert.equal(s.sleepQuality({}, []), null);
-  assert.equal(s.sleepQuality({ asleep: 450 }, []), 100, "seven and a half hours, nothing else known");
+  assert.equal(s.sleepQuality({ asleep: 450 }, []), null, "length alone: nothing yet");
+  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33 }, Array.from({ length: 4 }, () => ({ hrv: 40, sleepTemp: 33 }))), null, "four usual nights: not yet");
   const usual = Array.from({ length: 10 }, () => ({ hrv: 40, sleepTemp: 33 }));
+  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40 }, usual), null, "no temperature that night: nothing");
   assert.equal(s.sleepQuality({ asleep: 225, hrv: 40, sleepTemp: 33 }, usual), Math.round((0.5 * 0.5 + 0.3 * 0.5 + 0.2 * 1) * 100));
   assert.equal(s.sleepQuality({ asleep: 450, hrv: 20, sleepTemp: 34.5 }, usual), 50, "a poor HRV and a fevered night pull it down");
   assert.equal(s.stateOf(80, 4), 90);

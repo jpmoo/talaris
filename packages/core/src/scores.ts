@@ -11,6 +11,8 @@
  *   both are said.
  * - **Sleep quality** is the night that ended that morning: its length, its HRV against their own usual, and its
  *   temperature against their own usual nights (the tracker's baseline takes weeks to come; their own nights do not).
+ *   Nothing until all three are there with five nights of each before (USUAL_NIGHTS): a part-score would change its
+ *   meaning as the rest arrived. State, made of it, waits with it.
  * - **State** is that night's sleep quality with the mood they said. Nothing until both are there.
  *
  * Worked out as they are asked, never kept: change a gauge or a night, and every score that leans on it follows.
@@ -76,21 +78,24 @@ export function effortGuesses(from: string, to: string): Record<string, EffortGu
 
 export interface Scored extends Day { gut?: Gut; effortGuess?: EffortGuess; sleepQuality?: number; state?: number; load?: number; effort?: number }
 
-/** Sleep quality, 0–100: length (half), HRV against the person's usual (three tenths), temperature against theirs (a fifth). */
+/**
+ * Sleep quality, 0–100: length (half), HRV against the person's usual (three tenths), temperature against theirs (a
+ * fifth). Only whole: a night with all three, and USUAL_NIGHTS before it with HRV and with temperature to be usual by —
+ * nothing until then, rather than a score of length alone that changes its meaning when the rest arrives (2026-12-17).
+ */
+export const USUAL_NIGHTS = 5;
 export function sleepQuality(d: Day, before: Day[]): number | null {
-  if (d.asleep == null) return null;
-  const parts: [number, number][] = [];
-  // Seven and a half hours asleep is full marks; less, in proportion.
-  parts.push([0.5, clamp(d.asleep / 450)]);
+  if (d.asleep == null || d.hrv == null || d.sleepTemp == null) return null;
   const hrvs = before.map((x) => x.hrv).filter((x): x is number => x != null);
-  const usualHrv = hrvs.length >= 5 ? median(hrvs) : null;
-  if (d.hrv != null && usualHrv) parts.push([0.3, clamp(0.5 + (d.hrv / usualHrv - 1) * 1.5)]);
   const temps = before.map((x) => x.sleepTemp).filter((x): x is number => x != null);
-  const usualTemp = temps.length >= 5 ? median(temps) : null;
+  if (hrvs.length < USUAL_NIGHTS || temps.length < USUAL_NIGHTS) return null;
+  const usualHrv = median(hrvs)!, usualTemp = median(temps)!;
+  // Seven and a half hours asleep is full marks; less, in proportion.
+  const length = clamp(d.asleep / 450);
+  const hrv = usualHrv ? clamp(0.5 + (d.hrv / usualHrv - 1) * 1.5) : 0.5;
   // A night a degree away from the usual, either way, scores nothing on this part.
-  if (d.sleepTemp != null && usualTemp != null) parts.push([0.2, clamp(1 - Math.abs(d.sleepTemp - usualTemp))]);
-  const w = parts.reduce((s, [k]) => s + k, 0);
-  return Math.round((parts.reduce((s, [k, v]) => s + k * v, 0) / w) * 100);
+  const temp = clamp(1 - Math.abs(d.sleepTemp - usualTemp));
+  return Math.round((0.5 * length + 0.3 * hrv + 0.2 * temp) * 100);
 }
 /** State, 0–100: the night's sleep quality and the mood said, as equals. */
 export const stateOf = (quality: number | null, mood?: number) => (quality == null || mood == null ? null : Math.round(quality / 2 + ((mood - 1) / 3) * 50));
