@@ -28,7 +28,7 @@
       font: var(--t-md)/1.3 var(--font); white-space: pre-line; }
     .page-tip[hidden] { display: none; }
     /* Inside [data-tips-small] (Health's figures): smaller, and a line kept whole where it fits. */
-    .page-tip.small { font-size: var(--t-sm); max-width: 360px; }`;
+    .page-tip.small { font-size: var(--t-sm); max-width: 440px; }`;
   const ready = () => { document.head.append(style); document.body.append(tip); };
   if (document.body) ready(); else addEventListener("DOMContentLoaded", ready);
 

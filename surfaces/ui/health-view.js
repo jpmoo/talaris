@@ -196,6 +196,21 @@ const Trends = (() => {
     { key: "energy", name: "Energy", slot: 7, of: (d) => (d.gut && d.gut.energy != null ? d.gut.energy : null), fmt: (v) => `${v}/4`, fixed: [1, 4] },
     { key: "spo2", name: "Blood O₂", slot: 8, of: (d) => d.spo2 ?? null, fmt: (v) => `${v}%` },
   ];
+  // What each line is, and the formula where it is worked out (scores.ts): said in its legend button's tip.
+  const HOW = {
+    load: "How hard the day was on you, 0–100\n= 60 × (effort − 1) ÷ 4  +  40 × (4 − energy) ÷ 3\nHeavy effort and low energy both raise it",
+    effort: "Your day's demand, 1 (light) to 5 (heavy)\nSuggested from busy calendar time, 8 AM–6 PM, until you confirm it",
+    state: "How you are doing, 0–100\n= sleep quality ÷ 2  +  50 × (mood − 1) ÷ 3",
+    mood: "Your mood, 1 to 4",
+    sleepq: "Last night, 0–100, against your own usual\n= 50 × length (7.5 h is full marks)\n+ 30 × HRV against your usual (0.5 + 1.5 × (HRV ÷ usual − 1))\n+ 20 × temperature near your usual (1 − difference in °C)\nUsual: the median of the 30 days before; shown after 5 nights of each",
+    sleep: "Hours asleep, from your tracker",
+    steps: "Steps, from your tracker",
+    rhr: "Resting heart rate, from your tracker",
+    hrv: "Heart rate variability overnight, from your tracker",
+    outcome: "The day as you called it: −1 loss, 0 draw, 1 win",
+    energy: "Your energy, 1 to 4",
+    spo2: "Blood oxygen overnight, from your tracker",
+  };
   const RANGES = [["7", "Week"], ["30", "Month"], ["91", "3 months"], ["365", "Year"]];
   const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(`trends:${k}`)) ?? d; } catch { return d; } };
   let range = kept("range", "30"), shown = kept("shown2", ["load", "state"]), days = [], data = {};
@@ -218,7 +233,7 @@ const Trends = (() => {
       b.className = `${on ? "on" : ""}${m.dash ? " dash" : ""}`;
       b.style.setProperty("--sw", `var(--series-${m.slot})`);
       b.setAttribute("aria-pressed", String(on));
-      b.title = on ? `Hide ${m.name}` : `Show ${m.name}`;
+      b.title = `${on ? "Hide" : "Show"} ${m.name}${HOW[m.key] ? `\n${HOW[m.key]}` : ""}`;
       const sw = document.createElement("i");
       b.append(sw, m.name);
       b.onclick = () => { shown = on ? shown.filter((k) => k !== m.key) : [...shown, m.key];
