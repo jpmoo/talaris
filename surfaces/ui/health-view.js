@@ -134,8 +134,13 @@ function drawHealthOf(f) {
     usualOf.push({ r, key: "restingHeartRate", v, unit: "bpm", band: 3, worse: "high", tip, off: off === "high" ? "high" : "" });
     out.push(r);
   }
-  // A single reading: it moves with what you are doing, so it is held against nothing.
-  if (f.heartRate) out.push(row("Heart rate", `${Math.round(f.heartRate.bpm)}`, `bpm at ${hlAt(f.heartRate.at)}`));
+  // A single reading moves with what you are doing: held against 60–100 at rest, and the tip says that moving raises
+  // it, so a high one after the stairs is read for what it is.
+  if (f.heartRate) {
+    const v = Math.round(f.heartRate.bpm), r = row("Heart rate", `${v}`, `bpm at ${hlAt(f.heartRate.at)}`), off = against(v, RHR_RANGE);
+    flag(r, off, `Usual at rest: 60–100 bpm\nHigher while moving, and for a while after; one reading, not a trend`);
+    out.push(r);
+  }
   if (f.hrv != null) {
     const v = Math.round(f.hrv), r = row("Heart rate variability", `${v}`, "ms");
     const tip = "No range holds across people: held against your own usual";
