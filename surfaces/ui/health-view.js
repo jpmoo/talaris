@@ -18,6 +18,15 @@ const STAGES = [["deep", "Deep", "var(--accent)"], ["rem", "REM", "color-mix(in 
 // stage's share of the night as Fitbit gives its typical ranges — said beside the night's own, low or high, in words.
 const SLEEP_RANGE = [7 * 60, 9 * 60];
 const STAGE_RANGE = { awake: [10, 15], light: [50, 60], deep: [10, 25], rem: [20, 25] };
+// The rest, as health guidance has them: a resting heart rate of 60–100 bpm, blood oxygen of 95–100%, and a day's
+// steps against a goal of 8,000 (where the benefit mostly levels off). HRV has no range that holds across people: it is
+// said against the person's own usual alone, as resting heart rate is too, once there are USUAL_DAYS of them.
+const RHR_RANGE = [60, 100], SPO2_RANGE = [95, 100], STEPS_GOAL = 8000, USUAL_DAYS = 5;
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+/** A line under a row: what it is against, low or high in words and an arrow. */
+function rangeLine(text, off) {
+  return Object.assign(document.createElement("div"), { className: `hl-range${off ? ` ${off}` : ""}`, textContent: `${off === "low" ? "▾ " : off === "high" ? "▴ " : ""}${text}` });
+}
 const against = (v, [lo, hi]) => (v < lo ? "low" : v > hi ? "high" : "");
 const hhmm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
 const hlAt = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
@@ -48,7 +57,9 @@ function drawHealthOf(f) {
     return;
   }
   const now = $("hl-now");
-  now.innerHTML = `${Icons.steps()}<span class="t">${f.steps != null ? f.steps.toLocaleString() : "—"}</span><span class="s"><b>steps today</b>${f.at ? `<span>as of ${hlAt(new Date(f.at).toISOString())}</span>` : ""}</span>`;
+  // Steps against the day's goal: what is left, not "low", since the day is not over.
+  const goal = f.steps == null ? "" : f.steps >= STEPS_GOAL ? `goal of ${STEPS_GOAL.toLocaleString()} met` : `${(STEPS_GOAL - f.steps).toLocaleString()} to go to ${STEPS_GOAL.toLocaleString()}`;
+  now.innerHTML = `${Icons.steps()}<span class="t">${f.steps != null ? f.steps.toLocaleString() : "—"}</span><span class="s"><b>steps today</b>${goal ? `<span>${goal}</span>` : ""}${f.at ? `<span>as of ${hlAt(new Date(f.at).toISOString())}</span>` : ""}</span>`;
   const row = (what, value, more = "") => {
     const r = document.createElement("div");
     r.className = "hl-row";
@@ -91,10 +102,43 @@ function drawHealthOf(f) {
     }
     out.push(r);
   }
-  if (f.restingHeartRate != null) out.push(row("Resting heart rate", `${Math.round(f.restingHeartRate)}`, "bpm"));
+  // Rows a usual of the person's own is said under, once the last month's days are read (below).
+  const usualOf = [];
+  if (f.restingHeartRate != null) {
+    const v = Math.round(f.restingHeartRate), r = row("Resting heart rate", `${v}`, "bpm"), off = against(v, RHR_RANGE);
+    r.append(rangeLine(off === "low" ? `Below the usual adult 60–100 (often a sign of fitness)` : off === "high" ? "Above the usual adult 60–100" : "Within the usual adult 60–100", off === "high" ? "high" : ""));
+    usualOf.push({ r, key: "restingHeartRate", v, unit: "bpm", band: 3, worse: "high" });
+    out.push(r);
+  }
+  // A single reading: it moves with what you are doing, so it is held against nothing.
   if (f.heartRate) out.push(row("Heart rate", `${Math.round(f.heartRate.bpm)}`, `bpm at ${hlAt(f.heartRate.at)}`));
-  if (f.hrv != null) out.push(row("Heart rate variability", `${Math.round(f.hrv)}`, "ms"));
-  if (f.spo2 != null) out.push(row("Blood oxygen", `${f.spo2}`, "%"));
+  if (f.hrv != null) {
+    const v = Math.round(f.hrv), r = row("Heart rate variability", `${v}`, "ms");
+    usualOf.push({ r, key: "hrv", v, unit: "ms", band: 0.15, worse: "low", share: true });
+    out.push(r);
+  }
+  if (f.spo2 != null) {
+    const r = row("Blood oxygen", `${f.spo2}`, "%"), off = against(f.spo2, SPO2_RANGE);
+    r.append(rangeLine(off === "low" ? "Below the usual 95–100%" : "Within the usual 95–100%", off));
+    out.push(r);
+  }
+  // Against the person's own usual: the median of the 30 days before today, once USUAL_DAYS of them have one.
+  if (usualOf.length && bridge && bridge.healthDays) {
+    const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = new Date(), from = day(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30)), to = day(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1));
+    bridge.healthDays(from, to, (text) => {
+      let days = {};
+      try { days = JSON.parse(text) || {}; } catch { /* none */ }
+      for (const u of usualOf) {
+        const seen = Object.values(days).map((d) => d[u.key]).filter((x) => typeof x === "number");
+        if (seen.length < USUAL_DAYS) { u.r.append(rangeLine(`Your own usual after ${USUAL_DAYS} days (${seen.length} so far)`, "")); continue; }
+        const usual = Math.round(median(seen)), gap = u.v - usual, near = u.share ? Math.abs(gap) <= u.band * usual : Math.abs(gap) <= u.band;
+        const off = near ? "" : gap < 0 ? "low" : "high";
+        u.r.append(rangeLine(near ? `About your usual ${usual} ${u.unit}` : `${Math.abs(gap)} ${u.unit} ${gap < 0 ? "below" : "above"} your usual ${usual}`, off === u.worse ? off : ""));
+      }
+      refit();
+    });
+  }
   rows.replaceChildren(...(out.length ? out : [note("Nothing yet today")]));
   refit();
 }
