@@ -41,6 +41,27 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer
 
 import hypr
 import spawn
+
+
+def _slept() -> int | None:
+    """How many times the machine has suspended since it started (the kernel's count), or None where it does not say."""
+    try:
+        with open("/sys/power/suspend_stats/success") as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _lid_shut() -> bool:
+    """Whether the lid is shut now, as ACPI says; a machine with no lid there is not shut."""
+    for path in glob.glob("/proc/acpi/button/lid/*/state"):
+        try:
+            with open(path) as f:
+                if "closed" in f.read():
+                    return True
+        except OSError:
+            pass
+    return False
 from config import CONFIG
 from views import log
 
@@ -403,7 +424,7 @@ class Power(QObject):
         action = lid.get(which, "nothing" if which == "docked" else "suspend")
         log(f"power: lid closed ({which}): {action}")
         if action == "suspend":
-            spawn.start("systemctl", "suspend")
+            self._lid_suspend()
         elif action == "lock":
             spawn.start("loginctl", "lock-session")
         elif action == "screen-off":
@@ -411,6 +432,43 @@ class Power(QObject):
             internal = next((m["name"] for m in json.loads(hypr.ask("j/monitors") or "[]")
                              if m["name"].startswith(("eDP", "LVDS", "DSI"))), "")
             hypr.ask(f"/dispatch dpms off {internal}" if which == "docked" and internal else "/dispatch dpms off")
+
+    # The lid closed and the suspend asked for, and then checked: on 2026-12-16 a `systemctl suspend` for a closed lid
+    # did nothing at all — something held sleep off, and what the command said went nowhere — and the laptop ran shut
+    # in a bag until its battery was gone. So what it answers is logged, and a little later, if the lid is still shut
+    # and the machine has not slept, who held it off is logged and it is suspended again, past them, each minute while
+    # the lid stays shut.
+    LID_CHECK_MS = 40_000
+
+    def _lid_suspend(self, insist: bool = False) -> None:
+        before = _slept()
+        args = ["suspend", *(["--check-inhibitors=no"] if insist else [])]
+        proc = QProcess(self)
+        proc.setProgram("systemctl")
+        proc.setArguments(args)
+        proc.finished.connect(lambda code, _status, p=proc: self._said(p, code, insist))
+        proc.start()
+        QTimer.singleShot(self.LID_CHECK_MS, lambda: self._lid_check(before))
+
+    def _said(self, proc: QProcess, code: int, insist: bool) -> None:
+        said = bytes(proc.readAllStandardError()).decode(errors="replace").strip() + bytes(proc.readAllStandardOutput()).decode(errors="replace").strip()
+        if code != 0 or said:
+            log(f"power: systemctl suspend{' (past inhibitors)' if insist else ''} answered {code}: {said[:300]}")
+        proc.deleteLater()
+
+    def _lid_check(self, before: int | None) -> None:
+        if not _lid_shut():
+            return
+        now = _slept()
+        if before is not None and now is not None and now > before:
+            return
+        try:
+            held = subprocess.run(["systemd-inhibit", "--list", "--no-pager", "--no-legend"], capture_output=True, text=True, timeout=5).stdout
+            blocking = [line.split()[0] for line in held.splitlines() if " block" in line and "sleep" in line]
+        except (OSError, subprocess.SubprocessError):
+            blocking = []
+        log(f"power: the lid is shut and the machine has not slept{f' (held off by {", ".join(blocking)})' if blocking else ''}: suspending past that")
+        self._lid_suspend(insist=True)
 
     def holding(self) -> bool:
         return bool(self.inhibitor and self.inhibitor.state() == QProcess.ProcessState.Running)
