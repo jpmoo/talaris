@@ -66,10 +66,13 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 .wx-now .t { font-size: var(--t-2xl); color: var(--text); font-variant-numeric: tabular-nums; }
 .wx-now .s { display: flex; flex-direction: column; font-size: var(--t-md); color: var(--muted); }
 .wx-now .s b { font-weight: 500; color: var(--text); }
-#wx-rows { flex: 1; min-height: 0; overflow: auto; }
+/* One grid for every row (subgrid), its first column as wide as the longest day ("Tomorrow", "Wed, Dec 23") on one
+   line; the sky's words give way, cut short, before a date wraps. */
+#wx-rows { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: max-content 20px minmax(0, 1fr) auto; align-content: start; column-gap: 8px; }
 
-.wx-row { display: grid; grid-template-columns: 76px 20px 1fr auto; align-items: center; gap: 8px; padding: 4px 10px; font-size: var(--t-md);
+.wx-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: 4px 10px; font-size: var(--t-md);
   border-radius: var(--radius-row); font-variant-numeric: tabular-nums; }
+.wx-row .when { white-space: nowrap; min-width: 56px; }
 .wx-row:hover { background: var(--accent-wash); }
 .wx-row .when { color: var(--muted); }
 .wx-row .ic { width: 16px; height: 16px; }
@@ -317,7 +320,8 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
   <div class="hint"><span>Health</span><button class="icon-btn" id="hl-window"></button></div>
   <div class="wx-now" id="hl-now"></div>
   <div id="hl-rows"></div>
-  <div class="hl-foot"><span class="hl-dev" id="hl-dev"></span><button class="t-btn small" id="hl-trends" title="Your days as graphs: sleep, steps, heart, and your gut checks">Trends</button><button class="t-btn small" id="hl-refresh" title="Read from Google now. The tracker itself syncs through the Google Health app on your phone">Refresh</button><button class="t-btn small" id="hl-settings">Settings</button></div>
+  <div class="hl-dev own" id="hl-dev"></div>
+  <div class="hl-foot"><span class="spacer"></span><button class="t-btn small" id="hl-trends" title="Your days as graphs: sleep, steps, heart, and your gut checks">Trends</button><button class="t-btn small" id="hl-refresh" title="Read from Google now. The tracker itself syncs through the Google Health app on your phone">Refresh</button><button class="t-btn small" id="hl-settings">Settings</button></div>
 </div>
 <div class="panel menu" id="trends">
   <div class="hint"><button class="icon-btn" id="tr-back" title="Back to Health"></button><span>Trends</span><span class="seg" id="tr-range"></span><button class="icon-btn" id="tr-window"></button></div>

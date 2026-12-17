@@ -8,6 +8,10 @@
 .wx-now .s b { font-weight: 500; color: var(--text); }
 /* Health (the Health item): today's steps big, then a row each — sleep with its stages as a bar, the heart, the blood's oxygen. */
 .hl-dev { flex: 1; min-width: 0; color: var(--muted); font-size: var(--t-sm); letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The popup, narrower, has three buttons: the tracker and its last sync get a line of their own above them, whole. */
+.hl-dev.own { flex: none; white-space: normal; padding: 6px 10px 0; margin-top: 4px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.hl-dev.own + .hl-foot { border-top: 0; margin-top: 0; }
+.hl-foot .spacer { flex: 1; }
 #hl-rows { flex: 1; min-height: 0; overflow: auto; }
 .hl-row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px; padding: 5px 10px; font-size: var(--t-md); }
 .hl-row .what { color: var(--muted); }
