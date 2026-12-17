@@ -658,7 +658,7 @@ class Popup(QObject):
 
     #: Popups sized by what is in them, so no text size or typeface cuts them
     #: off or leaves them half empty; the lists scroll, and keep their size.
-    FITTED = ("power", "volume", "brightness", "tray", "trayicons", "battery", "projects", "display", "fitness")
+    FITTED = ("power", "volume", "brightness", "tray", "trayicons", "battery", "projects", "display", "fitness", "weather")
 
     def fit(self, height: int) -> None:
         if self.kind not in self.FITTED or height <= 0:
