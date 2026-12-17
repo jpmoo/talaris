@@ -117,27 +117,39 @@ function drawHealthOf(f) {
     }
     out.push(r);
   }
-  // Rows a usual of the person's own is said under, once the last month's days are read (below).
+  // Resting heart rate, HRV and blood oxygen marked as the stages are: "▾ low" or "▴ high" beside the value when it is
+  // off, and the usual range in its tip (pagetips.js), off or not.
+  const flag = (r, off, tip) => {
+    const v = r.querySelector(".v");
+    v.querySelector(".hl-off")?.remove();
+    if (off) v.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
+    v.title = tip;
+  };
   const usualOf = [];
   if (f.restingHeartRate != null) {
     const v = Math.round(f.restingHeartRate), r = row("Resting heart rate", `${v}`, "bpm"), off = against(v, RHR_RANGE);
-    r.append(rangeLine(off === "low" ? `Below the usual adult 60–100 (often a sign of fitness)` : off === "high" ? "Above the usual adult 60–100" : "Within the usual adult 60–100", off === "high" ? "high" : ""));
-    usualOf.push({ r, key: "restingHeartRate", v, unit: "bpm", band: 3, worse: "high" });
+    // Under 60 is often fitness, not a fault: said in the tip, not marked.
+    const tip = `Usual for adults: 60–100 bpm${off === "low" ? " (below 60 is often a sign of fitness)" : ""}`;
+    flag(r, off === "high" ? "high" : "", tip);
+    usualOf.push({ r, key: "restingHeartRate", v, unit: "bpm", band: 3, worse: "high", tip, off: off === "high" ? "high" : "" });
     out.push(r);
   }
   // A single reading: it moves with what you are doing, so it is held against nothing.
   if (f.heartRate) out.push(row("Heart rate", `${Math.round(f.heartRate.bpm)}`, `bpm at ${hlAt(f.heartRate.at)}`));
   if (f.hrv != null) {
     const v = Math.round(f.hrv), r = row("Heart rate variability", `${v}`, "ms");
-    usualOf.push({ r, key: "hrv", v, unit: "ms", band: 0.15, worse: "low", share: true });
+    const tip = "No range holds across people: held against your own usual";
+    flag(r, "", tip);
+    usualOf.push({ r, key: "hrv", v, unit: "ms", band: 0.15, worse: "low", share: true, tip, off: "" });
     out.push(r);
   }
   if (f.spo2 != null) {
     const r = row("Blood oxygen", `${f.spo2}`, "%"), off = against(f.spo2, SPO2_RANGE);
-    r.append(rangeLine(off === "low" ? "Below the usual 95–100%" : "Within the usual 95–100%", off));
+    flag(r, off === "low" ? "low" : "", "Usual: 95–100%");
     out.push(r);
   }
-  // Against the person's own usual: the median of the 30 days before today, once USUAL_DAYS of them have one.
+  // Against the person's own usual too: the median of the 30 days before today, once USUAL_DAYS of them have one. Off
+  // the usual the bad way marks it, if the general range has not.
   if (usualOf.length && bridge && bridge.healthDays) {
     const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const today = new Date(), from = day(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30)), to = day(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1));
@@ -146,12 +158,11 @@ function drawHealthOf(f) {
       try { days = JSON.parse(text) || {}; } catch { /* none */ }
       for (const u of usualOf) {
         const seen = Object.values(days).map((d) => d[u.key]).filter((x) => typeof x === "number");
-        if (seen.length < USUAL_DAYS) { u.r.append(rangeLine(`Your own usual after ${USUAL_DAYS} days (${seen.length} so far)`, "")); continue; }
+        if (seen.length < USUAL_DAYS) { flag(u.r, u.off, `${u.tip}\nYour own usual after ${USUAL_DAYS} days (${seen.length} so far)`); continue; }
         const usual = Math.round(median(seen)), gap = u.v - usual, near = u.share ? Math.abs(gap) <= u.band * usual : Math.abs(gap) <= u.band;
-        const off = near ? "" : gap < 0 ? "low" : "high";
-        u.r.append(rangeLine(near ? `About your usual ${usual} ${u.unit}` : `${Math.abs(gap)} ${u.unit} ${gap < 0 ? "below" : "above"} your usual ${usual}`, off === u.worse ? off : ""));
+        const mine = near ? "" : gap < 0 ? "low" : "high";
+        flag(u.r, u.off || (mine === u.worse ? mine : ""), `${u.tip}\nYour usual: ${usual} ${u.unit}${near ? "" : ` (${Math.abs(gap)} ${gap < 0 ? "below" : "above"})`}`);
       }
-      refit();
     });
   }
   rows.replaceChildren(...(out.length ? out : [note("Nothing yet today")]));
