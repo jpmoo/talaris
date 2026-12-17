@@ -37,10 +37,6 @@ function rangesFor(profile) {
 // said against the person's own usual alone, as resting heart rate is too, once there are USUAL_DAYS of them.
 const RHR_RANGE = [60, 100], SPO2_RANGE = [95, 100], USUAL_DAYS = 5;
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-/** A line under a row: what it is against, low or high in words and an arrow. */
-function rangeLine(text, off) {
-  return Object.assign(document.createElement("div"), { className: `hl-range${off ? ` ${off}` : ""}`, textContent: `${off === "low" ? "▾ " : off === "high" ? "▴ " : ""}${text}` });
-}
 const against = (v, [lo, hi]) => (v < lo ? "low" : v > hi ? "high" : "");
 const hhmm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
 const hlAt = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
@@ -85,14 +81,20 @@ function drawHealthOf(f) {
     return r;
   };
   const out = [];
+  // Sleep, resting heart rate, HRV and blood oxygen marked as the stages are: "▾ low" or "▴ high" beside the value when it is
+  // off, and the usual range in its tip (pagetips.js), off or not.
+  const flag = (r, off, tip) => {
+    const v = r.querySelector(".v");
+    v.querySelector(".hl-off")?.remove();
+    // Beside the figure itself, before what is said small after it (sleep's times).
+    if (off) v.insertBefore(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }), v.querySelector("small"));
+    v.title = tip;
+  };
   if (f.sleep) {
     const s = f.sleep, r = row("Sleep", hhmm(s.asleep), `${hlAt(s.start)}–${hlAt(s.end)}`);
-    // The night's length against 7 to 9 hours: under or over said, in words and an arrow, not by color alone.
+    // The night's length against the usual: marked as the rest are, how far off in its tip.
     const long = against(s.asleep, R.sleep), span = `${R.sleep[0] / 60}–${R.sleep[1] / 60} h`;
-    const mark = document.createElement("div");
-    mark.className = `hl-range${long ? ` ${long}` : ""}`;
-    mark.textContent = long === "low" ? `▾ ${hhmm(R.sleep[0] - s.asleep)} under the usual ${span}${R.whose}` : long === "high" ? `▴ ${hhmm(s.asleep - R.sleep[1])} over the usual ${span}${R.whose}` : `Within the usual ${span}${R.whose}`;
-    r.append(mark);
+    flag(r, long, `Usual${R.whose}: ${span}` + (long === "low" ? `\n${hhmm(R.sleep[0] - s.asleep)} under` : long === "high" ? `\n${hhmm(s.asleep - R.sleep[1])} over` : ""));
     const total = STAGES.reduce((n, [k]) => n + (s.stages[k] || 0), 0);
     if (total) {
       const bar = document.createElement("div");
@@ -117,14 +119,7 @@ function drawHealthOf(f) {
     }
     out.push(r);
   }
-  // Resting heart rate, HRV and blood oxygen marked as the stages are: "▾ low" or "▴ high" beside the value when it is
-  // off, and the usual range in its tip (pagetips.js), off or not.
-  const flag = (r, off, tip) => {
-    const v = r.querySelector(".v");
-    v.querySelector(".hl-off")?.remove();
-    if (off) v.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
-    v.title = tip;
-  };
+
   const usualOf = [];
   if (f.restingHeartRate != null) {
     const v = Math.round(f.restingHeartRate), r = row("Resting heart rate", `${v}`, "bpm"), off = against(v, RHR_RANGE);
