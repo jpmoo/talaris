@@ -2056,7 +2056,42 @@
       shape("Code block", "Ctrl+Shift+`", (ed) => ed.codeBlock()),
       el("div", { class: "menu-sep" }), el("div", { class: "hint" }, "Text color"), colors,
       el("div", { class: "hint" }, "Paper"), papers,
+      ...makeNew({ x: e.clientX, y: e.clientY }),
       ...thisPage({ x: e.clientX, y: e.clientY })));
+  }
+  /**
+   * New › a task, a person, an event, from the words: named by what is selected (or asked for, if nothing is), made
+   * as the @ picker makes one (mentions.js) — an event on Talaris's own calendar, all day, on the daily page's day or
+   * today — linked in place of the selection, and its card opened to fill in the rest.
+   */
+  const madeHere = TalarisMentions(core, null, { tags: true });
+  function makeNew(at) {
+    if (!writing.open || !writing.editor) return [];
+    const picked = (document.getSelection()?.toString() ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    const make = async (kind, name) => {
+      const day = isDaily(writing.open) ? writing.open.slice(DAILY.length + 1) : today();
+      try {
+        const made = kind === "event"
+          ? await core("POST", "/entities", { role: "event", "talaris:calendar": "talaris", properties: { title: name, allDay: true, start: day, end: day } })
+          : await madeHere.create(name, kind);
+        if (!made || !made.id) throw new Error("It was not made");
+        writing.editor.focus();
+        writing.editor.insert(`[@${name.replace(/[[\]]/g, "")}](talaris:${made.id})`);
+        madeHere.open(made.id);
+      } catch (x) { status(x.message || "It was not made", true); }
+    };
+    const ask = (kind, word) => {
+      if (picked) { make(kind, picked); return; }
+      const input = el("input", { type: "text", placeholder: `The ${word}'s name`, spellcheck: "false" });
+      const go = () => { const v = input.value.trim(); Kit.popAway(); if (v) make(kind, v); };
+      input.addEventListener("keydown", (k) => { if (k.key === "Enter") { k.preventDefault(); go(); } });
+      Kit.pop(at, el("div", { class: "newname" }, input, el("button", { class: "t-btn primary", onclick: go }, "Make")));
+      input.focus();
+    };
+    const item = (label, kind, word) => el("button", { class: "menu-item", title: picked ? `A new ${word}, "${picked}", linked here` : `A new ${word}, linked here`,
+      onclick: () => { closeMenu(); setTimeout(() => ask(kind, word), 0); } }, el("span", { class: "lbl" }, label));
+    return [el("div", { class: "menu-sep" }), el("div", { class: "hint" }, picked ? `New, named "${picked.length > 24 ? `${picked.slice(0, 24)}…` : picked}"` : "New"),
+      item("Task", "task", "task"), item("Person", "person", "person"), item("Event", "event", "event")];
   }
   /** The page's own items (pageItems) at the foot of its words' menu. */
   function thisPage(at) {

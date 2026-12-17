@@ -298,6 +298,9 @@ body[data-zen] #zenMap.on { color: var(--accent); }
 #zenMap svg { width: 14px; height: 14px; }
 body[data-zen][data-drawer="canvas"] #zenX { display: none !important; }
 body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !important; }
+/* New › a task, person or event, asked its name (drawer.js, makeNew). */
+.newname { display: flex; gap: 6px; padding: 6px; }
+.newname input { min-width: 200px; font: inherit; }
 /* Drafts from listening waiting for review (drawer.js): in the warning's color, as unreviewed things are. */
 .listen-badge .t-btn { border-color: var(--warn) !important; color: var(--warn) !important; }
 /* Tags' + (Kit.pickTag): as a task card's projects and tags have it. */
