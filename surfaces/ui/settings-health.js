@@ -14,8 +14,25 @@ const Health = (() => {
   const msg = (t, err) => { $("hl-msg").textContent = t || ""; $("hl-msg").className = err ? "note err" : "note"; };
   let polling = null;
 
+  // Who the ranges are for (fitness.ts healthProfile): kept sealed by the core, carried to the other machines.
+  let profile = {};
+  async function loadProfile() {
+    try { profile = await core("GET", "/health/profile") || {}; } catch { profile = {}; }
+    $("hl-born").value = profile.birthYear || "";
+    seg("hl-sex", [["", "Unsaid"], ["female", "Female"], ["male", "Male"]], profile.sex || "", (sex) => saveProfile({ sex: sex || undefined }));
+  }
+  async function saveProfile(change) {
+    try { profile = await core("PUT", "/health/profile", { ...profile, ...change }); msg("Kept"); } catch (e) { msg(e.message || String(e), true); }
+    loadProfile();
+  }
+  $("hl-born").addEventListener("change", () => {
+    const v = $("hl-born").value.trim();
+    saveProfile({ birthYear: v ? Number(v) : undefined });
+  });
+
   async function load() {
     drawShows();
+    loadProfile();
     let s;
     try { s = await core("GET", "/health/status"); } catch (e) { msg(e.message || String(e), true); return; }
     $("hl-id").value = s.clientId || "";

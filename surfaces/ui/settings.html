@@ -555,6 +555,8 @@ footer #msg.err, .note.err { color: var(--danger); }
       <h2>Health</h2>
       <p class="note">Your tracker's day on the bar — a Fitbit Air, or anything that syncs to Google Health — read through the Google Health API with your own Google client. Read only; held in memory, never written anywhere.</p>
       <div class="row"><span class="name">On the bar<small>What the Health item shows; the rest is in its popup</small></span><span class="what"><span class="seg" id="hl-shows"></span></span></div>
+      <div class="row"><span class="name">Birth year<small>Sleep's usual length, each stage's share and the step goal go by age</small></span><span class="what"><input class="t-input" id="hl-born" type="number" min="1916" max="2013" placeholder="e.g. 1970" style="width:7em"></span></div>
+      <div class="row"><span class="name">Sex<small>Sleep stages differ a little; leave it unsaid if you like</small></span><span class="what"><span class="seg" id="hl-sex"></span></span></div>
       <h3>Google</h3>
       <div class="row"><span class="name">Client ID<small>A Desktop app client from your Google Cloud project</small></span><span class="what"><input type="text" id="hl-id" spellcheck="false" autocomplete="off" placeholder="….apps.googleusercontent.com"></span></div>
       <div class="row"><span class="name">Client secret<small>Kept in the login keyring, never shown again</small></span><span class="what"><input type="password" id="hl-secret" autocomplete="off"><button class="t-btn" id="hl-save">Keep</button></span></div>

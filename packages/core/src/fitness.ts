@@ -184,16 +184,16 @@ let cache: Today | null = null;
 let reading: Promise<Today> | null = null;
 
 /** What was read, at once (the bar asks often, and must never wait); read again behind it when it is old. `fresh`: waited for. */
-export async function healthToday(fresh = false): Promise<(Today & { connected: true; by?: string }) | { connected: boolean; reading?: boolean; error?: string }> {
+export async function healthToday(fresh = false): Promise<(Today & { connected: true; by?: string; profile: Profile }) | { connected: boolean; reading?: boolean; error?: string }> {
   if (!secret(REFRESH)) {
     // Not signed in here: what the machine that is signed in last said, if it has (another machine's, by sync).
     const k = keptHere();
-    if (k) return { ...k, connected: true };
+    if (k) return { ...k, connected: true, profile: healthProfile() };
     return { connected: false, ...(lastError ? { error: lastError } : {}) };
   }
   const old = !cache || Date.now() - cache.at > STALE_MS || cache.day !== dayOf(new Date());
   if (old || fresh) { const r = refresh(); if (fresh) await r.catch(() => {}); }
-  return cache ? { ...cache, connected: true } : { connected: true, reading: true, ...(lastError ? { error: lastError } : {}) };
+  return cache ? { ...cache, connected: true, profile: healthProfile() } : { connected: true, reading: true, ...(lastError ? { error: lastError } : {}) };
 }
 
 function refresh(): Promise<Today> {
@@ -290,6 +290,40 @@ async function backfill(): Promise<void> {
     for (const [day, d] of Object.entries(found)) any = keepDay(day, d, false) || any;
     if (any) saveDays();
   } catch { backfilled = ""; }
+}
+
+// ------------------------------------------------------------ who it is for
+
+/**
+ * The person's birth year and, if they say it, their sex (Settings › Health): what the panel's usual ranges are by —
+ * sleep's length, each stage's share and the day's step goal change with age, the stages a little with sex. Kept
+ * sealed, and carried to the other machines (`hprof:`) so the web's Health and the decks read the same.
+ */
+export interface Profile { birthYear?: number; sex?: "female" | "male" }
+const PROFILE = () => join(DATA_DIR, "health-profile.sealed");
+let profile: Profile | undefined;
+export function healthProfile(): Profile {
+  if (profile) return profile;
+  try { profile = existsSync(PROFILE()) ? JSON.parse(unseal(storeKey(), readFileSync(PROFILE())).toString("utf8")) as Profile : {}; } catch { profile = {}; }
+  return profile;
+}
+function cleanProfile(b: Record<string, unknown>): Profile {
+  const year = Number(b.birthYear), now = new Date().getFullYear();
+  return { ...(Number.isInteger(year) && year >= now - 110 && year <= now - 13 ? { birthYear: year } : {}),
+    ...(b.sex === "female" || b.sex === "male" ? { sex: b.sex } : {}) };
+}
+export function setHealthProfile(b: Record<string, unknown>): Profile {
+  if (b.birthYear != null && b.birthYear !== "" && !cleanProfile({ birthYear: b.birthYear }).birthYear) throw new BadRequest("a birth year between 110 and 13 years ago");
+  profile = cleanProfile(b);
+  writeAtomic(PROFILE(), seal(storeKey(), JSON.stringify(profile)));
+  writeRecord({ of: "hprof:", set: { profile } });
+  return profile;
+}
+export function applyHealthProfile(r: Rec): boolean {
+  if (!r.set || typeof r.set.profile !== "object") return false;
+  profile = cleanProfile(r.set.profile as Record<string, unknown>);
+  writeAtomic(PROFILE(), seal(storeKey(), JSON.stringify(profile)));
+  return true;
 }
 
 // ------------------------------------------------------------ carried to the other machines

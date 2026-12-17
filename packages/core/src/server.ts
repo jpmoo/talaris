@@ -823,6 +823,8 @@ route("PUT", "/health/client", async (req) => fitness.setHealthClient(await json
 route("POST", "/health/sign-in", async (req) => fitness.beginSignIn(Number((await json<{ port?: number }>(req).catch((): { port?: number } => ({}))).port) || 0));
 route("DELETE", "/health/sign-in", () => fitness.signOut());
 route("GET", "/health/today", (_r, _p, q) => fitness.healthToday(q.has("fresh")));
+route("GET", "/health/profile", () => fitness.healthProfile());
+route("PUT", "/health/profile", async (req) => fitness.setHealthProfile(await json<Record<string, unknown>>(req)));
 route("GET", "/health/raw", (_r, _p, q) => fitness.healthRaw(q.get("path") ?? ""));
 // Day by day (fitness.ts, gut.ts): each day's health and how you said it went, for the trends and Morgan.
 route("GET", "/health/days", (_r, _p, q) => scores.scoredDays(q.get("from") ?? "", q.get("to") ?? ""));

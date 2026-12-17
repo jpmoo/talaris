@@ -16,12 +16,26 @@ const STAGES = [["deep", "Deep", "var(--accent)"], ["rem", "REM", "color-mix(in 
   ["light", "Light", "color-mix(in srgb, var(--accent) 30%, var(--surface))"], ["awake", "Awake", "color-mix(in srgb, var(--muted) 45%, transparent)"]];
 // What a night usually holds, for an adult: 7 to 9 hours asleep (the sleep medicine societies' guidance), and each
 // stage's share of the night as Fitbit gives its typical ranges — said beside the night's own, low or high, in words.
+// With a birth year (Settings › Health), by age instead (rangesFor): over 65 the guidance is 7 to 8 hours; deep sleep's
+// share falls with the years and light sleep and waking take its place; the step count where the benefit levels off is
+// lower past 60 (the 2022 Lancet meta-analysis: about 6,000–8,000 against 8,000–10,000). Women keep a little more deep
+// sleep from middle age on. No age: the general ranges.
 const SLEEP_RANGE = [7 * 60, 9 * 60];
 const STAGE_RANGE = { awake: [10, 15], light: [50, 60], deep: [10, 25], rem: [20, 25] };
+function rangesFor(profile) {
+  const age = profile && profile.birthYear ? new Date().getFullYear() - profile.birthYear : null;
+  if (age == null) return { sleep: SLEEP_RANGE, stages: STAGE_RANGE, steps: 8000, whose: "the usual" };
+  const female = profile.sex === "female", more = (r) => (female ? [r[0] + 2, r[1] + 2] : r);
+  const stages = age < 40 ? { awake: [5, 15], light: [45, 60], deep: [15, 25], rem: [20, 25] }
+    : age < 60 ? { awake: [8, 15], light: [50, 60], deep: more([10, 20]), rem: [18, 25] }
+    : { awake: [10, 20], light: [50, 65], deep: more([5, 15]), rem: [15, 25] };
+  return { sleep: age < 18 ? [8 * 60, 10 * 60] : age >= 65 ? [7 * 60, 8 * 60] : SLEEP_RANGE, stages,
+    steps: age >= 60 ? 7000 : 9000, whose: "usual for your age" };
+}
 // The rest, as health guidance has them: a resting heart rate of 60–100 bpm, blood oxygen of 95–100%, and a day's
 // steps against a goal of 8,000 (where the benefit mostly levels off). HRV has no range that holds across people: it is
 // said against the person's own usual alone, as resting heart rate is too, once there are USUAL_DAYS of them.
-const RHR_RANGE = [60, 100], SPO2_RANGE = [95, 100], STEPS_GOAL = 8000, USUAL_DAYS = 5;
+const RHR_RANGE = [60, 100], SPO2_RANGE = [95, 100], USUAL_DAYS = 5;
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 /** A line under a row: what it is against, low or high in words and an arrow. */
 function rangeLine(text, off) {
@@ -58,6 +72,7 @@ function drawHealthOf(f) {
   }
   const now = $("hl-now");
   // Steps against the day's goal: what is left, not "low", since the day is not over.
+  const R = rangesFor(f.profile), STEPS_GOAL = R.steps;
   const goal = f.steps == null ? "" : f.steps >= STEPS_GOAL ? `goal of ${STEPS_GOAL.toLocaleString()} met` : `${(STEPS_GOAL - f.steps).toLocaleString()} to go to ${STEPS_GOAL.toLocaleString()}`;
   now.innerHTML = `${Icons.steps()}<span class="t">${f.steps != null ? f.steps.toLocaleString() : "—"}</span><span class="s"><b>steps today</b>${goal ? `<span>${goal}</span>` : ""}${f.at ? `<span>as of ${hlAt(new Date(f.at).toISOString())}</span>` : ""}</span>`;
   const row = (what, value, more = "") => {
@@ -73,10 +88,10 @@ function drawHealthOf(f) {
   if (f.sleep) {
     const s = f.sleep, r = row("Sleep", hhmm(s.asleep), `${hlAt(s.start)}–${hlAt(s.end)}`);
     // The night's length against 7 to 9 hours: under or over said, in words and an arrow, not by color alone.
-    const long = against(s.asleep, SLEEP_RANGE);
+    const long = against(s.asleep, R.sleep), span = `${R.sleep[0] / 60}–${R.sleep[1] / 60} h`;
     const mark = document.createElement("div");
     mark.className = `hl-range${long ? ` ${long}` : ""}`;
-    mark.textContent = long === "low" ? `▾ Under the usual 7–9 h, by ${hhmm(SLEEP_RANGE[0] - s.asleep)}` : long === "high" ? `▴ Over the usual 7–9 h, by ${hhmm(s.asleep - SLEEP_RANGE[1])}` : "Within the usual 7–9 h";
+    mark.textContent = long === "low" ? `▾ Under the ${R.whose} ${span}, by ${hhmm(R.sleep[0] - s.asleep)}` : long === "high" ? `▴ Over the ${R.whose} ${span}, by ${hhmm(s.asleep - R.sleep[1])}` : `Within the ${R.whose} ${span}`;
     r.append(mark);
     const total = STAGES.reduce((n, [k]) => n + (s.stages[k] || 0), 0);
     if (total) {
@@ -92,10 +107,10 @@ function drawHealthOf(f) {
         const item = document.createElement("span");
         item.innerHTML = `<i style="background:${color}"></i>`;
         // Its share of the night, against what is typical for it.
-        const share = Math.round((100 * s.stages[k]) / total), range = STAGE_RANGE[k], off = range ? against(share, range) : "";
+        const share = Math.round((100 * s.stages[k]) / total), range = R.stages[k], off = range ? against(share, range) : "";
         item.append(`${label} ${hhmm(s.stages[k])} · ${share}%`);
         if (off) item.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
-        if (range) item.title = `${label}: ${share}% of the night; typically ${range[0]}–${range[1]}%`;
+        if (range) item.title = `${label}: ${share}% of the night; typically ${range[0]}–${range[1]}%${f.profile && f.profile.birthYear ? " at your age" : ""}`;
         key.append(item);
       }
       r.append(bar, key);

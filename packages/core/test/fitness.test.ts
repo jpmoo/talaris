@@ -154,3 +154,13 @@ test("scores: effort guessed from the calendar (away is light, overlaps once, ma
   assert.equal(s.loadOf(1, 4), 0);
   assert.equal(s.loadOf(3, undefined), null, "no energy, no load");
 });
+
+test("who the ranges are for: a birth year and a sex, kept, checked, and taken from another machine", () => {
+  assert.deepEqual(fitness.healthProfile(), {});
+  assert.deepEqual(fitness.setHealthProfile({ birthYear: 1968, sex: "male" }), { birthYear: 1968, sex: "male" });
+  assert.deepEqual(fitness.healthProfile(), { birthYear: 1968, sex: "male" });
+  assert.throws(() => fitness.setHealthProfile({ birthYear: 1800 }), /birth year/);
+  assert.deepEqual(fitness.setHealthProfile({ birthYear: 1968 }), { birthYear: 1968 }, "sex left unsaid");
+  assert.equal(fitness.applyHealthProfile({ of: "hprof:", set: { profile: { birthYear: 1975, sex: "female", extra: 1 } } } as never), true);
+  assert.deepEqual(fitness.healthProfile(), { birthYear: 1975, sex: "female" });
+});
