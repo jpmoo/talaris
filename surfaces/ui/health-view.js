@@ -83,18 +83,18 @@ function drawHealthOf(f) {
   const out = [];
   // Sleep, resting heart rate, HRV and blood oxygen marked as the stages are: "▾ low" or "▴ high" beside the value when it is
   // off, and the usual range in its tip (pagetips.js), off or not.
-  const flag = (r, off, tip, beforeSmall = false) => {
+  const flag = (r, off, tip) => {
     const v = r.querySelector(".v");
     v.querySelector(".hl-off")?.remove();
-    // After the unit; for sleep, beside the length itself, before the night's times.
-    if (off) v.insertBefore(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }), beforeSmall ? v.querySelector("small") : null);
+    // Last on the line: after the unit, and after sleep's times.
+    if (off) v.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
     v.title = tip;
   };
   if (f.sleep) {
     const s = f.sleep, r = row("Sleep", hhmm(s.asleep), `${hlAt(s.start)}–${hlAt(s.end)}`);
     // The night's length against the usual: marked as the rest are, how far off in its tip.
     const long = against(s.asleep, R.sleep), span = `${R.sleep[0] / 60}–${R.sleep[1] / 60} h`;
-    flag(r, long, `Usual${R.whose}: ${span}` + (long === "low" ? `\n${hhmm(R.sleep[0] - s.asleep)} under` : long === "high" ? `\n${hhmm(s.asleep - R.sleep[1])} over` : ""), true);
+    flag(r, long, `Usual${R.whose}: ${span}` + (long === "low" ? `\n${hhmm(R.sleep[0] - s.asleep)} under` : long === "high" ? `\n${hhmm(s.asleep - R.sleep[1])} over` : ""));
     const total = STAGES.reduce((n, [k]) => n + (s.stages[k] || 0), 0);
     if (total) {
       const bar = document.createElement("div");
