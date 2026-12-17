@@ -187,7 +187,7 @@ const Trends = (() => {
     { key: "steps", name: "Steps", slot: 4, of: (d) => d.steps ?? null, fmt: (v) => Math.round(v).toLocaleString() },
     { key: "rhr", name: "Resting HR", slot: 5, of: (d) => d.restingHeartRate ?? null, fmt: (v) => `${Math.round(v)} bpm` },
     { key: "hrv", name: "HRV", slot: 5, dash: true, of: (d) => d.hrv ?? null, fmt: (v) => `${Math.round(v)} ms` },
-    { key: "outcome", name: "The day", slot: 6, of: (d) => (d.gut && d.gut.outcome != null ? d.gut.outcome : null), fmt: (v) => ["Loss", "Draw", "Win"][v + 1], fixed: [-1, 1] },
+    { key: "outcome", name: "Win/loss", slot: 6, of: (d) => (d.gut && d.gut.outcome != null ? d.gut.outcome : null), fmt: (v) => ["Loss", "Draw", "Win"][v + 1], fixed: [-1, 1] },
     { key: "energy", name: "Energy", slot: 7, of: (d) => (d.gut && d.gut.energy != null ? d.gut.energy : null), fmt: (v) => `${v}/4`, fixed: [1, 4] },
     { key: "spo2", name: "Blood O₂", slot: 8, of: (d) => d.spo2 ?? null, fmt: (v) => `${v}%` },
   ];
