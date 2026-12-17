@@ -14,6 +14,11 @@
  */
 const STAGES = [["deep", "Deep", "var(--accent)"], ["rem", "REM", "color-mix(in srgb, var(--accent) 60%, var(--surface))"],
   ["light", "Light", "color-mix(in srgb, var(--accent) 30%, var(--surface))"], ["awake", "Awake", "color-mix(in srgb, var(--muted) 45%, transparent)"]];
+// What a night usually holds, for an adult: 7 to 9 hours asleep (the sleep medicine societies' guidance), and each
+// stage's share of the night as Fitbit gives its typical ranges — said beside the night's own, low or high, in words.
+const SLEEP_RANGE = [7 * 60, 9 * 60];
+const STAGE_RANGE = { awake: [10, 15], light: [50, 60], deep: [10, 25], rem: [20, 25] };
+const against = (v, [lo, hi]) => (v < lo ? "low" : v > hi ? "high" : "");
 const hhmm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
 const hlAt = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 const onEl = (id, f) => { const e = $(id); if (e) f(e); };
@@ -56,6 +61,12 @@ function drawHealthOf(f) {
   const out = [];
   if (f.sleep) {
     const s = f.sleep, r = row("Sleep", hhmm(s.asleep), `${hlAt(s.start)}–${hlAt(s.end)}`);
+    // The night's length against 7 to 9 hours: under or over said, in words and an arrow, not by color alone.
+    const long = against(s.asleep, SLEEP_RANGE);
+    const mark = document.createElement("div");
+    mark.className = `hl-range${long ? ` ${long}` : ""}`;
+    mark.textContent = long === "low" ? `▾ Under the usual 7–9 h, by ${hhmm(SLEEP_RANGE[0] - s.asleep)}` : long === "high" ? `▴ Over the usual 7–9 h, by ${hhmm(s.asleep - SLEEP_RANGE[1])}` : "Within the usual 7–9 h";
+    r.append(mark);
     const total = STAGES.reduce((n, [k]) => n + (s.stages[k] || 0), 0);
     if (total) {
       const bar = document.createElement("div");
@@ -69,7 +80,11 @@ function drawHealthOf(f) {
         bar.append(seg);
         const item = document.createElement("span");
         item.innerHTML = `<i style="background:${color}"></i>`;
-        item.append(`${label} ${hhmm(s.stages[k])}`);
+        // Its share of the night, against what is typical for it.
+        const share = Math.round((100 * s.stages[k]) / total), range = STAGE_RANGE[k], off = range ? against(share, range) : "";
+        item.append(`${label} ${hhmm(s.stages[k])} · ${share}%`);
+        if (off) item.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
+        if (range) item.title = `${label}: ${share}% of the night; typically ${range[0]}–${range[1]}%`;
         key.append(item);
       }
       r.append(bar, key);
