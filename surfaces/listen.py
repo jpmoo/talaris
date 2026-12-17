@@ -303,7 +303,10 @@ class MeetingWatch(QObject):
             if self.offered:
                 self.desktop.notifications.dismiss(self.offered)
                 self.offered = 0
-            if self.listener.up and self.with_it:
+            # Listening, however it began (with this call, before it, by hand): asked whether to stop. Asked only with the
+            # call it began with, a call that flickered off and on before listening began went unasked, and the listening
+            # ran on, the lid shut, till the battery died (2026-12-16).
+            if self.listener.up:
                 self.desktop.notifications.own(f"{what} ended", "Still listening.", [("stop", "Stop listening")],
                                                lambda key: self.listener.stop() if key == "stop" and self.listener.up else None,
                                                prominent=True, through=True)
