@@ -24,13 +24,13 @@ const SLEEP_RANGE = [7 * 60, 9 * 60];
 const STAGE_RANGE = { awake: [10, 15], light: [50, 60], deep: [10, 25], rem: [20, 25] };
 function rangesFor(profile) {
   const age = profile && profile.birthYear ? new Date().getFullYear() - profile.birthYear : null;
-  if (age == null) return { sleep: SLEEP_RANGE, stages: STAGE_RANGE, steps: 8000, whose: "the usual" };
+  if (age == null) return { sleep: SLEEP_RANGE, stages: STAGE_RANGE, steps: 8000, whose: "" };
   const female = profile.sex === "female", more = (r) => (female ? [r[0] + 2, r[1] + 2] : r);
   const stages = age < 40 ? { awake: [5, 15], light: [45, 60], deep: [15, 25], rem: [20, 25] }
     : age < 60 ? { awake: [8, 15], light: [50, 60], deep: more([10, 20]), rem: [18, 25] }
     : { awake: [10, 20], light: [50, 65], deep: more([5, 15]), rem: [15, 25] };
   return { sleep: age < 18 ? [8 * 60, 10 * 60] : age >= 65 ? [7 * 60, 8 * 60] : SLEEP_RANGE, stages,
-    steps: age >= 60 ? 7000 : 9000, whose: "usual for your age" };
+    steps: age >= 60 ? 7000 : 9000, whose: " for your age" };
 }
 // The rest, as health guidance has them: a resting heart rate of 60–100 bpm, blood oxygen of 95–100%, and a day's
 // steps against a goal of 8,000 (where the benefit mostly levels off). HRV has no range that holds across people: it is
@@ -91,7 +91,7 @@ function drawHealthOf(f) {
     const long = against(s.asleep, R.sleep), span = `${R.sleep[0] / 60}–${R.sleep[1] / 60} h`;
     const mark = document.createElement("div");
     mark.className = `hl-range${long ? ` ${long}` : ""}`;
-    mark.textContent = long === "low" ? `▾ Under the ${R.whose} ${span}, by ${hhmm(R.sleep[0] - s.asleep)}` : long === "high" ? `▴ Over the ${R.whose} ${span}, by ${hhmm(s.asleep - R.sleep[1])}` : `Within the ${R.whose} ${span}`;
+    mark.textContent = long === "low" ? `▾ ${hhmm(R.sleep[0] - s.asleep)} under the usual ${span}${R.whose}` : long === "high" ? `▴ ${hhmm(s.asleep - R.sleep[1])} over the usual ${span}${R.whose}` : `Within the usual ${span}${R.whose}`;
     r.append(mark);
     const total = STAGES.reduce((n, [k]) => n + (s.stages[k] || 0), 0);
     if (total) {
