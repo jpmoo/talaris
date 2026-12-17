@@ -26,7 +26,9 @@
     .page-tip { position: fixed; z-index: var(--z-tip); max-width: 320px; padding: 4px 8px; border-radius: var(--radius-row); pointer-events: none;
       background: var(--surface); color: var(--text); border: 1px solid var(--frame); box-shadow: var(--menu-shadow);
       font: var(--t-md)/1.3 var(--font); white-space: pre-line; }
-    .page-tip[hidden] { display: none; }`;
+    .page-tip[hidden] { display: none; }
+    /* Inside [data-tips-small] (Health's figures): smaller, and a line kept whole where it fits. */
+    .page-tip.small { font-size: var(--t-sm); max-width: 360px; }`;
   const ready = () => { document.head.append(style); document.body.append(tip); };
   if (document.body) ready(); else addEventListener("DOMContentLoaded", ready);
 
@@ -45,6 +47,10 @@
     const text = el.dataset.pageTip;
     if (!text || !el.isConnected) return;
     tip.textContent = text;
+    tip.classList.toggle("small", Boolean(el.closest("[data-tips-small]")));
+    // Measured from the left edge: left where the last tip was, near the right, it would be squeezed and wrap.
+    tip.style.left = "0px";
+    tip.style.top = "0px";
     tip.hidden = false;
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
     const below = r.bottom + 6 + h < innerHeight;
