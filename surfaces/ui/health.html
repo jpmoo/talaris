@@ -55,6 +55,8 @@ const note = (text) => Kit.empty(text);
 const refit = () => {};
 const healthShown = () => true;
 const trendsShown = () => true;
+// On the web (packages/web): no Settings there to open.
+if (window.TALARIS_WEB) document.addEventListener("DOMContentLoaded", () => { const s = $("hl-settings"); if (s) s.hidden = true; });
 </script>
 <script src="health-view.js"></script>
 <script>

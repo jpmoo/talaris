@@ -87,6 +87,10 @@ const PAGES = {
       create: "#new-canvas" } },
   // Morgan's conversation, typed or spoken (morgan.mjs, voice.mjs): the brain's own socket, on this machine.
   morgan: { file: "morgan/index.html", panel: "morgan.py", title: "Morgan" },
+  // Health (the desktop's Health window, health.html): today's figures and the Trends graphs, as this machine's core has
+  // them — the laptop's readings and days, carried here by sync (fitness.ts). It asks the core nothing itself: its
+  // three verbs are CALLS below.
+  health: { file: "health.html", title: "Health" },
 };
 /** The page a request for a file is, by its file and its query (the two drawers are one file). */
 const pageFor = (rel, search) => Object.entries(PAGES).find(([, p]) => p.file === rel && (!p.query || search.includes(p.query)))?.[0];
@@ -106,7 +110,7 @@ function allowedOf(panel, name = "ALLOWED") {
   const parts = [...m[1].matchAll(/r"((?:[^"\\]|\\.)*)"/g)].map((x) => x[1]);
   return new RegExp(parts.join(""));
 }
-for (const p of Object.values(PAGES)) p.allowed = allowedOf(p.panel, p.routes);
+for (const p of Object.values(PAGES)) p.allowed = p.panel ? allowedOf(p.panel, p.routes) : { test: () => false };
 
 /** The desktop's defaults for the look (surfaces/config.py): read once, so the web looks as Talaris does. */
 const LOOK = (() => {
@@ -165,6 +169,12 @@ async function stateOf(page) {
  */
 const CALLS = {
   current: async (page) => JSON.stringify(await stateOf(page)),
+  // The Health page's (the desktop's bar.py gives the same): today's, each day's, and Refresh — said on `panel`, as the
+  // desktop's popup hears it. This machine is not signed in to Google: what the laptop last read, carried by sync.
+  fitness: async (page) => (page === "health" ? (await core("GET", "/health/today")).text : null),
+  healthDays: async (page, from, to) => (page === "health" && /^\d{4}-\d\d-\d\d$/.test(String(from)) && /^\d{4}-\d\d-\d\d$/.test(String(to))
+    ? (await core("GET", `/health/days?from=${from}&to=${to}`)).text : null),
+  fitnessNow: async (page) => (page === "health" ? { emit: [["panel", JSON.stringify({ kind: "fitness", state: replyData((await core("GET", "/health/today?fresh=1")).text) ?? {} })]] } : null),
   // Morgan's page (morgan.py's bridge): its lines to the brain, through morgan.mjs's list; answered on `answered`.
   callLater: async (page, id, line) => (page === "morgan" ? { emit: [["answered", Number(id), await morgan.command(line)]] } : null),
   look: async (page) => {
