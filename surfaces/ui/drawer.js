@@ -2062,7 +2062,7 @@
   /**
    * New › a task, a person, an event, from the words: named by what is selected (or asked for, if nothing is), made
    * as the @ picker makes one (mentions.js) — an event on Talaris's own calendar, all day, on the daily page's day or
-   * today — linked in place of the selection, and its card opened to fill in the rest.
+   * today — linked in place of the selection; Notes stays, the link opening its card when you want it.
    */
   const madeHere = TalarisMentions(core, null, { tags: true });
   function makeNew(at) {
@@ -2077,7 +2077,8 @@
         if (!made || !made.id) throw new Error("It was not made");
         writing.editor.focus();
         writing.editor.insert(`[@${name.replace(/[[\]]/g, "")}](talaris:${made.id})`);
-        madeHere.open(made.id);
+        // Left where you are: its card is another panel's, and opening it put Notes away (2026-12-16). The link opens it.
+        status(`${{ task: "Task", person: "Person", event: "Event" }[kind]} made and linked here`);
       } catch (x) { status(x.message || "It was not made", true); }
     };
     const ask = (kind, word) => {
