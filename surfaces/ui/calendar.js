@@ -104,7 +104,36 @@ function fetchPlugins() {
 }
 // Changes from another machine (surface.js): the days shown read again.
 addEventListener("talaris:synced", () => { try { fetchRange(); } catch { /* not drawn yet */ } });
+// Events hidden by hand (the core's hidden-events.ts): each occurrence by its calendar, UID and start; out of sight
+// unless "Hidden events" is on under Show, and then faded, to be shown again from its menu.
+const evKey = (e) => `${e.calendar}/${e.uid}@${e.start}`;
+let hiddenEv = new Set();
+let hiddenShown = false;
+try { hiddenShown = localStorage.getItem("talaris.calendar.hiddenEvents") === "1"; } catch { /* fine */ }
+function readHidden() { core("GET", "/calendar/hidden").then((keys) => { hiddenEv = new Set(keys || []); draw(); }).catch(() => {}); }
+function showHidden(on) {
+  hiddenShown = on;
+  try { localStorage.setItem("talaris.calendar.hiddenEvents", on ? "1" : "0"); } catch { /* fine */ }
+  drawSide();
+  draw();
+}
+function setHidden(e, on) {
+  const key = evKey(e);
+  if (on) hiddenEv.add(key); else hiddenEv.delete(key);
+  draw();
+  core("PUT", "/calendar/hidden", { key, hidden: on }).then(() => say(on ? "Hidden. Show it under Show, Hidden events" : "Shown again")).catch((x) => { say(x.message || "Not changed", true); readHidden(); });
+}
+// Right-click on an event: hide it, or show it again.
+function eventMenu(ev, e) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const hid = hiddenEv.has(evKey(e));
+  Kit.menu({ x: ev.clientX, y: ev.clientY }, [{ label: hid ? "Unhide event" : "Hide event",
+    title: hid ? "Back on the calendar" : "Out of sight here and on your other machines; the account or feed is not changed", act: () => setHidden(e, !hid) }]);
+}
+
 function fetchRange() {
+  readHidden();
   fetchTasks();
   fetchPlugins();
   if (!bridge || !status.ready) return;
@@ -121,7 +150,8 @@ function title() {
   return Kit.month(focus);
 }
 function shown() {
-  const on = [...events, ...pluginEvents].filter((e) => !hidden.has(e.calendar) && !muted.has(e.calendar) && (declinedShown || e.mine !== "declined") && !isTaken(e));
+  const on = [...events, ...pluginEvents].filter((e) => !hidden.has(e.calendar) && !muted.has(e.calendar) && (declinedShown || e.mine !== "declined") && !isTaken(e)
+    && (hiddenShown || !hiddenEv.has(evKey(e))));
   // A feed of a calendar an account also reads (a published Outlook calendar beside its account): the same meeting
   // shown once — the account's, which has its invitees and can be answered. The same by its UID and start, or by its
   // title and start: one occurrence of a repeating meeting can carry a UID of its own in the feed and another in the
@@ -330,7 +360,7 @@ function draw() {
 function drawAgenda(view) {
   const [start] = span();
   const today = new Date();
-  const ev = (e) => el("div", { class: "hit", style: `--c:${colorOf(e.calendar)}`, title: e.title, onclick: () => edit(e) },
+  const ev = (e) => el("div", { class: "hit" + (hiddenEv.has(evKey(e)) ? " hidden-ev" : ""), style: `--c:${colorOf(e.calendar)}`, title: e.title, onclick: () => edit(e), oncontextmenu: (x) => eventMenu(x, e) },
     el("span", { class: "sw" }), el("span", { class: "when" }, e.allDay ? "all day" : `${clock(e.start)}`),
     el("span", { class: "what" }, e.title || "(no title)", e.location ? el("small", {}, e.location) : ""));
   const tk = (t, late = false) => el("div", { class: "hit task" + (t.complete ? " done" : "") + (late ? " late" : ""), style: "--c:var(--accent)", title: t.title,
@@ -381,6 +411,9 @@ function drawSide() {
     section(account, ...list.map(calRow), ...(feedsHeading && feedsHeading[0] === account ? [addFeedBtn] : []))),
   ...(feedsHeading ? [] : section("Feeds", addFeedBtn)),
   ...section("Show",
+  el("div", { class: "cal" + (hiddenShown ? " on" : " muted"), style: "--c:var(--muted)" },
+    el("button", { class: "sw", title: hiddenShown ? "Keep hidden events out of sight" : "Show events you hid, faded", onclick: () => showHidden(!hiddenShown) }),
+    el("span", {}, `Hidden events${hiddenEv.size ? ` (${hiddenEv.size})` : ""}`)),
   el("div", { class: "cal" + (declinedShown ? " on" : " muted"), style: "--c:var(--muted)" },
     el("button", { class: "sw", title: declinedShown ? "Hide declined events" : "Show declined events", onclick: () => showDeclined(!declinedShown) }),
     el("span", {}, "Declined events")),
@@ -450,12 +483,13 @@ function feedMenu(ev, c) {
 
 // Declined, faded; still to come and unanswered, a dashed edge.
 function answerClass(e) {
+  if (hiddenEv.has(evKey(e))) return " hidden-ev";
   if (e.mine === "declined") return " declined";
   return e.mine === "waiting" && e.end > Date.now() ? " waiting" : "";
 }
 function chip(e, timedLook) {
   return el("div", { class: "ev-chip" + (timedLook && !e.allDay ? " timed" : "") + answerClass(e), style: `--c:${colorOf(e.calendar)}`, title: e.title,
-    onclick: (ev) => { ev.stopPropagation(); edit(e); } }, (!e.allDay ? `${clock(e.start)} ` : "") + (e.title || "(no title)"));
+    onclick: (ev) => { ev.stopPropagation(); edit(e); }, oncontextmenu: (ev) => eventMenu(ev, e) }, (!e.allDay ? `${clock(e.start)} ` : "") + (e.title || "(no title)"));
 }
 
 // ---------------------------------------------------------------- the weather on its days and hours
@@ -585,7 +619,7 @@ function drawDays(view, cols) {
       const bottom = Math.min(24, (e.end - dayStart) / 3600000) * 48;
       const width = 100 / e._lanes;
       col.append(el("div", { class: "ev" + answerClass(e), style: `--c:${colorOf(e.calendar)};top:${top}px;height:${Math.max(18, bottom - top - 2)}px;left:calc(${e._lane * width}% + 2px);right:auto;width:calc(${width * e._span}% - 4px)`,
-        onclick: () => edit(e) }, e.title || "(no title)", el("small", {}, `${clock(e.start)} – ${clock(e.end)}${e.location ? ` · ${e.location}` : ""}`)));
+        onclick: () => edit(e), oncontextmenu: (x) => eventMenu(x, e) }, e.title || "(no title)", el("small", {}, `${clock(e.start)} – ${clock(e.end)}${e.location ? ` · ${e.location}` : ""}`)));
     }
     if (sameDay(d, today)) {
       const now = new Date();

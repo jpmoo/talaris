@@ -172,6 +172,8 @@ body { position: relative; }
 @media (prefers-reduced-motion: reduce) { #listen.on::after { animation: none; } }
 #resync.turning svg { animation: resync-turn 0.9s linear infinite; }
 @keyframes resync-turn { to { transform: rotate(360deg); } }
+/* An event hidden by hand (calendar.js, eventMenu), shown under Show, Hidden events: faded, its edge dashed. */
+.hidden-ev { opacity: .45; outline: 1px dashed var(--muted); outline-offset: -1px; }
 </style>
 <link rel="stylesheet" href="kit.css">
 <link rel="stylesheet" href="thingcard.css">

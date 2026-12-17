@@ -408,6 +408,15 @@ dashed in the same (twelve measures, eight colors), opening on Load and State an
 keeping what is chosen. The daily page's measures fold under a header that says
 how many are still to say.
 
+**Events hidden by hand** (hidden-events.ts, 2026-12-17): any event's right-click
+in the calendar hides that one occurrence (by its calendar, UID and start),
+here and on the other machines by sync, never told to the account or the feed —
+for a duplicate no rule should guess at, as a feed's 1:00–3:00 beside the
+account's 1:15–2:45. The shared view (calendar-view.ts) leaves them out, so
+Morgan, the daily review, meetings to listen to and effort see none; the
+calendar page asks for them and keeps them out itself, or shows them faded,
+dashed, under Show, "Hidden events", where their menu shows them again.
+
 ### The dock
 
 Along the bottom: open applications, grouped by the project whose workspace

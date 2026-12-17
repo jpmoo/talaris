@@ -9,6 +9,7 @@ import * as review from "./review.js";
 import * as fitness from "./fitness.js";
 import * as gut from "./gut.js";
 import * as scores from "./scores.js";
+import * as hiddenEvents from "./hidden-events.js";
 import { publish as publishView, viewRange } from "./calendar-view.js";
 import * as calendarFeeds from "./calendar-feeds.js";
 import * as notesM from "./notes.js";
@@ -827,9 +828,12 @@ route("GET", "/health/raw", (_r, _p, q) => fitness.healthRaw(q.get("path") ?? ""
 route("GET", "/health/days", (_r, _p, q) => scores.scoredDays(q.get("from") ?? "", q.get("to") ?? ""));
 route("GET", "/gut", (_r, _p, q) => gut.gutDays(q.get("from") ?? "", q.get("to") ?? ""));
 route("PUT", "/gut/:day", async (req, [day]) => gut.setGut(day!, await json<Record<string, number | null>>(req) as never));
+// Events hidden by hand (hidden-events.ts): each occurrence by its key, hidden or shown again.
+route("GET", "/calendar/hidden", () => hiddenEvents.hiddenEvents());
+route("PUT", "/calendar/hidden", async (req) => hiddenEvents.hideEvent(await json<{ key?: string; hidden?: boolean }>(req)));
 route("GET", "/calendar/feeds", () => calendarFeeds.feeds());
 route("PUT", "/calendar/feeds/:id", async (req, [id]) => calendarFeeds.tell(id, await json<Record<string, unknown>>(req)));
-route("GET", "/calendar/view", (_r, _p, q) => viewRange(Number(q.get("from") ?? 0), Number(q.get("to") ?? 0)));
+route("GET", "/calendar/view", (_r, _p, q) => viewRange(Number(q.get("from") ?? 0), Number(q.get("to") ?? 0), q.has("hidden")));
 // The weekly review (review.ts): its state, its schedule, its steps; adopting a task already there as its task.
 route("GET", "/review", () => review.state());
 route("PUT", "/review/config", async (req) => review.configure(await json<Parameters<typeof review.configure>[0]>(req)));

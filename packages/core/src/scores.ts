@@ -21,6 +21,7 @@
 import { viewRange, type ViewEvent } from "./calendar-view.js";
 import { healthDays, type Day } from "./fitness.js";
 import { gutDays, type Gut } from "./gut.js";
+import { isHidden } from "./hidden-events.js";
 
 const DAY_MS = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -49,7 +50,8 @@ function declined(e: ViewEvent, emails: Set<string>): boolean {
 /** The day's demand, from what is on the calendar: light (1) to heavy (5). */
 export function effortGuess(day: string, items: ViewEvent[], emails: Set<string> = new Set()): EffortGuess {
   const start = dateOf(day).getTime(), end = start + DAY_MS;
-  const today = items.filter((e) => e.end > start && e.start < end && !declined(e, emails));
+  // Hidden by hand (a duplicate, say: hidden-events.ts) is not on the day.
+  const today = items.filter((e) => e.end > start && e.start < end && !declined(e, emails) && !isHidden(e));
   const away = today.find((e) => e.allDay && AWAY.test(e.title ?? ""));
   if (away) return { value: 1, busyMinutes: 0, events: 0, away: String(away.title) };
   const from = start + WORK_FROM * 3_600_000, to = start + WORK_TO * 3_600_000;

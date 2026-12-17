@@ -612,7 +612,9 @@ TASK_ROUTES = re.compile(r"^/tasks/days\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d
                          # An event's projects: the event's entity, made if the mirror has not reached it, and what it is filed under.
                          r"|^/tasks/projects$|^/entities/by-source\?kind=[a-z-]+&key=[^&]*$|^/entities/mirror/events$|^/entities/[A-Za-z0-9_.:-]+/projects$"
                          # And its card: what it is connected to, taken apart, and what it might be.
-                         r"|^/entities/[A-Za-z0-9_.:-]+/connect/[A-Za-z0-9_.:-]+$|^/suggestions(/|\?)|^/entity-types$")
+                         r"|^/entities/[A-Za-z0-9_.:-]+/connect/[A-Za-z0-9_.:-]+$|^/suggestions(/|\?)|^/entity-types$"
+                         # Events hidden by hand (hidden-events.ts): the list, and one hidden or shown again.
+                         r"|^/calendar/hidden$")
 
 
 class CalendarBridge(Bridge):

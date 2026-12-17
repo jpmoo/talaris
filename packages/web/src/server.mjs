@@ -201,7 +201,8 @@ const CALLS = {
   ask: async (_page, request) => {
     const msg = JSON.parse(request || "{}");
     if (msg.do === "range") {
-      const v = replyData((await core("GET", `/calendar/view?from=${Number(msg.from) || 0}&to=${Number(msg.to) || 0}`)).text) ?? {};
+      // With the hidden ones: the page itself keeps them out, or fades them under Show, Hidden events (calendar.js).
+      const v = replyData((await core("GET", `/calendar/view?from=${Number(msg.from) || 0}&to=${Number(msg.to) || 0}&hidden=1`)).text) ?? {};
       return { emit: [["events", JSON.stringify({ req: msg.req, items: v.items ?? [] })]] };
     }
     if (msg.do === "search") {

@@ -65,3 +65,22 @@ test("sent twice with titles that differ only by “meeting”, at the same star
     ] });
   assert.deepEqual(view.viewRange(0, 10_000).items.map((e) => e.uid), ["A1", "A2", "F3", "A4", "F4", "F5"], "not one that ends at another time, nor one called only that");
 });
+
+test("an event hidden by hand: out of the view (Morgan, the review, effort), there when asked with the hidden; shown again", async () => {
+  const hidden = await import("../src/hidden-events.js");
+  view.publish({ from: 0, to: 10_000, calendars: [{ id: "acct", name: "Work" }, { id: "feed:f1", name: "Work feed", feed: true }],
+    items: [
+      { calendar: "acct", uid: "CS", title: "Central Staff Meeting", start: 4500, end: 9900 },
+      { calendar: "feed:f1", uid: "CSF", title: "Central Staff Mtg", start: 3600, end: 10_800 },
+      { calendar: "feed:f1", uid: "CSF", title: "Central Staff Mtg", start: 90_000, end: 97_200 },
+    ] });
+  assert.deepEqual(view.viewRange(0, 100_000).items.map((e) => e.uid), ["CS", "CSF", "CSF"], "a rule does not guess at the other times");
+  assert.deepEqual(hidden.hideEvent({ key: "feed:f1/CSF@3600" }), { key: "feed:f1/CSF@3600", hidden: true });
+  assert.deepEqual(view.viewRange(0, 100_000).items.map((e) => `${e.uid}@${e.start}`), ["CS@4500", "CSF@90000"], "that occurrence only");
+  assert.equal(view.viewRange(0, 100_000, true).items.length, 3, "the calendar page asks with the hidden");
+  assert.throws(() => hidden.hideEvent({ key: "nonsense" }), /key/);
+  hidden.hideEvent({ key: "feed:f1/CSF@3600", hidden: false });
+  assert.equal(view.viewRange(0, 100_000).items.length, 3, "shown again");
+  assert.equal(hidden.applyHiddenEvent({ of: "hidev:acct/CS@4500", set: { hidden: true } } as never), true);
+  assert.deepEqual(hidden.hiddenEvents(), ["acct/CS@4500"], "another machine's hiding kept");
+});
