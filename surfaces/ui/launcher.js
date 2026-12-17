@@ -45,6 +45,7 @@ const VERBS = [
   { name: "meeting", title: "Meeting notes and voices", sub: "The page for the meeting being listened to: your notes, who is there, whose voice is whose" },
   { name: "listen-review", title: "Review what listening heard", sub: "Drafts from listening, unreviewed" },
   { name: "review", title: "Weekly review", sub: "This week's steps, ticked one by one; when it comes, and its steps for every week" },
+  { name: "health", title: "Health", sub: "Today's steps, sleep and heart, and Trends" },
   { name: "settings", title: "Talaris Settings", sub: "Look, bar, dock, keys, connections, data" },
   { name: "network", title: "Wi-Fi", sub: "Networks in reach" },
   { name: "bluetooth", title: "Bluetooth", sub: "Devices" },

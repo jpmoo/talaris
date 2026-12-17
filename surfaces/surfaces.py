@@ -1524,6 +1524,9 @@ class Desktop(QObject):
             self.bar.toggle_popup(name)
         elif name == "settings":
             self.settings.open()
+        elif name == "health":
+            # The Health window (bar.py health_window): today's figures and Trends.
+            self.bar.health_window()
         elif name == "glance":
             self.glance.open()
         elif name == "archive":
