@@ -90,19 +90,25 @@ function drawHealthOf(f) {
  * A day with nothing is a break in the line (a day alone between breaks, a dot). Hovering reads every chart at that day.
  */
 const Trends = (() => {
+  // Twelve measures in the palette's eight colors (health.css): a score and what it is made from share a color, the
+  // score solid, its source dashed — so color says the family and the dash which of the two, never a ninth hue.
   const METRICS = [
-    { key: "sleep", name: "Sleep", of: (d) => (d.asleep != null ? d.asleep / 60 : null), fmt: (v) => `${v.toFixed(1)} h` },
-    { key: "steps", name: "Steps", of: (d) => d.steps ?? null, fmt: (v) => Math.round(v).toLocaleString() },
-    { key: "rhr", name: "Resting HR", of: (d) => d.restingHeartRate ?? null, fmt: (v) => `${Math.round(v)} bpm` },
-    { key: "hrv", name: "HRV", of: (d) => d.hrv ?? null, fmt: (v) => `${Math.round(v)} ms` },
-    { key: "spo2", name: "Blood O₂", of: (d) => d.spo2 ?? null, fmt: (v) => `${v}%` },
-    { key: "outcome", name: "The day", of: (d) => (d.gut && d.gut.outcome != null ? d.gut.outcome : null), fmt: (v) => ["Loss", "Draw", "Win"][v + 1], fixed: [-1, 1], ends: ["Loss", "Win"] },
-    { key: "energy", name: "Energy", of: (d) => (d.gut && d.gut.energy != null ? d.gut.energy : null), fmt: (v) => `${v}/4`, fixed: [1, 4], ends: ["Low", "High"] },
-    { key: "mood", name: "Mood", of: (d) => (d.gut && d.gut.mood != null ? d.gut.mood : null), fmt: (v) => `${v}/4`, fixed: [1, 4], ends: ["Bad", "Good"] },
+    { key: "load", name: "Load", slot: 1, of: (d) => d.load ?? null, fmt: (v) => `${Math.round(v)}`, fixed: [0, 100] },
+    { key: "effort", name: "Effort", slot: 1, dash: true, of: (d) => d.effort ?? null, fmt: (v) => `${v}/5`, fixed: [1, 5] },
+    { key: "state", name: "State", slot: 2, of: (d) => d.state ?? null, fmt: (v) => `${Math.round(v)}`, fixed: [0, 100] },
+    { key: "mood", name: "Mood", slot: 2, dash: true, of: (d) => (d.gut && d.gut.mood != null ? d.gut.mood : null), fmt: (v) => `${v}/4`, fixed: [1, 4] },
+    { key: "sleepq", name: "Sleep quality", slot: 3, of: (d) => d.sleepQuality ?? null, fmt: (v) => `${Math.round(v)}`, fixed: [0, 100] },
+    { key: "sleep", name: "Sleep", slot: 3, dash: true, of: (d) => (d.asleep != null ? d.asleep / 60 : null), fmt: (v) => `${v.toFixed(1)} h` },
+    { key: "steps", name: "Steps", slot: 4, of: (d) => d.steps ?? null, fmt: (v) => Math.round(v).toLocaleString() },
+    { key: "rhr", name: "Resting HR", slot: 5, of: (d) => d.restingHeartRate ?? null, fmt: (v) => `${Math.round(v)} bpm` },
+    { key: "hrv", name: "HRV", slot: 5, dash: true, of: (d) => d.hrv ?? null, fmt: (v) => `${Math.round(v)} ms` },
+    { key: "outcome", name: "The day", slot: 6, of: (d) => (d.gut && d.gut.outcome != null ? d.gut.outcome : null), fmt: (v) => ["Loss", "Draw", "Win"][v + 1], fixed: [-1, 1] },
+    { key: "energy", name: "Energy", slot: 7, of: (d) => (d.gut && d.gut.energy != null ? d.gut.energy : null), fmt: (v) => `${v}/4`, fixed: [1, 4] },
+    { key: "spo2", name: "Blood O₂", slot: 8, of: (d) => d.spo2 ?? null, fmt: (v) => `${v}%` },
   ];
   const RANGES = [["7", "Week"], ["30", "Month"], ["91", "3 months"], ["365", "Year"]];
   const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(`trends:${k}`)) ?? d; } catch { return d; } };
-  let range = kept("range", "30"), shown = kept("shown", ["sleep", "steps", "mood", "energy", "outcome"]), days = [], data = {};
+  let range = kept("range", "30"), shown = kept("shown2", ["load", "state"]), days = [], data = {};
   const pad = (n) => String(n).padStart(2, "0");
   const dayOf = (t) => `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   const NS = "http://www.w3.org/2000/svg";
@@ -117,16 +123,16 @@ const Trends = (() => {
     const seg = $("tr-range");
     seg.replaceChildren(...RANGES.map(([v, label]) => { const b = document.createElement("button"); b.textContent = label; b.className = v === range ? "on" : "";
       b.onclick = () => { range = v; localStorage.setItem("trends:range", JSON.stringify(v)); open(); }; return b; }));
-    $("tr-metrics").replaceChildren(...METRICS.map((m, i) => {
+    $("tr-metrics").replaceChildren(...METRICS.map((m) => {
       const on = shown.includes(m.key), b = document.createElement("button");
-      b.className = on ? "on" : "";
-      b.style.setProperty("--sw", `var(--series-${i + 1})`);
+      b.className = `${on ? "on" : ""}${m.dash ? " dash" : ""}`;
+      b.style.setProperty("--sw", `var(--series-${m.slot})`);
       b.setAttribute("aria-pressed", String(on));
       b.title = on ? `Hide ${m.name}` : `Show ${m.name}`;
       const sw = document.createElement("i");
       b.append(sw, m.name);
       b.onclick = () => { shown = on ? shown.filter((k) => k !== m.key) : [...shown, m.key];
-        localStorage.setItem("trends:shown", JSON.stringify(shown)); controls(); plot(); };
+        localStorage.setItem("trends:shown2", JSON.stringify(shown)); controls(); plot(); };
       return b;
     }));
   }
@@ -147,7 +153,7 @@ const Trends = (() => {
    */
   function plot() {
     const host = $("tr-plot");
-    const rows = METRICS.map((m, i) => ({ m, i })).filter(({ m }) => shown.includes(m.key));
+    const rows = METRICS.map((m) => ({ m, i: m.slot - 1 })).filter(({ m }) => shown.includes(m.key));
     if (!rows.length) { host.replaceChildren(note("Choose a measure above")); return; }
     const W = Math.max(300, host.clientWidth - 12), H = Math.max(140, host.clientHeight - 6);
     const L = 10, R = 10, T = 10, B = 22;
@@ -169,7 +175,7 @@ const Trends = (() => {
         if ((k === 0 || vals[k - 1] == null) && (k === vals.length - 1 || vals[k + 1] == null)) svg.append(mk("circle", { cx: x(k), cy: y(v), r: 3, fill: color }));
         run++;
       });
-      if (d) svg.append(mk("path", { d, class: "line", style: `stroke:${color}` }));
+      if (d) svg.append(mk("path", { d, class: "line", style: `stroke:${color}${m.dash ? ";stroke-dasharray:5 4" : ""}` }));
       return { m, vals, y, color, empty: !have.length };
     });
     if (series.every((s) => s.empty)) svg.append(mk("text", { x: W / 2, y: H / 2, class: "tick", "text-anchor": "middle" }, "Nothing in these days"));

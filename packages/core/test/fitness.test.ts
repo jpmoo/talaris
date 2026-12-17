@@ -127,3 +127,28 @@ test("Morgan's history: a line a day, and what goes with what worked out, said t
   assert.match(said, /never be passed to the Oracle/);
   assert.match(historySaid({}, "2026-12-01", "2026-12-02"), /Nothing recorded/);
 });
+
+test("scores: effort guessed from the calendar (away is light, overlaps once, many meetings more), sleep quality, state and load", async () => {
+  const s = await import("../src/scores.js");
+  const at = (h: number, m = 0) => new Date(2026, 11, 15, h, m).getTime();
+  const ev = (title: string, a: number, b: number, extra = {}) => ({ calendar: "c", uid: title + a, title, start: a, end: b, ...extra });
+  assert.equal(s.effortGuess("2026-12-15", []).value, 1, "nothing on: light");
+  const vac = s.effortGuess("2026-12-15", [ev("Vacation", at(0), at(24), { allDay: true }), ev("Standup", at(9), at(17))]);
+  assert.deepEqual([vac.value, vac.away], [1, "Vacation"], "a day away is light, whatever else is on it");
+  const twice = s.effortGuess("2026-12-15", [ev("Central Staff", at(9), at(11)), ev("Central Staff Mtg", at(9, 15), at(11)), ev("Lunch", at(12), at(13))]);
+  assert.deepEqual([twice.busyMinutes, twice.events, twice.value], [120, 2, 2], "the same meeting on two calendars once; lunch asks nothing");
+  const many = s.effortGuess("2026-12-15", Array.from({ length: 6 }, (_, i) => ev(`M${i}`, at(9 + i), at(9 + i, 30))));
+  assert.equal(many.value, 4, "three hours in six meetings: a step heavier than the minutes");
+  const declined = s.effortGuess("2026-12-15", [ev("All day workshop", at(8), at(18), { attendees: [{ email: "me@x.org", answer: "declined" }] })], new Set(["me@x.org"]));
+  assert.equal(declined.busyMinutes, 0, "declined: not busy");
+  assert.equal(s.sleepQuality({}, []), null);
+  assert.equal(s.sleepQuality({ asleep: 450 }, []), 100, "seven and a half hours, nothing else known");
+  const usual = Array.from({ length: 10 }, () => ({ hrv: 40, sleepTemp: 33 }));
+  assert.equal(s.sleepQuality({ asleep: 225, hrv: 40, sleepTemp: 33 }, usual), Math.round((0.5 * 0.5 + 0.3 * 0.5 + 0.2 * 1) * 100));
+  assert.equal(s.sleepQuality({ asleep: 450, hrv: 20, sleepTemp: 34.5 }, usual), 50, "a poor HRV and a fevered night pull it down");
+  assert.equal(s.stateOf(80, 4), 90);
+  assert.equal(s.stateOf(80, undefined), null, "no mood, no state");
+  assert.equal(s.loadOf(5, 1), 100, "heaviest day, least energy");
+  assert.equal(s.loadOf(1, 4), 0);
+  assert.equal(s.loadOf(3, undefined), null, "no energy, no load");
+});

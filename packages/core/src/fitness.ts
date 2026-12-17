@@ -210,7 +210,9 @@ function refresh(): Promise<Today> {
  * the day is read, and once a day the last BACKFILL days are read again from Google, so a day the laptop was closed
  * is filled too. Sealed, and carried to the other machines by sync (`hday:<day>`), a field at a time.
  */
-export interface Day { steps?: number; asleep?: number; inBed?: number; stages?: Record<string, number>; restingHeartRate?: number; hrv?: number; spo2?: number }
+export interface Day { steps?: number; asleep?: number; inBed?: number; stages?: Record<string, number>; restingHeartRate?: number; hrv?: number; spo2?: number;
+  /** The night's skin temperature on the wrist (°C), as the tracker derives it: its own number, the person's usual worked out from it (scores.ts). */
+  sleepTemp?: number }
 const DAYS = () => join(DATA_DIR, "health-days.sealed");
 /** A year: as far as the Health popup's trends go. */
 const BACKFILL = 366;
@@ -280,7 +282,7 @@ async function backfill(): Promise<void> {
       if (!token) break;
     }
     for (const [day, s] of sleepByDay({ dataPoints: sleeps })) add(day, { asleep: s.asleep, inBed: s.inBed, stages: s.stages });
-    for (const [type, field] of [["daily-resting-heart-rate", "restingHeartRate"], ["daily-heart-rate-variability", "hrv"], ["daily-oxygen-saturation", "spo2"]] as const) {
+    for (const [type, field] of [["daily-resting-heart-rate", "restingHeartRate"], ["daily-heart-rate-variability", "hrv"], ["daily-oxygen-saturation", "spo2"], ["daily-sleep-temperature-derivations", "sleepTemp"]] as const) {
       const got = await call(`dataTypes/${type}/dataPoints?pageSize=1000`).catch(() => ({}));
       for (const [day, v] of numbersByDay(got)) if (day >= dayOf(start)) add(day, { [field]: v } as Day);
     }

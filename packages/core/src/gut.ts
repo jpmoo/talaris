@@ -19,8 +19,11 @@ import { seal, unseal } from "./seal.js";
 import { writeAtomic } from "./store.js";
 import { DATA_DIR, storeKey } from "./vault.js";
 
-/** outcome: -1 a loss, 0 a draw, 1 a win; energy and mood: 1 (low, bad) to 4 (high, good). Unset: not said. */
-export interface Gut { outcome?: -1 | 0 | 1; energy?: 1 | 2 | 3 | 4; mood?: 1 | 2 | 3 | 4 }
+/**
+ * outcome: -1 a loss, 0 a draw, 1 a win; energy and mood: 1 (low, bad) to 4 (high, good); effort: the day's demand, 1
+ * (light) to 5 (heavy), as the person confirmed or said it over the calendar's guess (scores.ts). Unset: not said.
+ */
+export interface Gut { outcome?: -1 | 0 | 1; energy?: 1 | 2 | 3 | 4; mood?: 1 | 2 | 3 | 4; effort?: 1 | 2 | 3 | 4 | 5 }
 type Kept = Record<string, Gut & { at: number }>;
 
 const FILE = () => join(DATA_DIR, "gut.sealed");
@@ -33,7 +36,7 @@ function load(): Kept {
 const save = () => writeAtomic(FILE(), seal(storeKey(), JSON.stringify(load())));
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
-const FIELDS = { outcome: [-1, 0, 1], energy: [1, 2, 3, 4], mood: [1, 2, 3, 4] } as const;
+const FIELDS = { outcome: [-1, 0, 1], energy: [1, 2, 3, 4], mood: [1, 2, 3, 4], effort: [1, 2, 3, 4, 5] } as const;
 
 /** The days between two (inclusive), each with what was said of it. */
 export function gutDays(from: string, to: string): Record<string, Gut> {

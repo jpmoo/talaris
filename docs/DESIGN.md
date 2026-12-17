@@ -393,6 +393,21 @@ day. **Morgan** has them as `health_history` (each day a line, then what goes
 with what worked out — sleep against mood and energy, and so on — said to be
 weak where it is) and `gut_check` (said by voice), both hers alone and private.
 
+**Scores** (scores.ts, 2026-12-17), each 0–100 and worked out as asked, never
+kept. *Effort* is the day's demand, light to heavy in five: the calendar
+suggests it (busy minutes in 8–18, an overlap once, lunch and the like not
+counted, declined events not either, six meetings or more a step heavier, an
+all-day vacation or holiday light whatever else is on it) and the daily page
+offers it, dashed, with what it is from and Confirm; a stop pressed is the
+confirmed effort. *Load* is confirmed effort against the energy said, nothing
+until both are in. *Sleep quality* is the night that ended that morning: its
+length (7½ h full marks), its HRV against the month's usual, its temperature
+against the month's usual nights. *State* is that sleep quality with the mood.
+Trends draws them as lines, a score solid in its family's color and its source
+dashed in the same (twelve measures, eight colors), opening on Load and State and
+keeping what is chosen. The daily page's measures fold under a header that says
+how many are still to say.
+
 ### The dock
 
 Along the bottom: open applications, grouped by the project whose workspace

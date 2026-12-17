@@ -519,7 +519,8 @@ TOOLS.push({
  * trusted with sums. To Morgan alone, and never to the Oracle.
  */
 type DayRow = { steps?: number; asleep?: number; inBed?: number; stages?: Record<string, number>; restingHeartRate?: number; hrv?: number; spo2?: number;
-  gut?: { outcome?: number; energy?: number; mood?: number } };
+  gut?: { outcome?: number; energy?: number; mood?: number; effort?: number }; effort?: number; load?: number; sleepQuality?: number; state?: number;
+  effortGuess?: { value: number; busyMinutes: number; events: number; away?: string } };
 const OUTCOME = { "-1": "loss", "0": "draw", "1": "win" } as Record<string, string>;
 function pearson(pairs: [number, number][]): number | null {
   if (pairs.length < 5) return null;
@@ -542,6 +543,11 @@ export function historySaid(rows: Record<string, DayRow>, from: string, to: stri
     if (g.outcome != null) bits.push(`day: ${OUTCOME[String(g.outcome)]}`);
     if (g.energy != null) bits.push(`energy ${g.energy}/4`);
     if (g.mood != null) bits.push(`mood ${g.mood}/4`);
+    if (r.effort != null) bits.push(`effort ${r.effort}/5`);
+    else if (r.effortGuess) bits.push(`calendar suggests effort ${r.effortGuess.value}/5 (${r.effortGuess.away ? `away: ${r.effortGuess.away}` : `${Math.round(r.effortGuess.busyMinutes / 6) / 10} h busy, ${r.effortGuess.events} events`}; not confirmed)`);
+    if (r.sleepQuality != null) bits.push(`sleep quality ${r.sleepQuality}/100`);
+    if (r.state != null) bits.push(`state ${r.state}/100`);
+    if (r.load != null) bits.push(`load ${r.load}/100`);
     return `${d} (${new Date(`${d}T12:00`).toLocaleDateString("en-US", { weekday: "short" })}): ${bits.join(", ") || "nothing"}`;
   });
   // What goes with what: the night's sleep (the sleep that ended that morning) against the day it led into.
@@ -557,6 +563,13 @@ export function historySaid(rows: Record<string, DayRow>, from: string, to: stri
   corr("Steps and mood", pairs((r) => r.steps, (r) => r.gut?.mood));
   corr("Resting heart rate and energy", pairs((r) => r.restingHeartRate, (r) => r.gut?.energy));
   corr("HRV and mood", pairs((r) => r.hrv, (r) => r.gut?.mood));
+  corr("Sleep quality and mood", pairs((r) => r.sleepQuality, (r) => r.gut?.mood));
+  corr("Sleep quality and energy", pairs((r) => r.sleepQuality, (r) => r.gut?.energy));
+  corr("Load and state", pairs((r) => r.load, (r) => r.state));
+  corr("Effort and mood", pairs((r) => r.effort, (r) => r.gut?.mood));
+  // The day's load against the next night's sleep: does a heavy day cost the night after it?
+  corr("Load and the next night's sleep quality", days.slice(0, -1).map((d, i) => [rows[d]!.load, rows[days[i + 1]!]!.sleepQuality] as const)
+    .filter((p): p is readonly [number, number] => p[0] != null && p[1] != null).map((p) => [p[0], p[1]] as [number, number]));
   for (const [what, of] of [["mood", (r: DayRow) => r.gut?.mood], ["energy", (r: DayRow) => r.gut?.energy]] as const) {
     const band = (lo: number, hi: number) => mean(days.map((d) => rows[d]!).filter((r) => { const h = sleepH(r); return h != null && h >= lo && h < hi; }).map(of).filter((v): v is number => v != null));
     const [a, b, c] = [band(0, 6), band(6, 7), band(7, 24)];
@@ -564,11 +577,11 @@ export function historySaid(rows: Record<string, DayRow>, from: string, to: stri
   }
   const avg = (f: (r: DayRow) => number | undefined) => mean(days.map((d) => f(rows[d]!)).filter((v): v is number => v != null));
   stats.unshift(`Averages: sleep ${avg(sleepH) ?? "—"} h, steps ${avg((r) => r.steps) ?? "—"}, resting HR ${avg((r) => r.restingHeartRate) ?? "—"}, mood ${avg((r) => r.gut?.mood) ?? "—"}/4, energy ${avg((r) => r.gut?.energy) ?? "—"}/4`);
-  return `${days.length} days, ${from} to ${to}. Mood and energy are 1 (bad, low) to 4 (good, high); a day is a loss, draw or win as the person said.\n${lines.join("\n")}\n\nWorked out from these (r runs from -1 to 1; under about 0.3 either way is weak, and a handful of days proves little — say so):\n${stats.join("\n")}\n\nThis is the person's private health data: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service. Describe patterns plainly; do not diagnose.`;
+  return `${days.length} days, ${from} to ${to}. Mood and energy are 1 (bad, low) to 4 (good, high); effort is the day's demand, 1 (light) to 5 (heavy), as the person confirmed it over their calendar's suggestion; a day is a loss, draw or win as the person said. Worked out of these, each 0–100: sleep quality (the night that ended that morning: its length, its HRV and its temperature against the person's usual), state (that sleep quality with the mood), load (the effort against the energy: high is a heavy day on little energy).\n${lines.join("\n")}\n\nWorked out from these (r runs from -1 to 1; under about 0.3 either way is weak, and a handful of days proves little — say so):\n${stats.join("\n")}\n\nThis is the person's private health data: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service. Describe patterns plainly; do not diagnose.`;
 }
 TOOLS.push({
   name: "health_history",
-  description: "The person's days side by side: each day's sleep (and its stages), steps, resting heart rate, HRV and blood oxygen from their tracker, with their own gut check of the day (a loss, draw or win; energy 1–4; mood 1–4) — and what goes with what (sleep against mood and energy, and so on), already worked out. Use it for \"what trends do you see\", \"how does my sleep affect my mood\", \"how has my week been\". Private: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service.",
+  description: "The person's days side by side: each day's sleep (and its stages), steps, resting heart rate, HRV and blood oxygen from their tracker, with their own gut check of the day (a loss, draw or win; energy 1–4; mood 1–4; effort 1–5) and the scores made of them (sleep quality, state, load, each 0–100) — and what goes with what (sleep against mood and energy, and so on), already worked out. Use it for \"what trends do you see\", \"how does my sleep affect my mood\", \"how has my week been\". Private: it stays with Morgan and must never be passed to the Oracle, to any other model, or to any other service.",
   inputSchema: { type: "object", properties: { days: { type: "number", description: "The last this many days (default 30, at most 366)." } } },
   annotations: { readOnlyHint: true, title: "My health, day by day" },
   run: async (a) => {
@@ -579,21 +592,22 @@ TOOLS.push({
 });
 TOOLS.push({
   name: "gut_check",
-  description: "Record the person's gut check for a day, as they tell you: how the day went (loss, draw or win), their energy (1 low to 4 high) and their mood (1 bad to 4 good) — any of them. The day is today unless they say another. It shows on that day's daily page. Private, as their health is.",
+  description: "Record the person's gut check for a day, as they tell you: how the day went (loss, draw or win), their energy (1 low to 4 high), their mood (1 bad to 4 good) and the day's effort (1 light to 5 heavy) — any of them. The day is today unless they say another. It shows on that day's daily page. Private, as their health is.",
   inputSchema: { type: "object", properties: {
     day: { type: "string", description: "YYYY-MM-DD; today if left out." },
     outcome: { type: "string", enum: ["loss", "draw", "win"] },
     energy: { type: "number", description: "1 (low) to 4 (high)." },
-    mood: { type: "number", description: "1 (bad) to 4 (good)." } } },
+    mood: { type: "number", description: "1 (bad) to 4 (good)." },
+    effort: { type: "number", description: "The day's demand, 1 (light) to 5 (heavy)." } } },
   annotations: { readOnlyHint: false, title: "Gut check" },
   run: async (a) => {
     const day = typeof a.day === "string" && /^\d{4}-\d\d-\d\d$/.test(a.day) ? a.day : localDate();
     const patch: Record<string, number> = {};
     if (typeof a.outcome === "string" && a.outcome in { loss: 1, draw: 1, win: 1 }) patch.outcome = { loss: -1, draw: 0, win: 1 }[a.outcome as "loss"];
-    for (const k of ["energy", "mood"] as const) if (a[k] != null) patch[k] = Math.round(Number(a[k]));
+    for (const k of ["energy", "mood", "effort"] as const) if (a[k] != null) patch[k] = Math.round(Number(a[k]));
     if (!Object.keys(patch).length) return "Nothing to record: say how the day went, the energy or the mood.";
-    const g = await core<{ outcome?: number; energy?: number; mood?: number }>("PUT", `/gut/${day}`, patch);
-    return `Recorded for ${day}: ${[g.outcome != null ? `a ${OUTCOME[String(g.outcome)]}` : "", g.energy != null ? `energy ${g.energy}/4` : "", g.mood != null ? `mood ${g.mood}/4` : ""].filter(Boolean).join(", ")}.`;
+    const g = await core<{ outcome?: number; energy?: number; mood?: number; effort?: number }>("PUT", `/gut/${day}`, patch);
+    return `Recorded for ${day}: ${[g.outcome != null ? `a ${OUTCOME[String(g.outcome)]}` : "", g.energy != null ? `energy ${g.energy}/4` : "", g.mood != null ? `mood ${g.mood}/4` : "", g.effort != null ? `effort ${g.effort}/5` : ""].filter(Boolean).join(", ")}.`;
   },
 });
 
