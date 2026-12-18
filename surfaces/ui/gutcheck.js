@@ -15,8 +15,8 @@
 const GutCheck = (() => {
   const ROWS = [
     { key: "outcome", name: "Win/loss", values: [-1, 0, 1], ends: [["loss", "Loss"], ["trophy", "Win"]], words: ["Loss", "Draw", "Win"] },
-    { key: "energy", name: "Energy", values: [1, 2, 3, 4], ends: [["energyLow", "Low"], ["energyHigh", "High"]], words: ["Low", "Lowish", "Good", "High"] },
-    { key: "mood", name: "Mood", values: [1, 2, 3, 4], ends: [["frown", "Bad"], ["smile", "Good"]], words: ["Bad", "Low", "Good", "Great"] },
+    { key: "energy", name: "Energy", values: [1, 2, 3, 4], ends: [["energyLow", "Low"], ["energyHigh", "High"]], words: ["Low", "Fair", "Good", "High"] },
+    { key: "mood", name: "Mood", values: [1, 2, 3, 4], ends: [["frown", "Bad"], ["smile", "Great"]], words: ["Bad", "So-so", "Good", "Great"] },
     { key: "effort", name: "Effort", values: [1, 2, 3, 4, 5], ends: [["effortLight", "Light"], ["effortHeavy", "Heavy"]], words: ["Light", "Easy", "Steady", "Busy", "Heavy"], guessed: true },
   ];
   const FOLD = "gutcheck:folded";
