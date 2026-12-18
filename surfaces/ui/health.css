@@ -17,6 +17,11 @@
 .hl-row .what { color: var(--muted); }
 .hl-row .v { color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
 .hl-row .v small { color: var(--muted); font-size: var(--t-sm); margin-left: 4px; }
+/* A figure and its name in the color of how it stands (health-view.js, flag): yellow off the range, green within it;
+   neither where there is nothing to hold it against. The mark's words (▾ low, ▴ high) say it without the color. */
+.hl-row.off .what, .hl-row.off .v, .hl-row.off .v small, .hl-key .off { color: var(--warn); }
+#hl-now .t.good { color: var(--good); }
+.hl-row.ok .what, .hl-row.ok .v, .hl-row.ok .v small, .hl-key .ok { color: var(--good); }
 /* The night's stages sit under its total, indented: the bar, then a stage a line. */
 .hl-stages { grid-column: 1 / -1; display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 6px 0 0 14px; }
 .hl-stages span { display: block; height: 100%; }

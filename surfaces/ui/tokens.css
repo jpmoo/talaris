@@ -42,6 +42,8 @@ its own (they pushed its tool icons off center). theme.css imports it.
   --danger: #c26b6b;
   /* A concern, short of trouble: the power button's yellow (sysmon.health). Muted too. */
   --warn: #c9a74d;
+  /* Its opposite: a reading where it should be (Health's figures). Muted too. */
+  --good: #7fae78;
   /* Muted tints, for telling kinds apart (people by id, Glance's kinds, Library's file types) beside the accent and danger. */
   --tint-1: #6f93ad;
   --tint-2: #7d9c6c;
@@ -129,6 +131,7 @@ its own (they pushed its tool icons off center). theme.css imports it.
   /* Darker here, to read on the light panel. */
   --danger: #a3453f;
   --warn: #8a6a12;
+  --good: #2f6f35;
   --accent-wash: rgba(201, 138, 91, .16);
   --tint-5: #a45670;
   --tint-6: #3d817e;

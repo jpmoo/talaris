@@ -70,7 +70,8 @@ function drawHealthOf(f) {
   // Steps against the day's goal: what is left, not "low", since the day is not over.
   const R = rangesFor(f.profile), STEPS_GOAL = R.steps;
   const goal = f.steps == null ? "" : f.steps >= STEPS_GOAL ? `goal of ${STEPS_GOAL.toLocaleString()} met` : `${(STEPS_GOAL - f.steps).toLocaleString()} to go to ${STEPS_GOAL.toLocaleString()}`;
-  now.innerHTML = `${Icons.steps()}<span class="t">${f.steps != null ? f.steps.toLocaleString() : "—"}</span><span class="s"><b>steps today</b>${goal ? `<span>${goal}</span>` : ""}${f.at ? `<span>as of ${hlAt(new Date(f.at).toISOString())}</span>` : ""}</span>`;
+  // Green once the goal is met; never yellow, as the day is not over.
+  now.innerHTML = `${Icons.steps()}<span class="t${f.steps != null && f.steps >= STEPS_GOAL ? " good" : ""}">${f.steps != null ? f.steps.toLocaleString() : "—"}</span><span class="s"><b>steps today</b>${goal ? `<span>${goal}</span>` : ""}${f.at ? `<span>as of ${hlAt(new Date(f.at).toISOString())}</span>` : ""}</span>`;
   const row = (what, value, more = "") => {
     const r = document.createElement("div");
     r.className = "hl-row";
@@ -83,8 +84,11 @@ function drawHealthOf(f) {
   const out = [];
   // Sleep, resting heart rate, HRV and blood oxygen marked as the stages are: "▾ low" or "▴ high" beside the value when it is
   // off, and the usual range in its tip (pagetips.js), off or not.
-  const flag = (r, off, tip) => {
+  // `known`: there is something to hold it against (not HRV before your usual is known), so within it is green.
+  const flag = (r, off, tip, known = true) => {
     const v = r.querySelector(".v");
+    r.classList.toggle("off", Boolean(off));
+    r.classList.toggle("ok", !off && known);
     v.querySelector(".hl-off")?.remove();
     // Last on the line: after the unit, and after sleep's times.
     if (off) v.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
@@ -112,6 +116,7 @@ function drawHealthOf(f) {
         const share = Math.round((100 * s.stages[k]) / total), range = R.stages[k], off = range ? against(share, range) : "";
         item.append(`${label} ${hhmm(s.stages[k])} · ${share}%`);
         if (off) item.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
+        if (range) item.classList.add(off ? "off" : "ok");
         if (range) item.title = `${label}: ${share}% of the night; typically ${range[0]}–${range[1]}%${f.profile && f.profile.birthYear ? " at your age" : ""}`;
         key.append(item);
       }
@@ -139,7 +144,7 @@ function drawHealthOf(f) {
   if (f.hrv != null) {
     const v = Math.round(f.hrv), r = row("Heart rate variability", `${v}`, "ms");
     const tip = "No range holds across people: held against your own usual";
-    flag(r, "", tip);
+    flag(r, "", tip, false);
     usualOf.push({ r, key: "hrv", v, unit: "ms", band: 0.15, worse: "low", share: true, tip, off: "" });
     out.push(r);
   }
@@ -158,7 +163,7 @@ function drawHealthOf(f) {
       try { days = JSON.parse(text) || {}; } catch { /* none */ }
       for (const u of usualOf) {
         const seen = Object.values(days).map((d) => d[u.key]).filter((x) => typeof x === "number");
-        if (seen.length < USUAL_DAYS) { flag(u.r, u.off, `${u.tip}\nYour own usual after ${USUAL_DAYS} days (${seen.length} so far)`); continue; }
+        if (seen.length < USUAL_DAYS) { flag(u.r, u.off, `${u.tip}\nYour own usual after ${USUAL_DAYS} days (${seen.length} so far)`, !u.share); continue; }
         const usual = Math.round(median(seen)), gap = u.v - usual, near = u.share ? Math.abs(gap) <= u.band * usual : Math.abs(gap) <= u.band;
         const mine = near ? "" : gap < 0 ? "low" : "high";
         flag(u.r, u.off || (mine === u.worse ? mine : ""), `${u.tip}\nYour usual: ${usual} ${u.unit}${near ? "" : ` (${Math.abs(gap)} ${gap < 0 ? "below" : "above"})`}`);
