@@ -94,7 +94,7 @@ function drawHealthOf(f) {
     const s = f.sleep, r = row("Sleep", hhmm(s.asleep), `${hlAt(s.start)}–${hlAt(s.end)}`);
     // The night's length against the usual: marked as the rest are, how far off in its tip.
     const long = against(s.asleep, R.sleep), span = `${R.sleep[0] / 60}–${R.sleep[1] / 60} h`;
-    flag(r, long, `Usual${R.whose}: ${span}` + (long === "low" ? `\n${hhmm(R.sleep[0] - s.asleep)} under` : long === "high" ? `\n${hhmm(s.asleep - R.sleep[1])} over` : ""));
+    flag(r, long, `Recommended${R.whose}: ${span}` + (long === "low" ? `\n${hhmm(R.sleep[0] - s.asleep)} under` : long === "high" ? `\n${hhmm(s.asleep - R.sleep[1])} over` : ""));
     const total = STAGES.reduce((n, [k]) => n + (s.stages[k] || 0), 0);
     if (total) {
       const bar = document.createElement("div");
