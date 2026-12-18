@@ -5,8 +5,8 @@
  * Morgan's voice on the web (docs/WEB.md, *Morgan's voice on the web*): the conversation page's microphone, in a
  * browser. Loaded on Morgan's page only, after the page; the page itself is the desktop's, unchanged.
  *
- * - **Press to talk.** A tap on the microphone starts listening and a second tap sends; held down, it sends when let
- *   go. Nothing listens otherwise — the microphone is taken for each turn and given back after it, so a phone shows it
+ * - **Press to talk.** A tap on the microphone starts listening, and a pause after speaking sends it, as everywhere
+ *   else Morgan listens (`endpoint`); a second tap sends sooner. Held down, it sends when let go. Nothing listens otherwise — the microphone is taken for each turn and given back after it, so a phone shows it
  *   in use only then (and an iPhone plays Morgan through its speaker, not its earpiece, as it does while a microphone
  *   is open). Pressed while Morgan works or speaks, it stops, as on the desktop.
  * - What was said is sent to the web side (`/api/morgan/hear`) as the browser recorded it, made words there by
@@ -177,9 +177,44 @@
       meter.fftSize = 512;
       source.connect(meter);
       levels(meter, "user");
-    } catch { /* no meter; still heard */ }
+      endpoint(meter, r);
+    } catch { /* no meter; still heard, and sent by a tap */ }
     // In pieces, so that something is had even if the recording is cut short.
     r.start(1000);
+  }
+
+  /**
+   * The end of what is said, heard as the desktop hears it: once there has been speech, a pause of SILENCE_MS sends it.
+   * Speech is what stands well over the room's own level, which is followed while it is quiet (and, slowly, while it is
+   * not, so a steady noise cannot keep it listening). Nothing said within NOTHING_MS: dropped. Held down: never ended here.
+   */
+  const SILENCE_MS = 1300, NOTHING_MS = 8000, LONGEST_MS = 90_000;
+  function endpoint(analyser, r) {
+    const data = new Uint8Array(analyser.fftSize);
+    const began = Date.now();
+    let floor = 0.01, spoke = 0, quietSince = 0;
+    const timer = setInterval(() => {
+      if (recorder !== r) return clearInterval(timer);
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (const v of data) sum += ((v - 128) / 128) ** 2;
+      const rms = Math.sqrt(sum / data.length);
+      const now = Date.now();
+      const loud = rms > Math.max(0.03, floor * 3);
+      floor = loud ? floor * 0.998 + rms * 0.002 : floor * 0.95 + rms * 0.05;
+      const held = pressedAt && now - pressedAt > 600;
+      if (loud || held) { if (loud) spoke += 50; quietSince = 0; }
+      else if (spoke >= 250) {
+        quietSince ||= now;
+        if (now - quietSince >= SILENCE_MS) { clearInterval(timer); finish(); }
+      }
+      if (!held && spoke < 250 && now - began > NOTHING_MS) {
+        clearInterval(timer);
+        finish(true);
+        M.event({ type: "error", message: "Nothing was heard." });
+      }
+      if (now - began > LONGEST_MS) { clearInterval(timer); finish(); }
+    }, 50);
   }
 
   function finish(cancel = false) {

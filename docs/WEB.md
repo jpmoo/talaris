@@ -323,8 +323,10 @@ with the same speech service (heymorgan's `speech.mjs serve` on home-ai,
 `speechUrl`), and hands Morgan only words — a turn as `say`, through the same
 list as everything else:
 
-1. **Press to talk.** A tap on the microphone starts listening and a second
-   tap sends; held down, it sends when let go. Pressed while Morgan works or
+1. **Press to talk.** A tap on the microphone starts listening, and a pause
+   of about a second after speaking sends it, as Morgan hears the end of what
+   is said everywhere else; a second tap sends sooner, and nothing said in 8
+   seconds is dropped. Held down, it sends when let go. Pressed while Morgan works or
    speaks, it stops (`stop`), as the desktop's does. Nothing listens otherwise:
    the microphone is taken for the turn (`getUserMedia`, `MediaRecorder`) and
    given back as soon as it ends, which is also what lets an iPhone play the
