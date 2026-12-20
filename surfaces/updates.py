@@ -30,7 +30,11 @@ EVERY = 4 * 3600 * 1000
 #: What lives in the surfaces' service by right: Talaris itself and its helpers, and what the updater runs.
 HELPERS = {"python3", "talaris-surface", "talaris-surfaces", "QtWebEngineProc", "nmcli", "pw-mon", "wl-paste", "wl-copy",
            "sleep", "systemd-inhibit", "gammastep", "hypridle", "bash", "sh", "git", "ssh", "node", "pnpm", "npm",
-           "hyprctl", "notify-send", "grim", "slurp", "cliphist", "systemd-run", "systemctl", "sync"}
+           "hyprctl", "notify-send", "grim", "slurp", "cliphist", "systemd-run", "systemctl", "sync",
+           # The sensors' (rotation.py, autobright.py: a restart on the mini was held by it for good) and the rest the
+           # surfaces run for a moment: the bar's Bluetooth, brightness, sound and clock.
+           "monitor-sensor", "bluetoothctl", "busctl", "gdbus", "brightnessctl", "wpctl", "pw-cli", "pw-dump",
+           "timedatectl", "pgrep"}
 NAMES = {"talaris": "Talaris", "heymorgan": "Morgan"}
 
 
