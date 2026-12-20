@@ -31,6 +31,7 @@ import threading
 from PySide6.QtCore import QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal
 
 from power import charging, on_mains
+import cover
 import spawn
 from views import log
 
@@ -55,15 +56,24 @@ LOCK_UP_MS, LOCK_DOWN_MS = 700, 2000
 CLOSE_SOUND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds", "close.wav")
 
 
+def _opened_mark() -> str:
+    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    who = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or "session"
+    return os.path.join(run, f"talaris-opened-{who}")
+
+
+def opening_due() -> bool:
+    """Whether this start is a session's first (a login), and not behind the lock screen: the opening plays now."""
+    return not os.path.exists(_opened_mark()) and not _hyprlock()
+
+
 def chime_opening() -> None:
     """
     Talaris come up (sounds/make.py, `opening`): once a session — once each time Hyprland starts, which is a login —
     not at every restart of the surfaces. Marked by the Hyprland instance, so a session folder kept alive (an SSH
     login) does not keep the next login silent.
     """
-    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    who = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or "session"
-    mark = os.path.join(run, f"talaris-opened-{who}")
+    mark = _opened_mark()
     global _open_on_unlock
     if os.path.exists(mark):
         return
@@ -102,9 +112,12 @@ def _play_opening() -> None:
             waited += OPEN_LOOK_S
         if not _speaker_ready():
             log("opening chime: no speaker came up; not played")
+            cover.reveal()
             return
         time.sleep(1.0)
-    _run("pw-play", "--volume", "0.7", OPEN_SOUND, timeout=5.0)
+    # Out of black as the bowl swells (cover.py).
+    cover.reveal()
+    _run("pw-play", "--volume", "0.7", OPEN_SOUND, timeout=7.0)
 
 
 #: The session's opening chime held for the first unlock (chime_opening).
@@ -361,8 +374,10 @@ def end_session(verb: str) -> list[str]:
     left = _gone(CLOSE_S) if left else []
     if left:
         return sorted({str(c.get("class") or c.get("title") or "an app") for c in left})
-    # Every app gone: the session's closing sound, heard to its end before anything else goes (sounds/make.py).
-    _run("pw-play", "--volume", "0.7", CLOSE_SOUND, timeout=4.0)
+    # Every app gone: the session's closing sound, heard to its end before anything else goes (sounds/make.py), the
+    # screen going to black as it plays (cover.py).
+    cover.close()
+    _run("pw-play", "--volume", "0.7", CLOSE_SOUND, timeout=5.0)
     # The wallpaper and the password prompt stopped while the display is still there: left to the end, each lost the
     # display under it and aborted (an assertion in their toolkit), and Ubuntu reported a crash at every restart
     # (the mini, 2026-11-14).

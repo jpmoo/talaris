@@ -38,7 +38,7 @@ try:
 except (OSError, AttributeError):
     pass
 
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QObject, QTimer, QUrl, QUrlQuery, Signal
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QObject, QProcess, QTimer, QUrl, QUrlQuery, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import (
     QWebEngineProfile,
@@ -596,6 +596,20 @@ class Desktop(QObject):
         self.dock.refresh()
         self.desk.changed()
         log(f"project: {home.get('name', 'Home')}, once the core could say")
+
+    def try_cover(self, arg: str) -> None:
+        """`cover open`: from black with the opening bowl; `cover close`: to black with the closing one, and back."""
+        import cover  # noqa: PLC0415
+        import machine  # noqa: PLC0415
+        if cover.current is None:
+            return
+        if arg == "open":
+            cover.current.hold()
+            QTimer.singleShot(800, lambda: (cover.reveal(), QProcess.startDetached("pw-play", ["--volume", "0.7", machine.OPEN_SOUND])))
+        elif arg == "close":
+            cover.close()
+            QProcess.startDetached("pw-play", ["--volume", "0.7", machine.CLOSE_SOUND])
+            QTimer.singleShot(5500, cover.reveal)
 
     def synced(self, what: str = "") -> None:
         """Changes came from another machine: each panel and drawer, as a panel or a window, told (`talarisSynced`), with
@@ -1601,6 +1615,8 @@ class Desktop(QObject):
             "screenshot": screenshot, "projects": projects, "window": window, "mem": mem,
             # Your settings, from another machine (prefsync.py): taken as Settings would.
             "prefs": lambda _a: prefsync.arrived(self),
+            # The opening's or closing's fade and sound, to see and hear without logging in or out (cover.py).
+            "cover": self.try_cover,
             # Changes from another machine (the core's sync): every page out reads what it shows again (surface.js).
             "synced": self.synced,
             # Back from sleep (hypridle's after_sleep_cmd): a fold or unfold while asleep is never sent.
@@ -1672,7 +1688,7 @@ class Desktop(QObject):
 #: The control socket's verbs besides the panels' names: what main() sends on (Desktop._commands has their actions).
 COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "woke",
             "tablet", "hide-window", "send-window", "file-all", "settings", "osd", "app", "display", "review-remind", "listen",
-            "lid", "launcher", "popup", "quit")
+            "lid", "launcher", "popup", "quit", "cover")
 
 
 def send(command: str) -> int:
@@ -1724,6 +1740,12 @@ def main() -> int:
     app.setDesktopFileName("talaris")
     app.setApplicationName("talaris-surfaces")
     app.setQuitOnLastWindowClosed(False)
+    # A login: black at once, faded away as the opening bowl swells (cover.py) — not at a restart of the surfaces.
+    import cover as _cover  # noqa: PLC0415
+    import machine as _machine_early  # noqa: PLC0415
+    _cover.make()
+    if _machine_early.opening_due():
+        _cover.current.hold()
     desktop = Desktop(app)
     import signal
 
