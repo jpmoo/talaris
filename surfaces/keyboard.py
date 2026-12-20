@@ -29,6 +29,7 @@ import os
 import shutil
 import signal
 import subprocess
+import time
 
 from PySide6.QtCore import QObject, QPointF, QTimer
 
@@ -249,6 +250,9 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
         when what it was started with is not that — the look changed, a tablet now, or one left from before.
         """
         want = self._wvkbd_args()
+        # Asked again before the one just started has come (`_start`, then `theme`, as Talaris starts): two were run.
+        if not restart and getattr(self, "_launched", None) == want and time.monotonic() - self._launched_at < 5:
+            return
         running = _pids("wvkbd-mobintl")
         same = False
         for pid in running:
@@ -268,6 +272,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
             self.up = False
             self._tell_bar()
             layershell.set_keyboard(0)
+        self._launched, self._launched_at = want, time.monotonic()
         QTimer.singleShot(400 if running else 0, lambda: hypr.launch(*want))
         log("keyboard: wvkbd started" + (" again" if running else ""))
 
