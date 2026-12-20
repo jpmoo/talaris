@@ -142,7 +142,7 @@ const GutCheck = (() => {
       const was = now[r.key];
       now = { ...now, [r.key]: v === null ? undefined : v };
       paint();
-      try { now = { ...(await core("PUT", `/gut/${day}`, { [r.key]: v })) }; paint(); }
+      try { now = { ...(await core("PUT", `/gut/${day}`, { [r.key]: v })) }; paint(); host.dispatchEvent(new CustomEvent("gut-said", { bubbles: true, detail: { day } })); }
       catch { now = { ...now, [r.key]: was }; paint(); }
     }
     const paint = () => { for (const r of ROWS) r.paint(); paintSaid(); paintCount(); };

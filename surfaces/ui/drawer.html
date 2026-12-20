@@ -198,6 +198,9 @@ button.crumb.proj.away { color: var(--accent-text); }
 .cal-day { border: 0; border-radius: var(--radius-row); padding: 3px 0; display: flex; flex-direction: column; align-items: center; line-height: 1.1; min-height: 30px; color: var(--muted); }
 .cal-day small { font-size: 9px; letter-spacing: .5px; color: var(--accent-text); min-height: 10px; } /* look: a glyph sized to its box, not text */
 .cal-day.has { color: var(--text); }
+/* A day whose gut check still has measures to say (drawer.js): a small mark in the corner, the warn color. */
+.cal-day { position: relative; }
+.cal-unsaid { position: absolute; top: 3px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
 .cal-day:hover, .cal-day.on { background: var(--accent-wash); color: var(--accent-text); }
 /* A dialog stands over the panel only, not the dimmed screen round it. */
 #panel > .kit-scrim { position: absolute; border-radius: inherit; }

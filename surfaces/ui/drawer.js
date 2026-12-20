@@ -1046,6 +1046,8 @@
     const node = await calendarNode();
     if ($("calendar") === host) host.replaceWith(node);
   }
+  // A measure said or taken back on the day's gut check: its mark on the calendar comes or goes.
+  document.addEventListener("gut-said", () => drawCalendar());
 
   /**
    * The daily calendar, built whole before it is shown: drawn into an empty
@@ -1056,6 +1058,22 @@
     daily.on = enabled;
     const words = new Map(days.map((d) => [d.date, d.words]));
     const [y, m] = daily.month.split("-").map(Number);
+    // The gut check's measures still to say (gutcheck.js), on today and the days before it, back to the first day any
+    // was said: never on a day to come, nor before the measures were kept at all.
+    const unsaid = new Map();
+    if (`${daily.month}-01` <= today()) {
+      try {
+        const gut = await core("GET", `/gut?from=2000-01-01&to=${today()}`);
+        const first = Object.keys(gut).sort()[0];
+        const ROWS = { outcome: "Win/loss", energy: "Energy", mood: "Mood", effort: "Effort" };
+        for (let day = 1, n = new Date(y, m, 0).getDate(); first && day <= n; day++) {
+          const date = `${daily.month}-${pad(day)}`;
+          if (date < first || date > today()) continue;
+          const left = Object.entries(ROWS).filter(([k]) => gut[date]?.[k] == null).map(([, name]) => name);
+          if (left.length) unsaid.set(date, left);
+        }
+      } catch { /* no marks */ }
+    }
     const first = new Date(y, m - 1, 1);
     const count = new Date(y, m, 0).getDate();
     const name = Kit.month(first);
@@ -1071,9 +1089,11 @@
     for (let day = 1; day <= count; day++) {
       const date = `${daily.month}-${pad(day)}`;
       const n = words.get(date);
-      const cls = ["cal-day", n ? "has" : "", date === today() ? "today-ring" : "", date === openDate ? "on" : ""].filter(Boolean).join(" ");
-      grid.append(el("button", { class: cls, title: n ? `${n} words` : "", onclick: () => edit(`${DAILY}/${date}`) },
-        el("span", {}, String(day)), el("small", {}, n ? String(n) : "")));
+      const left = unsaid.get(date);
+      const cls = ["cal-day", n ? "has" : "", date === today() ? "today-ring" : "", date === openDate ? "on" : "", left ? "unsaid" : ""].filter(Boolean).join(" ");
+      const title = [n ? `${n} words` : "", left ? `Measures to fill: ${left.join(", ")}` : ""].filter(Boolean).join("\n");
+      grid.append(el("button", { class: cls, title, onclick: () => edit(`${DAILY}/${date}`) },
+        el("span", {}, String(day)), el("small", {}, n ? String(n) : ""), left ? el("i", { class: "cal-unsaid" }) : ""));
     }
     return el("div", { class: "calendar", id: "calendar" },
       el("div", { class: "cal-bar" },
