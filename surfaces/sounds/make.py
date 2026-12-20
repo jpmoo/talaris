@@ -105,23 +105,62 @@ def _run_of(scale: list[float], every: float, seconds: float, level: float) -> l
     return [s / peak * level * min(1.0, (n - i) / fade) for i, s in enumerate(out)]
 
 
+# A singing bowl's modes are not harmonics: roughly 1, 2.7, 5.2, 8.4 times the lowest. Each is really two a hair apart
+# (no bowl is perfectly round), which is the slow "wah" a bowl has as it rings. (ratio, level, how fast it dies)
+BOWL_MODES = [(1.0, 1.0, 0.55), (2.74, 0.42, 0.9), (5.21, 0.17, 1.6), (8.43, 0.06, 2.4)]
+
+
+def _bowl(f0: float, swell: float, ring: float, level: float, brighten: float, strike: float, tap: float = 0.08) -> list[float]:
+    """
+    A singing bowl with the stick going round it: from almost nothing it swells for `swell` seconds, gathering faster
+    as it goes and brightening as it grows (its upper modes come in more as it gets louder), is struck at the top — the
+    peak — and is let go to ring for `ring` seconds, the upper modes dying first.
+    """
+    n = int(RATE * (swell + ring))
+    out = [0.0] * n
+    for k, (ratio, gain, rate) in enumerate(BOWL_MODES):
+        f = f0 * ratio
+        beat = 0.6 + 0.5 * k  # Hz between the pair
+        for i in range(n):
+            t = i / RATE
+            if t < swell:
+                e = ((t / swell) ** 2.6) ** (1.0 + brighten * k)
+            else:
+                d = t - swell
+                e = math.exp(-d * rate * (3.0 / ring))
+                e += strike * (0.6 + 0.5 * k) * math.exp(-d * (1.6 + 1.4 * k)) * (1 - math.exp(-d * 400))
+            # A tap to start it, barely there.
+            e += tap * math.exp(-t * (2.5 + k)) * (1 - math.exp(-t * 300))
+            v = math.sin(2 * math.pi * (f - beat / 2) * t) + math.sin(2 * math.pi * (f + beat / 2) * t + k)
+            out[i] += gain * e * v
+    # A little room around it.
+    for delay, g in ((int(RATE * 0.083), 0.22), (int(RATE * 0.171), 0.14), (int(RATE * 0.297), 0.08)):
+        for i in range(n - 1, delay - 1, -1):
+            out[i] += g * out[i - delay]
+    peak = max(abs(s) for s in out) or 1.0
+    fade = int(RATE * 0.6)
+    return [s / peak * level * min(1.0, (n - i) / fade) for i, s in enumerate(out)]
+
+
 def opening() -> list[float]:
     """
-    Talaris come up: a soft run up the A major pentatonic (A4 B4 C#5 E5 F#5 A5), a note every 70 ms, each a synth note
-    that opens bright and rings on — so the run blooms into a chord as it ends.
+    Talaris come up: a singing bowl (A3) swelling for three seconds to a peak, struck there, and ringing away. (A synth's
+    run up the A major pentatonic until 2026-12-20, which `unlocking` still is.)
     """
-    # Soft: a greeting, not a notice. Quieter still since it became a synth (2026-11-20).
-    return _run_of([440.0, 493.9, 554.4, 659.3, 740.0, 880.0], 0.07, 2.6, 0.14)
+    return _bowl(220.0, swell=3.0, ring=3.0, level=0.2, brighten=0.9, strike=0.7)
 
 
 def unlocking() -> list[float]:
-    """Back from the lock screen: the opening, short — four of its notes (A4 C#5 E5 A5), quicker, quieter."""
+    """Back from the lock screen: a short run up four notes (A4 C#5 E5 A5), quick and quiet."""
     return _run_of([440.0, 554.4, 659.3, 880.0], 0.06, 1.3, 0.11)
 
 
 def closing() -> list[float]:
-    """Talaris going (log out, restart, shut down): the opening's run coming down (A5 to A4), settling low."""
-    return _run_of([880.0, 740.0, 659.3, 554.4, 493.9, 440.0], 0.07, 2.2, 0.14)
+    """
+    Talaris going (log out, restart, shut down): the bowl lower (E3), a shorter swell and peak, settling away — four
+    seconds, which the session waits out before it goes.
+    """
+    return _bowl(164.8, swell=1.6, ring=2.4, level=0.2, brighten=0.6, strike=0.5)
 
 
 if __name__ == "__main__":
