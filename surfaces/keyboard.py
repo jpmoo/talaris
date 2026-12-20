@@ -240,6 +240,8 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
         c = {k: v.lstrip("#") for k, v in (LIGHT if light else DARK).items()}
         font = t.get("font") or "Barlow Semi Condensed"
         return [WVKBD, "--hidden", "--autocap", *(["--auto"] if self.auto else []), "-R", "8", "--fn", f"{font} 17",
+                # Squeekboard's heights, which fit a finger (its own 120 in landscape did not): portrait, landscape.
+                "-H", "420", "-L", "270",
                 "--bg", c["desk"], "--fg", c["surface"], "--fg-sp", c["raised"], "--press", accent, "--press-sp", accent,
                 "--swipe", accent, "--swipe-sp", accent, "--text", c["text"], "--text-sp", c["muted"],
                 "--text-press", c["desk"], "--text-press-sp", c["desk"]]
