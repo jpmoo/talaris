@@ -1,0 +1,550 @@
+diff --git a/autocap.c b/autocap.c
+new file mode 100644
+index 0000000..1a599eb
+--- /dev/null
++++ b/autocap.c
+@@ -0,0 +1,134 @@
++#include "autocap.h"
++
++#include <ctype.h>
++#include <string.h>
++#include <strings.h>
++
++/* Marks that may stand between the end of a sentence and the space after it ("end.") ...) */
++static const char *closers[] = {"\"", "'", ")", "]", "}", "\xe2\x80\x9d", "\xe2\x80\x99", "\xc2\xbb", NULL};
++/* ...and between the space and the next word (. "The / . (The) */
++static const char *openers[] = {"\"", "'", "(", "[", "{", "\xe2\x80\x9c", "\xe2\x80\x98", "\xc2\xab", NULL};
++/* Words a period follows that end no sentence. */
++static const char *abbreviations[] = {"e.g", "i.e", "mr", "mrs", "ms", "dr", "vs", NULL};
++
++/* If `s` (length `*n`) ends with one of `marks`, shorten `*n` past it. */
++static bool
++strip_one(const char *s, size_t *n, const char **marks)
++{
++	for (size_t i = 0; marks[i]; i++) {
++		size_t m = strlen(marks[i]);
++		if (*n >= m && memcmp(s + *n - m, marks[i], m) == 0) {
++			*n -= m;
++			return true;
++		}
++	}
++	return false;
++}
++
++bool
++autocap_rule(const char *s, bool start)
++{
++	size_t n = strlen(s);
++	while (strip_one(s, &n, openers))
++		;
++	if (n == 0)
++		return start;
++	size_t spaces = 0;
++	bool newline = false;
++	for (;;) {
++		if (n >= 1 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n' || s[n - 1] == '\r')) {
++			newline |= s[n - 1] == '\n';
++			n--;
++			spaces++;
++		} else if (n >= 2 && (unsigned char)s[n - 2] == 0xc2 && (unsigned char)s[n - 1] == 0xa0) {
++			n -= 2; // a no-break space
++			spaces++;
++		} else {
++			break;
++		}
++	}
++	if (spaces == 0)
++		return false;
++	if (n == 0 || (newline && start))
++		return start;
++	while (strip_one(s, &n, closers))
++		;
++	if (n == 0)
++		return false;
++	char end = s[n - 1];
++	if (end == '!' || end == '?')
++		return true;
++	if (end != '.')
++		return false;
++	// "and then... more" is no new sentence, nor "e.g. this".
++	if (n >= 2 && s[n - 2] == '.')
++		return false;
++	size_t w = n - 1;
++	while (w > 0 && (isalpha((unsigned char)s[w - 1]) || s[w - 1] == '.'))
++		w--;
++	size_t len = n - 1 - w;
++	for (size_t i = 0; abbreviations[i]; i++)
++		if (len == strlen(abbreviations[i]) && strncasecmp(s + w, abbreviations[i], len) == 0)
++			return false;
++	return true;
++}
++
++bool
++autocap_allowed(uint32_t hint, uint32_t purpose)
++{
++	if (hint & (AUTOCAP_HINT_LOWERCASE | AUTOCAP_HINT_UPPERCASE | AUTOCAP_HINT_HIDDEN_TEXT | AUTOCAP_HINT_SENSITIVE_DATA))
++		return false;
++	switch (purpose) {
++	case 2:  // digits
++	case 3:  // number
++	case 4:  // phone
++	case 5:  // url
++	case 6:  // email
++	case 8:  // password
++	case 9:  // pin
++	case 10: // date
++	case 11: // time
++	case 12: // datetime
++	case 13: // terminal
++		return false;
++	default:
++		return true;
++	}
++}
++
++void
++autocap_tail(char *dst, size_t n, const char *text, uint32_t cursor)
++{
++	size_t len = text ? strlen(text) : 0;
++	if (cursor > len)
++		cursor = len;
++	size_t from = cursor >= n ? cursor - (n - 1) : 0;
++	memcpy(dst, text + from, cursor - from);
++	dst[cursor - from] = 0;
++}
++
++void
++autocap_add(char *buf, const char *s)
++{
++	size_t have = strlen(buf), add = strlen(s);
++	if (add >= AUTOCAP_BEFORE)
++		return;
++	if (have + add >= AUTOCAP_BEFORE) {
++		size_t drop = have + add - (AUTOCAP_BEFORE - 1);
++		memmove(buf, buf + drop, have - drop + 1);
++		have -= drop;
++	}
++	memcpy(buf + have, s, add + 1);
++}
++
++void
++autocap_backspace(char *buf)
++{
++	size_t n = strlen(buf);
++	// One whole character: back over UTF-8's continuation bytes too.
++	while (n > 0 && ((unsigned char)buf[n - 1] & 0xc0) == 0x80)
++		n--;
++	if (n > 0)
++		n--;
++	buf[n] = 0;
++}
+diff --git a/autocap.h b/autocap.h
+new file mode 100644
+index 0000000..809625f
+--- /dev/null
++++ b/autocap.h
+@@ -0,0 +1,56 @@
++#ifndef __AUTOCAP_H
++#define __AUTOCAP_H
++/*
++ * Automatic capitals (--autocap): Shift comes on by itself at the start of a
++ * sentence, and the keys show capitals while it is on.
++ *
++ * The text before the cursor comes from the app, through input-method-v2's
++ * surrounding text, where the app gives it. Where it does not (or no input
++ * method is active), what this keyboard itself typed since it was shown is
++ * used instead.
++ */
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#define AUTOCAP_BEFORE 256
++
++/* zwp_text_input_v3 content hints and purposes, as input-method-v2 passes them on */
++#define AUTOCAP_HINT_AUTO_CAPITALIZATION 0x4
++#define AUTOCAP_HINT_LOWERCASE 0x8
++#define AUTOCAP_HINT_UPPERCASE 0x10
++#define AUTOCAP_HINT_HIDDEN_TEXT 0x40
++#define AUTOCAP_HINT_SENSITIVE_DATA 0x80
++
++struct autocap {
++	bool on;        // --autocap given
++	bool visible;   // the keyboard is shown
++	bool shifted;   // Shift is on because of this, not the user
++	bool pending;   // asked to look again while a key was down
++	bool im_active; // an input method is active on a text field
++	bool have_text; // the app gives the text before the cursor
++	bool have_type; // the app gave its content hints
++	uint32_t hint, purpose;
++	char before[AUTOCAP_BEFORE]; // the app's text before the cursor (its end)
++	char typed[AUTOCAP_BEFORE];  // what this keyboard typed since shown (its end)
++	// input-method-v2 state, double-buffered until `done`
++	bool next_text, next_type;
++	uint32_t next_hint, next_purpose;
++	char next_before[AUTOCAP_BEFORE];
++};
++
++/* Whether the text before the cursor ends a sentence: `.`, `!` or `?`, any
++ * closing quotes or brackets, at least one space, any opening ones. A number,
++ * a letter or anything else after the space means no. `start` also says yes
++ * at the very start, and at the start of a line. */
++bool autocap_rule(const char *before, bool start);
++/* Whether a field with these hints may be capitalized at all (not a URL,
++ * an address, a password, a number, a terminal...). */
++bool autocap_allowed(uint32_t hint, uint32_t purpose);
++/* The last part of `text` before byte `cursor`, into `dst` (`n` bytes). */
++void autocap_tail(char *dst, size_t n, const char *text, uint32_t cursor);
++/* What was typed, kept at the end of `buf`: added, or one character taken away. */
++void autocap_add(char *buf, const char *s);
++void autocap_backspace(char *buf);
++
++#endif
+diff --git a/keyboard.c b/keyboard.c
+index ea3be7e..a801f0c 100644
+--- a/keyboard.c
++++ b/keyboard.c
+@@ -10,6 +10,10 @@
+ 
+ #include "drw.h"
+ #include "os-compatibility.h"
++#include <string.h>
++#include <strings.h>
++
++static void kbd_autoshift(struct kbd *kb, bool on, uint32_t time);
+ 
+ #define MAX_LAYERS 25
+ 
+@@ -44,6 +48,11 @@ kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index)
+         create_and_upload_keymap(kb, kb->layout->keymap_name, 0);
+     }
+     kbd_draw_layout(kb);
++    // Numbers and marks never wear a capital's Shift; back on the letters, looked at again.
++    if (kb->ac.shifted && !l->abc)
++        kbd_autoshift(kb, false, 0);
++    else
++        kbd_autocap_refresh(kb, 0);
+ }
+ 
+ void
+@@ -294,6 +303,108 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
+         zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
+ }
+ 
++/* A letter key: one that types a capital with Shift (a and A). */
++static bool
++is_letter(struct key *k)
++{
++    return k->type == Code && k->label && k->shift_label && strcmp(k->label, k->shift_label) != 0 &&
++           strcasecmp(k->label, k->shift_label) == 0;
++}
++
++/* Shift on or off for automatic capitals, shown on the keys; never the user's own Shift. */
++static void
++kbd_autoshift(struct kbd *kb, bool on, uint32_t time)
++{
++    if (on == kb->ac.shifted)
++        return;
++    if (on && (kb->mods & Shift))
++        return; // the user's Shift is on already
++    kb->ac.shifted = on;
++    if (on)
++        kb->mods |= Shift;
++    else
++        kb->mods &= ~Shift;
++    zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, Shift,
++                                     on ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++    kbd_draw_layout(kb);
++}
++
++/* Put away: a Shift put on for a capital goes with it. */
++void
++kbd_autocap_hidden(struct kbd *kb)
++{
++    kb->ac.visible = false;
++    if (!kb->ac.shifted)
++        return;
++    kb->ac.shifted = false;
++    kb->mods &= ~Shift;
++    zwp_virtual_keyboard_v1_key_mods(kb->vkbd, 0, Shift, WL_KEYBOARD_KEY_STATE_RELEASED);
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++}
++
++/* Look again at the text before the cursor: Shift on at a sentence's start, off otherwise. */
++void
++kbd_autocap_refresh(struct kbd *kb, uint32_t time)
++{
++    struct autocap *ac = &kb->ac;
++    if (!ac->on || !ac->visible)
++        return;
++    if (kb->last_press) {
++        ac->pending = true; // on the key's release: its Shift is let go then
++        return;
++    }
++    ac->pending = false;
++    bool want;
++    if (!kb->layout || !kb->layout->abc || kb->compose)
++        want = false;
++    else if (ac->im_active && ac->have_type && !autocap_allowed(ac->hint, ac->purpose))
++        want = false;
++    else if (ac->im_active && ac->have_text)
++        want = autocap_rule(ac->before, ac->have_type && (ac->hint & AUTOCAP_HINT_AUTO_CAPITALIZATION));
++    else
++        want = autocap_rule(ac->typed, false);
++    if (want != ac->shifted)
++        kbd_autoshift(kb, want, time);
++}
++
++/* What a key typed, kept for a field that does not say what is before the cursor. */
++static void
++autocap_record(struct kbd *kb, struct key *k)
++{
++    char *typed = kb->ac.typed;
++    if (k->type == Copy) {
++        if (k->label)
++            autocap_add(typed, k->label);
++        return;
++    }
++    switch (k->code) {
++    case KEY_SPACE:
++        autocap_add(typed, " ");
++        return;
++    case KEY_BACKSPACE:
++        autocap_backspace(typed);
++        return;
++    case KEY_ENTER:
++    case KEY_TAB:
++    case KEY_ESC:
++    case KEY_UP:
++    case KEY_DOWN:
++    case KEY_LEFT:
++    case KEY_RIGHT:
++    case KEY_HOME:
++    case KEY_END:
++        typed[0] = 0; // somewhere else now: what came before is not known
++        return;
++    }
++    const char *label = (kb->mods & Shift) && k->shift_label ? k->shift_label : k->label;
++    // One character (of any length in UTF-8); a key named in words types nothing kept.
++    if (label && *label && (label[1] == 0 || (((unsigned char)label[0] & 0x80) && strlen(label) <= 4)))
++        autocap_add(typed, label);
++    else
++        typed[0] = 0;
++}
++
+ void
+ kbd_unpress_key(struct kbd *kb, uint32_t time)
+ {
+@@ -329,6 +440,7 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+ 
+         if (unlatch_shift) {
+             if (kb->debug) fprintf(stderr, "unlatch shift");
++            kb->ac.shifted = false;
+             kb->mods ^= Shift;
+             zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, Shift, WL_KEYBOARD_KEY_STATE_RELEASED);
+         }
+@@ -363,6 +475,7 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+         }
+ 
+         kb->last_press = NULL;
++        kbd_autocap_refresh(kb, time);
+     }
+ }
+ 
+@@ -437,6 +550,13 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+         }
+     }
+ 
++    if (kb->ac.on && (k->type == Code || k->type == Copy)) {
++        // Shift put on for a capital is no Shift for a space, a number or a mark ("." would be ">").
++        if (kb->ac.shifted && !is_letter(k))
++            kbd_autoshift(kb, false, time);
++        autocap_record(kb, k);
++    }
++
+     switch (k->type) {
+     case Code:
+         if (k->code_mod) {
+@@ -474,6 +594,8 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+         }
+         break;
+     case Mod:
++        if (k->code == Shift)
++            kb->ac.shifted = false; // the user's now: pressed to put off a capital, or on for one
+         kb->mods ^= k->code;
+         if (kb->mods & k->code) {
+             if (kb->debug)
+diff --git a/keyboard.h b/keyboard.h
+index f1cf4c0..c952ede 100644
+--- a/keyboard.h
++++ b/keyboard.h
+@@ -2,6 +2,7 @@
+ #define __KEYBOARD_H
+ 
+ #include "drw.h"
++#include "autocap.h"
+ 
+ #define MAX_LAYERS 25
+ 
+@@ -128,6 +129,7 @@ struct kbd {
+ 	struct drwsurf *surf;
+ 	struct drwsurf *popup_surf;
+ 	struct zwp_virtual_keyboard_v1 *vkbd;
++	struct autocap ac; // automatic capitals (autocap.h)
+ 
+ 	uint32_t last_popup_x, last_popup_y, last_popup_w, last_popup_h;
+ };
+@@ -156,6 +158,8 @@ uint8_t kbd_get_rows(struct layout *l);
+ double kbd_get_row_length(struct key *k);
+ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
+ void kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index);
++void kbd_autocap_refresh(struct kbd *kb, uint32_t time);
++void kbd_autocap_hidden(struct kbd *kb);
+ void create_and_upload_keymap(struct kbd *kb, const char *name, uint32_t comp_unichr);
+ int64_t monotime();
+ 
+diff --git a/main.c b/main.c
+index 221fecc..7035a62 100644
+--- a/main.c
++++ b/main.c
+@@ -74,6 +74,9 @@ static uint32_t height, normal_height, landscape_height;
+ static int rounding = DEFAULT_ROUNDING;
+ static bool hidden = false;
+ static bool im_auto = false;
++/* --auto: shown once a field has kept the keys a moment (a page given the keys says so for an instant). */
++#define AUTO_SHOW_DELAY_MS 300
++static int64_t show_at = 0;
+ static uint32_t custom_width = 0;
+ static double width_ratio = 1.0;
+ static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
+@@ -474,7 +477,7 @@ handle_global(void *data, struct wl_registry *registry, uint32_t name,
+                       zwp_virtual_keyboard_manager_v1_interface.name) == 0) {
+         vkbd_mgr = wl_registry_bind(
+             registry, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
+-    } else if (im_auto && strcmp(interface, zwp_input_method_manager_v2_interface.name) == 0) {
++    } else if ((im_auto || keyboard.ac.on) && strcmp(interface, zwp_input_method_manager_v2_interface.name) == 0) {
+         im_mgr = wl_registry_bind(registry, name, &zwp_input_method_manager_v2_interface, 1);
+     }
+ }
+@@ -529,19 +532,35 @@ static const struct wp_fractional_scale_v1_listener
+ void
+ im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
+-    show();
++    // A text field has the keys: what is known of it starts again.
++    keyboard.ac.im_active = true;
++    keyboard.ac.have_text = keyboard.ac.have_type = false;
++    keyboard.ac.next_text = keyboard.ac.next_type = false;
++    keyboard.ac.typed[0] = 0;
++    if (im_auto && hidden)
++        show_at = monotime() + AUTO_SHOW_DELAY_MS;
+ }
+ 
+ void
+ im_deactivate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
+-    hide();
++    keyboard.ac.im_active = false;
++    keyboard.ac.have_text = keyboard.ac.have_type = false;
++    keyboard.ac.typed[0] = 0;
++    if (im_auto) {
++        show_at = 0;
++        hide();
++    }
++    else
++        kbd_autocap_refresh(&keyboard, 0);
+ }
+ 
+ void
+ im_surrounding_text(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+                     const char *text, uint32_t cursor, uint32_t anchor)
+ {
++    autocap_tail(keyboard.ac.next_before, sizeof keyboard.ac.next_before, text, cursor);
++    keyboard.ac.next_text = true;
+ }
+ 
+ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+@@ -552,11 +571,26 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
+ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+                      uint32_t hint, uint32_t purpose)
+ {
++    keyboard.ac.next_hint = hint;
++    keyboard.ac.next_purpose = purpose;
++    keyboard.ac.next_type = true;
+ }
+ 
+ void
+ im_done(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
++    struct autocap *ac = &keyboard.ac;
++    if (ac->next_text) {
++        memcpy(ac->before, ac->next_before, sizeof ac->before);
++        ac->have_text = true;
++    }
++    if (ac->next_type) {
++        ac->hint = ac->next_hint;
++        ac->purpose = ac->next_purpose;
++        ac->have_type = true;
++    }
++    ac->next_text = ac->next_type = false;
++    kbd_autocap_refresh(&keyboard, 0);
+ }
+ 
+ void
+@@ -657,6 +691,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+     zwlr_layer_surface_v1_ack_configure(surface, serial);
+ 
+     kbd_resize(&keyboard, layouts, NumLayouts);
++    // Shown: what this keyboard typed before is no guide to where it types now.
++    keyboard.ac.visible = true;
++    keyboard.ac.typed[0] = 0;
++    kbd_autocap_refresh(&keyboard, 0);
+     drwsurf_attach(&draw_surf);
+ }
+ 
+@@ -685,6 +723,7 @@ usage(char *argv0)
+     fprintf(stderr, "  -R [int]    - Rounding radius in pixels\n");
+     fprintf(stderr, "  --fn [font] - Set font (e.g: DejaVu Sans 20)\n");
+     fprintf(stderr, "  --hidden    - Start hidden (send SIGUSR2 to show)\n");
++    fprintf(stderr, "  --autocap   - Shift on by itself at the start of a sentence\n");
+     fprintf(stderr, "  --no-popup             - Disable the key-press popup\n");
+     fprintf(stderr, "  --no-highlight         - Don't highlight a key while pressed\n");
+     fprintf(stderr, "  --no-feedback          - Disable all key-press feedback "
+@@ -792,6 +831,7 @@ hide()
+     wl_surface_destroy(draw_surf.surf);
+     draw_surf.attached = false;
+ 
++    kbd_autocap_hidden(&keyboard);
+     hidden = true;
+ }
+ 
+@@ -1115,6 +1155,9 @@ main(int argc, char **argv)
+         } else if ((!strcmp(argv[i], "-auto")) ||
+                    (!strcmp(argv[i], "--auto"))) {
+             im_auto = true;
++        } else if ((!strcmp(argv[i], "-autocap")) ||
++                   (!strcmp(argv[i], "--autocap"))) {
++            keyboard.ac.on = true;
+         } else if ((!strcmp(argv[i], "-wayland-layer")) ||
+                    (!strcmp(argv[i], "--wayland-layer"))) {
+             if (i >= argc - 1) {
+@@ -1304,7 +1347,17 @@ main(int argc, char **argv)
+ 
+     while (run_display) {
+         wl_display_flush(display);
+-        poll(fds, 2, -1);
++        int64_t wait = -1;
++        if (show_at) {
++            wait = show_at - monotime();
++            if (wait < 0)
++                wait = 0;
++        }
++        poll(fds, 2, (int)wait);
++        if (show_at && monotime() >= show_at) {
++            show_at = 0;
++            show();
++        }
+ 
+         if (fds[WAYLAND_FD].revents & POLLIN)
+             wl_display_dispatch(display);

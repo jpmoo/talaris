@@ -3,8 +3,11 @@
 """
 The on-screen keyboard, for a machine with a touchscreen.
 
-**Borrowed, not built**: Squeekboard draws and types (it is what a Linux phone
-uses), started by Talaris where it is installed and there is a touchscreen.
+**Borrowed, not built**: wvkbd draws and types, with Talaris's patch
+(setup/keyboard: Shift on by itself at the start of a sentence, the keys in
+capitals while it is, in any program that says what is before the cursor),
+built into ~/.local/bin by setup/keyboard/build.sh. Where it has not been
+built, Squeekboard (what a Linux phone uses), as before.
 
 **Only when asked.** Squeekboard would come up by itself whenever a text field
 has focus; on a machine that is also a laptop that is a keyboard over half the
@@ -72,6 +75,12 @@ LIGHT = {"desk": "#d9dcdf", "surface": "#eceef0", "raised": "#e1e4e7", "line": "
 BEGIN = "/* >>> Talaris: the on-screen keyboard's look (keyboard.py) — written from Settings, Look and feel; replaced whole */"
 END = "/* <<< Talaris */"
 
+#: Talaris's build of wvkbd (setup/keyboard/build.sh), where it was made; else Squeekboard.
+WVKBD = next((p for p in (shutil.which("wvkbd-mobintl"), os.path.expanduser("~/.local/bin/wvkbd-mobintl"))
+              if p and os.access(p, os.X_OK)), None)
+#: Its layer's name in Hyprland, either way.
+NAMESPACE = "wvkbd" if WVKBD else "osk"
+
 OSK = ["gdbus", "call", "--session", "--dest", "sm.puri.OSK0", "--object-path", "/sm/puri/OSK0", "--method", "sm.puri.OSK0.SetVisible"]
 
 
@@ -83,8 +92,13 @@ def _touchscreen() -> bool:
 
 
 def available() -> bool:
-    """Whether this machine has what it takes: Squeekboard installed, and a touchscreen."""
-    return bool(shutil.which("squeekboard")) and _touchscreen()
+    """Whether this machine has what it takes: a keyboard (wvkbd built, or Squeekboard installed), and a touchscreen."""
+    return bool(WVKBD or shutil.which("squeekboard")) and _touchscreen()
+
+
+def _pids(name: str) -> list[int]:
+    out = subprocess.run(["pgrep", "-x", name], capture_output=True, text=True).stdout.split()
+    return [int(p) for p in out if p.isdigit()]
 
 
 class Keyboard(QObject):
@@ -123,6 +137,14 @@ class Keyboard(QObject):
         if not available() or on == self.auto:
             return
         self.auto = on
+        if WVKBD:
+            # wvkbd's own coming up (`--auto`), for any program's field — Talaris's too, which say so to it (surfaces.py):
+            # after 300 ms with the keys (Talaris's patch), so a page given the keys for an instant does not bring it.
+            self._wvkbd(restart=True)
+            if not on and self.up:
+                self.show(False)
+            log(f"keyboard: {'up by itself in a field (a tablet)' if on else 'only from a field’s button'}")
+            return
         # Squeekboard's own coming up, for other programs' fields: Talaris's surfaces no longer tell it of theirs
         # (surfaces.py: no text-input), so it comes only where a field really has the keys.
         subprocess.run(["gsettings", "set", "org.gnome.desktop.a11y.applications", "screen-keyboard-enabled", "true" if on else "false"],
@@ -133,11 +155,11 @@ class Keyboard(QObject):
 
     def field(self, focused: bool) -> None:
         """A field of Talaris's taken (or left), in a tablet: the keyboard up (or away) by itself."""
-        if self.auto:
+        if self.auto and not WVKBD:  # wvkbd hears Talaris's fields itself, as any program's
             self.show(focused)
 
     def _layer(self, namespace: str, opened: bool) -> None:
-        if namespace != "osk":
+        if namespace != NAMESPACE:
             return
         # Up or away however it went — asked here, or by itself in a tablet — as the bar's button shows it.
         if opened != self.up:
@@ -161,6 +183,9 @@ class Keyboard(QObject):
         block; the rest of the file is left as it is. Squeekboard reads it as it starts, so it is started again.
         """
         if not available():
+            return
+        if WVKBD:
+            self._wvkbd()
             return
         t = self.desktop.config.get("theme", {})
         light = t.get("mode") == "light"
@@ -206,7 +231,56 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
         layershell.set_keyboard(0)
         log("keyboard: dressed in Talaris's look")
 
+    def _wvkbd_args(self) -> list[str]:
+        """wvkbd as Talaris has it: hidden until asked, capitals by itself, in Talaris's grays, accent and font."""
+        t = self.desktop.config.get("theme", {})
+        light = t.get("mode") == "light"
+        accent = ((t.get("accentLight") if light else t.get("accentDark")) or t.get("accent") or "#c98a5b").lstrip("#")
+        c = {k: v.lstrip("#") for k, v in (LIGHT if light else DARK).items()}
+        font = t.get("font") or "Barlow Semi Condensed"
+        return [WVKBD, "--hidden", "--autocap", *(["--auto"] if self.auto else []), "-R", "8", "--fn", f"{font} 17",
+                "--bg", c["desk"], "--fg", c["surface"], "--fg-sp", c["raised"], "--press", accent, "--press-sp", accent,
+                "--swipe", accent, "--swipe-sp", accent, "--text", c["text"], "--text-sp", c["muted"],
+                "--text-press", c["desk"], "--text-press-sp", c["desk"]]
+
+    def _wvkbd(self, restart: bool = False) -> None:
+        """
+        wvkbd running as `_wvkbd_args` says: started by Hyprland (a restart of Talaris leaves it), and started again
+        when what it was started with is not that — the look changed, a tablet now, or one left from before.
+        """
+        want = self._wvkbd_args()
+        running = _pids("wvkbd-mobintl")
+        same = False
+        for pid in running:
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    same = f.read().split(b"\0")[:-1] == [a.encode() for a in want]
+            except OSError:
+                pass
+        if running and same and not restart:
+            return
+        for pid in running:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        if self.up:
+            self.up = False
+            self._tell_bar()
+            layershell.set_keyboard(0)
+        QTimer.singleShot(400 if running else 0, lambda: hypr.launch(*want))
+        log("keyboard: wvkbd started" + (" again" if running else ""))
+
     def _start(self) -> None:
+        if WVKBD:
+            # Squeekboard would hold the input method wvkbd needs (one to a seat), and come up beside it.
+            for pid in _pids("squeekboard"):
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+            self._wvkbd()
+            return
         # Never by itself: only when a field's button asks (see above).
         subprocess.run(["gsettings", "set", "org.gnome.desktop.a11y.applications", "screen-keyboard-enabled", "false"],
                        capture_output=True, timeout=3, check=False)
@@ -222,7 +296,15 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
             return
         self.up = on
         self._tell_bar()
-        subprocess.Popen([*OSK, "true" if on else "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        if WVKBD:
+            # Its signals: SIGUSR2 shows it, SIGUSR1 hides it.
+            for pid in _pids("wvkbd-mobintl"):
+                try:
+                    os.kill(pid, signal.SIGUSR2 if on else signal.SIGUSR1)
+                except OSError:
+                    pass
+        else:
+            subprocess.Popen([*OSK, "true" if on else "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         if on:
             # Its height, once it is on screen: what the panels keep clear of.
             self._room.start(250)
@@ -243,7 +325,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
         for monitor in layers.values():
             for level in monitor.get("levels", {}).values():
                 for layer in level:
-                    if layer.get("namespace") == "osk":
+                    if layer.get("namespace") == NAMESPACE:
                         layershell.set_keyboard(int(layer.get("h", 0)))
                         self._again.start()
                         return

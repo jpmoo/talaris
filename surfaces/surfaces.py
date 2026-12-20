@@ -1701,8 +1701,10 @@ def main() -> int:
     # text-input) — Qt's web views said so for a moment whenever they were given the keys, and in a tablet Squeekboard
     # came up with nothing to type in. Talaris's fields ask for it themselves (keyboard.py, `field`), and it types into
     # them as keys; other programs' fields bring it as they say so.
+    # With Talaris's wvkbd they do say so: it reads the text before the cursor from it (capitals by itself), and comes up
+    # by itself only in a tablet, after the keys have stayed a moment (setup/keyboard).
     import keyboard as _osk  # noqa: PLC0415
-    if _osk.available():
+    if _osk.available() and not _osk.WVKBD:
         os.environ.setdefault("QT_WAYLAND_DISABLED_INTERFACES",
                               "zwp_text_input_manager_v1,zwp_text_input_manager_v2,zwp_text_input_manager_v3,qt_text_input_method_manager_v1")
     # `gc` for the pages, which Desktop calls every ten minutes: Chromium left to itself let garbage pile up.
