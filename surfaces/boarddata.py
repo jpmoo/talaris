@@ -134,6 +134,7 @@ class BoardData(QObject):
     updated = Signal()
     _events_read = Signal(str)
     _more_read = Signal(str)
+    _day_read = Signal(str, str)  # a day's start as text: ms are past a C int
 
     def __init__(self, desktop, board, arranging, parent: QObject) -> None:
         """`board()`: the widgets shown now; `arranging()`: whether they are being arranged (a tasks menu's choices)."""
@@ -146,6 +147,10 @@ class BoardData(QObject):
         self.events: list = []
         #: Every event from a week ago to a week ahead, ended ones too: a calendar widget's agenda, any day of it.
         self.span: list = []
+        #: The days `span` covers (ms, from start to end), and days asked for beyond it (an agenda paged far): by start.
+        self.span_from = self.span_to = 0
+        self.extra: dict[int, list] = {}
+        self._reading: set[int] = set()
         #: Each tasks widget's tasks, by its id; today's health and gut check; the lists and projects to ask of.
         self.tasks: dict = {}
         self.health: dict | None = None
@@ -155,6 +160,7 @@ class BoardData(QObject):
         self.library: dict = {}
         self._events_read.connect(self._got_events)
         self._more_read.connect(self._got_more)
+        self._day_read.connect(self._got_day)
         self._hooked = False
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.read_events)
@@ -163,7 +169,8 @@ class BoardData(QObject):
         self._weather_timer.timeout.connect(self.read_weather)
 
     def data(self) -> dict:
-        return {"weather": self.weather, "weatherError": self.weather_error, "events": self.events, "span": self.span,
+        return {"weather": self.weather, "weatherError": self.weather_error, "events": self.events, "span": self.span + [e for day in self.extra.values() for e in day],
+                "spanFrom": self.span_from, "spanTo": self.span_to, "daysHad": sorted(d for d in self.extra if d not in self._reading),
                 "tasks": self.tasks, "library": self.library, "health": self.health, "gut": self.gut, "choices": self.choices}
 
     def start(self) -> None:
@@ -211,6 +218,7 @@ class BoardData(QObject):
         lt = time.localtime()
         now = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000) - AHEAD_DAYS * 86_400_000
         to = int(time.time() * 1000) + AHEAD_DAYS * 86_400_000
+        self.span_from, self.span_to = now, to
 
         def run() -> None:
             items: list = []
@@ -248,6 +256,45 @@ class BoardData(QObject):
                 out.append(row)
         self.events = out[: max(self._count(), 1)]
         self.span = span
+        self.updated.emit()
+
+    def read_day(self, start: int) -> None:
+        """One day's events (from `start`, ms), for an agenda paged beyond the fortnight read: kept beside it."""
+        if start in self.extra or len(self.extra) > 60:
+            return
+        self.extra[start] = []
+        self._reading.add(start)
+
+        def run() -> None:
+            items: list = []
+            view = get_json(f"/calendar/view?from={start}&to={start + 86_400_000}", None, timeout=10)
+            if isinstance(view, dict):
+                colors = {c.get("id"): c.get("color", "") for c in view.get("calendars", [])}
+                items += [{**e, "color": colors.get(e.get("calendar"), "")} for e in view.get("items", [])]
+            own = get_json(f"/plugins/calendars/events?from={start}&to={start + 86_400_000}", None, timeout=10)
+            if isinstance(own, list):
+                items += own
+            elif isinstance(own, dict):
+                items += own.get("items", own.get("events", []))
+            self._day_read.emit(str(start), json.dumps(items))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _got_day(self, at: str, text: str) -> None:
+        start = int(at)
+        try:
+            items = json.loads(text)
+        except ValueError:
+            return
+        seen, out = set(), []
+        for e in sorted(items, key=lambda e: e.get("start", 0)):
+            key = (e.get("uid") or e.get("title"), e.get("start"))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"title": e.get("title", ""), "start": e.get("start", 0), "end": e.get("end", 0), "allDay": bool(e.get("allDay")),
+                        "location": e.get("location", ""), "color": e.get("color", ""), "calendar": e.get("calendar", ""), "uid": e.get("uid", "")})
+        self.extra[start] = out
+        self._reading.discard(start)
         self.updated.emit()
 
     def read_more(self) -> None:

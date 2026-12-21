@@ -184,3 +184,11 @@
 .lib-head .sep { opacity: 0.6; flex: none; }
 .board.interactive:not(.arranging) .lib-head .crumb:hover { text-decoration: underline; cursor: pointer; }
 .board.interactive:not(.arranging) .b-lib .tile.folder { cursor: pointer; }
+.card-editor .pick { display: flex; gap: 8px; }
+.card-editor .sv { position: relative; flex: 1; height: 120px; border-radius: 6px; cursor: crosshair; touch-action: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--hue, 0) 100% 50%)); } /* look: the color picker draws colors */
+.card-editor .hue { position: relative; width: 14px; height: 120px; border-radius: 7px; cursor: ns-resize; touch-action: none;
+  background: linear-gradient(to bottom, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); } /* look: the color picker draws colors */
+.card-editor .knob { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; }
+.card-editor .hue .knob { left: 50%; }

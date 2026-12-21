@@ -124,15 +124,18 @@ const Board = (() => {
     return Kit.day(d, { weekday: "short", month: "short", year: false });
   }
   function drawAgenda(box, w, data) {
-    const shift = Math.max(-7, Math.min(7, agendaDay[w.id] || 0));
+    const shift = agendaDay[w.id] || 0;
     const day = Kit.addDays(Kit.startOfDay(new Date()), shift);
     const H = 3600000, day0 = day.getTime(), day1 = Kit.addDays(day, 1).getTime(), now = Date.now();
+    // A day beyond what was read (paged far): asked for, and drawn as it comes.
+    const had = (data.spanFrom && day0 >= data.spanFrom && day1 <= data.spanTo) || (data.daysHad || []).includes(day0);
+    if (!had && boardWantDay) boardWantDay(day0);
     const list = (data.span || []).filter((e) => e.start < day1 && e.end > day0);
     const timed = list.filter((e) => !e.allDay).map((e) => ({ ...e, s: Math.max(e.start, day0), e2: Math.min(e.end || e.start + H / 2, day1) }))
       .sort((a, b) => a.s - b.s || b.e2 - a.e2);
     const allDay = list.filter((e) => e.allDay);
-    let from = 8, to = 18;
-    for (const e of timed) { from = Math.min(from, Math.floor((e.s - day0) / H)); to = Math.max(to, Math.ceil((e.e2 - day0) / H)); }
+    // The whole day, midnight to midnight; scrolled to now, or the first event, or the morning.
+    const from = 0, to = 24;
     const span = (to - from) * H, at = (t) => ((t - day0 - from * H) / span) * 100;
     // Columns where events overlap: each in the first column free at its start, a cluster as wide as its most.
     const cols = [];
@@ -163,7 +166,7 @@ const Board = (() => {
     }
     if (now >= day0 + from * H && now <= day0 + to * H) grid.append(el("div", { class: "ag-now", style: `top:${at(now)}%` }));
     const scroller = el("div", { class: "b-scroll ag-scroll" }, grid);
-    const count = list.length ? `${list.length} event${list.length === 1 ? "" : "s"}` : "nothing on";
+    const count = !had ? "…" : list.length ? `${list.length} event${list.length === 1 ? "" : "s"}` : "nothing on";
     // Stepped a day at a time on a board that is used (the desktop's), a week either way; the date back to today.
     // Talaris's own chevrons (icons.js), centered as a glyph never quite is.
     const step = (n, label, off) => {
@@ -172,9 +175,9 @@ const Board = (() => {
       return b;
     };
     const head = el("div", { class: "head ag-head" },
-      ...(boardInteractive ? [step(-1, "The day before", shift <= -7)] : []),
+      ...(boardInteractive ? [step(-1, "The day before", false)] : []),
       el("span", { class: "ag-day", "data-day-step": "0", "data-widget": w.id, title: shift ? "Back to today" : "" }, `${dayLabel(day)} · ${count}`),
-      ...(boardInteractive ? [step(1, "The day after", shift >= 7)] : []));
+      ...(boardInteractive ? [step(1, "The day after", false)] : []));
     const top = allDay.length ? el("div", { class: "ag-allday" }, ...allDay.map((e) => {
       const chip = el("span", { class: "chip", "data-event": JSON.stringify([e.calendar || "", e.uid || "", String(e.start)]) }, e.title || "Busy");
       if (e.color) chip.style.setProperty("--c", e.color);
@@ -183,7 +186,7 @@ const Board = (() => {
     box.append(el("div", { class: "b-list b-agenda" }, head, top, scroller));
     // Scrolled so the line at now (or the first event) sits in the middle.
     requestAnimationFrame(() => {
-      const mark = now >= day0 + from * H && now <= day0 + to * H ? at(now) : timed.length ? at(timed[0].s) : 0;
+      const mark = now >= day0 && now < day1 ? at(now) : timed.length ? at(timed[0].s) : at(day0 + 8 * H);
       scroller.scrollTop = Math.max(0, (mark / 100) * grid.offsetHeight - scroller.clientHeight / 2);
     });
   }
@@ -411,11 +414,57 @@ const Board = (() => {
       { head: "Up to" }, ...[[30, "30"], [100, "100"], [500, "500"], [2000, "All"]].map(([n, label]) => ({ label, on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
   }
 
+  /**
+   * Hue, saturation and brightness picked by dragging: `sv` the square, `hue` the bar, each with a `.knob`; `chose`
+   * hears the color as it is dragged. `set(color, quiet)` puts the knobs on a color (quiet: without telling `chose`).
+   */
+  function colorPicker(sv, hue, chose) {
+    let h = 0, s = 1, v = 1;
+    const svKnob = sv.querySelector(".knob"), hueKnob = hue.querySelector(".knob");
+    const hex = () => {
+      const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+      return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+    };
+    const show = (tell) => {
+      sv.style.setProperty("--hue", h);
+      svKnob.style.left = `${s * 100}%`;
+      svKnob.style.top = `${(1 - v) * 100}%`;
+      hueKnob.style.top = `${(h / 360) * 100}%`;
+      if (tell) chose(hex());
+    };
+    const drag = (box, move) => box.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      box.setPointerCapture(e.pointerId);
+      const at = (ev) => {
+        const r = box.getBoundingClientRect();
+        move(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)));
+        show(true);
+      };
+      at(e);
+      box.onpointermove = at;
+      box.onpointerup = () => { box.onpointermove = box.onpointerup = null; };
+    });
+    drag(sv, (x, y) => { s = x; v = 1 - y; });
+    drag(hue, (_x, y) => { h = Math.min(359, y * 360); });
+    return {
+      set(color, quiet = false) {
+        const n = parseInt(color.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+        const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+        v = max; s = max ? d / max : 0;
+        h = !d ? h : max === r ? 60 * (((g - b) / d) % 6) : max === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+        if (h < 0) h += 360;
+        show(!quiet);
+      },
+    };
+  }
+
   const TICKERS = { clock: tickClock, date: tickDate };
   /** The page's way to choose a folder for a Library widget (`create`'s `chooseFolder`). */
   let chooseFolder = null;
   /** Whether the board is used, not only seen (the desktop's): its agenda gets day arrows. */
   let boardInteractive = false;
+  /** The page's way to ask for a day's events beyond what was read (`create`'s `onWantDay`). */
+  let boardWantDay = null;
 
   // ------------------------------------------------------------------ the board
 
@@ -427,6 +476,7 @@ const Board = (() => {
     let widgets = [], data = {}, arranging = false, before = null, bar = null;
     if (opts.chooseFolder) chooseFolder = opts.chooseFolder;
     if (opts.interactive) boardInteractive = true;
+    if (opts.onWantDay) boardWantDay = opts.onWantDay;
     host.classList.add("board");
     // Used, not only looked at (the desktop's): an event opens on the calendar, a task in Tasks, its box ticks it done.
     if (opts.interactive) {
@@ -443,7 +493,7 @@ const Board = (() => {
         const stepper = e.target.closest("[data-day-step]");
         if (stepper) {
           const n = Number(stepper.dataset.daystep ?? stepper.dataset.dayStep), id = stepper.dataset.widget;
-          agendaDay[id] = n === 0 ? 0 : Math.max(-7, Math.min(7, (agendaDay[id] || 0) + n));
+          agendaDay[id] = n === 0 ? 0 : (agendaDay[id] || 0) + n;
           draw();
           return;
         }
@@ -557,22 +607,27 @@ const Board = (() => {
       const range = el("input", { type: "range", min: "0", max: "100", step: "5", value: String(c.alpha) });
       const shown = el("span", { class: "n" }, `${c.alpha}%`);
       const mark = () => { for (const b of box.querySelectorAll(".sw")) b.classList.toggle("on", b.dataset.c.toLowerCase() === c.color.toLowerCase()); };
+      // Any color: hue, saturation and brightness, as Settings picks its accent (settings-picker.js).
+      const sv = el("div", { class: "sv" }, el("span", { class: "knob" })), hueBar = el("div", { class: "hue" }, el("span", { class: "knob" }));
+      const wheel = colorPicker(sv, hueBar, (col) => { c.color = col; hex.value = col; mark(); apply(); });
       const box = el("div", { class: "card-editor" },
         el("div", { class: "lbl" }, "Card color"),
         el("div", { class: "sws" }, ...swatches.map((col) => {
           const b = el("button", { class: "sw", "data-c": col, style: `background:${col}`, title: col });
-          b.addEventListener("click", () => { c.color = col; hex.value = col; mark(); apply(); });
+          b.addEventListener("click", () => { c.color = col; hex.value = col; wheel.set(col); mark(); apply(); });
           return b;
         })),
-        el("div", { class: "row" }, el("span", { class: "lbl" }, "Own"), hex),
+        el("div", { class: "pick" }, sv, hueBar),
+        el("div", { class: "row" }, el("span", { class: "lbl" }, "Hex"), hex),
         el("div", { class: "lbl" }, "How much shows"),
         el("div", { class: "row" }, range, shown),
         el("div", { class: "row end" }, el("button", { class: "t-btn", onclick: () => box.remove() }, "Done")));
-      hex.addEventListener("input", () => { if (/^#[0-9a-fA-F]{6}$/.test(hex.value.trim())) { c.color = hex.value.trim(); mark(); apply(); } });
+      hex.addEventListener("input", () => { if (/^#[0-9a-fA-F]{6}$/.test(hex.value.trim())) { c.color = hex.value.trim(); wheel.set(c.color, true); mark(); apply(); } });
       range.addEventListener("input", () => { c.alpha = Number(range.value); shown.textContent = `${c.alpha}%`; apply(); });
       box.addEventListener("pointerdown", (e) => e.stopPropagation());
       box.addEventListener("click", (e) => e.stopPropagation());
       document.body.append(box);
+      wheel.set(c.color, true);
       mark();
       const r = (at.getBoundingClientRect ? at.getBoundingClientRect() : { left: at.x, bottom: at.y, right: at.x });
       box.style.left = `${Math.max(8, Math.min(r.right - box.offsetWidth, innerWidth - box.offsetWidth - 8))}px`;

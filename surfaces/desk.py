@@ -30,6 +30,11 @@ from views import log, make_view
 
 
 class DeskBridge(Bridge):
+    @Slot(float)
+    def wantDay(self, start: float) -> None:  # noqa: N802 — called from the page by this name
+        """An agenda paged to a day beyond what was read (its start, ms): that day read for it."""
+        self.owner.data.read_day(int(start))
+
     #: A folder chosen for a Library widget (`chooseFolder`): {id, path}.
     folderChosen = Signal(str)
 

@@ -63,6 +63,7 @@ let askedAt = 0;
     onOpenEvent: (calendar, uid, start) => { putBack(); if (bridge) bridge.openEvent(calendar, uid, String(start)); },
     onDone: (id) => bridge && bridge.taskDone(id),
     onSave: (widgets) => bridge && bridge.saveBoard(JSON.stringify(widgets)),
+    onWantDay: (start) => bridge && bridge.wantDay(start),
     onArrange: (on) => {
       const b = document.getElementById("board");
       if (on) setWall(true);
@@ -115,7 +116,7 @@ let askedAt = 0;
 
   Surface.connect({ onState: (next) => {
     s = next;
-    board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, span: s.span, clock: s.clock,
+    board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, span: s.span, spanFrom: s.spanFrom, spanTo: s.spanTo, daysHad: s.daysHad, clock: s.clock,
       tasks: s.tasks, library: s.library, here: s.here, health: s.health, gut: s.gut, choices: s.choices });
     // Asked to arrange (a command, Settings): once for each asking — a lasting flag reopened it after Done, the save's
     // own news arriving after the page had closed it.
