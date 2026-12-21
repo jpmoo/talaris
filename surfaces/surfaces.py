@@ -1631,7 +1631,8 @@ class Desktop(QObject):
             "osd": lambda a: self.osd.show(a),
             "app": lambda a: self.webapps.open(a),
             # By hand (a key, the power menu): up or away. From hypridle (power.py): "idle", and "back" on waking.
-            "display": lambda a: {"idle": self.deskclock.idle, "back": self.screen_back}.get(a, self.deskclock.toggle)(),
+            "display": lambda a: {"idle": self.deskclock.idle, "back": self.screen_back,
+                                  "arrange": lambda: self.deskclock.open(arrange=True)}.get(a, self.deskclock.toggle)(),
             "review-remind": lambda _a: self.review.look(now=True),
             # On or off; "review": the drafts waiting (the daily note's badge, the bar's dot).
             "listen": lambda a: {"review": lambda: self.listen_panel.open_on(""), "page": self.meeting.open}.get(a, self.listener.toggle)(),

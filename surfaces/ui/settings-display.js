@@ -22,22 +22,14 @@ const Display = (() => {
     $("dp-default").style.display = d.picture ? "" : "none";
     slider("dp-dim", d.dim ?? 35, (v) => `${v}%`, (dim) => put({ dim }));
     slider("dp-blur", d.blur ?? 0, (v) => (Number(v) ? `${v}px` : "None"), (blur) => put({ blur }));
-    seg("dp-face", [["digital", "Digital"], ["analog", "Analog"]], d.face || "digital", (face) => put({ face }));
-    $("dp-seconds").classList.toggle("on", !!d.seconds);
-    $("dp-blink").classList.toggle("on", !!d.blink);
-    $("dp-date").classList.toggle("on", d.date !== false);
-    needs(["dp-blink"], (d.face || "digital") === "digital");
+    // Never arranged: nothing to start over from.
+    $("dp-reset").disabled = !Array.isArray(d.board);
     // The clock's color: white (its own), the accent, or one of your own.
     const accent = (shared.cfg.theme || {}).accent || "";
     const which = !d.color ? "white" : d.color === accent ? "accent" : "own";
     seg("dp-color", [["white", "White"], ["accent", "Accent"], ["own", "Own"]], which, (v) => put({ color: v === "white" ? "" : v === "accent" ? accent : (d.color || accent) }));
     $("dp-hex").style.display = which === "own" ? "" : "none";
     if (document.activeElement !== $("dp-hex")) $("dp-hex").value = d.color || "";
-    seg("dp-weather", [["off", "Off"], ["today", "Today"], ["days", "Five days"]], d.weather || "today", (weather) => put({ weather }));
-    slider("dp-events", d.events ?? 3, (v) => (Number(v) ? `${v}` : "None"), (events) => put({ events }));
-  }
-  for (const [id, key] of [["dp-seconds", "seconds"], ["dp-blink", "blink"], ["dp-date", "date"]]) {
-    $(id).addEventListener("click", () => { const d = shared.cfg.display || {}; save({ display: { ...d, [key]: key === "date" ? d.date === false : !d[key] } }); });
   }
   $("dp-hex").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
@@ -48,6 +40,9 @@ const Display = (() => {
   $("dp-choose").addEventListener("click", () => shared.bridge && shared.bridge.chooseDisplayPicture());
   $("dp-default").addEventListener("click", () => save({ display: { ...(shared.cfg.display || {}), picture: "" } }));
   $("dp-show").addEventListener("click", () => shared.bridge && shared.bridge.showDisplay());
+  $("dp-arrange").addEventListener("click", () => shared.bridge && shared.bridge.arrangeDisplay());
+  // The widgets as they first were: the clock, the date, the weather and what is coming up (deskclock.py, default_board).
+  $("dp-reset").addEventListener("click", () => save({ display: { ...(shared.cfg.display || {}), board: null } }));
 
   let reviving = null; // the backup chosen to revive
   /** A backup chosen to revive (settings-io.js): asked about here. */

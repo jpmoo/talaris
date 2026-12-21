@@ -31,7 +31,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 
 from core import Bridge, get_json
 from layershell import KEYBOARD_EXCLUSIVE, OVERLAY, LayerSurface, full_screen
-from views import make_view
+from views import log, make_view
 
 #: How far ahead events are looked for, and how often they and the weather are read again while it is up.
 AHEAD_DAYS = 7
@@ -39,11 +39,72 @@ EVENTS_EVERY_MS = 5 * 60 * 1000
 WEATHER_EVERY_MS = 15 * 60 * 1000
 
 
+#: The board's grid (board.js, GRID): so many cells each way over the whole screen.
+GRID = 24
+#: The kinds of widget there are (board.js, KINDS).
+KINDS = ("clock", "date", "weather", "events")
+
+
+def default_board(d: dict) -> list[dict]:
+    """
+    The board as the desktop display was before it was one: the clock in the middle, the date under it, and the weather
+    and what is coming up side by side below — as Settings, Desktop display had them on or off.
+    """
+    more = d.get("weather", "today") != "off" or int(d.get("events", 3) or 0) > 0
+    out = [{"id": "clock", "kind": "clock", "x": 3, "y": 4 if more else 6, "w": 18, "h": 8 if more else 9, "style": "bare",
+            "opts": {"face": d.get("face", "digital"), "seconds": bool(d.get("seconds")), "blink": bool(d.get("blink", True))}}]
+    if d.get("date", True):
+        out.append({"id": "date", "kind": "date", "x": 5, "y": 12 if more else 15, "w": 14, "h": 2, "style": "bare", "opts": {"year": False}})
+    row = []
+    if d.get("weather", "today") != "off":
+        row.append({"id": "weather", "kind": "weather", "w": 8 if d.get("weather") != "days" else 10, "h": 5, "style": "card",
+                    "opts": {"show": d.get("weather", "today")}})
+    if int(d.get("events", 3) or 0) > 0:
+        row.append({"id": "events", "kind": "events", "w": 9, "h": 5, "style": "card", "opts": {"count": int(d.get("events", 3))}})
+    x = (GRID - sum(w["w"] for w in row) - (len(row) - 1)) // 2
+    for w in row:
+        out.append({**w, "x": x, "y": 15})
+        x += w["w"] + 1
+    return out
+
+
+def board_error(board) -> str:
+    """Why a board cannot be kept (settings.py), or empty."""
+    if board is None:
+        return ""
+    if not isinstance(board, list) or len(board) > 40:
+        return "A board is a list of widgets"
+    for w in board:
+        if not isinstance(w, dict) or w.get("kind") not in KINDS or not isinstance(w.get("id"), str) \
+                or w.get("style", "bare") not in ("bare", "card") or not isinstance(w.get("opts", {}), dict):
+            return "Not a widget"
+        try:
+            x, y, wd, h = (int(w[k]) for k in ("x", "y", "w", "h"))
+        except (KeyError, TypeError, ValueError):
+            return "A widget has a place and a size"
+        if not (0 <= x and 0 <= y and 1 <= wd and 1 <= h and x + wd <= GRID and y + h <= GRID):
+            return "A widget is on the screen"
+    return ""
+
+
 class DeskClockBridge(Bridge):
     @Slot()
     def away(self) -> None:
         """A key, a click or a touch on the page: put away."""
         self.owner.close()
+
+    @Slot(str)
+    def saveBoard(self, text: str) -> None:  # noqa: N802 — called from the page by this name
+        """Arranged, and Done pressed: the widgets as they now are, kept (board.js)."""
+        try:
+            self.owner.save_board(json.loads(text))
+        except ValueError:
+            pass
+
+    @Slot(bool)
+    def arranging(self, on: bool) -> None:
+        """Arranging begun or ended (a long press, or Settings): kept up until it ends, whatever wakes the machine."""
+        self.owner.arranging(on)
 
 
 class DeskClock(QObject):
@@ -54,6 +115,8 @@ class DeskClock(QObject):
         super().__init__(desktop)
         self.desktop = desktop
         self.up = False
+        #: Being arranged (board.js): opened so from Settings, or by a long press.
+        self.arrange = False
         #: Opened by being idle (hypridle), not by hand: then whatever wakes the machine puts it away too.
         self.by_idle = False
         self.weather: dict | None = None
@@ -73,20 +136,40 @@ class DeskClock(QObject):
     def settings(self) -> dict:
         return self.desktop.config.get("display", {})
 
+    def board(self) -> list[dict]:
+        """The widgets as arranged; never arranged, made from the settings it had before it was a board."""
+        given = self.settings().get("board")
+        return given if isinstance(given, list) else default_board(self.settings())
+
     def describe(self) -> dict:
         return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
-                "display": self.settings(), "picture": self.stamp,
+                "display": self.settings(), "picture": self.stamp, "board": self.board(), "arrange": self.arrange,
                 "weather": self.weather, "weatherError": self.weather_error, "events": self.events}
+
+    def save_board(self, widgets: list) -> None:
+        error = self.desktop.change_config({"display": {"board": widgets}})
+        if error:
+            log(f"desktop display: the arrangement not kept — {error}")
+
+    def arranging(self, on: bool) -> None:
+        self.arrange = on
+        if on:
+            # Brought by being idle, it would go at the first touch: arranging is being here.
+            self.by_idle = False
 
     def changed(self) -> None:
         self.bridge.state.emit(json.dumps(self.describe()))
 
     # ------------------------------------------------------------ coming and going
 
-    def open(self, by_idle: bool = False) -> None:
+    def open(self, by_idle: bool = False, arrange: bool = False) -> None:
         if self.up:
+            if arrange and not self.arrange:
+                self.arranging(True)
+                self.changed()
             return
-        self.by_idle = by_idle
+        self.by_idle = by_idle and not arrange
+        self.arrange = arrange
         self.up = True
         # The picture asked for again each time: a new one chosen since is the one shown.
         self.stamp = int(time.time())
@@ -102,6 +185,7 @@ class DeskClock(QObject):
             return
         self.up = False
         self.by_idle = False
+        self.arrange = False
         self._events_timer.stop()
         self._weather_timer.stop()
         self.view.hide()
@@ -126,8 +210,11 @@ class DeskClock(QObject):
 
     # ------------------------------------------------------------ what it shows
 
+    def _wanted(self, kind: str) -> list[dict]:
+        return [w for w in self.board() if w.get("kind") == kind]
+
     def read_weather(self) -> None:
-        if self.settings().get("weather", "today") != "off":
+        if self._wanted("weather"):
             self.desktop.location.forecast("display")
 
     def _got_weather(self, text: str) -> None:
@@ -140,7 +227,7 @@ class DeskClock(QObject):
             self.changed()
 
     def read_events(self) -> None:
-        count = int(self.settings().get("events", 3) or 0)
+        count = max((int((w.get("opts") or {}).get("count", 3) or 3) for w in self._wanted("events")), default=0)
         if count <= 0:
             self.events = []
             return
@@ -176,7 +263,8 @@ class DeskClock(QObject):
             seen.add(key)
             out.append({"title": e.get("title", ""), "start": e.get("start", 0), "end": e.get("end", 0),
                         "allDay": bool(e.get("allDay")), "location": e.get("location", ""), "color": e.get("color", "")})
-        self.events = out[: int(self.settings().get("events", 3) or 0)]
+        count = max((int((w.get("opts") or {}).get("count", 3) or 3) for w in self._wanted("events")), default=0)
+        self.events = out[:count]
         if self.up:
             self.changed()
 

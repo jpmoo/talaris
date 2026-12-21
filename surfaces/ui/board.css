@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+   Copyright (c) 2026 Jeff Moore
+   A board of widgets (board.js): each sized and placed on its grid, its text sized to its own box. */
+
+.board { position: absolute; inset: 0; color: var(--clock, white); }
+.bw { position: absolute; box-sizing: border-box; padding: 0.6vmin; }
+.bw .bc { width: 100%; height: 100%; container-type: size; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; text-shadow: 0 0 2.4vh color-mix(in srgb, black 55%, transparent); }
+.bw.card .bc { background: color-mix(in srgb, black 28%, transparent); border-radius: var(--radius-panel); padding: 4cqmin 5cqmin; box-sizing: border-box; text-shadow: none; }
+
+/* Arranging: outlined, a grip for each, its corner to size it, its ⋯ for the rest. */
+.board.arranging .bw { cursor: grab; }
+.bw.arranging { outline: 1.5px dashed color-mix(in srgb, white 55%, transparent); outline-offset: -0.3vmin; border-radius: var(--radius-panel); }
+.bw.arranging:hover, .bw.dragging { outline-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bw.dragging { cursor: grabbing; z-index: 2; }
+.bw-more { position: absolute; top: 0.8vmin; right: 0.8vmin; width: 4.2vmin; height: 4.2vmin; min-width: 30px; min-height: 30px; padding: 0;
+  border-radius: 50%; border: 0; background: color-mix(in srgb, black 55%, transparent); color: white; font-size: 2.6vmin; line-height: 1; cursor: pointer; }
+.bw-size { position: absolute; right: 0; bottom: 0; width: 4vmin; height: 4vmin; min-width: 28px; min-height: 28px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-bottom-right-radius: var(--radius-panel); }
+.board-bar { position: absolute; top: 2vh; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 6px 8px 6px 16px;
+  box-shadow: var(--menu-shadow); font: var(--t-md)/1.4 var(--font); text-shadow: none; cursor: default; }
+.board-bar .hint { color: var(--muted); margin-right: 6px; }
+
+/* Clock: digital, as large as its box allows (about three and a half digits wide, a digit tall). */
+.b-digital { display: flex; align-items: baseline; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
+  font-size: min(78cqh, 31cqw); }
+.b-digital.with-s { font-size: min(78cqh, 25cqw); }
+.b-digital .colon { transition: opacity 120ms; }
+.b-digital .colon.off { opacity: 0.15; }
+.b-digital .side { display: flex; flex-direction: column; justify-content: flex-end; margin-left: 0.08em; font-size: 0.3em; gap: 0.15em; opacity: 0.8; }
+.b-digital .ampm { font-size: 0.6em; letter-spacing: 0.1em; }
+.b-digital .ss:empty, .b-digital .ampm:empty { display: none; }
+/* Clock: analog, a ring of marks and three hands, sized to the shorter side. */
+.b-analog { width: 100cqmin; height: 100cqmin; color: inherit; filter: drop-shadow(0 0 1.2vh color-mix(in srgb, black 55%, transparent)); }
+.b-analog line { stroke: currentColor; stroke-linecap: round; }
+.b-analog .tick { stroke-width: 1; opacity: 0.55; }
+.b-analog .tick.hour { stroke-width: 2.6; opacity: 0.95; }
+.b-analog .h { stroke-width: 6; }
+.b-analog .m { stroke-width: 4; }
+.b-analog .s { stroke: var(--accent); stroke-width: 1.6; }
+.b-analog .hub { fill: currentColor; }
+
+/* Date: one line, filling its box. */
+.b-date { font-size: min(62cqh, 7.5cqw); letter-spacing: 0.04em; opacity: 0.92; white-space: nowrap; }
+
+/* Weather: now, or five days. */
+.b-now { display: flex; align-items: center; gap: 5cqw; font-size: min(14cqh, 7cqw); }
+.b-now .ic { width: 3.4em; height: 3.4em; flex: none; }
+.b-now .t { font-size: 2.6em; font-variant-numeric: tabular-nums; line-height: 1; }
+.b-now .s { display: flex; flex-direction: column; gap: 0.3em; opacity: 0.9; }
+.b-days { display: flex; justify-content: space-around; width: 100%; font-size: min(15cqh, 4.4cqw); }
+.b-day { display: flex; flex-direction: column; align-items: center; gap: 0.4em; font-variant-numeric: tabular-nums; }
+.b-day .ic { width: 2.2em; height: 2.2em; }
+.b-now .lo, .b-day .lo { opacity: 0.6; margin-left: 0.3em; }
+.b-note, .b-ev .none { opacity: 0.7; font-size: min(18cqh, 6cqw); text-align: center; }
+
+/* Calendar: a row for each event, as many as asked, sharing the box's height. */
+.b-ev { display: flex; flex-direction: column; justify-content: center; gap: 0.45em; width: 100%; font-size: min(calc(62cqh / var(--rows)), 5.4cqw); }
+.b-ev .row { display: flex; align-items: baseline; gap: 0.5em; min-width: 0; }
+.b-ev .dot { width: 0.45em; height: 0.45em; border-radius: 50%; flex: none; background: var(--c, var(--accent)); align-self: center; }
+.b-ev .when { opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.b-ev .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

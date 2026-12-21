@@ -206,6 +206,9 @@ def _checked(c: dict) -> str:
             or not 0 <= int(dp.get("dim", 0)) <= 90 or not 0 <= int(dp.get("blur", 0)) <= 40 or not 0 <= int(dp.get("events", 0)) <= 8 \
             or not (dp.get("color", "") == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", str(dp.get("color")))) or not isinstance(dp.get("picture", ""), str):
         return "Not a desktop display setting"
+    from deskclock import board_error  # noqa: PLC0415 — the board's own rules, beside the board
+    if board_error(dp.get("board")):
+        return board_error(dp.get("board"))
     if not isinstance(pw.get("autoBright", True), bool) or not isinstance(pw.get("autoBrightContent", False), bool) \
             or not 10 <= int(pw.get("autoBrightDim", 35)) <= 80:
         return "Following the light is on or off"
@@ -582,6 +585,11 @@ class SettingsBridge(Bridge):
     def showDisplay(self) -> None:  # noqa: N802 — called from the page by this name
         """The desktop display, now: to see what the settings look like."""
         self.owner.desktop.deskclock.open()
+
+    @Slot()
+    def arrangeDisplay(self) -> None:  # noqa: N802 — called from the page by this name
+        """The desktop display, now, being arranged (board.js): its widgets moved, sized and chosen there."""
+        self.owner.desktop.deskclock.open(arrange=True)
 
     #: Pushed to the page: the accounts changed (one was added in its window, say).
     accountsChanged = Signal()

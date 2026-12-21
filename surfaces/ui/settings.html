@@ -363,19 +363,13 @@ footer #msg.err, .note.err { color: var(--danger); }
     <section id="display-page">
       <p class="note">The whole screen as a clock, over a picture: from the power menu, Super+Shift+D, or by itself after a while idle (Power). A key or a touch puts it away.</p>
       <div class="row"><span class="name">See it</span><span class="what"><button class="t-btn" id="dp-show">Show it now</button></span></div>
+      <div class="row"><span class="name">Widgets<small>The clock, the date, the weather, what is coming up: moved, sized and chosen on the display itself. A long press there does the same.</small></span><span class="what"><button class="t-btn" id="dp-arrange">Arrange</button><button class="t-btn" id="dp-reset">Start over</button></span></div>
       <h3>Picture</h3>
       <div class="row"><span class="name">Picture<small id="dp-name"></small></span><span class="what"><img id="dp-preview" alt=""><button class="t-btn" id="dp-default">Use the wallpaper</button><button class="t-btn" id="dp-choose">Choose…</button></span></div>
       <div class="row"><span class="name">Dim</span><span class="what"><input type="range" id="dp-dim" min="0" max="90" step="5"><span class="n" id="dp-dim-n"></span></span></div>
       <div class="row"><span class="name">Blur</span><span class="what"><input type="range" id="dp-blur" min="0" max="40" step="2"><span class="n" id="dp-blur-n"></span></span></div>
-      <h3>Clock</h3>
-      <div class="row"><span class="name">Face</span><span class="what"><span class="seg" id="dp-face"></span></span></div>
-      <div class="row"><span class="name">Seconds</span><span class="what"><button class="switch" id="dp-seconds"></button></span></div>
-      <div class="row"><span class="name">Blinking colon<small>The digital clock's, once a second</small></span><span class="what"><button class="switch" id="dp-blink"></button></span></div>
-      <div class="row"><span class="name">Date</span><span class="what"><button class="switch" id="dp-date"></button></span></div>
+      <h3>Words</h3>
       <div class="row"><span class="name">Color<small>Of the clock and its words</small></span><span class="what"><span class="seg" id="dp-color"></span><input id="dp-hex" class="hex" spellcheck="false" maxlength="7" placeholder="#ffffff" aria-label="The clock's color as #rrggbb"></span></div>
-      <h3>With it</h3>
-      <div class="row"><span class="name">Weather<small>From Location, where you are</small></span><span class="what"><span class="seg" id="dp-weather"></span></span></div>
-      <div class="row"><span class="name">Coming up<small>Events from your calendars</small></span><span class="what"><input type="range" id="dp-events" min="0" max="8"><span class="n" id="dp-events-n"></span></span></div>
     </section>
     <section id="bar-page">
       <h2>Bar</h2>
@@ -404,7 +398,7 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div class="row"><span class="name">Outline</span><span class="what"><span class="seg" id="bar-outline"></span></span></div>
       <div class="row"><span class="name">Shadow</span><span class="what"><button class="switch" id="bar-shadow"></button></span></div>
       <div class="row"><span class="name">Opacity</span><span class="what"><input type="range" id="bar-op" min="30" max="100" step="5"><span class="n" id="bar-op-n"></span></span></div>
-      <h3>Clock</h3>
+      <h3>Words</h3>
       <div class="row"><span class="name">Hours</span><span class="what"><span class="seg" id="hours"></span></span></div>
       <div class="row"><span class="name">Seconds</span><span class="what"><button class="switch" id="seconds"></button></span></div>
       <div class="row"><span class="name">Date</span><span class="what"><span class="seg" id="datestyle"></span></span></div>

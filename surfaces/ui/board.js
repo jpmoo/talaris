@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+"use strict";
+
+/*
+ * A board of widgets (the desktop display's, deskclock.html; the desktop's next): each widget a box on a grid of
+ * GRID × GRID over the whole screen, so a layout holds on a screen of any size, and its text grows and shrinks with
+ * its box (container units: what a widget says is sized to it, not to the screen).
+ *
+ * A widget: `{id, kind, x, y, w, h, style, opts}` — x, y, w, h in grid cells, style "bare" (on the picture) or "card"
+ * (on a quiet glass), opts its kind's own.
+ *
+ * **Arranging** (`arrange(true)`): every widget wears an outline, is moved by dragging it, sized by its corner, and
+ * has a ⋯ menu (its options, its style, Remove); a bar at the top adds one, and saves (Done) or drops (Cancel) the
+ * changes. Nothing is kept until Done (`onSave`).
+ */
+const Board = (() => {
+  const GRID = 24;
+  const el = (...a) => Kit.el(...a);
+  const pad = (n) => String(n).padStart(2, "0");
+
+  // ------------------------------------------------------------------ the kinds
+
+  const KINDS = {
+    clock: { name: "Clock", size: [14, 7], style: "bare", opts: { face: "digital", seconds: false, blink: true }, draw: drawClock, menu: clockMenu },
+    date: { name: "Date", size: [12, 2], style: "bare", opts: { year: false }, draw: drawDate, menu: dateMenu },
+    weather: { name: "Weather", size: [8, 4], style: "card", opts: { show: "today" }, draw: drawWeather, menu: weatherMenu },
+    events: { name: "Calendar", size: [9, 5], style: "card", opts: { count: 3 }, draw: drawEvents, menu: eventsMenu },
+  };
+
+  // The analog face's marks: sixty, every fifth a longer one.
+  const TICKS = Array.from({ length: 60 }, (_, i) => {
+    const a = (i * 6 * Math.PI) / 180, long = i % 5 === 0, r1 = long ? 84 : 89, r2 = 94;
+    const x = (r) => (100 + r * Math.sin(a)).toFixed(2), y = (r) => (100 - r * Math.cos(a)).toFixed(2);
+    return `<line class="tick${long ? " hour" : ""}" x1="${x(r1)}" y1="${y(r1)}" x2="${x(r2)}" y2="${y(r2)}"/>`;
+  }).join("");
+
+  function drawClock(box, w) {
+    if (w.opts.face === "analog") {
+      box.innerHTML = `<svg class="b-analog" viewBox="0 0 200 200"><g>${TICKS}</g><line class="h" x1="100" y1="100" x2="100" y2="52"/>`
+        + `<line class="m" x1="100" y1="100" x2="100" y2="30"/><line class="s" x1="100" y1="112" x2="100" y2="22"/>`
+        + `<circle class="hub" cx="100" cy="100" r="4.5"/></svg>`;
+    } else {
+      box.append(el("div", { class: "b-digital" + (w.opts.seconds ? " with-s" : "") },
+        el("span", { class: "hm" }, el("span", { class: "hh" }), el("span", { class: "colon" }, ":"), el("span", { class: "mm" })),
+        el("span", { class: "side" }, el("span", { class: "ss" }), el("span", { class: "ampm" }))));
+    }
+  }
+
+  function tickClock(box, w, data, now) {
+    const h = now.getHours(), m = now.getMinutes(), sec = now.getSeconds();
+    if (w.opts.face === "analog") {
+      const turn = (sel, deg) => box.querySelector(sel)?.setAttribute("transform", `rotate(${deg} 100 100)`);
+      turn(".h", ((h % 12) + m / 60) * 30);
+      turn(".m", (m + sec / 60) * 6);
+      turn(".s", sec * 6);
+      const s = box.querySelector(".s");
+      if (s) s.style.display = w.opts.seconds ? "" : "none";
+      return;
+    }
+    const twelve = (data.clock || {}).hours !== "24";
+    const set = (sel, t) => { const n = box.querySelector(sel); if (n && n.textContent !== t) n.textContent = t; };
+    set(".hh", twelve ? String(h % 12 || 12) : pad(h));
+    set(".mm", pad(m));
+    set(".ss", w.opts.seconds ? pad(sec) : "");
+    set(".ampm", twelve ? (h < 12 ? "AM" : "PM") : "");
+    box.querySelector(".colon")?.classList.toggle("off", !!w.opts.blink && sec % 2 === 1);
+  }
+
+  function drawDate(box) { box.append(el("div", { class: "b-date" })); }
+  function tickDate(box, w, _data, now) {
+    const n = box.querySelector(".b-date");
+    const t = Kit.day(now, { weekday: "long", month: "long", year: !!w.opts.year });
+    if (n && n.textContent !== t) n.textContent = t;
+  }
+
+  function dayWord(at) {
+    const d = new Date(at), today = Kit.startOfDay(new Date());
+    if (Kit.sameDay(d, today)) return "Today";
+    if (Kit.sameDay(d, Kit.addDays(today, 1))) return "Tomorrow";
+    return Kit.dayName(d, "long");
+  }
+
+  function drawWeather(box, w, data) {
+    const f = data.weather;
+    if (!f) { box.append(el("div", { class: "b-note" }, data.weatherError || "Weather is on its way")); return; }
+    if (w.opts.show === "days") {
+      box.append(el("div", { class: "b-days" }, ...(f.days || []).slice(0, 5).map((x, i) => {
+        const day = new Date(`${x.at}T12:00`);
+        const col = el("div", { class: "b-day" }, el("span", {}, i === 0 ? "Today" : Kit.dayName(day)));
+        col.insertAdjacentHTML("beforeend", Icons.sky(x.icon, true));
+        col.append(el("span", {}, `${x.hi}°`, el("span", { class: "lo" }, `${x.lo}°`)));
+        return col;
+      })));
+      return;
+    }
+    const now = f.now || {}, today = (f.days || [])[0];
+    const row = el("div", { class: "b-now" });
+    row.insertAdjacentHTML("beforeend", Icons.sky(now.icon, now.day));
+    row.append(el("span", { class: "t" }, `${now.temp ?? ""}${f.unit || ""}`),
+      el("span", { class: "s" }, el("span", {}, now.sky || ""),
+        today ? el("span", {}, `${today.hi}°`, el("span", { class: "lo" }, `${today.lo}°`)) : ""));
+    box.append(row);
+  }
+
+  function drawEvents(box, w, data) {
+    const list = (data.events || []).slice(0, Number(w.opts.count) || 3);
+    const wrap = el("div", { class: "b-ev", style: `--rows:${Math.max(list.length, 1)}` });
+    if (!list.length) wrap.append(el("span", { class: "none" }, "Nothing coming up"));
+    for (const e of list) {
+      const started = e.start <= Date.now();
+      const when = e.allDay ? `${dayWord(e.start)} · All day` : `${started ? "Now" : dayWord(e.start)} · ${Kit.clock(e.start)}`;
+      const row = el("div", { class: "row" }, el("span", { class: "dot" }), el("span", { class: "when" }, when), el("span", { class: "what" }, e.title || "Busy"));
+      if (e.color) row.querySelector(".dot").style.setProperty("--c", e.color);
+      wrap.append(row);
+    }
+    box.append(wrap);
+  }
+
+  // Each kind's own options, as items for its ⋯ menu: `set(change)` lays a change over its opts.
+  function clockMenu(w, set) {
+    return [{ head: "Face" },
+      { label: "Digital", on: w.opts.face !== "analog", act: () => set({ face: "digital" }) },
+      { label: "Analog", on: w.opts.face === "analog", act: () => set({ face: "analog" }) },
+      { head: "Show" },
+      { label: "Seconds", on: !!w.opts.seconds, act: () => set({ seconds: !w.opts.seconds }) },
+      ...(w.opts.face === "analog" ? [] : [{ label: "Blinking colon", on: !!w.opts.blink, act: () => set({ blink: !w.opts.blink }) }])];
+  }
+  function dateMenu(w, set) {
+    return [{ head: "Show" }, { label: "The year", on: !!w.opts.year, act: () => set({ year: !w.opts.year }) }];
+  }
+  function weatherMenu(w, set) {
+    return [{ head: "Show" },
+      { label: "Now", on: w.opts.show !== "days", act: () => set({ show: "today" }) },
+      { label: "Five days", on: w.opts.show === "days", act: () => set({ show: "days" }) }];
+  }
+  function eventsMenu(w, set) {
+    return [{ head: "How many" }, ...[1, 2, 3, 4, 5, 6, 8].map((n) => ({ label: String(n), on: Number(w.opts.count) === n, act: () => set({ count: n }) }))];
+  }
+
+  const TICKERS = { clock: tickClock, date: tickDate };
+
+  // ------------------------------------------------------------------ the board
+
+  /**
+   * A board drawn into `host`. `opts.onSave(widgets)`: Done pressed, with the layout to keep; `opts.onArrange(on)`:
+   * arranging begun or ended.
+   */
+  function create(host, opts = {}) {
+    let widgets = [], data = {}, arranging = false, before = null, bar = null;
+    host.classList.add("board");
+
+    const cell = () => ({ w: host.clientWidth / GRID, h: host.clientHeight / GRID });
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const place = (node, w) => Object.assign(node.style, {
+      left: `${(w.x / GRID) * 100}%`, top: `${(w.y / GRID) * 100}%`, width: `${(w.w / GRID) * 100}%`, height: `${(w.h / GRID) * 100}%`,
+    });
+
+    function draw() {
+      host.replaceChildren(...widgets.map(widgetNode));
+      if (arranging) host.append(bar);
+      tick();
+    }
+
+    function widgetNode(w) {
+      const kind = KINDS[w.kind];
+      const node = el("div", { class: `bw ${w.style === "card" ? "card" : "bare"} k-${w.kind}`, "data-id": w.id });
+      const body = el("div", { class: "bc" });
+      if (kind) kind.draw(body, w, data);
+      node.append(body);
+      place(node, w);
+      if (arranging) {
+        node.classList.add("arranging");
+        const more = el("button", { class: "bw-more", title: "Options" }, "⋯");
+        more.addEventListener("pointerdown", (e) => e.stopPropagation());
+        more.addEventListener("click", (e) => { e.stopPropagation(); widgetMenu(w, more); });
+        const size = el("div", { class: "bw-size", title: "Drag to resize" });
+        size.addEventListener("pointerdown", (e) => drag(e, w, node, "size"));
+        node.addEventListener("pointerdown", (e) => drag(e, w, node, "move"));
+        node.append(more, size);
+      }
+      return node;
+    }
+
+    function drag(e, w, node, how) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const c = cell(), x0 = e.clientX, y0 = e.clientY, start = { ...w };
+      node.setPointerCapture(e.pointerId);
+      node.classList.add("dragging");
+      const move = (m) => {
+        const dx = Math.round((m.clientX - x0) / c.w), dy = Math.round((m.clientY - y0) / c.h);
+        if (how === "move") {
+          w.x = clamp(start.x + dx, 0, GRID - w.w);
+          w.y = clamp(start.y + dy, 0, GRID - w.h);
+        } else {
+          w.w = clamp(start.w + dx, 2, GRID - w.x);
+          w.h = clamp(start.h + dy, 1, GRID - w.y);
+        }
+        place(node, w);
+      };
+      const up = () => {
+        node.removeEventListener("pointermove", move);
+        node.removeEventListener("pointerup", up);
+        node.removeEventListener("pointercancel", up);
+        node.classList.remove("dragging");
+        // Its text sized to its new box: drawn again.
+        if (how === "size") { const fresh = widgetNode(w); node.replaceWith(fresh); tick(); }
+      };
+      node.addEventListener("pointermove", move);
+      node.addEventListener("pointerup", up);
+      node.addEventListener("pointercancel", up);
+    }
+
+    function widgetMenu(w, at) {
+      const kind = KINDS[w.kind] || { menu: () => [] };
+      const set = (change) => { w.opts = { ...w.opts, ...change }; draw(); };
+      Kit.menu(at, [...kind.menu(w, set),
+        { head: "Style" },
+        { label: "On the picture", on: w.style !== "card", act: () => { w.style = "bare"; draw(); } },
+        { label: "On a card", on: w.style === "card", act: () => { w.style = "card"; draw(); } },
+        "sep",
+        { label: `Remove ${kind.name || "widget"}`, act: () => { widgets = widgets.filter((x) => x !== w); draw(); } }], { dots: true });
+    }
+
+    function add(kindName) {
+      const kind = KINDS[kindName];
+      const [w, h] = kind.size;
+      // Where there is room, scanning from the top left; else over the middle.
+      const free = (x, y) => !widgets.some((o) => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h);
+      let at = null;
+      for (let y = 0; y <= GRID - h && !at; y++) for (let x = 0; x <= GRID - w && !at; x++) if (free(x, y)) at = { x, y };
+      at ||= { x: Math.round((GRID - w) / 2), y: Math.round((GRID - h) / 2) };
+      widgets.push({ id: `${kindName}-${Date.now().toString(36)}`, kind: kindName, ...at, w, h, style: kind.style, opts: { ...kind.opts } });
+      draw();
+    }
+
+    function makeBar() {
+      const addBtn = el("button", { class: "t-btn" }, "+ Add");
+      addBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        Kit.menu(addBtn, Object.entries(KINDS).map(([k, v]) => ({ label: v.name, act: () => add(k) })));
+      });
+      const done = el("button", { class: "t-btn primary" }, "Done");
+      done.addEventListener("click", (e) => { e.stopPropagation(); arrange(false, true); });
+      const cancel = el("button", { class: "t-btn" }, "Cancel");
+      cancel.addEventListener("click", (e) => { e.stopPropagation(); arrange(false, false); });
+      const b = el("div", { class: "board-bar" }, el("span", { class: "hint" }, "Drag to move, the corner to resize"), addBtn, cancel, done);
+      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+      return b;
+    }
+
+    function arrange(on, keep = false) {
+      if (on === arranging) return;
+      if (on) {
+        before = JSON.stringify(widgets);
+        bar = makeBar();
+      } else if (keep) {
+        opts.onSave?.(JSON.parse(JSON.stringify(widgets)));
+      } else if (before) {
+        widgets = JSON.parse(before);
+      }
+      arranging = on;
+      host.classList.toggle("arranging", on);
+      draw();
+      opts.onArrange?.(on);
+    }
+
+    function tick() {
+      const now = new Date();
+      for (const w of widgets) {
+        const t = TICKERS[w.kind];
+        const node = host.querySelector(`.bw[data-id="${CSS.escape(w.id)}"] .bc`);
+        if (t && node) t(node, w, data, now);
+      }
+    }
+
+    return {
+      /** The layout and what its widgets show; drawn again unless the layout is being arranged (only `data` then). */
+      set(list, given) {
+        data = given || {};
+        if (!arranging) widgets = JSON.parse(JSON.stringify(list || []));
+        draw();
+      },
+      tick,
+      arrange,
+      get arranging() { return arranging; },
+    };
+  }
+
+  return { create, GRID, KINDS };
+})();
