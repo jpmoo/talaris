@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.parse
 import time
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
@@ -42,7 +43,9 @@ WEATHER_EVERY_MS = 15 * 60 * 1000
 #: The board's grid (board.js, GRID): so many cells each way over the whole screen.
 GRID = 24
 #: The kinds of widget there are (board.js, KINDS).
-KINDS = ("clock", "date", "weather", "events")
+KINDS = ("clock", "date", "weather", "events", "health", "tasks")
+#: A tasks widget's question of the core (board.js, its menu): `when` as /tasks/find takes it.
+TASK_WHENS = ("today", "overdue", "tomorrow", "week", "available", "")
 
 
 def default_board(d: dict) -> list[dict]:
@@ -110,6 +113,8 @@ class DeskClockBridge(Bridge):
 class DeskClock(QObject):
     #: Events read off the screen's thread: handed back on it.
     _events_read = Signal(str)
+    #: Tasks, health, and what a tasks widget's menu offers, read off the screen's thread: handed back on it.
+    _more_read = Signal(str)
 
     def __init__(self, profile: QWebEngineProfile, desktop) -> None:
         super().__init__(desktop)
@@ -122,14 +127,21 @@ class DeskClock(QObject):
         self.weather: dict | None = None
         self.weather_error = ""
         self.events: list = []
+        #: Each tasks widget's tasks, by its id; today's health and gut check; the lists and projects to ask of.
+        self.tasks: dict = {}
+        self.health: dict | None = None
+        self.gut: dict = {}
+        self.choices: dict = {"lists": [], "projects": []}
         self.stamp = 0
         self.bridge = DeskClockBridge(self, self)
         self.view = make_view(profile, "deskclock", "talaris-ui://ui/deskclock.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-deskclock", nudge=False)
         self._events_read.connect(self._got_events)
+        self._more_read.connect(self._got_more)
         desktop.location.display_weather.connect(self._got_weather)
         self._events_timer = QTimer(self)
         self._events_timer.timeout.connect(self.read_events)
+        self._events_timer.timeout.connect(self.read_more)
         self._weather_timer = QTimer(self)
         self._weather_timer.timeout.connect(self.read_weather)
 
@@ -144,7 +156,8 @@ class DeskClock(QObject):
     def describe(self) -> dict:
         return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
                 "display": self.settings(), "picture": self.stamp, "board": self.board(), "arrange": self.arrange,
-                "weather": self.weather, "weatherError": self.weather_error, "events": self.events}
+                "weather": self.weather, "weatherError": self.weather_error, "events": self.events,
+                "tasks": self.tasks, "health": self.health, "gut": self.gut, "choices": self.choices}
 
     def save_board(self, widgets: list) -> None:
         error = self.desktop.change_config({"display": {"board": widgets}})
@@ -154,6 +167,7 @@ class DeskClock(QObject):
     def arranging(self, on: bool) -> None:
         self.arrange = on
         if on:
+            self.read_more()  # the lists and projects a tasks widget's menu offers
             # Brought by being idle, it would go at the first touch: arranging is being here.
             self.by_idle = False
 
@@ -177,6 +191,7 @@ class DeskClock(QObject):
         self.changed()
         self.read_events()
         self.read_weather()
+        self.read_more()
         self._events_timer.start(EVENTS_EVERY_MS)
         self._weather_timer.start(WEATHER_EVERY_MS)
 
@@ -268,12 +283,70 @@ class DeskClock(QObject):
         if self.up:
             self.changed()
 
+    def read_more(self) -> None:
+        """
+        What the tasks and health widgets show: each tasks widget's question asked of the core (a list it names, or when,
+        project and tag), today's health and gut check if a health widget is up, and — arranging — the lists and
+        projects a tasks widget's menu offers.
+        """
+        tasks_w, health_w, arranging = self._wanted("tasks"), self._wanted("health"), self.arrange
+
+        def run() -> None:
+            out: dict = {"tasks": {}}
+            for w in tasks_w:
+                o = w.get("opts") or {}
+                q = {"limit": str(max(1, min(int(o.get("limit", 6) or 6), 20)))}
+                if o.get("list"):
+                    q["list"] = str(o["list"])
+                else:
+                    q["when"] = str(o.get("when", "today")) if o.get("when", "today") in TASK_WHENS else "today"
+                    if not q["when"]:
+                        q.pop("when")
+                        q["status"] = "open"
+                    if o.get("project"):
+                        q["project"] = str(o["project"])
+                    if o.get("tag"):
+                        q["tag"] = str(o["tag"])
+                rows = get_json("/tasks/find?" + urllib.parse.urlencode(q), None, timeout=10)
+                if isinstance(rows, list):
+                    out["tasks"][w["id"]] = [{"id": r.get("id"), "title": r.get("title", ""), "due": r.get("due") or "",
+                                              "start": r.get("start") or "", "overdue": bool(r.get("overdue")),
+                                              "projects": [p.get("title", "") for p in r.get("projects") or []]} for r in rows]
+            if health_w:
+                out["health"] = get_json("/health/today", None, timeout=10)
+                day = time.strftime("%Y-%m-%d")
+                gut = get_json(f"/gut?from={day}&to={day}", None, timeout=5)
+                out["gut"] = gut.get(day, {}) if isinstance(gut, dict) else {}
+            if arranging or tasks_w:
+                lists = get_json("/lists?tasks=1", None, timeout=5)
+                projects = get_json("/tasks/projects", None, timeout=5)
+                out["choices"] = {
+                    "lists": [{"id": l.get("id"), "title": l.get("title") or l.get("name") or ""} for l in lists] if isinstance(lists, list) else [],
+                    "projects": [{"id": p.get("id"), "title": p.get("title") or ""} for p in projects] if isinstance(projects, list) else []}
+            self._more_read.emit(json.dumps(out))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _got_more(self, text: str) -> None:
+        try:
+            got = json.loads(text)
+        except ValueError:
+            return
+        self.tasks = got.get("tasks", {})
+        if "health" in got:
+            self.health = got["health"] if isinstance(got["health"], dict) else None
+            self.gut = got.get("gut") or {}
+        if "choices" in got:
+            self.choices = got["choices"]
+        if self.up:
+            self.changed()
+
     def configured(self) -> None:
         """Settings changed: what is up shows it at once, and reads what it now needs."""
         if self.up:
             self.changed()
             self.read_events()
             self.read_weather()
+            self.read_more()
 
     # What the page's bridge may call on its owner.
     def file_away(self) -> None:

@@ -72,7 +72,8 @@ function draw() {
   root.setProperty("--grow", d.blur ? String(1 + Math.min(0.12, Number(d.blur) / 200)) : "1");
   if (d.color) root.setProperty("--clock", d.color); else root.removeProperty("--clock");
   if (s.picture !== pictureAt) { pictureAt = s.picture; $("pic").src = `talaris-ui://wallpaper/?display=1&t=${s.picture}`; }
-  board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, clock: s.clock });
+  board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, clock: s.clock,
+    tasks: s.tasks, health: s.health, gut: s.gut, choices: s.choices });
   if (s.arrange && !board.arranging) board.arrange(true);
 }
 

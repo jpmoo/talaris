@@ -26,7 +26,13 @@ const Board = (() => {
     date: { name: "Date", size: [12, 2], style: "bare", opts: { year: false }, draw: drawDate, menu: dateMenu },
     weather: { name: "Weather", size: [8, 4], style: "card", opts: { show: "today" }, draw: drawWeather, menu: weatherMenu },
     events: { name: "Calendar", size: [9, 5], style: "card", opts: { count: 3 }, draw: drawEvents, menu: eventsMenu },
+    health: { name: "Health", size: [5, 4], style: "card", opts: { metric: "steps" }, draw: drawHealth, menu: healthMenu },
+    tasks: { name: "Tasks", size: [9, 7], style: "card", opts: { when: "today", list: "", project: "", limit: 6 }, draw: drawTasks, menu: tasksMenu },
   };
+  /** What + Add offers: each kind, and each health reading as its own widget. */
+  const ADDS = [["Clock", "clock"], ["Date", "date"], ["Weather", "weather"], ["Calendar", "events"], ["Tasks", "tasks"],
+    "sep", ["Steps", "health", { metric: "steps" }], ["Sleep", "health", { metric: "sleep" }],
+    ["Heart rate", "health", { metric: "heart" }], ["Measures", "health", { metric: "measures" }]];
 
   // The analog face's marks: sixty, every fifth a longer one.
   const TICKS = Array.from({ length: 60 }, (_, i) => {
@@ -117,6 +123,68 @@ const Board = (() => {
     box.append(wrap);
   }
 
+  // Health (fitness.ts, healthToday; gut.ts): one reading a widget, a large figure with what it is and a line more.
+  const METRICS = { steps: "Steps", sleep: "Sleep", heart: "Heart rate", measures: "Measures" };
+  function stepGoal(profile) {
+    const age = profile && profile.birthYear ? new Date().getFullYear() - Number(profile.birthYear) : null;
+    return age === null ? 8000 : age >= 60 ? 7000 : 9000; // as the Health panel goes by (health-view.js, rangesFor)
+  }
+  const hm = (min) => `${Math.floor(min / 60)}h ${pad(Math.round(min % 60))}m`;
+  function drawHealth(box, w, data) {
+    const h = data.health;
+    const stat = (value, label, more = "", cls = "") => el("div", { class: `b-stat ${cls}` },
+      el("span", { class: "v" }, value), el("span", { class: "l" }, label), el("span", { class: "x" }, more));
+    if (w.opts.metric === "measures") {
+      const g = data.gut || {};
+      const left = ["outcome", "energy", "mood", "effort"].filter((k) => g[k] == null).length;
+      box.append(stat(left ? `${left}` : "✓", "Measures", left ? "to fill today" : "all in today", left ? "warn" : "good"));
+      return;
+    }
+    if (!h || !h.connected) { box.append(stat("–", METRICS[w.opts.metric] || "Health", h ? "not connected" : "")); return; }
+    if (w.opts.metric === "sleep") {
+      const s = h.sleep;
+      if (!s || !s.asleep) { box.append(stat("–", "Sleep", "none recorded")); return; }
+      box.append(stat(hm(s.asleep), "Sleep", s.start && s.end ? `${Kit.clock(Date.parse(s.start))} – ${Kit.clock(Date.parse(s.end))}` : ""));
+    } else if (w.opts.metric === "heart") {
+      const now = h.heartRate && h.heartRate.bpm;
+      box.append(stat(h.restingHeartRate ? String(h.restingHeartRate) : "–", "Resting bpm", now ? `${now} now` : ""));
+    } else {
+      const goal = stepGoal(h.profile), n = Number(h.steps || 0);
+      const node = stat(n.toLocaleString(), "Steps", n >= goal ? `goal of ${goal.toLocaleString()} met` : `${(goal - n).toLocaleString()} to go`, n >= goal ? "good" : "");
+      node.append(el("span", { class: "bar" }, el("span", { style: `width:${Math.min(100, (n / goal) * 100)}%` })));
+      box.append(node);
+    }
+  }
+
+  // Tasks: a question of the core (deskclock.py, read_more) — a list, or when, project and tag — its answer by widget.
+  const WHENS = [["today", "Due today and overdue"], ["overdue", "Overdue"], ["tomorrow", "Due by tomorrow"], ["week", "Due this week"],
+    ["available", "Available now"], ["", "All open"]];
+  function tasksTitle(w, data) {
+    const ch = data.choices || {};
+    if (w.opts.list) return (ch.lists || []).find((l) => l.id === w.opts.list)?.title || "List";
+    const when = (WHENS.find(([k]) => k === (w.opts.when ?? "today")) || WHENS[0])[1];
+    const p = w.opts.project ? (ch.projects || []).find((x) => x.id === w.opts.project)?.title : "";
+    return p ? `${p} · ${when}` : when;
+  }
+  function dueWord(t) {
+    if (!t.due) return "";
+    const d = new Date(`${t.due}T12:00`), today = Kit.startOfDay(new Date());
+    if (t.overdue) return Kit.sameDay(d, Kit.addDays(today, -1)) ? "Yesterday" : Kit.day(d, { month: "short", year: false });
+    if (Kit.sameDay(d, today)) return "Today";
+    if (Kit.sameDay(d, Kit.addDays(today, 1))) return "Tomorrow";
+    return Kit.dayName(d);
+  }
+  function drawTasks(box, w, data) {
+    const list = ((data.tasks || {})[w.id] || []).slice(0, Number(w.opts.limit) || 6);
+    const wrap = el("div", { class: "b-tasks", style: `--rows:${Math.max(list.length, 1) + 1}` }, el("div", { class: "head" }, tasksTitle(w, data)));
+    if (!list.length) wrap.append(el("span", { class: "none" }, data.tasks ? "Nothing here" : "…"));
+    for (const t of list) {
+      wrap.append(el("div", { class: "row" + (t.overdue ? " late" : "") }, el("span", { class: "box" }),
+        el("span", { class: "what" }, t.title || "Untitled"), el("span", { class: "when" }, dueWord(t))));
+    }
+    box.append(wrap);
+  }
+
   // Each kind's own options, as items for its ⋯ menu: `set(change)` lays a change over its opts.
   function clockMenu(w, set) {
     return [{ head: "Face" },
@@ -136,6 +204,19 @@ const Board = (() => {
   }
   function eventsMenu(w, set) {
     return [{ head: "How many" }, ...[1, 2, 3, 4, 5, 6, 8].map((n) => ({ label: String(n), on: Number(w.opts.count) === n, act: () => set({ count: n }) }))];
+  }
+
+  function healthMenu(w, set) {
+    return [{ head: "Show" }, ...Object.entries(METRICS).map(([k, v]) => ({ label: v, on: w.opts.metric === k, act: () => set({ metric: k }) }))];
+  }
+  function tasksMenu(w, set, data) {
+    const ch = data.choices || {};
+    return [{ head: "Which" },
+      ...WHENS.map(([k, v]) => ({ label: v, on: !w.opts.list && (w.opts.when ?? "today") === k, act: () => set({ when: k, list: "" }) })),
+      ...((ch.lists || []).length ? [{ head: "Or a list" }, ...ch.lists.map((l) => ({ label: l.title, on: w.opts.list === l.id, act: () => set({ list: l.id }) }))] : []),
+      ...(w.opts.list ? [] : [{ head: "Project" }, { label: "Any", on: !w.opts.project, act: () => set({ project: "" }) },
+        ...(ch.projects || []).map((p) => ({ label: p.title, on: w.opts.project === p.id, act: () => set({ project: p.id }) }))]),
+      { head: "How many" }, ...[3, 5, 6, 8, 12].map((n) => ({ label: String(n), on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
   }
 
   const TICKERS = { clock: tickClock, date: tickDate };
@@ -216,7 +297,7 @@ const Board = (() => {
     function widgetMenu(w, at) {
       const kind = KINDS[w.kind] || { menu: () => [] };
       const set = (change) => { w.opts = { ...w.opts, ...change }; draw(); };
-      Kit.menu(at, [...kind.menu(w, set),
+      Kit.menu(at, [...kind.menu(w, set, data),
         { head: "Style" },
         { label: "On the picture", on: w.style !== "card", act: () => { w.style = "bare"; draw(); } },
         { label: "On a card", on: w.style === "card", act: () => { w.style = "card"; draw(); } },
@@ -224,7 +305,7 @@ const Board = (() => {
         { label: `Remove ${kind.name || "widget"}`, act: () => { widgets = widgets.filter((x) => x !== w); draw(); } }], { dots: true });
     }
 
-    function add(kindName) {
+    function add(kindName, extra = {}) {
       const kind = KINDS[kindName];
       const [w, h] = kind.size;
       // Where there is room, scanning from the top left; else over the middle.
@@ -232,7 +313,7 @@ const Board = (() => {
       let at = null;
       for (let y = 0; y <= GRID - h && !at; y++) for (let x = 0; x <= GRID - w && !at; x++) if (free(x, y)) at = { x, y };
       at ||= { x: Math.round((GRID - w) / 2), y: Math.round((GRID - h) / 2) };
-      widgets.push({ id: `${kindName}-${Date.now().toString(36)}`, kind: kindName, ...at, w, h, style: kind.style, opts: { ...kind.opts } });
+      widgets.push({ id: `${kindName}-${Date.now().toString(36)}`, kind: kindName, ...at, w, h, style: kind.style, opts: { ...kind.opts, ...extra } });
       draw();
     }
 
@@ -240,7 +321,7 @@ const Board = (() => {
       const addBtn = el("button", { class: "t-btn" }, "+ Add");
       addBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        Kit.menu(addBtn, Object.entries(KINDS).map(([k, v]) => ({ label: v.name, act: () => add(k) })));
+        Kit.menu(addBtn, ADDS.map((a) => (a === "sep" ? a : { label: a[0], act: () => add(a[1], a[2] || {}) })));
       });
       const done = el("button", { class: "t-btn primary" }, "Done");
       done.addEventListener("click", (e) => { e.stopPropagation(); arrange(false, true); });

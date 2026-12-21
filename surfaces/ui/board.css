@@ -61,3 +61,24 @@
 .b-ev .dot { width: 0.45em; height: 0.45em; border-radius: 50%; flex: none; background: var(--c, var(--accent)); align-self: center; }
 .b-ev .when { opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .b-ev .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* Health: a large figure, what it is, a line more; steps with a bar toward the goal. */
+.b-stat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.12em; width: 100%; font-size: min(15cqh, 10cqw); }
+.b-stat .v { font-size: 2.6em; line-height: 1; font-variant-numeric: tabular-nums; }
+.b-stat .l { opacity: 0.85; letter-spacing: 0.03em; }
+.b-stat .x { opacity: 0.65; font-size: 0.8em; }
+.b-stat .x:empty { display: none; }
+.b-stat.good .v { color: var(--good, #7fae78); }
+.b-stat.warn .v { color: var(--warn, #c9a74d); }
+.b-stat .bar { width: 70%; height: 0.3em; border-radius: 0.2em; background: color-mix(in srgb, currentColor 20%, transparent); margin-top: 0.4em; overflow: hidden; }
+.b-stat .bar span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+
+/* Tasks: a heading saying which, a row each: an empty box, what, when it was due (late ones in the warn color). */
+.b-tasks { display: flex; flex-direction: column; justify-content: center; gap: 0.4em; width: 100%; font-size: min(calc(70cqh / var(--rows)), 5cqw); }
+.b-tasks .head { font-size: 0.78em; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+.b-tasks .row { display: flex; align-items: center; gap: 0.5em; min-width: 0; }
+.b-tasks .box { width: 0.7em; height: 0.7em; border: 1.5px solid currentColor; border-radius: 0.18em; flex: none; opacity: 0.7; }
+.b-tasks .what { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.b-tasks .when { opacity: 0.7; white-space: nowrap; font-size: 0.85em; font-variant-numeric: tabular-nums; }
+.b-tasks .late .when { color: var(--warn, #c9a74d); opacity: 1; }
+.b-tasks .none { opacity: 0.7; }
