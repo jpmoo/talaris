@@ -1245,7 +1245,9 @@ export function hermesTools(core: Core): HermesTool[] {
       const date = str(a.date).trim() || localDate();
       if (!ISO_DATE.test(date)) throw new Error("date must be YYYY-MM-DD");
       const d = await readDay(date);
-      return `Daily note ${date}${d.id ? ` [${d.id}]` : ""} (Home, path: ${dayPath(date)})\n\n${(d.text ?? "").trim() || "(empty)"}`;
+      // The day in words beside its date: a model reading only 2026-12-14 told the user the note was from April 10.
+      const day = new Date(`${date}T00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+      return `Daily note for ${day} (${date})${d.id ? ` [${d.id}]` : ""} (Home, path: ${dayPath(date)})\n\n${(d.text ?? "").trim() || "(empty)"}`;
     });
 
   tool("daily_note_append", "Add to a daily note", false,
