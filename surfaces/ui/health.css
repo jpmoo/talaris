@@ -21,6 +21,7 @@
    neither where there is nothing to hold it against. The mark's words (▾ low, ▴ high) say it without the color. */
 .hl-row.off .what, .hl-row.off .v, .hl-row.off .v small, .hl-key .off { color: var(--warn); }
 #hl-now .t.good { color: var(--good); }
+#hl-now .t.short { color: var(--warn); }
 .hl-row.ok .what, .hl-row.ok .v, .hl-row.ok .v small, .hl-key .ok { color: var(--good); }
 /* The night's stages sit under its total, indented: the bar, then a stage a line. */
 .hl-stages { grid-column: 1 / -1; display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 6px 0 0 14px; }
@@ -73,10 +74,40 @@
 .hl-foot { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); margin-top: 4px; }
 
 /* The day shown, and back and on through the days (health-view.js, dayNav). */
-.hl-daynav { display: flex; align-items: center; gap: 4px; padding: 0 8px 6px; }
+/* Inset as the title line above it is (10px), so the day after's arrow stands under the popup's expand button. */
+.hl-daynav { display: flex; align-items: center; gap: 4px; padding: 0 10px 6px; }
 .hl-daynav .hl-dayname { flex: 1; text-align: center; font-size: var(--t-sm); color: var(--text); }
 .hl-daynav .icon-btn svg { width: 1.2em; height: 1.2em; }
 .hl-daynav [hidden] { display: none; }
 .hl-daynav .icon-btn { border: 0; background: none; color: var(--muted); padding: 2px 6px; cursor: pointer; display: grid; place-items: center; }
 .hl-daynav .icon-btn:hover { color: var(--accent-text); }
 .hl-daynav .icon-btn:disabled { opacity: .3; cursor: default; }
+
+/* The panel's sections (health-view.js, section): an icon and a name, and on the right what sums it up. */
+.hl-sec { display: flex; align-items: center; gap: 8px; padding: 12px 10px 4px; margin-top: 6px; border-top: 1px solid var(--line); color: var(--text); font-size: var(--t-md); }
+.hl-sec svg { width: 20px; height: 20px; color: var(--accent-text); }
+.hl-sec .n { flex: 1; font-weight: 500; }
+.hl-score { display: flex; align-items: baseline; gap: 4px; }
+.hl-score b { font-size: var(--t-xl); font-weight: 500; font-variant-numeric: tabular-nums; }
+.hl-score small { color: var(--muted); font-size: var(--t-sm); }
+/* Steps hour by hour (stepHours): a bar an hour; the hour now in full color, the hours to come faint. */
+.hl-stephours { padding: 0 10px 8px; }
+.hl-stephours .bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 36px; align-items: end; }
+.hl-stephours .bars span { display: block; height: max(var(--h), 1px); background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px 2px 0 0; }
+.hl-stephours .bars span.now { background: var(--accent); }
+.hl-stephours .bars span.later { background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.hl-stephours .marks { position: relative; height: 14px; margin-top: 2px; font-size: var(--t-sm); color: var(--muted); }
+.hl-stephours .marks span { position: absolute; white-space: nowrap; }
+.hl-stephours[hidden] { display: none; }
+/* Sleep quality's band (health-view.js): good and over green, fair yellow, poor red; the word says it too. */
+.hl-score.good b, .hl-score.good small { color: var(--good); }
+.hl-score.fair b, .hl-score.fair small { color: var(--warn); }
+.hl-score.poor b, .hl-score.poor small { color: var(--danger); }
+/* Steps' label quiet, as the rest of the panel's labels are; the count is what stands out. */
+#hl-now .s b { color: var(--muted); font-weight: 400; }
+/* Steps headed as the sections are (.hl-sec), the first of them: no rule above it. How far to go under, quiet. */
+#hl-now.hl-steps { display: block; padding: 0; }
+#hl-now.hl-steps .hl-sec { border-top: none; margin-top: 0; padding-top: 6px; }
+/* Its icon the sections' size, not the weather figure's (.wx-now .ic). */
+#hl-now.hl-steps .hl-sec svg { width: 20px; height: 20px; }
+.hl-steps-said { padding: 0 10px 6px 38px; color: var(--muted); font-size: var(--t-sm); }

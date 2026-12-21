@@ -11,7 +11,7 @@
  *   both are said.
  * - **Sleep quality** is the night that ended that morning: its length, how unbroken it was, its deep and REM, its
  *   HRV against their own usual, and its temperature against their own usual nights (the tracker's baseline takes weeks to come; their own nights do not).
- *   Nothing until all three are there with five nights of each before (USUAL_NIGHTS): a part-score would change its
+ *   Nothing until all three are there with four nights of each before (USUAL_NIGHTS): a part-score would change its
  *   meaning as the rest arrived. State, made of it, waits with it.
  * - **State** is that night's sleep quality with the mood they said. Nothing until both are there.
  *
@@ -92,7 +92,7 @@ export interface Scored extends Day { gut?: Gut; effortGuess?: EffortGuess; slee
  * temperature to be usual by — nothing until then, rather than a part-score that changes its meaning when the rest
  * arrives (2026-12-17). Broken nights counted from 2026-12-21.
  */
-export const USUAL_NIGHTS = 5;
+export const USUAL_NIGHTS = 4;
 export interface QualityParts { length: number; unbroken: number; deepRem: number; hrv: number; temp: number }
 export function sleepParts(d: Day, before: Day[]): QualityParts | null {
   if (d.asleep == null || d.hrv == null || d.sleepTemp == null || !d.stages) return null;

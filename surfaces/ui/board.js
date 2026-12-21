@@ -347,8 +347,12 @@ const Board = (() => {
       rows.append(none);
     }
     for (const f of folders) {
-      rows.append(el("div", { class: "tile folder", "data-lib-dir": cwd ? `${cwd}/${f}` : f, "data-widget": w.id, title: f },
-        el("span", { class: "fwrap" }, el("img", { class: "ficon", src: "talaris-ui://filetype/?ext=&kind=folder", alt: "", draggable: "false" })),
+      // A folder of links (everything in it, at any depth, linked in from elsewhere) wears the mark too.
+      const dir = cwd ? `${cwd}/${f}` : f;
+      const under = all.filter((r) => (r.dir || "") === dir || (r.dir || "").startsWith(`${dir}/`));
+      const linked = under.length > 0 && under.every((r) => r.linked);
+      rows.append(el("div", { class: "tile folder", "data-lib-dir": dir, "data-widget": w.id, title: f },
+        el("span", { class: "fwrap" }, el("img", { class: "ficon", src: "talaris-ui://filetype/?ext=&kind=folder", alt: "", draggable: "false" }), linked ? linkMark() : ""),
         el("span", { class: "what" }, f)));
     }
     for (const r of list) {

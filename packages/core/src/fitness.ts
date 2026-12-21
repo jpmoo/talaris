@@ -56,6 +56,8 @@ export interface Today {
   hrv: number | null;
   spo2: number | null;
   device: { name: string; battery: number | null; batteryStatus: string; lastSync: string } | null;
+  /** Today's steps hour by hour, by the clock's hour (0–23), for the panel's bars; absent when it could not be read. */
+  stepsByHour?: number[];
   /** When it was read; what could not be, by measure, said plainly (for Settings, not the bar). */
   at: number;
   problems: Record<string, string>;
@@ -221,7 +223,9 @@ export interface Day { steps?: number; asleep?: number; inBed?: number; stages?:
   /** From the night's stretches (nightOf): minutes to fall asleep, minutes awake after it (not the final waking), the longest of those. */
   latency?: number; waso?: number; longestWake?: number;
   /** The night itself, for seeing a past day as today is seen (the Health panel's days): when it began and ended, its stretches. */
-  night?: { start: string; end: string; timeline?: Sleep["timeline"]; wakes?: Sleep["wakes"] } }
+  night?: { start: string; end: string; timeline?: Sleep["timeline"]; wakes?: Sleep["wakes"] };
+  /** Its steps hour by hour, as last read that day (kept from 2026-12-21 on; not read back for days before). */
+  stepsByHour?: number[] }
 const DAYS = () => join(DATA_DIR, "health-days.sealed");
 /** A year: as far as the Health popup's trends go. */
 const BACKFILL = 366;
@@ -249,7 +253,7 @@ export function keepDay(day: string, d: Day, save = true): boolean {
 const nightAt = (s: Sleep) => ({ start: s.start, end: s.end, ...(s.timeline ? { timeline: s.timeline } : {}), ...(s.wakes ? { wakes: s.wakes } : {}) });
 function keepToday(t: Today): void {
   keepDay(t.day, { ...(t.steps !== null ? { steps: t.steps } : {}), ...(t.restingHeartRate !== null ? { restingHeartRate: t.restingHeartRate } : {}),
-    ...(t.hrv !== null ? { hrv: t.hrv } : {}), ...(t.spo2 !== null ? { spo2: t.spo2 } : {}) });
+    ...(t.hrv !== null ? { hrv: t.hrv } : {}), ...(t.spo2 !== null ? { spo2: t.spo2 } : {}), ...(t.stepsByHour ? { stepsByHour: t.stepsByHour } : {}) });
   if (t.sleep) keepDay(dayOf(new Date(t.sleep.end)), { asleep: t.sleep.asleep, inBed: t.sleep.inBed, stages: t.sleep.stages, ...nightOf(t.sleep.timeline), night: nightAt(t.sleep) });
 }
 /** Another machine's day (sync-apply.ts). */
@@ -390,9 +394,20 @@ async function readAll(): Promise<Today> {
     one("spo2", async () => latestNumber(await call("dataTypes/daily-oxygen-saturation/dataPoints?pageSize=10"), weekAgo)),
     one("device", async () => deviceOf(await call("pairedDevices"))),
   ]);
+  // Hour by hour: Google keeps steps a minute at a time; read a page at a time and summed by the hour on the clock.
+  const byHour = await (async () => {
+    let token = "", points: Record<string, unknown>[] = [];
+    for (let page = 0; page < 10; page++) {
+      const got = await call(`dataTypes/steps/dataPoints?${q(`steps.interval.civil_start_time >= "${dayOf(today)}T00:00:00"`, 1000)}${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`);
+      points = [...points, ...((got.dataPoints ?? []) as Record<string, unknown>[])];
+      token = String(got.nextPageToken ?? "");
+      if (!token) break;
+    }
+    return stepsByHourOf({ dataPoints: points }, dayOf(today));
+  })().catch(() => null);
   if (Object.keys(problems).length === 7) lastError = Object.values(problems)[0]!;
   else lastError = "";
-  return { day: dayOf(now), steps, sleep, restingHeartRate: resting, heartRate: heart, hrv, spo2, device, at: Date.now(), problems };
+  return { day: dayOf(now), steps, sleep, restingHeartRate: resting, heartRate: heart, hrv, spo2, device, ...(byHour ? { stepsByHour: byHour } : {}), at: Date.now(), problems };
 }
 
 // ------------------------------------------------------------ Google's answers, read (exported for the tests)
@@ -404,6 +419,28 @@ export function stepsOf(got: Record<string, unknown>): number | null {
   const points = (got.rollupDataPoints ?? []) as { steps?: { countSum?: unknown } }[];
   const sums = points.map((p) => num(p.steps?.countSum)).filter((n): n is number => n !== null);
   return sums.length ? sums.reduce((a, b) => a + b, 0) : null;
+}
+
+/** A day's minute-by-minute steps summed by the hour on the clock where they were taken; null when none are that day. */
+export function stepsByHourOf(got: Record<string, unknown>, day: string): number[] | null {
+  type P = { steps?: { count?: unknown; interval?: { civilStartTime?: { date?: { year?: number; month?: number; day?: number }; time?: { hours?: number } } } } };
+  const hours = Array<number>(24).fill(0);
+  // One source: the one with the most points, which is the tracker's minute by minute. The phone's longer stretches
+  // (HealthKit's) overlap its minutes, and Google's day total counts the tracker's alone; and within it, a minute once.
+  type Q = P & { dataSource?: { platform?: string }; steps?: { interval?: { civilStartTime?: { time?: { minutes?: number } } } } };
+  const all = (got.dataPoints ?? []) as Q[], counts = new Map<string, number>();
+  for (const p of all) counts.set(p.dataSource?.platform ?? "", (counts.get(p.dataSource?.platform ?? "") ?? 0) + 1);
+  const source = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  const minutes = new Map<string, { h: number; n: number }>();
+  for (const p of all.filter((x) => (x.dataSource?.platform ?? "") === source)) {
+    const c = p.steps?.interval?.civilStartTime, d = c?.date;
+    if (!d || `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}` !== day) continue;
+    const h = c?.time?.hours ?? 0, key = `${h}:${c?.time?.minutes ?? 0}`, n = num(p.steps?.count) ?? 0;
+    if (h >= 0 && h < 24 && n >= (minutes.get(key)?.n ?? -1)) minutes.set(key, { h, n });
+  }
+  for (const { h, n } of minutes.values()) hours[h]! += n;
+  const any = minutes.size > 0;
+  return any ? hours : null;
 }
 
 /** Last night's sleep: the main one if Google says which, else the longest. */

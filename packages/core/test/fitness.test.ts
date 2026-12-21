@@ -60,6 +60,11 @@ test("Google's answers read: steps, sleep, the latest heart rate, daily measures
   assert.deepEqual(fitness.sleepOf({ dataPoints: [{ sleep: nap }, { sleep: night }] }),
     { start: "2026-12-14T03:57:30Z", end: "2026-12-14T11:41:30Z", asleep: 407, inBed: 464, stages: { awake: 56, light: 198, deep: 114, rem: 94 } });
   assert.equal(fitness.sleepOf({ dataPoints: [] }), null);
+  const minute = (day: number, h: number, n: string, m = 5) => ({ steps: { count: n, interval: { civilStartTime: { date: { year: 2026, month: 12, day }, time: { hours: h, minutes: m } } } } });
+  const hours = fitness.stepsByHourOf({ dataPoints: [minute(21, 9, "30"), minute(21, 9, "12", 6), minute(21, 9, "20", 6), minute(21, 14, "100"), minute(20, 9, "999"), { ...minute(21, 10, "500"), dataSource: { platform: "HEALTH_KIT" } }] }, "2026-12-21")!;
+  assert.equal(hours.length, 24);
+  assert.deepEqual([hours[9], hours[14], hours.reduce((a, b) => a + b, 0)], [50, 100, 150], "summed by the hour, a minute once, the phone's left out as another day's is");
+  assert.equal(fitness.stepsByHourOf({ dataPoints: [] }, "2026-12-21"), null);
   const staged = { ...night, stages: [{ startTime: "2026-12-14T04:20:00Z", endTime: "2026-12-14T04:50:00Z", type: "DEEP" }, { startTime: "2026-12-14T03:57:30Z", endTime: "2026-12-14T04:20:00Z", type: "LIGHT" }, { type: "REM" }],
     shortAwakenings: [{ startTime: "2026-12-14T04:30:00Z", endTime: "2026-12-14T04:31:00Z", type: "LIGHT" }] };
   const got = fitness.sleepOf({ dataPoints: [{ sleep: staged }] })!;
@@ -149,7 +154,7 @@ test("scores: effort guessed from the calendar (away is light, overlaps once, ma
   assert.equal(s.sleepQuality({}, []), null);
   assert.equal(s.sleepQuality({ asleep: 450 }, []), null, "length alone: nothing yet");
   const st = { deep: 90, rem: 90, light: 270 };
-  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33, stages: st }, Array.from({ length: 4 }, () => ({ hrv: 40, sleepTemp: 33 }))), null, "four usual nights: not yet");
+  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33, stages: st }, Array.from({ length: 3 }, () => ({ hrv: 40, sleepTemp: 33 }))), null, "three usual nights: not yet");
   const usual = Array.from({ length: 10 }, () => ({ hrv: 40, sleepTemp: 33 }));
   assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, stages: st }, usual), null, "no temperature that night: nothing");
   assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33 }, usual), null, "no stages: nothing");

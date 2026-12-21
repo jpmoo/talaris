@@ -121,7 +121,8 @@
 .b-lib .link-mark { display: inline-grid; place-items: center; width: 1.1em; height: 1.1em; flex: none; border-radius: 50%;
   background: rgba(20, 22, 24, 0.85); color: #fff; }
 .b-lib .link-mark svg { width: 70%; height: 70%; }
-.b-lib .tile .link-mark { position: absolute; left: -2%; bottom: -2%; width: 36%; height: 36%; min-width: 14px; min-height: 14px; box-shadow: 0 0 0 1.5px rgba(255,255,255,0.7); }
+.b-lib .tile .link-mark { position: absolute; left: 4%; bottom: 4%; width: 22%; height: 22%; min-width: 10px; min-height: 10px; max-width: 18px; max-height: 18px;
+  background: rgba(20, 22, 24, 0.6); box-shadow: none; }
 .b-lib .row .link-mark { font-size: 0.85em; }
 .b-lib .brick.linked { position: relative; }
 .b-lib .brick > .link-mark { position: absolute; top: 0.35em; right: 0.35em; }

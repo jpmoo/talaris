@@ -40,6 +40,34 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b), m = Math.floor
 const against = (v, [lo, hi]) => (v < lo ? "low" : v > hi ? "high" : "");
 const hhmm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
 const hlAt = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+// Today's steps hour by hour under the count: a bar an hour, midnight to midnight, the hour now ringed; each bar's tip its
+// hour and its steps. Nothing when Google gave no hours (a day before they were kept, or not read).
+function stepHours(now, hourNow, hours) {
+  let box = $("hl-stephours");
+  if (!box) { box = document.createElement("div"); box.id = "hl-stephours"; box.className = "hl-stephours"; box.setAttribute("data-tips-small", ""); now.after(box); }
+  box.replaceChildren();
+  box.hidden = !(hours && hours.length === 24);
+  if (box.hidden) return;
+  const top = Math.max(...hours, 1), bars = document.createElement("div");
+  bars.className = "bars";
+  for (const [h, n] of hours.entries()) {
+    const b = document.createElement("span");
+    b.className = h === hourNow ? "now" : h > (hourNow ?? 24) ? "later" : "";
+    b.style.setProperty("--h", `${(100 * n) / top}%`);
+    b.title = `${new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" })}: ${n.toLocaleString()} steps`;
+    bars.append(b);
+  }
+  const marks = document.createElement("div");
+  marks.className = "marks";
+  for (const h of [0, 6, 12, 18]) {
+    const m = document.createElement("span");
+    m.style.left = `${(100 * h) / 24}%`;
+    m.textContent = new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
+    marks.append(m);
+  }
+  box.append(bars, marks);
+}
+
 // The night hour by hour: a band a stage, Awake on top and Deep at the bottom, each stretch drawn in its band where it
 // fell, in the stages' own colors; the short awakenings Google lists apart as ticks along the top; the hours beneath.
 // A stretch's tip says its stage and its times (pagetips.js reads `title`).
@@ -119,7 +147,7 @@ function drawHealth() {
       let d = {};
       try { d = (JSON.parse(text) || {})[hlDay] || {}; } catch { /* none */ }
       const sleep = d.asleep != null ? { start: d.night?.start || "", end: d.night?.end || "", asleep: d.asleep, inBed: d.inBed, stages: d.stages || {}, timeline: d.night?.timeline, wakes: d.night?.wakes } : null;
-      drawHealthOf({ connected: true, past: true, profile: hlLast.profile, steps: d.steps ?? null, sleep, restingHeartRate: d.restingHeartRate ?? null,
+      drawHealthOf({ connected: true, past: true, profile: hlLast.profile, steps: d.steps ?? null, stepsByHour: d.stepsByHour, sleep, restingHeartRate: d.restingHeartRate ?? null,
         hrv: d.hrv || null, spo2: d.spo2 ?? null, sleepQuality: d.sleepQuality != null && d.sleepParts ? { score: d.sleepQuality, parts: d.sleepParts } : null });
     });
     return;
@@ -133,9 +161,10 @@ function dayNav() {
     nav = document.createElement("div");
     nav.id = "hl-daynav";
     nav.className = "hl-daynav";
-    nav.innerHTML = `<button class="icon-btn" data-go="-1" title="The day before"></button><span class="hl-dayname"></span><button class="icon-btn" data-go="1" title="The day after"></button><button class="t-btn small" data-go="0">Today</button>`;
-    const [back, , on] = nav.children;
-    back.innerHTML = Icons.prev(); on.innerHTML = Icons.next();
+    // Today before the day after, so that arrow keeps the right edge, under the popup's expand button.
+    nav.innerHTML = `<button class="icon-btn" data-go="-1" title="The day before"></button><span class="hl-dayname"></span><button class="t-btn small" data-go="0">Today</button><button class="icon-btn" data-go="1" title="The day after"></button>`;
+    nav.querySelector('[data-go="-1"]').innerHTML = Icons.prev();
+    nav.querySelector('[data-go="1"]').innerHTML = Icons.next();
     nav.onclick = (e) => {
       const go = e.target.closest("button")?.dataset.go;
       if (go == null) return;
@@ -171,10 +200,19 @@ function drawHealthOf(f) {
   // Steps against the day's goal: what is left, not "low", since the day is not over.
   const R = rangesFor(f.profile), STEPS_GOAL = R.steps;
   const goal = f.steps == null ? "" : f.steps >= STEPS_GOAL ? `goal of ${STEPS_GOAL.toLocaleString()} met` : `${(STEPS_GOAL - f.steps).toLocaleString()} to go to ${STEPS_GOAL.toLocaleString()}`;
-  // Green once the goal is met; never yellow, as the day is not over.
-  // A past day is over: its steps met the goal or fell short of it, said so.
+  // Green at or over the goal, yellow under it: today's too, as it stands so far.
+  // A past day is over: its steps met the goal or fell short of it, said so, and colored so (green, or yellow short).
   const said = f.past ? (f.steps == null ? "" : f.steps >= STEPS_GOAL ? `goal of ${STEPS_GOAL.toLocaleString()} met` : `${(STEPS_GOAL - f.steps).toLocaleString()} short of ${STEPS_GOAL.toLocaleString()}`) : goal;
-  now.innerHTML = `${Icons.steps()}<span class="t${f.steps != null && f.steps >= STEPS_GOAL ? " good" : ""}">${f.steps != null ? f.steps.toLocaleString() : "—"}</span><span class="s"><b>${f.past ? "steps" : "steps today"}</b>${said ? `<span>${said}</span>` : ""}${f.at && !f.past ? `<span>as of ${hlAt(new Date(f.at).toISOString())}</span>` : ""}</span>`;
+  // Headed as Sleep and Vitals are: its icon and name, and on the right the count of the goal — green at it or over,
+  // yellow from half of it, red under half; the words under it say how far, so it never rides on the color alone.
+  const band = f.steps == null ? "" : f.steps >= STEPS_GOAL ? "good" : f.steps >= STEPS_GOAL / 2 ? "fair" : "poor";
+  now.classList.add("hl-steps");
+  now.innerHTML = `<div class="hl-sec">${Icons.steps()}<span class="n">Steps</span><span class="hl-score ${band}"><b></b><small></small></span></div>`;
+  now.querySelector(".hl-score b").textContent = f.steps != null ? f.steps.toLocaleString() : "—";
+  now.querySelector(".hl-score small").textContent = `/ ${STEPS_GOAL.toLocaleString()}`;
+  const under = [said, f.at && !f.past ? `as of ${hlAt(new Date(f.at).toISOString())}` : ""].filter(Boolean).join(" · ");
+  if (under) now.append(Object.assign(document.createElement("div"), { className: "hl-steps-said", textContent: under }));
+  stepHours(now, f.past ? null : new Date().getHours(), f.stepsByHour);
   const row = (what, value, more = "") => {
     const r = document.createElement("div");
     r.className = "hl-row";
@@ -185,6 +223,15 @@ function drawHealthOf(f) {
     return r;
   };
   const out = [];
+  // A section's head: its icon and name, and on the right what sums it up (sleep's quality score).
+  const section = (icon, name, right) => {
+    const h = document.createElement("div");
+    h.className = "hl-sec";
+    h.innerHTML = `${icon}<span class="n"></span>`;
+    h.querySelector(".n").textContent = name;
+    if (right) h.append(right);
+    return h;
+  };
   // Sleep, resting heart rate, HRV and blood oxygen marked as the stages are: "▾ low" or "▴ high" beside the value when it is
   // off, and the usual range in its tip (pagetips.js), off or not.
   // `known`: there is something to hold it against (not HRV before your usual is known), so within it is green.
@@ -197,8 +244,29 @@ function drawHealthOf(f) {
     if (off) v.append(Object.assign(document.createElement("b"), { className: `hl-off ${off}`, textContent: off === "low" ? " ▾ low" : " ▴ high" }));
     v.title = tip;
   };
+  if (f.sleep || f.sleepQuality) {
+    // The night's sleep quality (the core's scores.ts) on its head, once it can be worked out; its tip each part's marks
+    // out of what it is worth, so a low one says why.
+    let score = null;
+    if (f.sleepQuality) {
+      const { score: v, parts: p } = f.sleepQuality;
+      score = document.createElement("span");
+      score.className = "hl-score";
+      // Fitbit's bands, which most trackers echo: 80 and over good (green), 60–79 fair (yellow), under 60 poor (red);
+      // the word beside the number, so it never rides on the color alone.
+      const band = v >= 90 ? ["excellent", "good"] : v >= 80 ? ["good", "good"] : v >= 60 ? ["fair", "fair"] : ["poor", "poor"];
+      score.className = `hl-score ${band[1]}`;
+      score.innerHTML = `<b></b><small></small>`;
+      score.firstChild.textContent = `${v}`;
+      score.lastChild.textContent = band[0];
+      const part = (name, x, w) => `${name}: ${Math.round(x * w)} of ${w}`;
+      score.title = [`Sleep quality ${v} of 100`, part("Length", p.length, 30), part("Unbroken", p.unbroken, 25), part("Deep and REM", p.deepRem, 15),
+        part("HRV against your usual", p.hrv, 20), part("Temperature near your usual", p.temp, 10), "90+ excellent · 80–89 good · 60–79 fair · under 60 poor"].join("\n");
+    }
+    out.push(section(Icons.moon(), "Sleep", score));
+  }
   if (f.sleep) {
-    const s = f.sleep, r = row("Sleep", hhmm(s.asleep), `${hlAt(s.start)}–${hlAt(s.end)}`);
+    const s = f.sleep, r = row("Asleep", hhmm(s.asleep), s.start ? `${hlAt(s.start)}–${hlAt(s.end)}` : "");
     // The night's length against the usual: marked as the rest are, how far off in its tip.
     const long = against(s.asleep, R.sleep), span = `${R.sleep[0] / 60}–${R.sleep[1] / 60} h`;
     flag(r, long, `Recommended${R.whose}: ${span}` + (long === "low" ? `\n${hhmm(R.sleep[0] - s.asleep)} under` : long === "high" ? `\n${hhmm(s.asleep - R.sleep[1])} over` : ""));
@@ -228,16 +296,8 @@ function drawHealthOf(f) {
     if (s.timeline && s.timeline.length) r.append(nightChart(s));
     out.push(r);
   }
-  // Last night's sleep quality (the core's scores.ts), once it can be worked out: the score, and in its tip each part's
-  // marks out of what it is worth, so a low one says why.
-  if (f.sleepQuality) {
-    const { score, parts: p } = f.sleepQuality, q = row("Sleep quality", `${score}`, "of 100");
-    const part = (name, v, w) => `${name}: ${Math.round(v * w)} of ${w}`;
-    q.querySelector(".v").title = [part("Length", p.length, 30), part("Unbroken", p.unbroken, 25), part("Deep and REM", p.deepRem, 15),
-      part("HRV against your usual", p.hrv, 20), part("Temperature near your usual", p.temp, 10)].join("\n");
-    out.push(q);
-  }
-
+  // The body's own measures, under one head.
+  if (f.restingHeartRate != null || f.heartRate || f.hrv != null || f.spo2 != null) out.push(section(Icons.heart(), "Vitals"));
   const usualOf = [];
   if (f.restingHeartRate != null) {
     const v = Math.round(f.restingHeartRate), r = row("Resting heart rate", `${v}`, "bpm"), off = against(v, RHR_RANGE);
@@ -315,7 +375,7 @@ const Trends = (() => {
     effort: "Your day's demand, 1 (light) to 5 (heavy)\nSuggested from busy calendar time, 8 AM–6 PM, until you confirm it",
     state: "How you are doing, 0–100\n= sleep quality ÷ 2  +  50 × (mood − 1) ÷ 3",
     mood: "Your mood, 1 to 4",
-    sleepq: "Last night, 0–100\n= 30 × length (7.5 h asleep is full marks)\n+ 25 × unbroken (awake after falling asleep, and past 20 min to fall asleep: 20 min or less full marks, 2 h none)\n+ 15 × deep and REM (their share of the time asleep: 40% full marks, 15% none)\n+ 20 × HRV against your usual (0.5 + 1.5 × (HRV ÷ usual − 1))\n+ 10 × temperature near your usual (1 − difference in °C)\nUsual: the median of the 30 days before; shown after 5 nights of each",
+    sleepq: "Last night, 0–100\n= 30 × length (7.5 h asleep is full marks)\n+ 25 × unbroken (awake after falling asleep, and past 20 min to fall asleep: 20 min or less full marks, 2 h none)\n+ 15 × deep and REM (their share of the time asleep: 40% full marks, 15% none)\n+ 20 × HRV against your usual (0.5 + 1.5 × (HRV ÷ usual − 1))\n+ 10 × temperature near your usual (1 − difference in °C)\nUsual: the median of the 30 days before; shown after 4 nights of each",
     sleep: "Hours asleep, from your tracker",
     steps: "Steps, from your tracker",
     rhr: "Resting heart rate, from your tracker",
