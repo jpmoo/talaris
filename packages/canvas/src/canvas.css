@@ -822,6 +822,9 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   color: var(--on-accent);
   background: var(--danger);
 }
+/* The bubble's colors read at the page's top, where a note's paper (which turns its own ink dark) can't change them:
+   a custom property holding var() is worked out where it is declared. */
+:root { --cv-say-surface: var(--surface); --cv-say-text: var(--text); --cv-say-frame: var(--frame); }
 .cv-say {
   position: absolute;
   left: 50%;
@@ -831,12 +834,12 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   width: max-content;
   padding: 6px 10px;
   border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--frame);
+  background: var(--cv-say-surface);
+  color: var(--cv-say-text);
+  border: 1px solid var(--cv-say-frame);
   box-shadow: var(--menu-shadow);
   font-family: var(--font);
-  font-size: var(--t-sm, 13px);
+  font-size: var(--t-md, 14px);
   line-height: 1.35;
   white-space: pre-wrap;
   pointer-events: none;
@@ -849,7 +852,7 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   top: 100%;
   transform: translateX(-50%);
   border: 7px solid transparent;
-  border-top-color: var(--surface);
+  border-top-color: var(--cv-say-surface);
 }
 @keyframes cv-flash {
   0%, 100% { filter: none; }
@@ -954,3 +957,15 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
 .blocklyWidgetDiv .blocklyHtmlInput { font-family: var(--font) !important; }
 .blocklyScrollbarHandle { fill: var(--muted); }
 .blocklyZoom > image, .blocklyTrash > image { opacity: 0.55; }
+
+/* Blockly's text and number fields, and the box they are typed in: the theme's field, light or dark, not white. */
+.cv-script-blocks .blocklyInputField > .blocklyFieldRect { fill: var(--desk) !important; fill-opacity: 1 !important; stroke: var(--control-edge) !important; }
+.cv-script-blocks .blocklyInputField .blocklyFieldText { fill: var(--text) !important; }
+.blocklyWidgetDiv .blocklyHtmlInput { background: var(--desk) !important; color: var(--text) !important; border: 1px solid var(--accent) !important;
+  caret-color: var(--accent); box-shadow: none !important; }
+.blocklyWidgetDiv .blocklyHtmlInput::selection { background: var(--accent-wash); }
+/* A block that is a field and nothing else (a number, a variable's name) is drawn whole as the field, white: the theme's field too. */
+.cv-script-blocks g.blocklyBlock[class~="v:num"] > path.blocklyPath,
+.cv-script-blocks g.blocklyBlock[class~="v:var"] > path.blocklyPath { fill: var(--desk) !important; stroke: var(--control-edge) !important; }
+.cv-script-blocks g.blocklyBlock[class~="v:num"] .blocklyFieldText,
+.cv-script-blocks g.blocklyBlock[class~="v:var"] .blocklyFieldText { fill: var(--text) !important; }
