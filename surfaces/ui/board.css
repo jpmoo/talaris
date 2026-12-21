@@ -108,7 +108,7 @@
 /* Library, icons: tiles of a face (a picture, or the kind of thing) over its name. */
 .b-scroll.v-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2em, 1fr)); gap: 0.7em 0.5em; align-content: start; }
 .b-lib .tile { display: flex; flex-direction: column; align-items: center; gap: 0.3em; min-width: 0; text-align: center; }
-.b-lib .tile .face { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.35em; }
+.b-lib .tile .ficon { width: 70%; aspect-ratio: 1; object-fit: contain; }
 .b-lib .tile .what { font-size: 0.72em; line-height: 1.2; width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .b-lib .glyph { display: flex; align-items: center; justify-content: center; box-sizing: border-box; font-size: 0.7em; letter-spacing: 0.06em;
   text-transform: uppercase; background: color-mix(in srgb, currentColor 12%, transparent); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); }

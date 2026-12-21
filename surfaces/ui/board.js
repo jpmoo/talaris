@@ -301,7 +301,11 @@ const Board = (() => {
     for (const r of list) {
       const when = r.mtime ? Kit.day(new Date(r.mtime), { month: "short", year: new Date(r.mtime).getFullYear() !== new Date().getFullYear() }) : "";
       if (view === "icons") {
-        rows.append(el("div", { class: "tile", "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name }, face(r, "face"), el("span", { class: "what" }, r.name || "Untitled")));
+        // The icon theme's icon for its type (a PDF's, a spreadsheet's, a folder's), as a file manager shows it.
+        const ext = r.type !== "folder" && /\.([A-Za-z0-9]{1,12})$/.test(r.name || "") ? RegExp.$1.toLowerCase() : "";
+        rows.append(el("div", { class: "tile", "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name },
+          el("img", { class: "ficon", src: `talaris-ui://filetype/?ext=${ext}&kind=${encodeURIComponent(r.type || "")}`, alt: "", draggable: "false" }),
+          el("span", { class: "what" }, r.name || "Untitled")));
       } else if (view === "masonry") {
         rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name }, face(r, "face"),
           el("span", { class: "what" }, r.name || "Untitled"), r.pic ? "" : el("span", { class: "when" }, when)));

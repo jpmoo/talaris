@@ -104,7 +104,7 @@ let askedAt = 0;
       item("Default wallpaper…", () => bridge.wallpaperFor("")),
       item("Wallpaper settings…", () => bridge.wallpaperSettings()),
       head("Widgets"),
-      item("Arrange widgets…", () => board.arrange(true)));
+      item("Arrange/edit widgets…", () => board.arrange(true)));
     menu.hidden = false;
     const w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.min(e.clientX, innerWidth - w - 6)}px`;

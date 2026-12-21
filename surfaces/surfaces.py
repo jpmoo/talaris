@@ -121,6 +121,42 @@ CONTROL = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid(
 # Small on purpose: the handle says "something is here", not "look at me".
 
 
+#: A Library kind's icon where the ending names no type (a page, a conversation, a canvas, a folder).
+KIND_ICONS = {"folder": "folder", "document": "x-office-document", "conversation": "internet-chat", "canvas": "applications-graphics",
+              "pdf": "application-pdf", "image": "image-x-generic", "spreadsheet": "x-office-spreadsheet",
+              "presentation": "x-office-presentation", "code": "text-x-script"}
+_FILETYPE: dict[tuple[str, str], bytes] = {}
+
+
+def _filetype_icon(ext: str, kind: str, size: int = 128) -> bytes | None:
+    """The theme's icon for a file of this ending (its type's, then its kind's), as PNG."""
+    from PySide6.QtCore import QMimeDatabase  # noqa: PLC0415
+    from PySide6.QtGui import QIcon  # noqa: PLC0415
+    if (ext, kind) in _FILETYPE:
+        return _FILETYPE[(ext, kind)] or None
+    names = []
+    if ext and re.fullmatch(r"[a-z0-9]{1,12}", ext) and kind != "folder":
+        mime = QMimeDatabase().mimeTypeForFile(f"x.{ext}", QMimeDatabase.MatchMode.MatchExtension)
+        if not mime.isDefault():
+            names += [mime.iconName(), mime.genericIconName()]
+    names += [KIND_ICONS.get(kind, ""), "text-x-generic"]
+    data = b""
+    for name in filter(None, names):
+        icon = QIcon.fromTheme(name)
+        if icon.isNull():
+            continue
+        pixmap = icon.pixmap(size, size)
+        if pixmap.isNull():
+            continue
+        buf = QBuffer()
+        buf.open(QIODevice.OpenModeFlag.WriteOnly)
+        pixmap.save(buf, "PNG")
+        data = bytes(buf.data())
+        break
+    _FILETYPE[(ext, kind)] = data
+    return data or None
+
+
 #: Pictures made small for a board, by path and when the file last changed: kept, so a board drawn again reads none.
 _SMALL: dict[tuple[str, float], bytes] = {}
 
@@ -231,6 +267,16 @@ class Files(QWebEngineUrlSchemeHandler):
                 job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
                 return
             self._reply(job, got[0], got[1])
+            return
+        # `talaris-ui://filetype/?ext=<ending>&kind=<kind>`: the icon theme's icon for a kind of file (a Library widget's
+        # icon view) — found from the ending as the desktop's file manager would, never a file read.
+        if url.host() == "filetype":
+            q = QUrlQuery(url)
+            data = _filetype_icon(q.queryItemValue("ext")[:12].lower(), q.queryItemValue("kind")[:16])
+            if not data:
+                job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
+                return
+            self._reply(job, data, "image/png")
             return
         # `talaris-ui://pic/?key=<key>`: a picture a board's Library widget lists (boarddata.SHOWN), made small — only a
         # thing a board is showing, by its key, never a path a page names.
