@@ -333,8 +333,14 @@ const Board = (() => {
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) * (w.opts.sort === "name-desc" ? -1 : 1));
       list = all.filter((r) => (r.dir || "") === cwd);
     }
-    const rows = el("div", { class: `b-scroll v-${view}` });
-    if (!list.length && !folders.length) rows.append(el("span", { class: "none" }, data.library ? emptyLibrary(w, data) : "…"));
+    const rows = el("div", { class: `b-scroll v-${view} size-${w.opts.iconSize || "large"}` });
+    // Nothing there: a grey folder, struck through, in the middle; no words. Still being read: nothing.
+    if (!list.length && !folders.length && data.library) {
+      const none = el("div", { class: "lib-empty", title: emptyLibrary(w, data) });
+      none.innerHTML = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
+        + '<path d="M6 14a3 3 0 0 1 3-3h9l4 4h17a3 3 0 0 1 3 3v17a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><path d="M8 40 40 8"/></svg>';
+      rows.append(none);
+    }
     for (const f of folders) {
       rows.append(el("div", { class: "tile folder", "data-lib-dir": cwd ? `${cwd}/${f}` : f, "data-widget": w.id, title: f },
         el("img", { class: "ficon", src: "talaris-ui://filetype/?ext=&kind=folder", alt: "", draggable: "false" }), el("span", { class: "what" }, f)));
@@ -417,6 +423,8 @@ const Board = (() => {
   function libraryMenu(w, set, data) {
     const ch = data.choices || {};
     return [{ head: "View" }, ...VIEWS.map(([k, v]) => ({ label: v, on: (w.opts.view || "list") === k, act: () => set({ view: k }) })),
+      ...(w.opts.view === "icons" ? [{ head: "Icon size" },
+        ...[["large", "Large"], ["medium", "Medium"], ["small", "Small"]].map(([k, v]) => ({ label: v, on: (w.opts.iconSize || "large") === k, act: () => set({ iconSize: k }) }))] : []),
       { head: "From" },
       { label: w.opts.where === "folder" && w.opts.folder ? `Folder: ${libraryTitle(w, data)}` : "A folder…", on: w.opts.where === "folder",
         act: () => chooseFolder?.(w.id) },

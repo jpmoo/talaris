@@ -24,6 +24,9 @@ html, body { background: transparent !important; }
 #wallbg { position: fixed; inset: 0; background: black var(--wall, none) center / cover no-repeat; opacity: 0; pointer-events: none;
   transition: opacity 350ms ease; }
 #wallbg.on { opacity: 1; }
+/* The widgets fade with it as the desktop is shown or put back, rather than leaping over the windows or under them. */
+#board { transition: opacity 350ms ease; }
+#board.fading { opacity: 0; }
 #menu { position: fixed; z-index: var(--z-pop); min-width: 230px; background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent) !important; }
 #menu[hidden] { display: none; }
 </style>
@@ -41,6 +44,7 @@ html, body { background: transparent !important; }
 <script>
 "use strict";
 let askedAt = 0;
+let wasShowing = false;
 (() => {
   let bridge = null, s = {};
   const menu = document.getElementById("menu");
@@ -120,6 +124,17 @@ let askedAt = 0;
       tasks: s.tasks, library: s.library, here: s.here, health: s.health, gut: s.gut, choices: s.choices });
     // Asked to arrange (a command, Settings): once for each asking — a lasting flag reopened it after Done, the save's
     // own news arriving after the page had closed it.
+    // Shown: the widgets come up clear and fade in with the wallpaper. Put back: both fade out, and the widgets are
+    // themselves again once the desktop is under the windows (desk.py waits the fade).
+    const b = document.getElementById("board");
+    if (s.showing && !wasShowing) {
+      b.classList.add("fading");
+      requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove("fading")));
+    } else if (!s.showing && wasShowing && !board.arranging) {
+      b.classList.add("fading");
+      setTimeout(() => b.classList.remove("fading"), 450);
+    }
+    wasShowing = !!s.showing;
     if (s.showing || board.arranging) setWall(true); else setWall(false);
     if (s.arrangeAsk && s.arrangeAsk !== askedAt) { askedAt = s.arrangeAsk; if (!board.arranging) board.arrange(true); }
   } }).then((b) => {
