@@ -177,3 +177,10 @@
 .bw.card.on-light .b-tasks .late .when, .bw.card.on-light .b-stat.warn .v { color: #8a6a12; }
 .bw.card.on-light .b-stat.good .v { color: #2f6f35; }
 .bw.card.on-light .b-lib .glyph { border-color: rgba(0, 0, 0, 0.25); }
+
+/* Library, browsing folders (icon view on the desktop): the path in the heading, each part going back up. */
+.lib-head { display: flex; align-items: center; gap: 0.35em; line-height: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.lib-head .crumb { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.lib-head .sep { opacity: 0.6; flex: none; }
+.board.interactive:not(.arranging) .lib-head .crumb:hover { text-decoration: underline; cursor: pointer; }
+.board.interactive:not(.arranging) .b-lib .tile.folder { cursor: pointer; }

@@ -277,7 +277,7 @@ const Board = (() => {
     if (w.opts.list) return (ch.collections || []).find((l) => l.id === w.opts.list)?.title || "Collection";
     if (w.opts.where === "folder" && w.opts.folder) return w.opts.folder.split("/").filter(Boolean).pop() || w.opts.folder;
     const kind = (LIB_TYPES.find(([k]) => k === (w.opts.type || "")) || LIB_TYPES[0])[1];
-    const where = w.opts.where === "all" ? "Library" : w.opts.where === "here" || !w.opts.where ? "This project"
+    const where = w.opts.where === "all" ? "Library" : w.opts.where === "here" || !w.opts.where ? (data.here && data.here.name) || "This project"
       : (ch.places || []).find((p) => p.id === w.opts.where)?.title || "Project";
     const what = kind === "Everything" ? (w.opts.files ? "Files" : "") : kind;
     return what ? `${where} · ${what}` : where;
@@ -298,18 +298,37 @@ const Board = (() => {
     const what = kind !== "everything" ? kind : w.opts.files ? "files" : "";
     return what ? `${name} has no ${what}` : `${name} has nothing in it`;
   }
+  /** Each Library widget's folder being looked in (icon view, on a board that is used), by widget; not kept. */
+  const libDir = {};
+  const fileTypeIcon = (r) => {
+    const ext = r.type !== "folder" && /\.([A-Za-z0-9]{1,12})$/.test(r.name || "") ? RegExp.$1.toLowerCase() : "";
+    return `talaris-ui://filetype/?ext=${ext}&kind=${encodeURIComponent(r.type || "")}`;
+  };
   function drawLibrary(box, w, data) {
-    const list = (data.library || {})[w.id] || [];
+    const all = (data.library || {})[w.id] || [];
     const view = w.opts.view || "list";
+    // Icon view on the desktop is a folder at a time, as a file manager's window: its folders first, then its files.
+    const browse = view === "icons" && boardInteractive;
+    const cwd = browse ? libDir[w.id] || "" : "";
+    let list = all, folders = [];
+    if (browse) {
+      const inside = (d) => (cwd ? d.startsWith(`${cwd}/`) : !!d);
+      folders = [...new Set(all.filter((r) => inside(r.dir || "")).map((r) => (r.dir || "").slice(cwd ? cwd.length + 1 : 0).split("/")[0]))]
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+      list = all.filter((r) => (r.dir || "") === cwd);
+    }
     const rows = el("div", { class: `b-scroll v-${view}` });
-    if (!list.length) rows.append(el("span", { class: "none" }, data.library ? emptyLibrary(w, data) : "…"));
+    if (!list.length && !folders.length) rows.append(el("span", { class: "none" }, data.library ? emptyLibrary(w, data) : "…"));
+    for (const f of folders) {
+      rows.append(el("div", { class: "tile folder", "data-lib-dir": cwd ? `${cwd}/${f}` : f, "data-widget": w.id, title: f },
+        el("img", { class: "ficon", src: "talaris-ui://filetype/?ext=&kind=folder", alt: "", draggable: "false" }), el("span", { class: "what" }, f)));
+    }
     for (const r of list) {
       const when = r.mtime ? Kit.day(new Date(r.mtime), { month: "short", year: new Date(r.mtime).getFullYear() !== new Date().getFullYear() }) : "";
       if (view === "icons") {
         // The icon theme's icon for its type (a PDF's, a spreadsheet's, a folder's), as a file manager shows it.
-        const ext = r.type !== "folder" && /\.([A-Za-z0-9]{1,12})$/.test(r.name || "") ? RegExp.$1.toLowerCase() : "";
         rows.append(el("div", { class: "tile", "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name },
-          el("img", { class: "ficon", src: `talaris-ui://filetype/?ext=${ext}&kind=${encodeURIComponent(r.type || "")}`, alt: "", draggable: "false" }),
+          el("img", { class: "ficon", src: fileTypeIcon(r), alt: "", draggable: "false" }),
           el("span", { class: "what" }, r.name || "Untitled")));
       } else if (view === "masonry") {
         rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name }, face(r, "face"),
@@ -319,7 +338,18 @@ const Board = (() => {
           el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), el("span", { class: "when" }, when)));
       }
     }
-    box.append(el("div", { class: "b-list b-lib" }, el("div", { class: "head" }, libraryTitle(w, data)), rows));
+    // The heading: where it is looking, as a path, its parts going back up, and an arrow up a folder.
+    const head = el("div", { class: "head lib-head" });
+    if (browse && cwd) {
+      const up = el("button", { class: "ag-step", "data-lib-dir": cwd.split("/").slice(0, -1).join("/"), "data-widget": w.id, title: "Up a folder" });
+      up.innerHTML = Icons.prev();
+      head.append(up);
+    }
+    const parts = cwd ? cwd.split("/") : [];
+    head.append(el("span", { class: "crumb", "data-lib-dir": "", "data-widget": w.id }, libraryTitle(w, data)));
+    parts.forEach((p, i) => head.append(el("span", { class: "sep" }, "›"),
+      el("span", { class: "crumb", "data-lib-dir": parts.slice(0, i + 1).join("/"), "data-widget": w.id }, p)));
+    box.append(el("div", { class: "b-list b-lib" }, head, rows));
   }
 
   // Each kind's own options, as items for its ⋯ menu: `set(change)` lays a change over its opts.
@@ -378,7 +408,7 @@ const Board = (() => {
       { head: "Order" },
       { label: "Newest first", on: w.opts.sort !== "name", act: () => set({ sort: "date" }) },
       { label: "By name", on: w.opts.sort === "name", act: () => set({ sort: "name" }) },
-      { head: "Up to" }, ...[10, 30, 60, 100].map((n) => ({ label: String(n), on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
+      { head: "Up to" }, ...[[30, "30"], [100, "100"], [500, "500"], [2000, "All"]].map(([n, label]) => ({ label, on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
   }
 
   const TICKERS = { clock: tickClock, date: tickDate };
@@ -404,6 +434,12 @@ const Board = (() => {
       host.addEventListener("click", (e) => {
         if (arranging) return;
         const box = e.target.closest(".b-tasks .box"), task = e.target.closest("[data-task]"), ev = e.target.closest("[data-event]");
+        const into = e.target.closest("[data-lib-dir]");
+        if (into && into.dataset.widget) {
+          libDir[into.dataset.widget] = into.dataset.libDir;
+          draw();
+          return;
+        }
         const stepper = e.target.closest("[data-day-step]");
         if (stepper) {
           const n = Number(stepper.dataset.daystep ?? stepper.dataset.dayStep), id = stepper.dataset.widget;

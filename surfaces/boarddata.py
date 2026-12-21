@@ -39,29 +39,55 @@ PICTURE_TYPES = ("png", "jpg", "jpeg", "gif", "webp", "bmp")
 SHOWN: dict[str, str] = {}
 
 
+#: The most a Library widget lists ("All"), and how deep a folder is read for its icon view's folders.
+MOST, DEEPEST = 2000, 8
+
+
 def folder_rows(path: str, limit: int, sort: str) -> list[dict]:
-    """A folder's own files and folders (not hidden ones), as Library rows, keyed by their path."""
-    rows = []
-    try:
-        with os.scandir(path) as it:
-            for e in it:
-                if e.name.startswith("."):
-                    continue
-                try:
-                    st = e.stat()
-                except OSError:
-                    continue
-                folder = e.is_dir()
-                ext = e.name.rsplit(".", 1)[-1].lower() if "." in e.name else ""
-                rows.append({"key": f"path:{e.path}", "name": e.name, "type": "folder" if folder else EXT_TYPES.get(ext, "other"),
-                             "mtime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime)), "abs": e.path,
-                             "pic": not folder and ext in PICTURE_TYPES})
-    except OSError:
-        return []
-    rows.sort(key=(lambda r: (r["type"] != "folder", r["name"].lower())) if sort == "name" else (lambda r: r["mtime"]), reverse=sort != "name")
-    if sort != "name":
-        rows.sort(key=lambda r: r["type"] != "folder")
+    """
+    A folder's files and folders (not hidden ones), down through its folders, as Library rows keyed by their path,
+    each saying the folder it is in (`dir`, from the chosen folder; "" for the chosen folder's own).
+    """
+    rows: list[dict] = []
+    root = os.path.abspath(path)
+    for here, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        rel = os.path.relpath(here, root)
+        rel = "" if rel == "." else rel
+        if rel.count(os.sep) >= DEEPEST:
+            dirs[:] = []
+        for name in names:
+            if name.startswith("."):
+                continue
+            full = os.path.join(here, name)
+            try:
+                st = os.stat(full)
+            except OSError:
+                continue
+            ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+            rows.append({"key": f"path:{full}", "name": name, "type": EXT_TYPES.get(ext, "other"), "dir": rel,
+                         "mtime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime)), "abs": full,
+                         "pic": ext in PICTURE_TYPES})
+            if len(rows) >= MOST:
+                break
+        if len(rows) >= MOST:
+            break
+    rows.sort(key=(lambda r: r["name"].lower()) if sort == "name" else (lambda r: r["mtime"]), reverse=sort != "name")
     return rows[:limit]
+
+
+def with_dirs(rows: list[dict], folders: dict[str, str]) -> list[dict]:
+    """
+    Each of a project's things its folder (`dir`) inside the project's own folder, the top of what icon view browses: a
+    file there, the folder it is in; a shortcut (a file linked in from elsewhere, with no place in the project), a page
+    or a conversation, the top.
+    """
+    for r in rows:
+        a, top = str(r.get("abs") or ""), folders.get(str(r.get("project") or ""), "")
+        inside = bool(a and top) and "shortcut" not in (r.get("status") or []) and a.startswith(top.rstrip("/") + "/")
+        rel = os.path.relpath(os.path.dirname(a), top) if inside else ""
+        r["dir"] = "" if rel in (".", "") else rel
+    return rows
 #: A tasks widget's question of the core (board.js, its menu): `when` as /tasks/find takes it.
 TASK_WHENS = ("today", "overdue", "tomorrow", "week", "available", "")
 #: How far ahead events are looked for, and how often what is shown is read again while it is up.
@@ -244,10 +270,14 @@ class BoardData(QObject):
                                               "start": r.get("start") or "", "overdue": bool(r.get("overdue")),
                                               "projects": [p.get("title", "") for p in r.get("projects") or []]} for r in rows]
             out["library"] = {}
+            places_now = get_json("/projects", None, timeout=5) if library_w else None
+            project_folders = {str(p.get("id")): str(p.get("folder") or "") for p in places_now if isinstance(p, dict)} \
+                if isinstance(places_now, list) else {}
             for w in library_w:
                 o = w.get("opts") or {}
                 where = str(o.get("where", "here"))
-                q = {"limit": str(max(1, min(int(o.get("limit", 20) or 20), 100))), "sort": "name" if o.get("sort") == "name" else "date",
+                limit = max(1, min(int(o.get("limit", 30) or 30), MOST))
+                q = {"limit": str(limit), "sort": "name" if o.get("sort") == "name" else "date",
                      "project": here if where == "here" else ("" if where == "all" else where)}
                 if o.get("list"):
                     q["list"] = str(o["list"])
@@ -265,7 +295,8 @@ class BoardData(QObject):
                         # or canvases (the Library's own marks, files.ts).
                         rows = [r for r in rows if "shortcut" in (r.get("status") or [])
                                 or ("folder" in (r.get("status") or []) and "page" not in (r.get("status") or []))]
-                        rows = rows[: max(1, min(int(o.get("limit", 20) or 20), 100))]
+                        rows = rows[:limit]
+                    rows = with_dirs(rows, project_folders)
                     for r in rows:
                         a = str(r.get("abs") or "")
                         r["pic"] = r.get("type") == "image" and a.rsplit(".", 1)[-1].lower() in PICTURE_TYPES
@@ -277,7 +308,7 @@ class BoardData(QObject):
                     if r.get("abs") and r.get("key"):
                         SHOWN[str(r["key"])] = str(r["abs"])
                 out["library"][w["id"]] = [{"key": r.get("key"), "name": r.get("name", ""), "type": r.get("type", ""),
-                                            "mtime": r.get("mtime", ""), "pic": bool(r.get("pic")),
+                                            "mtime": r.get("mtime", ""), "pic": bool(r.get("pic")), "dir": r.get("dir", ""),
                                             "file": bool(r.get("file", r.get("type") != "folder" and str(r.get("key", "")).startswith("path:")))}
                                            for r in rows]
             if health_w:
