@@ -186,7 +186,9 @@ GLANCE_KEYS = "SUPER SHIFT, G"
 #: and a letter, said in each button's tip and on the Keys page. Calendar is K, its L being the Library's. The names
 #: are the CLI's (`--tasks`…).
 #: The desktop display, by hand (deskclock.py).
-DISPLAY_KEYS = "SUPER SHIFT, D"
+DISPLAY_KEYS = "SUPER CTRL, D"
+#: The desktop shown: its widgets over the windows, the wallpaper behind them (desk.py, `show`); again to put it back.
+DESK_KEYS = "SUPER SHIFT, D"
 PANEL_KEYS = (("tasks", "SUPER SHIFT, T", "Tasks"), ("people", "SUPER SHIFT, P", "People"), ("files", "SUPER SHIFT, L", "The Library"),
               ("calendar", "SUPER SHIFT, K", "The calendar"), ("review", "SUPER SHIFT, R", "The weekly review"))
 #: The panels, by the one name every caller uses — a command, a launcher verb, the MCP, the bar — and the Desktop's
@@ -1018,6 +1020,7 @@ class Desktop(QObject):
         hypr.bind(NEW_KEYS, f"{LAUNCHER} --new")
         hypr.bind(GLANCE_KEYS, f"{LAUNCHER} --glance")
         hypr.bind(DISPLAY_KEYS, f"{LAUNCHER} --display")
+        hypr.bind(DESK_KEYS, f"{LAUNCHER} --desk show")
         for name, keys, _ in PANEL_KEYS:
             hypr.bind(keys, f"{LAUNCHER} --{name}")
         hypr.bind(CLIP_KEYS, f"{LAUNCHER} --popup clipboard")
@@ -1250,6 +1253,7 @@ class Desktop(QObject):
             {"keys": nice(WRITING_KEYS), "does": "Notes"},
             *({"keys": nice(keys), "does": does} for _, keys, does in PANEL_KEYS),
             {"keys": nice(LISTEN_KEYS), "does": "Listen to a meeting, or stop"},
+            {"keys": nice(DESK_KEYS), "does": "Show the desktop and its widgets (again to go back)"},
             {"keys": nice(DISPLAY_KEYS), "does": "The desktop display"},
             {"keys": nice(PROJECTS_KEYS), "does": "The projects, to go to one (again for the next; Space, Home)"},
             {"keys": nice(FILE_ALL_KEYS), "does": "Put everything away; a fullscreen window back in its place"},
@@ -1661,7 +1665,7 @@ class Desktop(QObject):
             # The opening's or closing's fade and sound, to see and hear without logging in or out (cover.py).
             "cover": self.try_cover,
             # The desktop's widgets arranged (desk.py), as its right-click menu does.
-            "desk": lambda a: a == "arrange" and self.desk.ask_arrange(),
+            "desk": lambda a: self.desk.ask_arrange() if a == "arrange" else self.desk.show() if a == "show" else None,
             # Changes from another machine (the core's sync): every page out reads what it shows again (surface.js).
             "synced": self.synced,
             # Back from sleep (hypridle's after_sleep_cmd): a fold or unfold while asleep is never sent.

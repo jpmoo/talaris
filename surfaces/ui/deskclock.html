@@ -14,7 +14,10 @@ what is coming up — laid out as you arranged them. Any key, click or touch put
 <link rel="stylesheet" href="kit.css">
 <link rel="stylesheet" href="board.css">
 <style>
-html, body { height: 100%; margin: 0; overflow: hidden; background: black; cursor: none; user-select: none; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; cursor: none; user-select: none; }
+/* Faded in as it comes and out as it goes (deskclock.py waits the fade out before taking it away). */
+body { background: black; opacity: 0; transition: opacity 400ms ease; }
+body.up { opacity: 1; }
 html.arranging, html.arranging body { cursor: default; }
 /* The picture, blurred as asked; scaled a little so a blur's soft edge falls off the screen. */
 #pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(var(--grow, 1)); filter: blur(var(--blur, 0px)); }
@@ -75,13 +78,17 @@ function draw() {
   if (d.color) root.setProperty("--clock", d.color); else root.removeProperty("--clock");
   if (s.picture !== pictureAt) { pictureAt = s.picture; $("pic").src = `talaris-ui://wallpaper/?display=1&t=${s.picture}`; }
   board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, clock: s.clock,
-    tasks: s.tasks, library: s.library, health: s.health, gut: s.gut, choices: s.choices });
+    tasks: s.tasks, library: s.library, here: s.here, health: s.health, gut: s.gut, choices: s.choices });
   // Asked to arrange (a command, Settings): once for each asking — a lasting flag reopened it after Done, the save's
     // own news arriving after the page had closed it.
     if (s.arrangeAsk && s.arrangeAsk !== askedAt) { askedAt = s.arrangeAsk; if (!board.arranging) board.arrange(true); }
 }
 
-Surface.connect({ onState: (state) => { s = state; if (s.up) draw(); else if (board.arranging) board.arrange(false); } }).then((b) => {
+Surface.connect({ onState: (state) => {
+  s = state;
+  if (s.up) { draw(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("up"))); }
+  else { document.body.classList.remove("up"); if (board.arranging) board.arrange(false); }
+} }).then((b) => {
   bridge = b;
   b.folderChosen.connect((text) => { const got = JSON.parse(text); board.setOpts(got.id, { where: "folder", folder: got.path, list: "" }); });
 });

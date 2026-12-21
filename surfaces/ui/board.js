@@ -208,20 +208,31 @@ const Board = (() => {
     if (r.pic) return el("img", { class: cls, src: picOf(r), loading: "lazy", alt: "", draggable: "false" });
     return el("span", { class: `${cls} glyph t-${r.type || "other"}` }, TYPE_MARK[r.type] || "File");
   }
+  /** What an empty Library widget says: whose it is, and what it has none of ("Coding has no files"). */
+  function emptyLibrary(w, data) {
+    if (w.opts.where === "folder") return "This folder is empty";
+    if (w.opts.list) return "Nothing in this collection";
+    const ch = data.choices || {};
+    const name = w.opts.where === "all" ? "The Library" : !w.opts.where || w.opts.where === "here" ? (data.here && data.here.name) || "This project"
+      : (ch.places || []).find((p) => p.id === w.opts.where)?.title || "This project";
+    const kind = (LIB_TYPES.find(([k]) => k === (w.opts.type || "")) || LIB_TYPES[0])[1].toLowerCase();
+    const what = kind !== "everything" ? kind : w.opts.files ? "files" : "";
+    return what ? `${name} has no ${what}` : `${name} has nothing in it`;
+  }
   function drawLibrary(box, w, data) {
     const list = (data.library || {})[w.id] || [];
     const view = w.opts.view || "list";
     const rows = el("div", { class: `b-scroll v-${view}` });
-    if (!list.length) rows.append(el("span", { class: "none" }, data.library ? "Nothing here" : "…"));
+    if (!list.length) rows.append(el("span", { class: "none" }, data.library ? emptyLibrary(w, data) : "…"));
     for (const r of list) {
       const when = r.mtime ? Kit.day(new Date(r.mtime), { month: "short", year: new Date(r.mtime).getFullYear() !== new Date().getFullYear() }) : "";
       if (view === "icons") {
-        rows.append(el("div", { class: "tile", "data-thing": r.key || "", title: r.name }, face(r, "face"), el("span", { class: "what" }, r.name || "Untitled")));
+        rows.append(el("div", { class: "tile", "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name }, face(r, "face"), el("span", { class: "what" }, r.name || "Untitled")));
       } else if (view === "masonry") {
-        rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", title: r.name }, face(r, "face"),
+        rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name }, face(r, "face"),
           el("span", { class: "what" }, r.name || "Untitled"), r.pic ? "" : el("span", { class: "when" }, when)));
       } else {
-        rows.append(el("div", { class: "row", "data-thing": r.key || "", title: r.name },
+        rows.append(el("div", { class: "row", "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name },
           el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), el("span", { class: "when" }, when)));
       }
     }
@@ -304,7 +315,7 @@ const Board = (() => {
         if (arranging) return;
         const box = e.target.closest(".b-tasks .box"), task = e.target.closest("[data-task]"), ev = e.target.closest("[data-event]");
         const thing = e.target.closest("[data-thing]");
-        if (thing && thing.dataset.thing) { opts.onOpenThing?.(thing.dataset.thing); return; }
+        if (thing && thing.dataset.thing) { opts.onOpenThing?.(thing.dataset.thing, !!thing.dataset.file); return; }
         if (box && task && task.dataset.task) {
           e.stopPropagation();
           task.classList.add("done");

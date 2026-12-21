@@ -25,7 +25,7 @@ import files
 import spawn
 from core import Bridge
 from core import call as core_call
-from layershell import BOTTOM, KEYBOARD_NONE, TOP, LayerSurface, full_screen
+from layershell import BOTTOM, KEYBOARD_EXCLUSIVE, KEYBOARD_NONE, TOP, LayerSurface, full_screen
 from views import log, make_view
 
 
@@ -40,9 +40,9 @@ class DeskBridge(Bridge):
 
     @Slot(str)
     def openShown(self, key: str) -> None:  # noqa: N802 — called from the page by this name
-        """A file a Library widget shows from a folder, opened in its application — only one a board lists."""
+        """A file a Library widget shows, opened in its application — only one a board lists (boarddata.SHOWN)."""
         import boarddata  # noqa: PLC0415
-        path = boarddata.SHOWN.get(key, "") if key.startswith("path:") else ""
+        path = boarddata.SHOWN.get(key, "")
         if path:
             spawn.open_url(path)
 
@@ -60,6 +60,11 @@ class DeskBridge(Bridge):
     @Slot()
     def wallpaperSettings(self) -> None:  # noqa: N802 — called from the page by this name
         self.owner.desktop.settings.open("look")
+
+    @Slot(bool)
+    def showDesktop(self, on: bool) -> None:  # noqa: N802 — called from the page by this name
+        """Shown over the windows, or put back (Escape, a click off the widgets, something opened from one)."""
+        self.owner.show(on)
 
     @Slot(bool)
     def arranging(self, on: bool) -> None:
@@ -80,6 +85,10 @@ class DeskBridge(Bridge):
         self.owner.task_done(entity)
 
 
+#: The wallpaper's fade as the desktop is shown or put back (desk.html, #wallbg).
+FADE_MS = 350
+
+
 class Desk(QObject):
     def __init__(self, profile: QWebEngineProfile, desktop) -> None:
         super().__init__(desktop)
@@ -89,6 +98,8 @@ class Desk(QObject):
         self.view = make_view(profile, "desk", "talaris-ui://ui/desk.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-desk", nudge=False)
         self.arrange = False
+        #: Shown over the windows (Super+Shift+D, `show`): the desktop and its widgets, the windows left where they are.
+        self.showing = False
         #: Asked to arrange (`ask_arrange`), counted: the page arranges once for each.
         self.arrange_ask = 0
         #: What its widgets show (boarddata.py): read all the while, as the desk is always there.
@@ -111,11 +122,15 @@ class Desk(QObject):
         return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
                 "project": here.get("id", ""), "name": here.get("name", ""),
                 "home": bool(here.get("home")), "own": wallpaper.for_project(self.desktop.config, here.get("id", ""))["own"],
-                "board": self.board(), "arrangeAsk": self.arrange_ask, **self.data.data()}
+                "board": self.board(), "arrangeAsk": self.arrange_ask,
+                "here": {"id": self.desktop.project.get("id", ""), "name": self.desktop.project.get("name", "")}, "showing": self.showing, **self.data.data()}
 
     def place(self) -> None:
         """The whole screen, under the windows, clear of what the bar and the dock keep — over them while arranged."""
-        self.surface.apply(full_screen(KEYBOARD_NONE, layer=TOP if self.arrange else BOTTOM, exclusive=0))
+        over = self.arrange or self.showing
+        # Shown, it holds the keys, so Escape puts it back; arranging and under the windows, never.
+        keys = KEYBOARD_EXCLUSIVE if self.showing and not self.arrange else KEYBOARD_NONE
+        self.surface.apply(full_screen(keys, layer=TOP if over else BOTTOM, exclusive=0))
         self.up = True
         self.changed()
 
@@ -123,9 +138,25 @@ class Desk(QObject):
         if on == self.arrange:
             return
         self.arrange = on
+        if not on:
+            self.showing = False
         self.place()
         if on:
             self.data.read_more()
+
+    def show(self, on: bool | None = None) -> None:
+        """The desktop over the windows, or under them again: toggled by Super+Shift+D, put back by Escape or a click off."""
+        on = (not self.showing) if on is None else on
+        if on == self.showing:
+            return
+        self.showing = on
+        self._shown_on = self.desktop.project.get("id", "")
+        if on:
+            self.place()
+        else:
+            # The wallpaper faded out first (desk.html), then under the windows again.
+            self.changed()
+            QTimer.singleShot(FADE_MS, lambda: self.showing or self.arrange or self.place())
 
     def ask_arrange(self) -> None:
         """Arranging asked for from outside the page (the command): the page told once."""
@@ -152,6 +183,10 @@ class Desk(QObject):
         threading.Thread(target=run, daemon=True).start()
 
     def changed(self) -> None:
+        # Another project gone to while shown: its desktop is under its own windows again.
+        if self.showing and not self.arrange and self.desktop.project.get("id", "") != getattr(self, "_shown_on", ""):
+            self.show(False)
+            return
         # Another project's desktop (or its widgets changed): what they show read for them.
         shown = [w.get("id") for w in self.board()]
         if shown != getattr(self, "_shown", None):

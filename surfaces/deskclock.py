@@ -6,7 +6,7 @@ picture (the wallpaper, or one of its own), dimmed and blurred as Settings,
 Desktop display says, with the weather and what is coming up if asked for. For
 a machine left on a desk: the deck on its stand, a laptop between meetings.
 
-**How it comes and goes.** By hand (Super+Shift+D, or the power menu) it stays
+**How it comes and goes.** By hand (Super+Ctrl+D, or the power menu) it stays
 until a key, a click or a touch puts it away. After a while idle (Settings,
 Power: "Desktop display", before the dimming; power.py writes hypridle's step)
 it comes by itself, and goes again with whatever wakes the machine.
@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 import time
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
 from boarddata import GRID, BoardData
@@ -62,6 +62,10 @@ def default_board(d: dict) -> list[dict]:
     return out
 
 
+#: The fade out as it goes (deskclock.html, body).
+FADE_MS = 400
+
+
 class DeskClockBridge(Bridge):
     #: A folder chosen for a Library widget (`chooseFolder`): {id, path}.
     folderChosen = Signal(str)
@@ -73,9 +77,9 @@ class DeskClockBridge(Bridge):
 
     @Slot(str)
     def openShown(self, key: str) -> None:  # noqa: N802 — called from the page by this name
-        """A file a Library widget shows from a folder, opened in its application — only one a board lists."""
+        """A file a Library widget shows, opened in its application — only one a board lists (boarddata.SHOWN)."""
         import boarddata  # noqa: PLC0415
-        path = boarddata.SHOWN.get(key, "") if key.startswith("path:") else ""
+        path = boarddata.SHOWN.get(key, "")
         if path:
             spawn.open_url(path)
 
@@ -128,6 +132,7 @@ class DeskClock(QObject):
     def describe(self) -> dict:
         return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
                 "display": self.settings(), "picture": self.stamp, "board": self.board(), "arrangeAsk": self.arrange_ask,
+                "here": {"id": self.desktop.project.get("id", ""), "name": self.desktop.project.get("name", "")},
                 **self.data.data()}
 
     def save_board(self, widgets: list) -> None:
@@ -174,9 +179,15 @@ class DeskClock(QObject):
         self.by_idle = False
         self.arrange = False
         self.data.stop()
+        self.changed()
+        # Faded out first (deskclock.html), then taken away — unless it has been brought back meanwhile.
+        QTimer.singleShot(FADE_MS, self._gone)
+
+    def _gone(self) -> None:
+        if self.up:
+            return
         self.view.hide()
         self.surface.placement = None
-        self.changed()
 
     def toggle(self) -> None:
         if self.up:

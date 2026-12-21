@@ -260,11 +260,17 @@ class BoardData(QObject):
                     for r in rows:
                         a = str(r.get("abs") or "")
                         r["pic"] = r.get("type") == "image" and a.rsplit(".", 1)[-1].lower() in PICTURE_TYPES
+                        st = r.get("status") or []
+                        # A file (on disk in the project, or linked in) opens in its application; a page, a conversation
+                        # or a canvas on its card.
+                        r["file"] = bool(a) and ("shortcut" in st or ("folder" in st and "page" not in st))
                 for r in rows:
                     if r.get("abs") and r.get("key"):
                         SHOWN[str(r["key"])] = str(r["abs"])
                 out["library"][w["id"]] = [{"key": r.get("key"), "name": r.get("name", ""), "type": r.get("type", ""),
-                                            "mtime": r.get("mtime", ""), "pic": bool(r.get("pic"))} for r in rows]
+                                            "mtime": r.get("mtime", ""), "pic": bool(r.get("pic")),
+                                            "file": bool(r.get("file", r.get("type") != "folder" and str(r.get("key", "")).startswith("path:")))}
+                                           for r in rows]
             if health_w:
                 out["health"] = get_json("/health/today", None, timeout=10)
                 day = time.strftime("%Y-%m-%d")
