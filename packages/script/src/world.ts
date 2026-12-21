@@ -67,11 +67,23 @@ export class World {
   defaults = new Map<string, Value>();
   library: Library | null = null;
 
-  /** `other`: another canvas of the project, for a prototype that lives there. */
-  constructor(readonly doc: Doc, readonly other: (canvasId: string) => Doc | null = () => null) {
-    doc.items ??= [];
-    doc.links ??= [];
-    doc.regions ??= [];
+  private readonly source: () => Doc;
+
+  /**
+   * `doc`: the document, or how to get the one held now — a canvas page replaces it whole on undo and on reading it
+   * anew, and a script waiting through that must change the new one. `other`: another canvas of the project, for a
+   * prototype that lives there.
+   */
+  constructor(doc: Doc | (() => Doc), readonly other: (canvasId: string) => Doc | null = () => null) {
+    this.source = typeof doc === "function" ? doc : () => doc;
+  }
+
+  get doc(): Doc {
+    const d = this.source();
+    d.items ??= [];
+    d.links ??= [];
+    d.regions ??= [];
+    return d;
   }
 
   // --- finding -----------------------------------------------------------------

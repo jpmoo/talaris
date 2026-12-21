@@ -5,7 +5,8 @@ import { flipMode, modeNow, onMode } from "../mode.ts";
 import { covers, type Box } from "../scribble.ts";
 import { Minimap } from "./Minimap.tsx";
 import { InkLayer } from "./InkLayer.tsx";
-import { Grid3x3, Grip, GripHorizontal, Square, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser, Sun, Moon } from "lucide-react";
+import { Grid3x3, Grip, GripHorizontal, Square, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser, Sun, Moon, ScrollText } from "lucide-react";
+import { hasScript, scriptMarks, scriptTakesClick, subscribeMarks } from "../scripts.ts";
 import { readableOn } from "../lib/display.ts";
 import { canRedo, canUndo, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
 import { toCollection } from "../document.ts";
@@ -1554,6 +1555,19 @@ export function CanvasView({
 
   // Light or dark inside the canvas (mode.ts), for the toolbar's button.
   const mode = useSyncExternalStore(onMode, modeNow);
+  // Which items have scripts, and which stopped with a mistake (scripts.ts).
+  const marks = useSyncExternalStore(subscribeMarks, scriptMarks);
+  // A script's `zoom to`: the item brought to the middle of the view, at the zoom it is at.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { x, y, w, h } = (e as CustomEvent<{ x: number; y: number; w: number; h: number }>).detail;
+      const rect = wrapRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setView((v) => ({ z: v.z, x: rect.width / 2 - (x + w / 2) * v.z, y: rect.height / 2 - (y + h / 2) * v.z }));
+    };
+    addEventListener("talaris:zoom-to", on);
+    return () => removeEventListener("talaris:zoom-to", on);
+  }, []);
 
   // Zen, as the drawer has it (drawer.js, zen): told by it, so the button is lit while it is on.
   const [zenOn, setZenOn] = useState(false);
@@ -2085,6 +2099,11 @@ export function CanvasView({
           <KindMark kinds={stands.kinds} size={11} />
         </div>
       )}
+      {isNote && hasScript(id.slice(2)) && (
+        <div className={`cv-script-mark${marks.errors.has(id.slice(2)) ? " bad" : ""}`} title={marks.errors.get(id.slice(2)) ?? "Has a script"}>
+          <ScrollText size={11} />
+        </div>
+      )}
       {/* The outline of a clipped shape, drawn rather than bordered. A sibling
           of the paper, so the clip that cuts the sheet does not cut this —
           which is exactly why a CSS border on an ellipse never appeared, and
@@ -2296,6 +2315,7 @@ export function CanvasView({
             return (
               <g
                 key={e.id}
+                data-link-id={e.id}
                 // On the group rather than on the line. Moving from the line
                 // onto its own grip is leaving the line, so a hover kept there
                 // unmounted the grip at the moment somebody reached for it.
@@ -2310,7 +2330,7 @@ export function CanvasView({
                     ev.preventDefault();
                     setEdgeMenu({ id: e.id, x: ev.clientX, y: ev.clientY });
                   }}
-                  onClick={(ev) => !locked && setEdgeMenu({ id: e.id, x: ev.clientX, y: ev.clientY })}
+                  onClick={(ev) => !locked && !scriptTakesClick({ ref: "connector", id: e.id }) && setEdgeMenu({ id: e.id, x: ev.clientX, y: ev.clientY })}
                 />
                 <path
                   d={p.d}

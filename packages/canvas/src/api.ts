@@ -526,6 +526,23 @@ export function commit(next?: CanvasDocument): Promise<unknown> {
   return flush();
 }
 
+/**
+ * A change saved that is not a step to undo: a canvas script's heartbeat keeping the canvas current (scripts.ts).
+ * What the next step is undone back to takes it in, so undoing what you do next doesn't take the canvas back a beat.
+ */
+export function saveQuietly() {
+  changed();
+  if (!inBurst) settled = structuredClone(held);
+  // Written now and then, not every beat: a canvas that ticks each second would be a file written, and synced to
+  // every machine, each second. A save of anything else writes it at once.
+  if (pending !== null) return;
+  pending = window.setTimeout(() => {
+    pending = null;
+    void write();
+  }, QUIET_WRITE_MS);
+}
+const QUIET_WRITE_MS = 10_000;
+
 /** The count the core gave the save, kept for the next one. In place: nothing drawn changes, so no reader is told. */
 function adoptRev(kept: CanvasDocument | undefined) {
   const rev = (kept as Record<string, unknown> | undefined)?.["talaris:rev"];

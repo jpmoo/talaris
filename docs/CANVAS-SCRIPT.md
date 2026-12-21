@@ -456,8 +456,15 @@ use and touch (the mini and the Pi deck).
    `Runtime` runs the scripts on it, and `Host` is what the page does for them
    (bubbles, questions, the clock). Tested with a fake clock and host, no
    screen.
-3. Hooking it into the canvas: events, the heartbeat, undo, saving, the script
-   mark.
+3. **Done:** hooked into the canvas (`packages/canvas/src/scripts.ts`): clicks,
+   double clicks, hovers and keys heard from the page; what you change by hand
+   (typing, dragging, a card into a region) found by comparing the canvas with
+   how it was; the heartbeat on the whole second, only while the canvas is
+   showing. What one event's scripts change is one undo step. What the
+   heartbeat changes is no undo step, and is written at most every 10 seconds
+   (and when the canvas closes), so a ticking canvas doesn't write and sync
+   its file each second. Items with a script show a mark, red with the reason
+   when it stopped with a mistake.
 4. The text editor, a CodeMirror pane with completions from the table.
 5. The block editor, with the palette from the table, slot menus from the
    canvas, and switching between views.

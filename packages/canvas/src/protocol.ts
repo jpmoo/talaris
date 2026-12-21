@@ -18,6 +18,9 @@ export type ToDrawer =
   | { talaris: "open-canvas"; canvas: string; project?: string }
   | { talaris: "open-url"; url: string }
   | { talaris: "status"; text: string }
+  /** A canvas script's `notify` and `play sound` (scripts.ts): the drawer has the bridge. */
+  | { talaris: "notify"; text: string }
+  | { talaris: "sound"; sound: string }
   | { talaris: "exported"; path: string; folder: string }
   | { talaris: "this-canvas"; act: string; x: number; y: number };
 

@@ -21,6 +21,7 @@ import { wearTheme } from "./talaris-theme.ts";
 import { refreshCards } from "./cards.ts";
 import { longPressIsRightClick } from "./longpress.ts";
 import { inField, onKey } from "./keys.ts";
+import { startScripts } from "./scripts.ts";
 
 longPressIsRightClick();
 
@@ -47,6 +48,8 @@ function Canvas() {
         refreshCards();
         setTypes(await api.get<BlockType[]>("/types").catch(() => [] as BlockType[]));
         setRead(true);
+        // Its scripts run from now, while it is open (scripts.ts).
+        startScripts();
       } catch (err) {
         setFailure(String((err as Error).message || err));
       }

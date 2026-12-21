@@ -29,6 +29,9 @@ importers:
 
   packages/canvas:
     dependencies:
+      '@talaris/script':
+        specifier: workspace:*
+        version: link:../script
       html-to-image:
         specifier: ^1.11.13
         version: 1.11.13

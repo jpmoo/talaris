@@ -803,3 +803,56 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-muted); cursor: pointer; padding: 0; }
 .cv-minimap-open { position: absolute; left: 10px; bottom: 10px; z-index: 20; width: 30px; height: 30px; display: grid; place-items: center;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); cursor: pointer; padding: 0; }
+
+/* Canvas scripts (scripts.ts, docs/CANVAS-SCRIPT.md). */
+.cv-script-mark {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--muted, currentColor);
+  opacity: 0.7;
+  pointer-events: auto;
+  z-index: 2;
+}
+.cv-script-mark.bad {
+  color: #fff;
+  background: #c0392b;
+  opacity: 1;
+}
+.cv-say {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  max-width: 260px;
+  width: max-content;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--text, #111);
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.2));
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  pointer-events: none;
+  z-index: 5;
+}
+.cv-say::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 7px solid transparent;
+  border-top-color: var(--surface, #fff);
+}
+@keyframes cv-flash {
+  0%, 100% { filter: none; }
+  25%, 75% { filter: brightness(1.6) drop-shadow(0 0 6px var(--accent, #5fa4b5)); }
+}
+.cv-flash { animation: cv-flash 0.9s ease-in-out; }

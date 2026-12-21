@@ -645,6 +645,9 @@
     "peek": (m) => openedFromCanvas(m.id),
     "open-entity": (m) => openedFromCanvas(m.id),
     "status": (m) => status(String(m.text || "")),
+    // A canvas script's `notify` and `play sound` (packages/canvas/src/scripts.ts).
+    "notify": (m) => { if (bridge && bridge.notifyText) bridge.notifyText(String(m.text || "")); },
+    "sound": (m) => { if (bridge && bridge.playSound) bridge.playSound(String(m.sound || "")); },
     "exported": (m) => {
       // Where it went, said once, and a click away from opening.
       const full = `${m.folder}/${m.path}`;

@@ -39,8 +39,11 @@ export interface Host {
   ask?(question: string, choices: string[] | null): Promise<string | null>;
   /** A script stopped with a mistake: mark the thing it is on. */
   error?(owner: Ref, line: number, message: string): void;
-  /** The canvas changed, and no script is mid-way through a step: save it, as one undo. */
-  settled?(): void;
+  /**
+   * The canvas changed, and no script is mid-way through a step: save it. `"event"` is one undo step, for what you
+   * did and what your click set going; `"beat"` is the heartbeat's, the canvas keeping itself current, and no step.
+   */
+  settled?(cause: "event" | "beat"): void;
 }
 
 export interface Limits {
@@ -89,6 +92,8 @@ interface Frame {
   depth: number;
   line: number;
   gen: number;
+  /** Set going by the heartbeat. */
+  beat?: boolean;
 }
 
 class Pass {}
@@ -212,7 +217,7 @@ export class Runtime {
     const runs: Promise<void>[] = [];
     for (const [owner, hat] of this.beatHats()) {
       const fire = hat.id === "every" ? this.everyDue(hat, owner, last, now) : this.atDue(hat, owner, last, now);
-      if (fire) runs.push(this.runHat(hat, owner.script, owner.me, owner.me, {}, 0));
+      if (fire) runs.push(this.runHat(hat, owner.script, owner.me, owner.me, { beat: true }, 0));
     }
     await Promise.all(runs);
   }
@@ -297,6 +302,14 @@ export class Runtime {
     return false;
   }
 
+  /** Whether some script would hear this, conditions aside: so the page can leave a double click to it. */
+  answers(ev: Event, target: Ref): boolean {
+    return this.chainFor(target).some((step) => {
+      const l = this.scriptOf(step.script);
+      return !!l && !l.broken && l.hats.some((h) => this.matches(h, ev, step.script));
+    });
+  }
+
   private matches(hat: Hat, ev: Event, owner: Ref): boolean {
     if (hat.id !== ev.hat) return false;
     try {
@@ -363,14 +376,14 @@ export class Runtime {
       this.report(f.owner, f.line, e instanceof ScriptError ? e.message : `Something went wrong: ${(e as Error).message}`);
       return "stop";
     } finally {
-      if (top) { this.active--; if (this.active === 0) this.settle(); }
+      if (top) { this.active--; if (this.active === 0) this.settle(f); }
     }
   }
 
-  private settle() {
+  private settle(f?: Frame) {
     if (this.world.edits !== this.savedAt) {
       this.savedAt = this.world.edits;
-      this.host.settled?.();
+      this.host.settled?.(f?.beat ? "beat" : "event");
     }
   }
 
@@ -386,15 +399,15 @@ export class Runtime {
 
   /** A wait: the clock goes on, and the work it took so far is forgotten. */
   private async pause(f: Frame, ms: number) {
-    await this.away(() => this.host.sleep(Math.max(0, ms)));
+    await this.away(f, () => this.host.sleep(Math.max(0, ms)));
     if (f.gen !== this.gen) throw new Stop();
     f.since = Date.now();
   }
 
   /** Waiting on something outside — the clock, an answer: not working meanwhile. */
-  private async away<T>(wait: () => Promise<T>): Promise<T> {
+  private async away<T>(f: Frame, wait: () => Promise<T>): Promise<T> {
     this.active--;
-    if (this.active === 0) this.settle();
+    if (this.active === 0) this.settle(f);
     try { return await wait(); } finally { this.active++; }
   }
 
@@ -623,14 +636,14 @@ export class Runtime {
         const q = a.question ? this.str(ev("question")) : "Which way?";
         if (s.id === "ask") {
           const choices = a.choices ? (a.choices as { items: Expr[] }).items.map((e) => this.str(this.eval(e, f))) : null;
-          f.answer = await this.away(() => this.host.ask!(q, choices));
+          f.answer = await this.away(f, () => this.host.ask!(q, choices));
         } else {
           if (f.me.ref !== "item") throw new ScriptError("Only an item asks along its connectors.");
           const out = (a.dir as { v: string }).v === "outgoing";
           const links = w.linksOf(f.me.id).filter((x) => (out ? x.from : x.to) === f.me.id);
           if (!links.length) throw new ScriptError(`This item has no ${out ? "outgoing" : "incoming"} connectors to ask along.`);
           const labels = links.map((l) => String(l.label || w.name({ ref: "item", id: String(out ? l.to : l.from) }) || "…"));
-          const picked = await this.away(() => this.host.ask!(q, labels));
+          const picked = await this.away(f, () => this.host.ask!(q, labels));
           const i = labels.findIndex((x) => picked !== null && same(x, picked));
           f.answer = i >= 0 ? { ref: "connector", id: links[i]!.id } : null;
         }

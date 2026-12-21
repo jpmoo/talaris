@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+/*
+ * Canvas scripts, running on this canvas while it is open (docs/CANVAS-SCRIPT.md).
+ *
+ * The language and its runtime are @talaris/script; this is the page's side of it,
+ * the Host: what a click is, where a bubble goes, how a question is asked, and how
+ * what a script changed is saved — through `commit`, as one step to undo, the same
+ * way the canvas's own edits are.
+ *
+ * Clicks, hovers and keys are heard from the page, by delegation, so the canvas's
+ * view needn't know about scripts beyond drawing their marks. What you change by
+ * hand (a note typed, a card dragged into a region) is found by comparing the
+ * canvas with how it was, a moment after it settles.
+ */
+import { Runtime, World, type Change, type Doc, type Host, type Ref } from "@talaris/script";
+import { ask, commit, document_, flush, reading, saveQuietly, subscribe, where } from "./api.ts";
+import { tellDrawer } from "./protocol.ts";
+import { inField, onKey } from "./keys.ts";
+
+// --- what the view draws: which items have scripts, and which went wrong ---------------------
+
+interface Marks { errors: Map<string, string>; version: number }
+let marks: Marks = { errors: new Map(), version: 0 };
+const markReaders = new Set<() => void>();
+export const subscribeMarks = (f: () => void) => { markReaders.add(f); return () => { markReaders.delete(f); }; };
+export const scriptMarks = () => marks;
+function marksChanged(errors: Map<string, string>) {
+  marks = { errors, version: marks.version + 1 };
+  for (const f of markReaders) f();
+}
+
+/** Whether an item has a script of its own, or one from what it is made from. */
+export function hasScript(itemId: string): boolean {
+  const items = document_().items as unknown as Record<string, unknown>[];
+  let o = items.find((i) => i.id === itemId);
+  for (let n = 0; o && n < 9; n++) {
+    if (typeof o["talaris:script"] === "string" && (o["talaris:script"] as string).trim()) return true;
+    const p = o["talaris:prototype"];
+    o = typeof p === "string" ? items.find((i) => i.id === p) : undefined;
+  }
+  return false;
+}
+
+/** Whether a click on this is a script's: a connector's menu then stays shut. */
+export function scriptTakesClick(r: Ref): boolean {
+  return !!runtime && runtime.answers({ hat: "clicked" }, r) && hasOwnClick(r);
+}
+/** Its own script, not only the canvas's: every click goes up to a canvas that listens, and connectors still want their menus. */
+function hasOwnClick(r: Ref): boolean {
+  const o = world.obj(r);
+  return !!o && typeof o["talaris:script"] === "string" && /^\s*when clicked/m.test(o["talaris:script"] as string);
+}
+
+// --- the host ------------------------------------------------------------------------------
+
+const nodeOf = (r: Ref): HTMLElement | null => {
+  const id = r.ref === "item" ? `n:${r.id}` : r.id;
+  return document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`);
+};
+
+const bubbles = new Map<string, { el: HTMLElement; timer: number | null }>();
+
+function say(on: Ref, text: string, ms: number | null) {
+  const old = bubbles.get(on.id);
+  if (old) { old.el.remove(); if (old.timer !== null) clearTimeout(old.timer); bubbles.delete(on.id); }
+  const node = nodeOf(on);
+  if (!node || !text) return;
+  const el = document.createElement("div");
+  el.className = "cv-say";
+  el.textContent = text;
+  node.appendChild(el);
+  // Without a time it stays, until the item says something else.
+  const timer = ms ? window.setTimeout(() => { el.remove(); bubbles.delete(on.id); }, ms) : null;
+  bubbles.set(on.id, { el, timer });
+}
+
+function flash(r: Ref) {
+  const node = nodeOf(r);
+  if (!node) return;
+  node.classList.remove("cv-flash");
+  void node.offsetWidth; // to start it again
+  node.classList.add("cv-flash");
+  setTimeout(() => node.classList.remove("cv-flash"), 900);
+}
+
+/** The item is drawn where the world now has it; until it is, it moves there over `ms`. */
+function glide(r: Ref, _from: { x: number; y: number }, ms: number) {
+  const node = nodeOf(r);
+  if (!node) return;
+  node.style.transition = `left ${ms}ms ease-in-out, top ${ms}ms ease-in-out`;
+  setTimeout(() => { node.style.transition = ""; }, ms + 50);
+}
+
+function zoom(r: Ref, ms: number) {
+  // Where the view draws it, which is what centering is in: not always the document's numbers.
+  const node = nodeOf(r);
+  if (!node) return;
+  const layer = document.querySelector<HTMLElement>(".cv-layer");
+  if (layer && ms) {
+    layer.style.transition = `transform ${ms}ms ease-in-out`;
+    setTimeout(() => { layer.style.transition = ""; }, ms + 50);
+  }
+  dispatchEvent(new CustomEvent("talaris:zoom-to", { detail: { x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight } }));
+}
+
+function open(r: Ref) {
+  const node = nodeOf(r);
+  if (!node) return;
+  // As a double click would: the page's own handler opens a card's thing, or a canvas.
+  const e = new MouseEvent("dblclick", { bubbles: true, cancelable: true });
+  (e as MouseEvent & { fromScript?: boolean }).fromScript = true;
+  node.dispatchEvent(e);
+}
+
+async function goCanvas(name: string) {
+  try {
+    const list = await ask<{ id: string; title: string }[]>("GET", `/projects/${where.project}/canvases`);
+    const c = list.find((x) => x.title.trim().toLowerCase() === name.trim().toLowerCase());
+    if (c) tellDrawer({ talaris: "open-canvas", canvas: c.id, project: where.project });
+    else tellDrawer({ talaris: "status", text: `No canvas called “${name}”` });
+  } catch (e) {
+    console.error("canvas script: go to canvas —", e);
+  }
+}
+
+/** A question in the canvas's own dialog: buttons for choices, else a field. */
+function question(q: string, choices: string[] | null): Promise<string | null> {
+  return new Promise((done) => {
+    const back = document.createElement("div");
+    back.className = "modal-backdrop cv-script-ask";
+    const card = document.createElement("div");
+    card.className = "modal-card";
+    const title = document.createElement("h2");
+    title.className = "modal-title";
+    title.textContent = q;
+    card.appendChild(title);
+    const actions = document.createElement("div");
+    actions.className = "modal-actions";
+    const finish = (v: string | null) => { back.remove(); stopKeys(); done(v); };
+    let field: HTMLInputElement | null = null;
+    if (choices && choices.length) {
+      choices.forEach((c, i) => {
+        const b = document.createElement("button");
+        b.className = i === 0 ? "primary" : "ghost";
+        b.textContent = c;
+        b.onclick = () => finish(c);
+        actions.appendChild(b);
+      });
+    } else {
+      const label = document.createElement("label");
+      label.className = "field";
+      field = document.createElement("input");
+      field.type = "text";
+      label.appendChild(field);
+      card.appendChild(label);
+      const cancel = document.createElement("button");
+      cancel.className = "ghost";
+      cancel.textContent = "Cancel";
+      cancel.onclick = () => finish(null);
+      const ok = document.createElement("button");
+      ok.className = "primary";
+      ok.textContent = "OK";
+      ok.onclick = () => finish(field!.value);
+      actions.append(cancel, ok);
+    }
+    card.appendChild(actions);
+    back.appendChild(card);
+    back.addEventListener("pointerdown", (e) => { if (e.target === back) finish(null); });
+    const stopKeys = onKey("dialog", (e) => {
+      if (e.key === "Escape") { finish(null); return true; }
+      if (e.key === "Enter" && field) { finish(field.value); return true; }
+      return false;
+    });
+    document.body.appendChild(back);
+    (field ?? actions.querySelector("button"))?.focus();
+  });
+}
+
+const errors = new Map<string, string>();
+function error(owner: Ref, line: number, message: string) {
+  console.warn(`canvas script (${owner.ref} ${owner.id}, line ${line}): ${message}`);
+  errors.set(owner.id, `Line ${line}: ${message}`);
+  marksChanged(new Map(errors));
+}
+
+/** The canvas's own sounds: what Talaris has, by a name a script can say. */
+const SOUNDS: Record<string, string> = { chime: "unlock", bowl: "open", open: "open", close: "close", click: "plug", plug: "plug", unplug: "unplug", unlock: "unlock" };
+
+const host: Host = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  say,
+  flash,
+  glide,
+  zoom,
+  open,
+  goCanvas: (n) => { void goCanvas(n); },
+  ask: question,
+  notify: (text) => tellDrawer({ talaris: "notify", text }),
+  play: (sound) => {
+    const s = SOUNDS[sound.toLowerCase()];
+    if (s) tellDrawer({ talaris: "sound", sound: s });
+    else console.warn(`canvas script: no sound called “${sound}” (there are ${Object.keys(SOUNDS).join(", ")})`);
+  },
+  log: (owner, line, text) => console.log(`canvas script (${owner.id}, line ${line}):`, text),
+  error,
+  // What a script changed is saved now, as one step to undo; and it isn't taken for a change by hand.
+  settled: (cause) => {
+    if (cause === "beat") saveQuietly();
+    else void commit();
+    snapshot();
+  },
+};
+
+// --- the runtime, over whatever document the canvas holds now ---------------------------------
+
+const world = new World(() => document_() as unknown as Doc);
+let runtime: Runtime | null = null;
+let scriptsSeen = "";
+
+/** Every script and prototype on the canvas, as one string: when it changes, the scripts are read again. */
+function scriptSignature(): string {
+  const d = document_() as unknown as Doc;
+  const parts: string[] = [String(d["talaris:script"] ?? "")];
+  for (const list of [d.items, d.links, d.regions]) {
+    for (const o of list ?? []) {
+      const s = o["talaris:script"], p = o["talaris:prototype"];
+      if (s || p) parts.push(`${o.id}|${String(s ?? "")}|${String(p ?? "")}`);
+    }
+  }
+  return parts.join("\n");
+}
+
+function readScripts() {
+  if (!runtime) return;
+  const sig = scriptSignature();
+  if (sig === scriptsSeen) return;
+  scriptsSeen = sig;
+  runtime.reload();
+  errors.clear();
+  for (const p of runtime.problems()) {
+    const first = p.problems.find((d) => d.severity === "error");
+    if (first) errors.set(p.owner.id, `Line ${first.line}: ${first.message}`);
+  }
+  marksChanged(new Map(errors));
+}
+
+// --- what changed by hand ------------------------------------------------------------------
+
+type Seen = Map<string, Record<string, unknown>>;
+let seen: Seen = new Map();
+let seenReading = -1;
+
+function snapshot() {
+  const d = document_() as unknown as Doc;
+  const m: Seen = new Map();
+  for (const o of d.items ?? []) if (o.kind !== "ink") m.set(`item:${o.id}`, JSON.parse(JSON.stringify(o)));
+  for (const o of d.links ?? []) m.set(`connector:${o.id}`, JSON.parse(JSON.stringify(o)));
+  for (const o of d.regions ?? []) m.set(`region:${o.id}`, JSON.parse(JSON.stringify(o)));
+  seen = m;
+  seenReading = reading();
+}
+
+const LOOKS: Record<string, string> = { text: "text", fill: "fill", stroke: "stroke", textColor: "text color", shape: "shape", image: "picture", label: "label", color: "color", title: "title" };
+
+let handTimer: number | null = null;
+function heardChange() {
+  if (handTimer !== null) clearTimeout(handTimer);
+  handTimer = window.setTimeout(() => { handTimer = null; void handChanges(); }, 400);
+}
+
+/** What you changed since it was last looked at: answered with `when … changes`, `when moved`, `when an item enters`. */
+async function handChanges() {
+  if (!runtime) return;
+  readScripts();
+  // Read anew, or put back by undo: not a change anybody made now.
+  if (reading() !== seenReading) { snapshot(); return; }
+  const before = seen;
+  snapshot();
+  const now = seen;
+  const changes: Change[] = [];
+  const moved: Ref[] = [], resized: Ref[] = [];
+  for (const [k, o] of now) {
+    const [kind, id] = k.split(":", 2) as [Ref["ref"], string];
+    const ref: Ref = { ref: kind, id };
+    const was = before.get(k);
+    if (!was) {
+      changes.push({ k: "created", ref });
+      if (kind === "connector") changes.push({ k: "connected", link: ref, from: { ref: "item", id: String(o.from) }, to: { ref: "item", id: String(o.to) } });
+      continue;
+    }
+    if (kind === "item") {
+      if (was.x !== o.x || was.y !== o.y) moved.push(ref);
+      if (was.w !== o.w || was.h !== o.h) resized.push(ref);
+    }
+    for (const [key, attr] of Object.entries(LOOKS)) {
+      if (JSON.stringify(was[key]) !== JSON.stringify(o[key])) changes.push({ k: "attr", ref, attr: key === "text" ? "text" : attr });
+    }
+    if (kind === "item" && JSON.stringify(was.text) !== JSON.stringify(o.text)) changes.push({ k: "attr", ref, attr: "name" });
+    const wa = (was["talaris:attrs"] ?? {}) as Record<string, unknown>, oa = (o["talaris:attrs"] ?? {}) as Record<string, unknown>;
+    for (const a of new Set([...Object.keys(wa), ...Object.keys(oa)])) {
+      if (JSON.stringify(wa[a]) !== JSON.stringify(oa[a])) changes.push({ k: "attr", ref, attr: a });
+    }
+    if (kind === "region") {
+      const wm = new Set((was.members as string[] | undefined) ?? []), om = new Set((o.members as string[] | undefined) ?? []);
+      for (const m of om) if (!wm.has(m)) changes.push({ k: "enters", item: { ref: "item", id: m }, region: ref });
+      for (const m of wm) if (!om.has(m)) changes.push({ k: "leaves", item: { ref: "item", id: m }, region: ref });
+    }
+  }
+  for (const [k, was] of before) {
+    if (now.has(k) || !k.startsWith("connector:")) continue;
+    changes.push({ k: "disconnected", link: { ref: "connector", id: k.slice(10) }, from: { ref: "item", id: String(was.from) }, to: { ref: "item", id: String(was.to) } });
+  }
+  for (const r of moved) await runtime.moved(r);
+  for (const r of resized) await runtime.resized(r);
+  await runtime.changedByHand(changes);
+}
+
+// --- clicks, hovers, keys ----------------------------------------------------------------------
+
+/** What a pointer is on: an item, a region, a connector, or nothing scripts hear. */
+function refAt(target: EventTarget | null): Ref | null {
+  const el = target as Element | null;
+  const edge = el?.closest?.("[data-link-id]");
+  if (edge) return { ref: "connector", id: edge.getAttribute("data-link-id")! };
+  const node = el?.closest?.("[data-block-id]");
+  if (!node) return null;
+  const id = node.getAttribute("data-block-id")!;
+  if (id.startsWith("n:")) return { ref: "item", id: id.slice(2) };
+  if (node.classList.contains("cv-region")) return { ref: "region", id };
+  return null;
+}
+
+let press: { ref: Ref; x: number; y: number } | null = null;
+let hovered: string | null = null;
+
+function listen() {
+  addEventListener("pointerdown", (e) => {
+    const r = refAt(e.target);
+    press = r && e.button === 0 ? { ref: r, x: e.clientX, y: e.clientY } : null;
+  }, true);
+  addEventListener("pointerup", (e) => {
+    const p = press;
+    press = null;
+    if (!p || !runtime || inField(e as unknown as KeyboardEvent)) return;
+    // A press that moved is a drag, not a click.
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 5) return;
+    const r = refAt(e.target);
+    if (!r || r.id !== p.ref.id) return;
+    // Clicked in a note being written: that is writing.
+    if ((e.target as Element).closest?.("[data-editing]")) return;
+    void runtime.clicked(r);
+  }, true);
+  addEventListener("dblclick", (e) => {
+    if ((e as MouseEvent & { fromScript?: boolean }).fromScript || !runtime) return;
+    const r = refAt(e.target);
+    if (!r || !runtime.answers({ hat: "double-clicked" }, r)) return;
+    // A script answers it: the canvas doesn't also open the note to write in.
+    e.preventDefault();
+    e.stopPropagation();
+    void runtime.doubleClicked(r);
+  }, true);
+  addEventListener("pointerover", (e) => {
+    if (!runtime) return;
+    const r = refAt(e.target);
+    const key = r ? `${r.ref}:${r.id}` : null;
+    if (key === hovered) return;
+    const was = hovered;
+    hovered = key;
+    if (was) {
+      const [ref, id] = was.split(":", 2) as [Ref["ref"], string];
+      void runtime.unhovered({ ref, id });
+    }
+    if (r) void runtime.hovered(r);
+  }, true);
+  onKey("canvas", (e) => {
+    if (!runtime || inField(e) || e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (!runtime.answers({ hat: "key", key: e.key }, { ref: "canvas", id: String((document_() as unknown as Doc).id ?? "canvas") })) return false;
+    void runtime.key(e.key);
+    return true;
+  });
+}
+
+// --- open and closed ------------------------------------------------------------------------
+
+let beatTimer: number | null = null;
+let open_ = false;
+
+/**
+ * The heartbeat, on the whole second, so every canvas open beats with every other.
+ * A canvas hidden (its drawer away) is closed: it hears nothing, and catches nothing up.
+ */
+function beat() {
+  beatTimer = window.setTimeout(() => {
+    if (runtime && open_) void runtime.beat(Date.now());
+    beat();
+  }, 1000 - (Date.now() % 1000) + 5);
+}
+
+async function shown(on: boolean) {
+  if (!runtime || on === open_) return;
+  open_ = on;
+  if (on) await runtime.opened();
+  else {
+    await runtime.closing();
+    // What the heartbeat changed is written before the canvas goes.
+    void flush();
+  }
+}
+
+/** Start once the canvas has been read. */
+export function startScripts() {
+  if (runtime || new URLSearchParams(location.search).has("export")) return;
+  runtime = new Runtime(world, host);
+  scriptsSeen = "";
+  readScripts();
+  snapshot();
+  subscribe(heardChange);
+  listen();
+  beat();
+  document.addEventListener("visibilitychange", () => { void shown(document.visibilityState === "visible"); });
+  addEventListener("pagehide", () => { void shown(false); });
+  void shown(document.visibilityState === "visible");
+}
+
+export function stopScripts() {
+  if (beatTimer !== null) clearTimeout(beatTimer);
+  void shown(false);
+}

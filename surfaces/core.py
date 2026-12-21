@@ -556,6 +556,22 @@ class Bridge(QObject):
         choose_files(self.owner, "Pictures" if pictures else "Attach files", chosen, PICTURES if pictures else ())
 
     @Slot(str)
+    def playSound(self, name: str) -> None:  # noqa: N802 — called from the page by this name
+        """A canvas script's `play sound` (packages/canvas/src/scripts.ts): one of Talaris's own sounds, by name only."""
+        if not re.fullmatch(r"[a-z]+", name or ""):
+            return
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds", f"{name}.wav")
+        if os.path.isfile(path):
+            spawn.start("pw-play", "--volume", "0.7", path)
+
+    @Slot(str)
+    def notifyText(self, text: str) -> None:  # noqa: N802 — called from the page by this name
+        """A canvas script's `notify`: a desktop notification, from Talaris, with the script's words."""
+        words = (text or "").strip()[:500]
+        if words:
+            spawn.start("notify-send", "--app-name=Talaris", "Canvas", words)
+
+    @Slot(str)
     def openUrl(self, url: str) -> None:  # noqa: N802 — called from the page by this name
         """A web link from a page opens in the browser — never inside a drawer, never anything but http(s)."""
         if url.startswith(("http://", "https://")):

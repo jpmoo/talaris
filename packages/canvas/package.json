@@ -9,6 +9,7 @@
     "test": "node test.mjs"
   },
   "dependencies": {
+    "@talaris/script": "workspace:*",
     "html-to-image": "^1.11.13",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
