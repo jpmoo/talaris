@@ -189,7 +189,8 @@ class Desk(QObject):
             self.show(False)
             return
         # Another project's desktop (or its widgets changed): what they show read for them.
-        shown = [w.get("id") for w in self.board()]
+        # The project counts too: a widget on every desktop shows "this project's" things, which are another's now.
+        shown = [self.desktop.project.get("id", ""), *(w.get("id") for w in self.board())]
         if shown != getattr(self, "_shown", None):
             self._shown = shown
             self.data.read_all()
