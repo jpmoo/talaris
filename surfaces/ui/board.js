@@ -349,14 +349,14 @@ const Board = (() => {
       const when = r.mtime ? Kit.day(new Date(r.mtime), { month: "short", year: new Date(r.mtime).getFullYear() !== new Date().getFullYear() }) : "";
       if (view === "icons") {
         // The icon theme's icon for its type (a PDF's, a spreadsheet's, a folder's), as a file manager shows it.
-        rows.append(el("div", { class: "tile", "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name },
+        rows.append(el("div", { class: "tile", "data-thing": r.key || "", "data-file": r.file ? "1" : "", "data-place": r.place ? JSON.stringify(r.place) : "", title: r.name },
           el("img", { class: "ficon", src: fileTypeIcon(r), alt: "", draggable: "false" }),
           el("span", { class: "what" }, r.name || "Untitled")));
       } else if (view === "masonry") {
-        rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name }, face(r, "face"),
+        rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", "data-file": r.file ? "1" : "", "data-place": r.place ? JSON.stringify(r.place) : "", title: r.name }, face(r, "face"),
           el("span", { class: "what" }, r.name || "Untitled"), r.pic ? "" : el("span", { class: "when" }, when)));
       } else {
-        rows.append(el("div", { class: "row", "data-thing": r.key || "", "data-file": r.file ? "1" : "", title: r.name },
+        rows.append(el("div", { class: "row", "data-thing": r.key || "", "data-file": r.file ? "1" : "", "data-place": r.place ? JSON.stringify(r.place) : "", title: r.name },
           el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), el("span", { class: "when" }, when)));
       }
     }
@@ -533,7 +533,12 @@ const Board = (() => {
           return;
         }
         const thing = e.target.closest("[data-thing]");
-        if (thing && thing.dataset.thing) { opts.onOpenThing?.(thing.dataset.thing, !!thing.dataset.file); return; }
+        if (thing && thing.dataset.thing) {
+          // A page opens in Notes, a canvas on the canvas; a file in its application; the rest on its Library card.
+          if (thing.dataset.place && opts.onOpenPlace) { opts.onOpenPlace(...JSON.parse(thing.dataset.place)); return; }
+          opts.onOpenThing?.(thing.dataset.thing, !!thing.dataset.file);
+          return;
+        }
         if (box && task && task.dataset.task) {
           e.stopPropagation();
           task.classList.add("done");

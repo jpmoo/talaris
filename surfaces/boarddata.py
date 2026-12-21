@@ -76,6 +76,20 @@ def folder_rows(path: str, limit: int, sort: str) -> list[dict]:
     return rows[:limit]
 
 
+def place_of(r: dict) -> list | None:
+    """
+    Where a page or a canvas opens, as the drawers take it (surfaces.py, open_place): a page in Notes, by its path in
+    Writing without `.md`; a canvas on the canvas, by its id. None for anything else.
+    """
+    st, key = r.get("status") or [], str(r.get("key") or "")
+    if "page" in st and str(r.get("path") or "").startswith("Writing/"):
+        where = str(r["path"])[len("Writing/"):]
+        return ["page", str(r.get("project") or ""), where[:-3] if where.endswith(".md") else where]
+    if "canvas" in st and key.startswith("v:") and "/" in key:
+        return ["canvas", str(r.get("project") or ""), key.split("/", 1)[1]]
+    return None
+
+
 def with_dirs(rows: list[dict], folders: dict[str, str]) -> list[dict]:
     """
     Each of a project's things its folder (`dir`), for icon view to browse, the project's own folder the top: a file
@@ -373,6 +387,7 @@ class BoardData(QObject):
                         SHOWN[str(r["key"])] = str(r["abs"])
                 out["library"][w["id"]] = [{"key": r.get("key"), "name": r.get("name", ""), "type": r.get("type", ""),
                                             "mtime": r.get("mtime", ""), "pic": bool(r.get("pic")), "dir": r.get("dir", ""),
+                                            "place": place_of(r),
                                             "file": bool(r.get("file", r.get("type") != "folder" and str(r.get("key", "")).startswith("path:")))}
                                            for r in rows]
             if health_w:

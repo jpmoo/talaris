@@ -64,6 +64,7 @@ let wasShowing = false;
     // A file opens in its application; a folder of a folder's, in the file manager; anything else on its Library card.
     onOpenThing: (key, file) => { putBack(); if (bridge) (file || key.startsWith("path:") ? bridge.openShown(key) : bridge.libraryAt(key)); },
     chooseFolder: (id) => bridge && bridge.chooseFolder(id),
+    onOpenPlace: (kind, project, where) => { putBack(); if (bridge) bridge.openPlace(kind, project, where); },
     onOpenEvent: (calendar, uid, start) => { putBack(); if (bridge) bridge.openEvent(calendar, uid, String(start)); },
     onDone: (id) => bridge && bridge.taskDone(id),
     onSave: (widgets) => bridge && bridge.saveBoard(JSON.stringify(widgets)),
