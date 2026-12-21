@@ -39,6 +39,8 @@ curl -s --unix-socket $XDG_RUNTIME_DIR/talaris.sock http://talaris/projects
 ```
 
 - `docs/DESIGN.md` — the design, the decisions, and what the one spike found.
+- `docs/CANVAS-SCRIPT.md` — the canvas script language: blocks and text, one
+  script. Designed, not built; its *Order* says what comes first.
 - `docs/PLUGINS.md` — how to write a plugin; `docs/PKM-INTERCHANGE.md` — the
   data format plugins and other apps share. `docs/SCREENSHOTS.md` — the gallery.
 - `packages/canvas` — the canvas: Talaria's fork of Hermes' `CanvasView`, now
