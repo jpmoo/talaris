@@ -82,6 +82,9 @@ def with_dirs(rows: list[dict], folders: dict[str, str]) -> list[dict]:
     there, the folder it is in; a file linked in from elsewhere (a shortcut), the folders it lives in, from where all
     the project's linked files have in common; a page or a conversation, the top.
     """
+    def canvas(r) -> bool:
+        return "canvas" in (r.get("status") or [])
+
     def inside(r) -> bool:
         a, top = str(r.get("abs") or ""), folders.get(str(r.get("project") or ""), "")
         return bool(a and top) and "shortcut" not in (r.get("status") or []) and a.startswith(top.rstrip("/") + "/")
@@ -92,7 +95,9 @@ def with_dirs(rows: list[dict], folders: dict[str, str]) -> list[dict]:
         common = ""
     for r in rows:
         a = str(r.get("abs") or "")
-        if inside(r):
+        if canvas(r):
+            rel = "Canvases"  # kept by Talaris, not as files: a folder of their own at the top
+        elif inside(r):
             rel = os.path.relpath(os.path.dirname(a), folders[str(r.get("project"))])
         elif a and r in linked and common:
             rel = os.path.relpath(os.path.dirname(a), common)
@@ -350,10 +355,10 @@ class BoardData(QObject):
                     got = get_json("/files?" + urllib.parse.urlencode(q), None, timeout=10)
                     rows = got.get("rows", []) if isinstance(got, dict) else []
                     if o.get("files"):
-                        # Files only: on disk in the project's folder, or linked into it — not its pages, conversations
-                        # or canvases (the Library's own marks, files.ts).
-                        rows = [r for r in rows if "shortcut" in (r.get("status") or [])
-                                or ("folder" in (r.get("status") or []) and "page" not in (r.get("status") or []))]
+                        # Files: what the project holds — on disk in its folder (its Writing pages too), its canvases, and
+                        # what is linked into it; not conversations or mail's attachments, which live elsewhere
+                        # (the Library's own marks, files.ts).
+                        rows = [r for r in rows if set(r.get("status") or []) & {"shortcut", "folder", "page", "canvas"}]
                         rows = rows[:limit]
                     rows = with_dirs(rows, project_folders)
                     for r in rows:

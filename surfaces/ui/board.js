@@ -435,7 +435,7 @@ const Board = (() => {
         ...ch.collections.map((l) => ({ label: l.title, on: w.opts.list === l.id, act: () => set({ list: l.id }) }))] : []),
       ...(w.opts.where === "folder" || w.opts.list ? [] : [{ head: "Show" },
         { label: "Everything", on: !w.opts.files, act: () => set({ files: false }) },
-        { label: "Files only", on: !!w.opts.files, act: () => set({ files: true }) }]),
+        { label: "Files, Writing and canvases", on: !!w.opts.files, act: () => set({ files: true }) }]),
       { head: "Kind" }, ...LIB_TYPES.map(([k, v]) => ({ label: v, on: (w.opts.type || "") === k, act: () => set({ type: k }) })),
       { head: "Order" }, ...SORTS.map(([k, v]) => ({ label: v, on: (w.opts.sort || "date") === k, act: () => set({ sort: k }) })),
       { head: "Up to" }, ...[[30, "30"], [100, "100"], [500, "500"], [2000, "All"]].map(([n, label]) => ({ label, on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
