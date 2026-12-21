@@ -14,7 +14,7 @@
  * canvas with how it was, a moment after it settles.
  */
 import { Runtime, World, type Change, type Doc, type Host, type Ref } from "@talaris/script";
-import { ask, commit, document_, flush, reading, saveQuietly, subscribe, where } from "./api.ts";
+import { ask, commit, document_, edited, flush, reading, saveQuietly, subscribe, where } from "./api.ts";
 import { tellDrawer } from "./protocol.ts";
 import { inField, onKey } from "./keys.ts";
 
@@ -50,6 +50,64 @@ export function scriptTakesClick(r: Ref): boolean {
 function hasOwnClick(r: Ref): boolean {
   const o = world.obj(r);
   return !!o && typeof o["talaris:script"] === "string" && /^\s*when clicked/m.test(o["talaris:script"] as string);
+}
+
+// --- the pane: whose script is being written ---------------------------------------------------
+
+let paneOwner: Ref | null = null;
+const paneReaders = new Set<() => void>();
+export const subscribeScriptPane = (f: () => void) => { paneReaders.add(f); return () => { paneReaders.delete(f); }; };
+export const scriptPane = () => paneOwner;
+const paneChanged = () => { for (const f of paneReaders) f(); };
+export function openScript(r: Ref) { paneOwner = r; paneChanged(); }
+export function closeScript() { paneOwner = null; paneChanged(); }
+export const canvasRef = (): Ref => ({ ref: "canvas", id: String((document_() as unknown as Doc).id ?? "canvas") });
+
+export function scriptText(r: Ref): string {
+  const s = world.obj(r)?.["talaris:script"];
+  return typeof s === "string" ? s : "";
+}
+
+/** Typed in the pane: kept on its owner, saved as the canvas's edits are. An empty script is none. */
+export function setScriptText(r: Ref, text: string) {
+  const o = world.obj(r);
+  if (!o) return;
+  if (text.trim()) o["talaris:script"] = text;
+  else delete o["talaris:script"];
+  edited();
+}
+
+export function scriptName(r: Ref): string {
+  if (r.ref === "canvas") return "this canvas";
+  if (r.ref === "connector") {
+    const o = world.obj(r);
+    const label = o?.label ? String(o.label) : "";
+    if (label) return label;
+    const end = (id: unknown) => world.name({ ref: "item", id: String(id) }) || "…";
+    return o ? `${end(o.from)} → ${end(o.to)}` : "connector";
+  }
+  return world.name(r) || (r.ref === "region" ? "region" : "note");
+}
+
+/** What it is made from, nearest first. */
+export function prototypesOf(itemId: string): Ref[] {
+  return world.chain({ ref: "item", id: itemId }).slice(1);
+}
+
+/** What the checker and the offers know of the canvas: its names and its attributes. */
+export function scriptContext() {
+  const d = document_() as unknown as Doc;
+  const items = (d.items ?? []).filter((i) => i.kind !== "ink");
+  const attributes = new Set<string>();
+  for (const o of [...items, ...(d.links ?? []), ...(d.regions ?? [])]) for (const k of Object.keys((o["talaris:attrs"] as object | undefined) ?? {})) attributes.add(k);
+  return {
+    items: items.map((i) => world.nameOf(i)).filter(Boolean),
+    regions: (d.regions ?? []).map((r) => String(r.title ?? "")).filter(Boolean),
+    prototypes: items.filter((i) => i["talaris:isPrototype"]).map((i) => world.nameOf(i)),
+    attributes: [...attributes],
+    sounds: Object.keys(SOUNDS),
+    library: false,
+  };
 }
 
 // --- the host ------------------------------------------------------------------------------

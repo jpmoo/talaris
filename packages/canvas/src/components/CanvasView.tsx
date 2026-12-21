@@ -6,7 +6,7 @@ import { covers, type Box } from "../scribble.ts";
 import { Minimap } from "./Minimap.tsx";
 import { InkLayer } from "./InkLayer.tsx";
 import { Grid3x3, Grip, GripHorizontal, Square, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser, Sun, Moon, ScrollText } from "lucide-react";
-import { hasScript, scriptMarks, scriptTakesClick, subscribeMarks } from "../scripts.ts";
+import { canvasRef, hasScript, openScript, scriptMarks, scriptTakesClick, subscribeMarks } from "../scripts.ts";
 import { readableOn } from "../lib/display.ts";
 import { canRedo, canUndo, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
 import { toCollection } from "../document.ts";
@@ -2509,6 +2509,11 @@ export function CanvasView({
 
       {/* toolbar (lower right) */}
       <div className="cv-toolbar">
+        {/* The canvas's own script (scripts.ts): its heartbeat, its broadcasts, its attributes. */}
+        <button className="icon-btn" title="Canvas script" onClick={() => openScript(canvasRef())}>
+          <ScrollText size={14} />
+        </button>
+        <span className="cv-tb-sep" />
         {!isMobile && (
           <>
             <button

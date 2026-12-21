@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { createPortal } from "react-dom";
+import { openScript } from "../../scripts.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
 import { EDGE_COLORS, type CanvasEdge } from "./model.ts";
 
@@ -68,6 +69,10 @@ export function EdgeMenu(p: EdgeMenuProps) {
           <button key={c} className="cv-swatch" style={{ background: c }} onClick={() => patchEdge(menuEdge.id, { color: c })} />
         ))}
       </div>
+      <div className="menu-sep" />
+      <button className="menu-item" onClick={() => { setEdgeMenu(null); openScript({ ref: "connector", id: menuEdge.id }); }}>
+        Script…
+      </button>
       <div className="menu-sep" />
       <button
         className="menu-item"

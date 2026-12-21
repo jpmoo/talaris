@@ -891,3 +891,4 @@ function tagSource(list: () => Promise<string[]>) {
     return { from: hash, options, filter: false };
   };
 }
+export { createCodeEditor, type CodeEditor, type CodeEditorOptions, type CodeLanguage, type CodeOffer, type CodeProblem } from "./code.ts";

@@ -22,6 +22,7 @@ import { refreshCards } from "./cards.ts";
 import { longPressIsRightClick } from "./longpress.ts";
 import { inField, onKey } from "./keys.ts";
 import { startScripts } from "./scripts.ts";
+import { ScriptPane } from "./components/ScriptPane.tsx";
 
 longPressIsRightClick();
 
@@ -78,6 +79,7 @@ function Canvas() {
       {/* The strip sits over the canvas rather than inside it: the surface
           knows about items, links and regions, and the strip is none of those. */}
       {!forExport && <CanvasTools />}
+      {!forExport && <ScriptPane />}
     </>
   );
 }

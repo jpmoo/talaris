@@ -465,7 +465,15 @@ use and touch (the mini and the Pi deck).
    (and when the canvas closes), so a ticking canvas doesn't write and sync
    its file each second. Items with a script show a mark, red with the reason
    when it stopped with a mistake.
-4. The text editor, a CodeMirror pane with completions from the table.
+4. **Done:** the text editor. *Script…* in an item's, a region's and a
+   connector's menu, and the scroll button in the canvas's toolbar for its
+   own script, open a pane beside the canvas: CodeMirror (the shared editor's
+   `createCodeEditor`, which knows no language of its own), colored and
+   offering blocks and values from the table as you type, a block's places
+   filled with Tab, `end` and `else` stepping back to their block. What is
+   wrong is tinted on its line and listed under it. An item's prototypes'
+   scripts show below its own, read-only. Saved as typed, a burst of typing
+   one undo step. Everything is drawn in the theme's tokens, light and dark.
 5. The block editor, with the palette from the table, slot menus from the
    canvas, and switching between views.
 6. Library blocks, sound, notifications, and connector message flow with its

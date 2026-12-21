@@ -804,7 +804,7 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
 .cv-minimap-open { position: absolute; left: 10px; bottom: 10px; z-index: 20; width: 30px; height: 30px; display: grid; place-items: center;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); cursor: pointer; padding: 0; }
 
-/* Canvas scripts (scripts.ts, docs/CANVAS-SCRIPT.md). */
+/* Canvas scripts (scripts.ts, docs/CANVAS-SCRIPT.md). Colors from tokens.css, so light and dark both hold. */
 .cv-script-mark {
   position: absolute;
   top: 3px;
@@ -813,16 +813,14 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   height: 16px;
   display: grid;
   place-items: center;
-  border-radius: 4px;
-  color: var(--muted, currentColor);
-  opacity: 0.7;
+  border-radius: var(--radius-row);
+  color: var(--muted);
   pointer-events: auto;
   z-index: 2;
 }
 .cv-script-mark.bad {
-  color: #fff;
-  background: #c0392b;
-  opacity: 1;
+  color: var(--on-accent);
+  background: var(--danger);
 }
 .cv-say {
   position: absolute;
@@ -832,15 +830,17 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   max-width: 260px;
   width: max-content;
   padding: 6px 10px;
-  border-radius: 10px;
-  background: var(--surface, #fff);
-  color: var(--text, #111);
-  border: 1px solid var(--line, rgba(0, 0, 0, 0.2));
-  font-size: 13px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--frame);
+  box-shadow: var(--menu-shadow);
+  font-family: var(--font);
+  font-size: var(--t-sm, 13px);
   line-height: 1.35;
   white-space: pre-wrap;
   pointer-events: none;
-  z-index: 5;
+  z-index: var(--z-pop, 5);
 }
 .cv-say::after {
   content: "";
@@ -849,10 +849,80 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   top: 100%;
   transform: translateX(-50%);
   border: 7px solid transparent;
-  border-top-color: var(--surface, #fff);
+  border-top-color: var(--surface);
 }
 @keyframes cv-flash {
   0%, 100% { filter: none; }
-  25%, 75% { filter: brightness(1.6) drop-shadow(0 0 6px var(--accent, #5fa4b5)); }
+  25%, 75% { filter: brightness(1.5) drop-shadow(0 0 6px var(--accent)); }
 }
-.cv-flash { animation: cv-flash 0.9s ease-in-out; }
+.cv-flash { animation: cv-flash 0.9s var(--ease, ease-in-out); }
+
+/* A script's pane (components/ScriptPane.tsx). */
+.cv-script-pane {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(440px, 46vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--frame);
+  box-shadow: var(--menu-shadow);
+  font-family: var(--font);
+  z-index: var(--z-sheet, 30);
+}
+.cv-script-pane > header,
+.cv-script-inherited > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cv-script-pane > header .title {
+  font-weight: 600;
+  font-size: var(--t-md, 14px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-script-editor {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow: auto;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper, transparent);
+}
+.cv-script-editor.read-only {
+  flex: 0 1 auto;
+  max-height: 30vh;
+  opacity: 0.7;
+}
+.cv-script-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 22vh;
+  overflow: auto;
+  font-size: var(--t-xs, 12px);
+}
+.cv-script-problems li {
+  padding: 4px 6px;
+  border-radius: var(--radius-row);
+  cursor: pointer;
+}
+.cv-script-problems li.error { color: var(--danger); }
+.cv-script-problems li.warning { color: var(--warn); }
+.cv-script-problems li:hover { background: var(--accent-wash); }
+.cv-script-inherited {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--t-xs, 12px);
+  color: var(--muted);
+}

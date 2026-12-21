@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { createPortal } from "react-dom";
+import { openScript } from "../../scripts.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
 import { CustomColor } from "../CustomColor.tsx";
 import { hexOf, REGION_COLORS, REGION_COLORS_MUTED, type CanvasRegion } from "./model.ts";
@@ -48,6 +49,10 @@ export function RegionMenu(p: RegionMenuProps) {
         ))}
         <CustomColor title="Custom color…" value={hexOf(rg.color) ?? "#5fa4b5"} onPick={(c) => patchRegion(rg.id, { color: c })} />
       </div>
+      <div className="menu-sep" />
+      <button className="menu-item" onClick={() => { setRegionMenu(null); openScript({ ref: "region", id: rg.id }); }}>
+        Script…
+      </button>
       <div className="menu-sep" />
       <button
         className="menu-item"

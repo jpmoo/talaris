@@ -9,3 +9,4 @@ export { check, type CheckContext } from "./check.js";
 export * from "./values.js";
 export { World, type Doc, type Obj, type Change, type Library, SCRIPT, ATTRS, PROTOTYPE, IS_PROTOTYPE } from "./world.js";
 export { Runtime, LIMITS, type Host, type Limits, type Event } from "./run.js";
+export { offers, WORDS_TO_COLOR, type Offer, type OfferContext } from "./offer.js";

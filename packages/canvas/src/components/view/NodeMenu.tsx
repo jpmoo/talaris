@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { createPortal } from "react-dom";
+import { openScript } from "../../scripts.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
 import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Image as ImageIcon } from "lucide-react";
 import { commit, document_, pictureAt } from "../../api.ts";
@@ -442,6 +443,17 @@ export function NodeMenu(p: NodeMenuProps) {
           </>
         );
       })()}
+      {nodeMenu.id.startsWith("n:") && (
+        <>
+          <div className="menu-sep" />
+          <button className="menu-item" onClick={() => {
+            setNodeMenu(null);
+            openScript({ ref: "item", id: nodeMenu.id.slice(2) });
+          }}>
+            Script…
+          </button>
+        </>
+      )}
       {!isChildCard(nodeMenu.id) && <div className="menu-sep" />}
       {!isChildCard(nodeMenu.id) && <button
         className="menu-item"

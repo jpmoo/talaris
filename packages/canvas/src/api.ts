@@ -526,6 +526,9 @@ export function commit(next?: CanvasDocument): Promise<unknown> {
   return flush();
 }
 
+/** A change made to the document in place (a script typed in its pane), saved as the canvas's own edits are: a burst of them one step to undo. */
+export function edited() { save(); }
+
 /**
  * A change saved that is not a step to undo: a canvas script's heartbeat keeping the canvas current (scripts.ts).
  * What the next step is undone back to takes it in, so undoing what you do next doesn't take the canvas back a beat.

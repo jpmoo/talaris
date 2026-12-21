@@ -335,3 +335,22 @@ test("the checker: against what the canvas holds", () => {
   assert.deepEqual(msgs('when clicked\n  log status of card\nend\n'), ["2 warning: “status of card” is a Library block, and this canvas doesn't allow those. Turn them on in the canvas's settings."]);
   assert.deepEqual(msgs('when clicked\n  log status of me\nend\n'), []);
 });
+
+test("the editor's offers: blocks at a line's start, names and values after", async () => {
+  const { offers } = await import("../src/index.js");
+  const start = offers("", "");
+  assert.ok(start.some((o) => o.label === "when clicked" && o.snippet === "when clicked\n\t${}\nend"));
+  assert.ok(start.some((o) => o.label === "set [attr] of [item] to [value]" && o.snippet === "set ${attr} of ${item} to ${value}"));
+  assert.ok(start.some((o) => o.label.startsWith("if [test]")));
+  const items = offers('  hide item ', "", { items: ["Budget", "Total"] });
+  assert.deepEqual(items.filter((o) => o.type === "item").map((o) => o.label), ['"Budget"', '"Total"']);
+  assert.deepEqual(offers("  put me in region ", "", { regions: ["Done"] }).map((o) => o.label), ['"Done"']);
+  assert.deepEqual(offers("  broadcast ", 'when I receive "tally"\nend\n').map((o) => o.label), ['"tally"']);
+  const set = offers("  set ", "", { attributes: ["status"] });
+  assert.ok(set.some((o) => o.label === "status" && o.detail === "its own"));
+  assert.ok(set.some((o) => o.label === "set [attr] of [item] to [value]"), "the blocks that begin so, too");
+  assert.ok(!set.some((o) => o.type === "value"), "a name goes there, not a value");
+  assert.ok(offers("when ", "").some((o) => o.label === "when clicked"));
+  const value = offers("  log ", "");
+  assert.ok(value.some((o) => o.label === "me") && value.some((o) => o.label.startsWith("count of")));
+});
