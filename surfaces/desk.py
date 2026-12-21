@@ -16,11 +16,13 @@ import json
 import os
 import threading
 
-from PySide6.QtCore import QObject, QTimer, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
 import wallpaper
 from boarddata import BoardData
+import files
+import spawn
 from core import Bridge
 from core import call as core_call
 from layershell import BOTTOM, KEYBOARD_NONE, TOP, LayerSurface, full_screen
@@ -28,6 +30,22 @@ from views import log, make_view
 
 
 class DeskBridge(Bridge):
+    #: A folder chosen for a Library widget (`chooseFolder`): {id, path}.
+    folderChosen = Signal(str)
+
+    @Slot(str)
+    def chooseFolder(self, widget: str) -> None:  # noqa: N802 — called from the page by this name
+        """A Library widget's folder, from the desktop's chooser; the page hears it on `folderChosen`."""
+        self.owner.choose_folder(widget)
+
+    @Slot(str)
+    def openShown(self, key: str) -> None:  # noqa: N802 — called from the page by this name
+        """A file a Library widget shows from a folder, opened in its application — only one a board lists."""
+        import boarddata  # noqa: PLC0415
+        path = boarddata.SHOWN.get(key, "") if key.startswith("path:") else ""
+        if path:
+            spawn.open_url(path)
+
     @Slot(str)
     def wallpaperFor(self, scope: str) -> None:  # noqa: N802 — called from the page by this name
         """A picture for this project (its id) or the default (empty), from the desktop's chooser."""
@@ -151,6 +169,19 @@ class Desk(QObject):
                     log(f"desk: {error}")
             self.changed()
         wallpaper.pick(self, os.path.dirname(now["path"]), chosen, aside=False)
+
+    def choose_folder(self, widget: str) -> None:
+        def chosen(path: str) -> None:
+            if path:
+                self.bridge.folderChosen.emit(json.dumps({"id": widget, "path": path}))
+        files.choose_folder(self, "A folder to show", chosen)
+
+    def step_aside(self) -> None:
+        """Out of the chooser's way (files.choose): under the windows while it is open."""
+        self.surface.apply(full_screen(KEYBOARD_NONE, layer=BOTTOM, exclusive=0))
+
+    def come_back(self) -> None:
+        self.place()
 
     # What the page's bridge may call on its owner; the desk has no panel to put away.
     def toggle(self) -> None:

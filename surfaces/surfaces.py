@@ -38,7 +38,7 @@ try:
 except (OSError, AttributeError):
     pass
 
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QObject, QProcess, QTimer, QUrl, QUrlQuery, Signal
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QObject, QProcess, Qt, QTimer, QUrl, QUrlQuery, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import (
     QWebEngineProfile,
@@ -121,6 +121,38 @@ CONTROL = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid(
 # Small on purpose: the handle says "something is here", not "look at me".
 
 
+#: Pictures made small for a board, by path and when the file last changed: kept, so a board drawn again reads none.
+_SMALL: dict[tuple[str, float], bytes] = {}
+
+
+def _small_picture(path: str, side: int = 640) -> bytes | None:
+    """A picture no larger than `side` across, as JPEG: what a Library widget's icon or masonry view shows."""
+    from PySide6.QtGui import QImageReader  # noqa: PLC0415
+    try:
+        at = os.path.getmtime(path)
+    except OSError:
+        return None
+    got = _SMALL.get((path, at))
+    if got:
+        return got
+    reader = QImageReader(path)
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if size.isValid() and max(size.width(), size.height()) > side:
+        reader.setScaledSize(size.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio))
+    image = reader.read()
+    if image.isNull():
+        return None
+    buf = QBuffer()
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buf, "JPEG", 82)
+    data = bytes(buf.data())
+    if len(_SMALL) > 300:
+        _SMALL.clear()
+    _SMALL[(path, at)] = data
+    return data
+
+
 def register_scheme() -> None:
     """Before any profile exists, or Qt quietly gives a scheme with no permissions."""
     scheme = QWebEngineUrlScheme(SCHEME)
@@ -197,6 +229,17 @@ class Files(QWebEngineUrlSchemeHandler):
                 job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
                 return
             self._reply(job, got[0], got[1])
+            return
+        # `talaris-ui://pic/?key=<key>`: a picture a board's Library widget lists (boarddata.SHOWN), made small — only a
+        # thing a board is showing, by its key, never a path a page names.
+        if url.host() == "pic":
+            import boarddata  # noqa: PLC0415
+            path = boarddata.SHOWN.get(QUrlQuery(url).queryItemValue("key", QUrl.ComponentFormattingOption.FullyDecoded), "")
+            data = _small_picture(path) if path and path.rsplit(".", 1)[-1].lower() in boarddata.PICTURE_TYPES else None
+            if not data:
+                job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
+                return
+            self._reply(job, data, "image/jpeg")
             return
         # `talaris-ui://thumb/?project=<id>`: what the project's desktop last
         # looked like (thumbs.py), or its wallpaper if it has not been seen.

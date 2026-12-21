@@ -40,6 +40,7 @@ let pictureAt = -1;
 
 const board = Board.create($("board"), {
   onSave: (widgets) => bridge && bridge.saveBoard(JSON.stringify(widgets)),
+  chooseFolder: (id) => bridge && bridge.chooseFolder(id),
   onArrange: (on) => { document.documentElement.classList.toggle("arranging", on); if (bridge) bridge.arranging(on); },
 });
 
@@ -80,7 +81,10 @@ function draw() {
     if (s.arrangeAsk && s.arrangeAsk !== askedAt) { askedAt = s.arrangeAsk; if (!board.arranging) board.arrange(true); }
 }
 
-Surface.connect({ onState: (state) => { s = state; if (s.up) draw(); else if (board.arranging) board.arrange(false); } }).then((b) => { bridge = b; });
+Surface.connect({ onState: (state) => { s = state; if (s.up) draw(); else if (board.arranging) board.arrange(false); } }).then((b) => {
+  bridge = b;
+  b.folderChosen.connect((text) => { const got = JSON.parse(text); board.setOpts(got.id, { where: "folder", folder: got.path, list: "" }); });
+});
 // Each second, on the second.
 setTimeout(() => { board.tick(); setInterval(() => board.tick(), 1000); }, 1000 - (Date.now() % 1000));
 </script>

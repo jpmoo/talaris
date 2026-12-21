@@ -28,7 +28,7 @@ const Board = (() => {
     events: { name: "Calendar", size: [9, 5], style: "card", opts: { count: 3 }, draw: drawEvents, menu: eventsMenu },
     health: { name: "Health", size: [5, 4], style: "card", opts: { metric: "steps" }, draw: drawHealth, menu: healthMenu },
     tasks: { name: "Tasks", size: [9, 7], style: "card", opts: { when: "today", list: "", project: "", limit: 20 }, draw: drawTasks, menu: tasksMenu },
-    library: { name: "Library", size: [8, 9], style: "card", opts: { where: "here", list: "", type: "", sort: "date", limit: 30 }, draw: drawLibrary, menu: libraryMenu },
+    library: { name: "Library", size: [8, 9], style: "card", opts: { where: "here", folder: "", list: "", type: "", sort: "date", limit: 30, view: "list" }, draw: drawLibrary, menu: libraryMenu },
   };
   /** What + Add offers: each kind, and each health reading as its own widget. */
   const ADDS = [["Clock", "clock"], ["Date", "date"], ["Weather", "weather"], ["Calendar", "events"], ["Tasks", "tasks"], ["Library", "library"],
@@ -190,23 +190,40 @@ const Board = (() => {
   // Library: things as the Library has them (/files) — this desktop's project, one project or all, a collection, a kind.
   const LIB_TYPES = [["", "Everything"], ["document", "Documents and pages"], ["canvas", "Canvases"], ["conversation", "Conversations"],
     ["pdf", "PDFs"], ["image", "Pictures"], ["spreadsheet", "Spreadsheets"], ["presentation", "Presentations"], ["code", "Code"]];
-  const TYPE_MARK = { document: "Doc", canvas: "Canvas", conversation: "Talk", pdf: "PDF", image: "Pic", spreadsheet: "Sheet", presentation: "Slides", code: "Code" };
+  const TYPE_MARK = { document: "Doc", canvas: "Canvas", conversation: "Talk", pdf: "PDF", image: "Pic", spreadsheet: "Sheet", presentation: "Slides", code: "Code", folder: "Folder", other: "File" };
+  const VIEWS = [["list", "List"], ["icons", "Icons"], ["masonry", "Masonry"]];
+  const picOf = (r) => `talaris-ui://pic/?key=${encodeURIComponent(r.key)}`;
   function libraryTitle(w, data) {
     const ch = data.choices || {};
     if (w.opts.list) return (ch.collections || []).find((l) => l.id === w.opts.list)?.title || "Collection";
+    if (w.opts.where === "folder" && w.opts.folder) return w.opts.folder.split("/").filter(Boolean).pop() || w.opts.folder;
     const kind = (LIB_TYPES.find(([k]) => k === (w.opts.type || "")) || LIB_TYPES[0])[1];
     const where = w.opts.where === "all" ? "Library" : w.opts.where === "here" || !w.opts.where ? "This project"
       : (ch.places || []).find((p) => p.id === w.opts.where)?.title || "Project";
-    return kind === "Everything" ? where : `${where} · ${kind}`;
+    const what = kind === "Everything" ? (w.opts.files ? "Files" : "") : kind;
+    return what ? `${where} · ${what}` : where;
+  }
+  /** A thing's face for the icon and masonry views: its picture if it is one, else its kind, large. */
+  function face(r, cls) {
+    if (r.pic) return el("img", { class: cls, src: picOf(r), loading: "lazy", alt: "", draggable: "false" });
+    return el("span", { class: `${cls} glyph t-${r.type || "other"}` }, TYPE_MARK[r.type] || "File");
   }
   function drawLibrary(box, w, data) {
     const list = (data.library || {})[w.id] || [];
-    const rows = el("div", { class: "b-scroll" });
+    const view = w.opts.view || "list";
+    const rows = el("div", { class: `b-scroll v-${view}` });
     if (!list.length) rows.append(el("span", { class: "none" }, data.library ? "Nothing here" : "…"));
     for (const r of list) {
       const when = r.mtime ? Kit.day(new Date(r.mtime), { month: "short", year: new Date(r.mtime).getFullYear() !== new Date().getFullYear() }) : "";
-      rows.append(el("div", { class: "row", "data-thing": r.key || "", title: r.name },
-        el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), el("span", { class: "when" }, when)));
+      if (view === "icons") {
+        rows.append(el("div", { class: "tile", "data-thing": r.key || "", title: r.name }, face(r, "face"), el("span", { class: "what" }, r.name || "Untitled")));
+      } else if (view === "masonry") {
+        rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", title: r.name }, face(r, "face"),
+          el("span", { class: "what" }, r.name || "Untitled"), r.pic ? "" : el("span", { class: "when" }, when)));
+      } else {
+        rows.append(el("div", { class: "row", "data-thing": r.key || "", title: r.name },
+          el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), el("span", { class: "when" }, when)));
+      }
     }
     box.append(el("div", { class: "b-list b-lib" }, el("div", { class: "head" }, libraryTitle(w, data)), rows));
   }
@@ -247,12 +264,18 @@ const Board = (() => {
 
   function libraryMenu(w, set, data) {
     const ch = data.choices || {};
-    return [{ head: "From" },
+    return [{ head: "View" }, ...VIEWS.map(([k, v]) => ({ label: v, on: (w.opts.view || "list") === k, act: () => set({ view: k }) })),
+      { head: "From" },
+      { label: w.opts.where === "folder" && w.opts.folder ? `Folder: ${libraryTitle(w, data)}` : "A folder…", on: w.opts.where === "folder",
+        act: () => chooseFolder?.(w.id) },
       { label: "This project", on: !w.opts.list && (w.opts.where || "here") === "here", act: () => set({ where: "here", list: "" }) },
       { label: "The whole Library", on: !w.opts.list && w.opts.where === "all", act: () => set({ where: "all", list: "" }) },
       ...(ch.places || []).map((p) => ({ label: p.title, on: !w.opts.list && w.opts.where === p.id, act: () => set({ where: p.id, list: "" }) })),
       ...((ch.collections || []).length ? [{ head: "Or a collection" },
         ...ch.collections.map((l) => ({ label: l.title, on: w.opts.list === l.id, act: () => set({ list: l.id }) }))] : []),
+      ...(w.opts.where === "folder" || w.opts.list ? [] : [{ head: "Show" },
+        { label: "Everything", on: !w.opts.files, act: () => set({ files: false }) },
+        { label: "Files only", on: !!w.opts.files, act: () => set({ files: true }) }]),
       { head: "Kind" }, ...LIB_TYPES.map(([k, v]) => ({ label: v, on: (w.opts.type || "") === k, act: () => set({ type: k }) })),
       { head: "Order" },
       { label: "Newest first", on: w.opts.sort !== "name", act: () => set({ sort: "date" }) },
@@ -261,6 +284,8 @@ const Board = (() => {
   }
 
   const TICKERS = { clock: tickClock, date: tickDate };
+  /** The page's way to choose a folder for a Library widget (`create`'s `chooseFolder`). */
+  let chooseFolder = null;
 
   // ------------------------------------------------------------------ the board
 
@@ -270,6 +295,7 @@ const Board = (() => {
    */
   function create(host, opts = {}) {
     let widgets = [], data = {}, arranging = false, before = null, bar = null;
+    if (opts.chooseFolder) chooseFolder = opts.chooseFolder;
     host.classList.add("board");
     // Used, not only looked at (the desktop's): an event opens on the calendar, a task in Tasks, its box ticks it done.
     if (opts.interactive) {
@@ -429,6 +455,11 @@ const Board = (() => {
       },
       tick,
       arrange,
+      /** A change laid over one widget's options (a folder chosen for it): drawn again. */
+      setOpts(id, change) {
+        const w = widgets.find((x) => x.id === id);
+        if (w) { w.opts = { ...w.opts, ...change }; draw(); }
+      },
       get arranging() { return arranging; },
     };
   }

@@ -52,7 +52,9 @@ let askedAt = 0;
   const board = Board.create(document.getElementById("board"), {
     interactive: true,
     onOpenTask: (id) => bridge && bridge.openTask(id),
-    onOpenThing: (key) => bridge && bridge.libraryAt(key),
+    // A folder's file opens in its application; anything of the Library's, on its card there.
+    onOpenThing: (key) => bridge && (key.startsWith("path:") ? bridge.openShown(key) : bridge.libraryAt(key)),
+    chooseFolder: (id) => bridge && bridge.chooseFolder(id),
     onOpenEvent: (calendar, uid, start) => bridge && bridge.openEvent(calendar, uid, String(start)),
     onDone: (id) => bridge && bridge.taskDone(id),
     onSave: (widgets) => bridge && bridge.saveBoard(JSON.stringify(widgets)),
@@ -95,7 +97,10 @@ let askedAt = 0;
     // Asked to arrange (a command, Settings): once for each asking — a lasting flag reopened it after Done, the save's
     // own news arriving after the page had closed it.
     if (s.arrangeAsk && s.arrangeAsk !== askedAt) { askedAt = s.arrangeAsk; if (!board.arranging) board.arrange(true); }
-  } }).then((b) => { bridge = b; });
+  } }).then((b) => {
+    bridge = b;
+    b.folderChosen.connect((text) => { const got = JSON.parse(text); board.setOpts(got.id, { where: "folder", folder: got.path, list: "" }); });
+  });
 })();
 </script>
 </body>

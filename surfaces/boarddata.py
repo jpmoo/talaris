@@ -12,6 +12,7 @@ Also the board's rules (`board_error`), which Settings checks a board against be
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import urllib.parse
@@ -26,6 +27,41 @@ GRID = 24
 KINDS = ("clock", "date", "weather", "events", "health", "tasks", "library")
 #: A Library widget's kinds of thing and orders (board.js, its menu), as /files takes them.
 LIBRARY_TYPES = ("", "document", "conversation", "canvas", "pdf", "image", "spreadsheet", "presentation", "code")
+#: A folder's files, by their ending, in the Library's kinds (files.ts says the same of what it lists).
+EXT_TYPES = {**{e: "image" for e in ("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "heic", "tif", "tiff")},
+             **{e: "document" for e in ("md", "txt", "doc", "docx", "odt", "rtf", "html", "htm", "pages")},
+             "pdf": "pdf", **{e: "spreadsheet" for e in ("xls", "xlsx", "ods", "csv", "numbers")},
+             **{e: "presentation" for e in ("ppt", "pptx", "odp", "key")},
+             **{e: "code" for e in ("py", "js", "ts", "json", "sh", "c", "h", "css", "rs", "go", "lua")}}
+#: Pictures a page may be shown (`talaris-ui://pic/`): only these kinds, only what a board lists.
+PICTURE_TYPES = ("png", "jpg", "jpeg", "gif", "webp", "bmp")
+#: Every board's things that may be shown or opened, by key: never a path a page names (surfaces.py, `pic`; desk.py).
+SHOWN: dict[str, str] = {}
+
+
+def folder_rows(path: str, limit: int, sort: str) -> list[dict]:
+    """A folder's own files and folders (not hidden ones), as Library rows, keyed by their path."""
+    rows = []
+    try:
+        with os.scandir(path) as it:
+            for e in it:
+                if e.name.startswith("."):
+                    continue
+                try:
+                    st = e.stat()
+                except OSError:
+                    continue
+                folder = e.is_dir()
+                ext = e.name.rsplit(".", 1)[-1].lower() if "." in e.name else ""
+                rows.append({"key": f"path:{e.path}", "name": e.name, "type": "folder" if folder else EXT_TYPES.get(ext, "other"),
+                             "mtime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime)), "abs": e.path,
+                             "pic": not folder and ext in PICTURE_TYPES})
+    except OSError:
+        return []
+    rows.sort(key=(lambda r: (r["type"] != "folder", r["name"].lower())) if sort == "name" else (lambda r: r["mtime"]), reverse=sort != "name")
+    if sort != "name":
+        rows.sort(key=lambda r: r["type"] != "folder")
+    return rows[:limit]
 #: A tasks widget's question of the core (board.js, its menu): `when` as /tasks/find takes it.
 TASK_WHENS = ("today", "overdue", "tomorrow", "week", "available", "")
 #: How far ahead events are looked for, and how often what is shown is read again while it is up.
@@ -208,10 +244,27 @@ class BoardData(QObject):
                     q["list"] = str(o["list"])
                 if o.get("type") in LIBRARY_TYPES and o.get("type"):
                     q["type"] = str(o["type"])
-                got = get_json("/files?" + urllib.parse.urlencode(q), None, timeout=10)
-                rows = got.get("rows", []) if isinstance(got, dict) else []
+                if where == "folder" and o.get("folder"):
+                    rows = folder_rows(str(o["folder"]), int(q["limit"]), q["sort"])
+                else:
+                    if o.get("files"):
+                        q["limit"] = "2000"  # narrowed here to files, then cut to the widget's count
+                    got = get_json("/files?" + urllib.parse.urlencode(q), None, timeout=10)
+                    rows = got.get("rows", []) if isinstance(got, dict) else []
+                    if o.get("files"):
+                        # Files only: on disk in the project's folder, or linked into it — not its pages, conversations
+                        # or canvases (the Library's own marks, files.ts).
+                        rows = [r for r in rows if "shortcut" in (r.get("status") or [])
+                                or ("folder" in (r.get("status") or []) and "page" not in (r.get("status") or []))]
+                        rows = rows[: max(1, min(int(o.get("limit", 20) or 20), 100))]
+                    for r in rows:
+                        a = str(r.get("abs") or "")
+                        r["pic"] = r.get("type") == "image" and a.rsplit(".", 1)[-1].lower() in PICTURE_TYPES
+                for r in rows:
+                    if r.get("abs") and r.get("key"):
+                        SHOWN[str(r["key"])] = str(r["abs"])
                 out["library"][w["id"]] = [{"key": r.get("key"), "name": r.get("name", ""), "type": r.get("type", ""),
-                                            "mtime": r.get("mtime", "")} for r in rows]
+                                            "mtime": r.get("mtime", ""), "pic": bool(r.get("pic"))} for r in rows]
             if health_w:
                 out["health"] = get_json("/health/today", None, timeout=10)
                 day = time.strftime("%Y-%m-%d")
