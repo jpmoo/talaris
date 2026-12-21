@@ -171,8 +171,8 @@ A hat can carry a condition: `when clicked if status of me is "open"`.
   canvas. `pass` inside a handler sends it on up anyway.
 - **Along connectors:** `send "pulse" along outgoing` delivers the message to
   every item at the far end of this item's outgoing connectors. The connectors'
-  own scripts can stop it, change it, or count it on the way (`when message
-  passes`). This makes a canvas into a working flow chart, where dots can run
+  own scripts hear it on the way (`when a message passes`), and can count it
+  or stop it there (`stop the message`). This makes a canvas into a working flow chart, where dots can run
   along the lines.
 - A message can carry a value: `broadcast "score" with 5`, and `message value`
   reads it.
