@@ -285,6 +285,11 @@ const Board = (() => {
     const what = kind === "Everything" ? (w.opts.files ? "Files" : "") : kind;
     return what ? `${where} · ${what}` : where;
   }
+  /** The mark on a linked file (a shortcut: a file kept elsewhere, shown in the project): a small arrow out. */
+  const LINK_MARK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M6.5 4H4.5A1.5 1.5 0 0 0 3 5.5v6A1.5 1.5 0 0 0 4.5 13h6a1.5 1.5 0 0 0 1.5-1.5v-2"/><path d="M9 3h4v4M13 3 7.5 8.5"/></svg>';
+  const linkMark = () => { const m = el("span", { class: "link-mark", title: "A link: the file is kept elsewhere" }); m.innerHTML = LINK_MARK; return m; };
+
   /** A thing's face for the icon and masonry views: its picture if it is one, else its kind, large. */
   function face(r, cls) {
     if (r.pic) return el("img", { class: cls, src: picOf(r), loading: "lazy", alt: "", draggable: "false" });
@@ -343,21 +348,23 @@ const Board = (() => {
     }
     for (const f of folders) {
       rows.append(el("div", { class: "tile folder", "data-lib-dir": cwd ? `${cwd}/${f}` : f, "data-widget": w.id, title: f },
-        el("img", { class: "ficon", src: "talaris-ui://filetype/?ext=&kind=folder", alt: "", draggable: "false" }), el("span", { class: "what" }, f)));
+        el("span", { class: "fwrap" }, el("img", { class: "ficon", src: "talaris-ui://filetype/?ext=&kind=folder", alt: "", draggable: "false" })),
+        el("span", { class: "what" }, f)));
     }
     for (const r of list) {
       const when = r.mtime ? Kit.day(new Date(r.mtime), { month: "short", year: new Date(r.mtime).getFullYear() !== new Date().getFullYear() }) : "";
       if (view === "icons") {
         // The icon theme's icon for its type (a PDF's, a spreadsheet's, a folder's), as a file manager shows it.
         rows.append(el("div", { class: "tile", "data-thing": r.key || "", "data-file": r.file ? "1" : "", "data-place": r.place ? JSON.stringify(r.place) : "", title: r.name },
-          el("img", { class: "ficon", src: fileTypeIcon(r), alt: "", draggable: "false" }),
+          el("span", { class: "fwrap" }, el("img", { class: "ficon", src: fileTypeIcon(r), alt: "", draggable: "false" }), r.linked ? linkMark() : ""),
           el("span", { class: "what" }, r.name || "Untitled")));
       } else if (view === "masonry") {
-        rows.append(el("div", { class: "brick" + (r.pic ? " pic" : ""), "data-thing": r.key || "", "data-file": r.file ? "1" : "", "data-place": r.place ? JSON.stringify(r.place) : "", title: r.name }, face(r, "face"),
+        rows.append(el("div", { class: "brick" + (r.pic ? " pic" : "") + (r.linked ? " linked" : ""), "data-thing": r.key || "", "data-file": r.file ? "1" : "", "data-place": r.place ? JSON.stringify(r.place) : "", title: r.name }, face(r, "face"), r.linked ? linkMark() : "",
           el("span", { class: "what" }, r.name || "Untitled"), r.pic ? "" : el("span", { class: "when" }, when)));
       } else {
         rows.append(el("div", { class: "row", "data-thing": r.key || "", "data-file": r.file ? "1" : "", "data-place": r.place ? JSON.stringify(r.place) : "", title: r.name },
-          el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), el("span", { class: "when" }, when)));
+          el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), r.linked ? linkMark() : "",
+          el("span", { class: "when" }, when)));
       }
     }
     // The heading: where it is looking, as a path, its parts going back up, and an arrow up a folder.

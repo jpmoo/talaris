@@ -113,8 +113,10 @@ def with_dirs(rows: list[dict], folders: dict[str, str]) -> list[dict]:
             rel = "Canvases"  # kept by Talaris, not as files: a folder of their own at the top
         elif inside(r):
             rel = os.path.relpath(os.path.dirname(a), folders[str(r.get("project"))])
-        elif a and r in linked and common:
-            rel = os.path.relpath(os.path.dirname(a), common)
+        elif a and r in linked:
+            # In Files beside what was copied in, in the folders it lives in: a link, marked so (board.js).
+            rel = os.path.relpath(os.path.dirname(a), common) if common else "."
+            rel = "Files" if rel in (".", "") or rel.startswith("..") else os.path.join("Files", rel)
         else:
             rel = ""
         r["dir"] = "" if rel in (".", "") or rel.startswith("..") else rel
@@ -387,7 +389,7 @@ class BoardData(QObject):
                         SHOWN[str(r["key"])] = str(r["abs"])
                 out["library"][w["id"]] = [{"key": r.get("key"), "name": r.get("name", ""), "type": r.get("type", ""),
                                             "mtime": r.get("mtime", ""), "pic": bool(r.get("pic")), "dir": r.get("dir", ""),
-                                            "place": place_of(r),
+                                            "place": place_of(r), "linked": "shortcut" in (r.get("status") or []),
                                             "file": bool(r.get("file", r.get("type") != "folder" and str(r.get("key", "")).startswith("path:")))}
                                            for r in rows]
             if health_w:
