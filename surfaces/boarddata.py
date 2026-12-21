@@ -78,15 +78,27 @@ def folder_rows(path: str, limit: int, sort: str) -> list[dict]:
 
 def with_dirs(rows: list[dict], folders: dict[str, str]) -> list[dict]:
     """
-    Each of a project's things its folder (`dir`) inside the project's own folder, the top of what icon view browses: a
-    file there, the folder it is in; a shortcut (a file linked in from elsewhere, with no place in the project), a page
-    or a conversation, the top.
+    Each of a project's things its folder (`dir`), for icon view to browse, the project's own folder the top: a file
+    there, the folder it is in; a file linked in from elsewhere (a shortcut), the folders it lives in, from where all
+    the project's linked files have in common; a page or a conversation, the top.
     """
-    for r in rows:
+    def inside(r) -> bool:
         a, top = str(r.get("abs") or ""), folders.get(str(r.get("project") or ""), "")
-        inside = bool(a and top) and "shortcut" not in (r.get("status") or []) and a.startswith(top.rstrip("/") + "/")
-        rel = os.path.relpath(os.path.dirname(a), top) if inside else ""
-        r["dir"] = "" if rel in (".", "") else rel
+        return bool(a and top) and "shortcut" not in (r.get("status") or []) and a.startswith(top.rstrip("/") + "/")
+    linked = [r for r in rows if r.get("abs") and "shortcut" in (r.get("status") or [])]
+    try:
+        common = os.path.commonpath([os.path.dirname(str(r["abs"])) for r in linked]) if linked else ""
+    except ValueError:
+        common = ""
+    for r in rows:
+        a = str(r.get("abs") or "")
+        if inside(r):
+            rel = os.path.relpath(os.path.dirname(a), folders[str(r.get("project"))])
+        elif a and r in linked and common:
+            rel = os.path.relpath(os.path.dirname(a), common)
+        else:
+            rel = ""
+        r["dir"] = "" if rel in (".", "") or rel.startswith("..") else rel
     return rows
 #: A tasks widget's question of the core (board.js, its menu): `when` as /tasks/find takes it.
 TASK_WHENS = ("today", "overdue", "tomorrow", "week", "available", "")
