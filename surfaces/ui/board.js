@@ -154,7 +154,7 @@ const Board = (() => {
       grid.append(el("div", { class: "ag-hour", style: `top:${((h - from) / (to - from)) * 100}%` }, el("span", {}, h < to ? label : "")));
     }
     for (const e of timed) {
-      const block = el("div", { class: "ag-ev" + (e.e2 <= now ? " past" : ""), "data-event": JSON.stringify([e.calendar || "", e.uid || "", String(e.start)]),
+      const block = el("div", { class: "ag-ev" + (e.e2 <= now ? " past" : "") + (e.e2 - e.s < 50 * 60000 ? " short" : ""), "data-event": JSON.stringify([e.calendar || "", e.uid || "", String(e.start)]),
         style: `top:${at(e.s)}%;height:${Math.max(at(e.e2) - at(e.s), 1.5)}%;left:calc(var(--gutter) + (100% - var(--gutter)) * ${e.col / e.of});`
           + `width:calc((100% - var(--gutter)) / ${e.of} - 2px)`, title: `${Kit.clock(e.start)} – ${Kit.clock(e.end)}  ${e.title || ""}` },
         el("span", { class: "t" }, e.title || "Busy"), el("span", { class: "when" }, Kit.clock(e.start)));
@@ -488,13 +488,20 @@ const Board = (() => {
     /** A card's own color and how much of it shows (`w.card`: {color, alpha}), and words dark enough to read on it. */
     function paintCard(node, w) {
       const c = w.card || {};
+      node.classList.remove("on-light");
       if (w.style !== "card" || (!c.color && c.alpha == null)) return;
-      const color = c.color || "#000000", alpha = c.alpha ?? 28;
+      const color = /^#[0-9a-fA-F]{6}$/.test(c.color || "") ? c.color : "#000000", alpha = c.alpha ?? 28;
       node.style.setProperty("--card", color);
       node.style.setProperty("--card-alpha", `${alpha}%`);
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
-      const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 && alpha >= 45;
-      node.classList.toggle("on-light", light);
+      // Dark words where they read better than light: on the card as it shows over a middling picture (its color laid
+      // over grey as much as it shows), by contrast as the web's guidance reckons it. Mostly clear, the light words and
+      // their shadow stay.
+      if (alpha < 35) return;
+      const lin = (v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255).map((v) => (alpha / 100) * v + (1 - alpha / 100) * 0.45);
+      const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      const onWhite = 1.05 / (L + 0.05), onDark = (L + 0.05) / (lin(0x1c / 255) * 0.2126 + lin(0x1f / 255) * 0.7152 + lin(0x22 / 255) * 0.0722 + 0.05);
+      node.classList.toggle("on-light", onDark > onWhite);
     }
 
     /** The card's color and transparency, chosen beside its ⋯: swatches, a color of your own, a slider. Seen as it changes. */

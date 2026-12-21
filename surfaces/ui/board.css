@@ -133,12 +133,15 @@
 .ag-hour { position: absolute; left: 0; right: 0; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
 .ag-hour span { position: absolute; left: 0; top: -0.62em; width: calc(var(--gutter) - 0.5em); text-align: right; font-size: 0.7em; opacity: 0.6;
   font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ag-ev { position: absolute; box-sizing: border-box; border-radius: 0.3em; padding: 0.15em 0.4em; overflow: hidden; display: flex; flex-direction: column;
-  background: color-mix(in srgb, var(--c, var(--accent)) 42%, #202326); border-left: 0.22em solid var(--c, var(--accent)); font-size: 0.78em; line-height: 1.2; z-index: 1; }
-.ag-ev .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-ev .when { font-size: 0.82em; opacity: 0.75; }
+/* Each block its own: a dark ground in the event's color and light words, whatever the card or picture under it. */
+.ag-ev { position: absolute; box-sizing: border-box; border-radius: 0.3em; padding: 0.2em 0.45em; overflow: hidden; display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--c, var(--accent)) 55%, #16181a); border-left: 0.25em solid var(--c, var(--accent)); font-size: 0.88em; line-height: 1.2;
+  z-index: 1; color: #f4f5f6; text-shadow: none; }
+.ag-ev .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.ag-ev .when { font-size: 0.8em; opacity: 0.85; }
+.ag-ev.short .when { display: none; }
 .ag-ev.past { background: color-mix(in srgb, var(--c, var(--accent)) 16%, #202326); border-left-color: color-mix(in srgb, var(--c, var(--accent)) 45%, #202326); }
-.ag-ev.past > * { opacity: 0.5; }
+.ag-ev.past > * { opacity: 0.7; }
 .ag-head { display: flex; align-items: center; gap: 0.4em; }
 .ag-day { flex: 1; }
 .board.interactive .ag-day[title]:not([title=""]) { cursor: pointer; }
@@ -149,7 +152,7 @@
 .ag-now { position: absolute; left: calc(var(--gutter) - 0.3em); right: 0; height: 2px; background: var(--accent); z-index: 2; }
 .ag-now::before { content: ""; position: absolute; left: -0.25em; top: -0.2em; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--accent); }
 .ag-allday { display: flex; flex-wrap: wrap; gap: 0.3em; flex: none; }
-.ag-allday .chip { font-size: 0.75em; padding: 0.1em 0.5em; border-radius: 0.3em; background: color-mix(in srgb, var(--c, var(--accent)) 40%, transparent);
+.ag-allday .chip { font-size: 0.8em; padding: 0.1em 0.5em; border-radius: 0.3em; background: color-mix(in srgb, var(--c, var(--accent)) 55%, #16181a); color: #f4f5f6;
   max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board.interactive:not(.arranging) .ag-ev:hover, .board.interactive:not(.arranging) .ag-allday .chip:hover { outline: 1px solid var(--c, var(--accent)); }
 
@@ -168,3 +171,7 @@
 .card-editor .hex { flex: 1; min-width: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
 .card-editor input[type=range] { flex: 1; }
 .card-editor .n { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+/* On a light card, the warn and good colors deep enough to read (as light mode has them, tokens.css). */
+.bw.card.on-light .b-tasks .late .when, .bw.card.on-light .b-stat.warn .v { color: #8a6a12; }
+.bw.card.on-light .b-stat.good .v { color: #2f6f35; }
+.bw.card.on-light .b-lib .glyph { border-color: rgba(0, 0, 0, 0.25); }
