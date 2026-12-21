@@ -210,6 +210,8 @@ export const ATTRIBUTES: { name: string; of: string; help: string; readOnly?: bo
   { name: "status", of: "card", help: "A task's status, from the Library." },
   { name: "due", of: "card", help: "A task's due date." },
   { name: "words", of: "card", help: "A page's word count.", readOnly: true },
+  { name: "done", of: "card", help: "Whether a task is done. Set it to true or false." },
+  { name: "start", of: "card", help: "When a task is available from." },
   { name: "modified", of: "card", help: "When it last changed.", readOnly: true },
   { name: "weekday", of: "date", help: "Monday, Tuesday …", readOnly: true },
   { name: "day", of: "date", help: "", readOnly: true },

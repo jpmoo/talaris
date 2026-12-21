@@ -346,3 +346,20 @@ test("a wait lets the canvas go on, and closing stops what is waiting", async ()
   await waiting;
   assert.deepEqual(h.said, ["b meanwhile"], "stopped while it waited");
 });
+
+test("a message along a connector waits to arrive while the page draws it going, and the script goes on after", async () => {
+  const h = host();
+  const went: string[] = [];
+  h.travel = async (link, backward) => { went.push(`${link.id}${backward ? " back" : ""}`); await new Promise((r) => setTimeout(r, 300)); };
+  const { rt } = canvas({
+    items: [
+      note("s", "Start", { "talaris:script": 'when clicked\n  send "pulse" along outgoing\n  log "after"\nend\n' }),
+      note("y", "Yes", { "talaris:script": 'when I receive "pulse"\n  log "arrived"\nend\n' }),
+    ],
+    links: [{ id: "l1", from: "s", to: "y" }],
+  }, h);
+  await rt.clicked(ref("s"));
+  assert.deepEqual(h.errors, [], "a wait, not work: no time limit tripped");
+  assert.deepEqual(went, ["l1"]);
+  assert.deepEqual(h.said, ["arrived", "after"]);
+});

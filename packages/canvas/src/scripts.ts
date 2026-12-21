@@ -13,7 +13,8 @@
  * hand (a note typed, a card dragged into a region) is found by comparing the
  * canvas with how it was, a moment after it settles.
  */
-import { Runtime, World, type Change, type Doc, type Host, type Ref } from "@talaris/script";
+import { Runtime, World, type Change, type Doc, type Host, type Library, type Ref, type Value } from "@talaris/script";
+import { refreshCards } from "./cards.ts";
 import { ask, commit, document_, edited, flush, reading, saveQuietly, subscribe, where } from "./api.ts";
 import { tellDrawer } from "./protocol.ts";
 import { inField, onKey } from "./keys.ts";
@@ -68,6 +69,15 @@ export function scriptText(r: Ref): string {
   return typeof s === "string" ? s : "";
 }
 
+/** The canvas's switch for the Library's blocks: on, its scripts may read and change its cards' fields. */
+export function setLibraryAllowed(on: boolean) {
+  const d = document_() as unknown as Record<string, unknown>;
+  if (on) d["talaris:library"] = true;
+  else delete d["talaris:library"];
+  void commit();
+  readScripts();
+}
+
 /** Typed in the pane: kept on its owner, saved as the canvas's edits are. An empty script is none. */
 export function setScriptText(r: Ref, text: string) {
   const o = world.obj(r);
@@ -106,7 +116,7 @@ export function scriptContext() {
     prototypes: items.filter((i) => i["talaris:isPrototype"]).map((i) => world.nameOf(i)),
     attributes: [...attributes],
     sounds: Object.keys(SOUNDS),
-    library: false,
+    library: libraryAllowed(),
   };
 }
 
@@ -160,6 +170,41 @@ function zoom(r: Ref, ms: number) {
     setTimeout(() => { layer.style.transition = ""; }, ms + 50);
   }
   dispatchEvent(new CustomEvent("talaris:zoom-to", { detail: { x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight } }));
+}
+
+/** A message going down a connector: a dot along its line, from one end to the other. */
+function travel(link: Ref, backward: boolean): Promise<void> {
+  const g = document.querySelector(`[data-link-id="${CSS.escape(link.id)}"]`);
+  const path = g?.querySelector<SVGPathElement>("path:not(.cv-edge-hit)") ?? g?.querySelector<SVGPathElement>("path");
+  if (!path || !path.ownerSVGElement) return Promise.resolve();
+  const length = path.getTotalLength();
+  const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  dot.setAttribute("r", "5");
+  dot.setAttribute("class", "cv-travel");
+  path.parentNode!.appendChild(dot);
+  const ms = Math.min(1200, Math.max(350, length * 1.6));
+  const place = (t: number) => {
+    const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+    const at = path.getPointAtLength((backward ? 1 - eased : eased) * length);
+    dot.setAttribute("cx", String(at.x));
+    dot.setAttribute("cy", String(at.y));
+  };
+  place(0);
+  return new Promise((done) => {
+    const start = performance.now();
+    let over = false;
+    const finish = () => { if (over) return; over = true; dot.remove(); done(); };
+    const step = (now: number) => {
+      if (over) return;
+      const t = Math.min(1, (now - start) / ms);
+      place(t);
+      if (t < 1) requestAnimationFrame(step);
+      else finish();
+    };
+    requestAnimationFrame(step);
+    // A page not drawing (hidden, or busy) gets no frames: the message still arrives when it would have.
+    setTimeout(finish, ms + 150);
+  });
 }
 
 function open(r: Ref) {
@@ -255,6 +300,7 @@ const host: Host = {
   flash,
   glide,
   zoom,
+  travel,
   open,
   goCanvas: (n) => { void goCanvas(n); },
   ask: question,
@@ -274,6 +320,58 @@ const host: Host = {
   },
 };
 
+// --- the Library: a card's own fields, when the canvas allows it ---------------------------------
+
+/** Whether this canvas lets its scripts read and change cards' Library fields (the canvas script's pane says). */
+export const libraryAllowed = () => (document_() as unknown as Record<string, unknown>)["talaris:library"] === true;
+
+/**
+ * A card's fields, kept at hand: a script reads them as it runs, which can't wait for the core, so each card on the
+ * canvas is asked ahead (and again after it is changed). A field not here yet reads as nothing, and is asked for.
+ */
+const fields = new Map<string, Record<string, unknown>>();
+const asking = new Set<string>();
+function fetchFields(entity: string) {
+  if (asking.has(entity)) return;
+  asking.add(entity);
+  ask<Record<string, unknown>>("GET", `/entities/${encodeURIComponent(entity)}/fields`)
+    .then((f) => { fields.set(entity, f); }, (e) => console.warn("canvas script: a card's fields —", e))
+    .finally(() => asking.delete(entity));
+}
+function askAhead() {
+  if (!libraryAllowed()) return;
+  for (const i of (document_() as unknown as Doc).items ?? []) {
+    if (i.kind === "card" && typeof i.entity === "string" && !fields.has(i.entity)) fetchFields(i.entity);
+  }
+}
+
+const library: Library = {
+  get(entity, field) {
+    const f = fields.get(entity);
+    if (!f) { fetchFields(entity); return null; }
+    const v = f[field];
+    return v === undefined ? null : (v as Value);
+  },
+  set(entity, field, value) {
+    const id = encodeURIComponent(entity);
+    const f = fields.get(entity) ?? {};
+    const text = value === null ? "" : typeof value === "object" && value && "date" in value ? new Date((value as { date: number }).date).toISOString().slice(0, 10) : String(value);
+    const done = (on: boolean) => ask("POST", `/tasks/${id}/done`, { done: on });
+    let write: Promise<unknown>;
+    if (field === "done") write = done(value === true || /^(true|yes|done)$/i.test(text));
+    // "done" as a status means done, whatever its type calls its finished status.
+    else if (field === "status" && /^(done|complete|completed)$/i.test(text)) write = done(true);
+    else if (field === "status" || field === "due" || field === "start" || field === "title") write = ask("PATCH", `/tasks/${id}`, { [field]: text });
+    else { console.warn(`canvas script: a card's “${field}” can't be set`); return; }
+    // Kept at once, so the script reads back what it set; the core's answer, after.
+    fields.set(entity, { ...f, [field]: value, ...(field === "status" && /^(done|complete|completed)$/i.test(text) ? { done: true } : {}) });
+    write.then(() => { fields.delete(entity); fetchFields(entity); refreshCards(); }, (e) => {
+      tellDrawer({ talaris: "status", text: `A script couldn't change a card: ${String((e as Error)?.message ?? e)}` });
+      fields.delete(entity);
+    });
+  },
+};
+
 // --- the runtime, over whatever document the canvas holds now ---------------------------------
 
 const world = new World(() => document_() as unknown as Doc);
@@ -283,7 +381,7 @@ let scriptsSeen = "";
 /** Every script and prototype on the canvas, as one string: when it changes, the scripts are read again. */
 function scriptSignature(): string {
   const d = document_() as unknown as Doc;
-  const parts: string[] = [String(d["talaris:script"] ?? "")];
+  const parts: string[] = [String(d["talaris:script"] ?? ""), libraryAllowed() ? "library" : ""];
   for (const list of [d.items, d.links, d.regions]) {
     for (const o of list ?? []) {
       const s = o["talaris:script"], p = o["talaris:prototype"];
@@ -298,6 +396,8 @@ function readScripts() {
   const sig = scriptSignature();
   if (sig === scriptsSeen) return;
   scriptsSeen = sig;
+  world.library = libraryAllowed() ? library : null;
+  askAhead();
   runtime.reload();
   errors.clear();
   for (const p of runtime.problems()) {
@@ -335,6 +435,7 @@ function heardChange() {
 async function handChanges() {
   if (!runtime) return;
   readScripts();
+  askAhead();
   // Read anew, or put back by undo: not a change anybody made now.
   if (reading() !== seenReading) { snapshot(); return; }
   const before = seen;

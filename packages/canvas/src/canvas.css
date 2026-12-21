@@ -969,3 +969,7 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
 .cv-script-blocks g.blocklyBlock[class~="v:var"] > path.blocklyPath { fill: var(--desk) !important; stroke: var(--control-edge) !important; }
 .cv-script-blocks g.blocklyBlock[class~="v:num"] .blocklyFieldText,
 .cv-script-blocks g.blocklyBlock[class~="v:var"] .blocklyFieldText { fill: var(--text) !important; }
+/* A message going down a connector (scripts.ts, travel). */
+.cv-travel { fill: var(--accent); stroke: var(--surface); stroke-width: 2; pointer-events: none; filter: drop-shadow(0 0 4px var(--accent)); }
+.cv-script-switch { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.cv-script-switch input { accent-color: var(--accent); }

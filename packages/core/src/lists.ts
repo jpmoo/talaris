@@ -588,6 +588,22 @@ function rowOf(o: Entity, position: string, region: string | undefined, asOf: Da
 }
 
 /**
+ * A card's fields as a canvas script reads them (packages/script, `status of card`): what its type keeps, read as the
+ * task lists read it — never by a type's name. `words` is how many words it holds (a page's, a note's, a task's notes).
+ */
+export function cardFields(id: string): Record<string, unknown> {
+  const o = getEntity(id);
+  const row = rowOf(o, "", undefined, new Date());
+  const text = typeof o.content === "string" && o.content ? o.content : row.body ?? "";
+  return {
+    title: row.title, kinds: row.kinds,
+    ...(row.status !== undefined ? { status: row.status, done: Boolean(row.complete) } : {}),
+    due: row.due ?? null, start: row.start ?? null,
+    modified: o.updated, words: text.split(/\s+/).filter(Boolean).length,
+  };
+}
+
+/**
  * Tasks on the days from `from` to `to` (dates; `to` not included), for the
  * calendar: each whose span — available to due, or the one of them it has —
  * touches them. Open and done alike; put away, not. With `overdue`, every

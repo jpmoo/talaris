@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { WORDS_TO_COLOR, check, offers, type Ref } from "@talaris/script";
 import { BlocksView } from "./BlocksView.tsx";
+import { libraryAllowed, setLibraryAllowed } from "../scripts.ts";
 import { scriptMarks, scriptPane, closeScript, openScript, scriptContext, scriptName, setScriptText, subscribeMarks, subscribeScriptPane, scriptText, prototypesOf } from "../scripts.ts";
 
 interface Problem { line: number; col?: number; severity: "error" | "warning"; message: string }
@@ -96,6 +97,7 @@ export function ScriptPane() {
         </span>
         <button className="icon-btn" title="Close" onClick={closeScript}><X size={15} /></button>
       </header>
+      {owner.ref === "canvas" && <LibrarySwitch />}
       {view === "text"
         ? <Editor owner={owner} onProblems={setProblems} editorRef={editor} />
         : <BlocksView owner={owner} onText={(t) => setProblems(check(t, { kind: KIND[owner.ref], ...scriptContext() }).diagnostics)} />}
@@ -119,5 +121,16 @@ export function ScriptPane() {
         </section>
       ))}
     </aside>
+  );
+}
+
+/** The canvas's own: whether its scripts may read and change its cards' fields in the Library (`status of card`). */
+function LibrarySwitch() {
+  const [on, setOn] = useState(libraryAllowed);
+  return (
+    <label className="cv-script-switch" title="Off, a script reading or setting a card's status, due date or words is stopped and says why">
+      <input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setLibraryAllowed(e.target.checked); }} />
+      Scripts may read and change this canvas's cards in the Library
+    </label>
   );
 }

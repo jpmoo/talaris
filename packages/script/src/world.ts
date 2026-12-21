@@ -261,7 +261,8 @@ export class World {
     if (r.ref === "card") {
       if (!this.library) throw new ScriptError("This canvas doesn't allow Library blocks. Turn them on in the canvas's settings.");
       this.library.set(r.id, a, value);
-      this.note({ k: "attr", ref: r, attr: a });
+      // The Library's to keep, not the canvas's: heard as a change, but no edit of the document to save.
+      this.changes.push({ k: "attr", ref: r, attr: a });
       return;
     }
     const o = this.obj(r);

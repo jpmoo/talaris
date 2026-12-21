@@ -46,7 +46,7 @@ export const CATEGORY_COLORS: Record<Category | "values" | "comments" | "broken"
 };
 const CATEGORY_NAMES: [Category, string][] = [
   ["events", "Events"], ["control", "Control"], ["looks", "Looks"], ["motion", "Motion"], ["make", "Make"],
-  ["attributes", "Attributes"], ["messages", "Messages"], ["tests", "Tests and math"], ["ask", "Ask and tell"], ["go", "Go"],
+  ["attributes", "Attributes"], ["messages", "Messages"], ["tests", "Tests and math"], ["ask", "Ask and tell"], ["go", "Go"], ["library", "Library"],
 ];
 
 /** Slot names that are numbers, for the palette's empty slot; the rest are texts or values. */
@@ -228,6 +228,11 @@ export function toolbox(): { kind: "categoryToolbox"; contents: unknown[] } {
   val("attributes", { type: "v:var", fields: { NAME: "total" } });
   val("attributes", { type: "s:attribute", fields: { NAME: "status", TYPE: "text", CHOICES: "" } });
   val("control", { type: "s:comment", fields: { TEXT: "" } });
+  // The Library: a card's own fields, read and set through the Library (when the canvas allows it).
+  const card = { OF: { shadow: { type: "v:word", fields: { WORD: "card" } } } };
+  for (const f of ["status", "due", "done", "title", "words", "modified"]) val("library", { type: "x:of", fields: { ATTR: f }, inputs: card } as BlockJSON);
+  add("library", { kind: "block", type: "c:set-attr", fields: { attr: "status" }, inputs: { item: { shadow: { type: "v:word", fields: { WORD: "card" } } }, value: { shadow: { type: "v:str", fields: { TEXT: "done" } } } } });
+  add("library", { kind: "block", type: "c:set-attr", fields: { attr: "due" }, inputs: { item: { shadow: { type: "v:word", fields: { WORD: "card" } } }, value: { shadow: { type: "v:str", fields: { TEXT: "2027-01-15" } } } } });
   return {
     kind: "categoryToolbox",
     contents: CATEGORY_NAMES.map(([cat, name]) => ({ kind: "category", name, categorystyle: `cat_${cat}`, contents: byCat.get(cat) ?? [] }))

@@ -34,6 +34,8 @@ export interface Host {
   /** Draw an item moving from where it was to where the world has it now. */
   glide?(r: Ref, from: { x: number; y: number }, ms: number): void;
   zoom?(r: Ref, ms: number): void;
+  /** A message going down a connector: drawn as it travels, done when it arrives. `backward`: from its end to its start. */
+  travel?(link: Ref, backward: boolean): Promise<void>;
   open?(r: Ref): void;
   goCanvas?(name: string): void;
   ask?(question: string, choices: string[] | null): Promise<string | null>;
@@ -626,6 +628,14 @@ export class Runtime {
           const msg = { name: message, value, stopped: false };
           await this.dispatch({ hat: "passes", message, value }, link, { message: msg }, f.depth + 1);
           if (msg.stopped) continue;
+          // Seen going: the page draws it along the line, and it arrives when it gets there.
+          if (this.host.travel) {
+            const host = this.host;
+            await this.away(f, () => host.travel!(link, !out));
+            if (f.gen !== this.gen) throw new Stop();
+            // A wait, as any other: the work it took so far forgotten.
+            f.since = Date.now();
+          }
           const far: Ref = { ref: "item", id: String(out ? l.to : l.from) };
           if (w.exists(far)) await this.dispatch({ hat: "receive", message, value: msg.value }, far, { message: msg }, f.depth + 1);
         }

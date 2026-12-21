@@ -685,6 +685,16 @@ route("POST", "/entities/people/known", async (req) => {
   }
   return out;
 });
+// A card's fields for a canvas script (lists.ts): title, status, done, due, start, modified, words.
+route("GET", "/entities/:id/fields", (_r, [id]) => {
+  const f = lists.cardFields(id!);
+  // A page's card keeps its words in the page: counted there.
+  const place = placeOf(entities.getEntity(id!));
+  if (place?.kind === "page") {
+    try { f.words = readPage(place.project, place.where).split(/\s+/).filter(Boolean).length; } catch { /* the page gone */ }
+  }
+  return f;
+});
 route("GET", "/entities/:id", (_r, [id], q) => readEntity(id!, q.has("shown")));
 // Two of one kind made one (merge.ts): this one into `into`.
 route("POST", "/entities/:id/merge", async (req, [id]) => {

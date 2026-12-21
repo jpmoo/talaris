@@ -314,3 +314,15 @@ test("what becomes available on a day: its available date that day, not before o
   assert.deepEqual(found("available today"), [already.id]);
   assert.ok(found("available").includes(already.id) && !found("available").includes(later.id), "available alone is still what is available now");
 });
+
+test("a card's fields, for a canvas script: read as its type keeps them, done as it says", () => {
+  const t = tasks.createTask({ title: "Call the printer", due: day(2), description: "About the order of forty" });
+  const f = lists.cardFields(t.id);
+  assert.equal(f.title, "Call the printer");
+  assert.equal(f.status, "not_started");
+  assert.equal(f.done, false);
+  assert.equal(f.due, day(2));
+  assert.equal(f.words, 5, "its notes' words");
+  tasks.setDone(t.id, true);
+  assert.equal(lists.cardFields(t.id).done, true);
+});

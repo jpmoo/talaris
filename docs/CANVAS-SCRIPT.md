@@ -485,5 +485,20 @@ use and touch (the mini and the Pi deck).
    sample line); brackets, comments and `end if` ride along on the blocks'
    data. Blockly is a file of its own, loaded only for the blocks, its
    pictures beside it.
-6. Library blocks, sound, notifications, and connector message flow with its
-   moving dots.
+6. **Done:** the Library, sound, notifications and messages along connectors.
+   The canvas's script pane has the switch (*Scripts may read and change this
+   canvas's cards in the Library*, `talaris:library` on the canvas); on, a
+   card's `status`, `due`, `start`, `done`, `title`, `words` and `modified`
+   are read from the core (`GET /entities/:id/fields`, by what its type keeps,
+   never its type's name), asked ahead for every card on the canvas, and set
+   through the task routes the Tasks view uses: `done`, or a `status` of
+   "done", completes it as a tick would. The palette has a Library category.
+   A message sent along connectors is a dot traveling the line, delivered
+   when it arrives. `play sound` and `notify` go through the drawer to the
+   bridge.
+
+## Still to come
+
+- An item's prototype's scripts shown as read-only, dimmed blocks in the
+  blocks view (they show as dimmed text there now).
+- System-wide scripts, outside any canvas (*The heartbeat*).
