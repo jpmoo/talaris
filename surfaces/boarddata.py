@@ -172,6 +172,9 @@ class BoardData(QObject):
         self.span_from = self.span_to = 0
         self.extra: dict[int, list] = {}
         self._reading: set[int] = set()
+        #: Each read counted: only the latest's answer is taken. A slower one asked before (the last project's, a
+        #: timer's) finished after the one for the project just gone to, and put the last project's things back.
+        self._gen = {"events": 0, "more": 0}
         #: Each tasks widget's tasks, by its id; today's health and gut check; the lists and projects to ask of.
         self.tasks: dict = {}
         self.health: dict | None = None
@@ -238,6 +241,8 @@ class BoardData(QObject):
         # From a week before today: the agenda shows a day's ended events too, and steps back through the week.
         lt = time.localtime()
         now = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000) - AHEAD_DAYS * 86_400_000
+        self._gen["events"] += 1
+        gen = self._gen["events"]
         to = int(time.time() * 1000) + AHEAD_DAYS * 86_400_000
         self.span_from, self.span_to = now, to
 
@@ -252,14 +257,17 @@ class BoardData(QObject):
                 items += own
             elif isinstance(own, dict):
                 items += own.get("items", own.get("events", []))
-            self._events_read.emit(json.dumps(items))
+            self._events_read.emit(json.dumps({"gen": gen, "items": items}))
         threading.Thread(target=run, daemon=True).start()
 
     def _got_events(self, text: str) -> None:
         try:
-            items = json.loads(text)
+            got = json.loads(text)
         except ValueError:
             return
+        if got.get("gen") != self._gen["events"]:
+            return
+        items = got.get("items", [])
         now = time.time() * 1000
         seen, out, span = set(), [], []
         # The same meeting once, whichever calendar told of it first; still on or to come for the list, all of today's
@@ -326,10 +334,12 @@ class BoardData(QObject):
         """
         tasks_w, health_w, arranging = self._wanted("tasks"), self._wanted("health"), self.arranging()
         library_w = self._wanted("library")
+        self._gen["more"] += 1
+        gen = self._gen["more"]
         here = str((getattr(self.desktop, "project", None) or {}).get("id", ""))
 
         def run() -> None:
-            out: dict = {"tasks": {}}
+            out: dict = {"tasks": {}, "gen": gen}
             for w in tasks_w:
                 o = w.get("opts") or {}
                 q = {"limit": str(max(1, min(int(o.get("limit", 6) or 6), 50)))}
@@ -416,6 +426,8 @@ class BoardData(QObject):
         try:
             got = json.loads(text)
         except ValueError:
+            return
+        if got.get("gen") != self._gen["more"]:
             return
         self.tasks = got.get("tasks", {})
         self.library = got.get("library", {})
