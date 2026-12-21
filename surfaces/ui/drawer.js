@@ -544,7 +544,8 @@
     const frame = canvas.viewing ? el("iframe", {
       class: "canvas-frame",
       src: `canvas/index.html?project=${encodeURIComponent(here().id)}&canvas=${encodeURIComponent(canvas.viewing)}`,
-      title: "Canvas",
+      // Named for what reads it aloud, not titled: a title is a tip (pagetips.js), and it showed over the whole canvas.
+      "aria-label": "Canvas",
     }) : el("div", { class: "canvas-none" }, Kit.empty("No canvas yet"), btn("New canvas", () => newCanvas()));
     if (canvas.viewing) frame.addEventListener("load", () => shareTheme(frame));
     const star = (node) => starButton(node.starred, async (on) => { await core("PUT", `/projects/${pid}/canvases/${node.id}/star`, { starred: on }); loadCanvas(); });
