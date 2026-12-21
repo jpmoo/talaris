@@ -63,6 +63,11 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .todo { align-items: start; }
 .todo > input[type=checkbox] { margin-top: 7px; }
 .todo .todo-text { min-height: 0; resize: none; overflow: hidden; line-height: 1.35; width: 100%; box-sizing: border-box; }
+/* The shared editor as a field: drawn as the fields are (controls.css), focused in the accent. */
+.field-editor { background: var(--desk); border: 1px solid var(--control-edge); border-radius: var(--radius-row); font-size: var(--t-md); min-width: 0; }
+.field-editor:focus-within { border-color: var(--accent); }
+.notes-editor { min-height: 96px; max-height: 50vh; overflow: auto; }
+.todo.off .field-editor .cm-content { color: var(--muted); text-decoration: line-through; }
 .drafts .choice { justify-content: space-between; }
 .bad { color: var(--danger); }
 .hint { color: var(--muted); font-size: var(--t-sm); margin: 4px 0 0; }
@@ -141,6 +146,7 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { opacity: .5; cursor:
 <script src="surface.js"></script>
 <script src="kit.js"></script>
 <script src="motion.js"></script>
+<script src="mentions.js"></script>
 <script src="listen.js"></script>
 </body>
 </html>

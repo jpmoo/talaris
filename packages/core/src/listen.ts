@@ -34,7 +34,7 @@ import { DATA_DIR, storeKey } from "./vault.js";
 import { seal, unseal } from "./seal.js";
 import { newId, writeAtomic } from "./store.js";
 import { Conflict, NotFound } from "./errors.js";
-import { bySource, createEntity, getEntity, listPeople, titleOf, updateEntity, type Entity } from "./entities.js";
+import { bySource, createEntity, getEntity, listPeople, mirrorEvent, titleOf, updateEntity, type Entity } from "./entities.js";
 import { createTask, taskProjects } from "./tasks.js";
 import { findTasks } from "./lists.js";
 import { likeness } from "./meaning.js";
@@ -180,6 +180,8 @@ interface Approved {
   tasks: { id: string; title: string; who: string }[];
   /** Todos for someone else: in the note, not made your tasks. */
   theirs?: { title: string; who: string }[];
+  /** Your notes from the meeting page, in the section above what was decided; a continuation's after the earlier's. */
+  notes?: string;
   speakers: Speaker[];
 }
 
@@ -1041,7 +1043,7 @@ function gone(d: Draft): void {
 export function discardListening(id: string, keep = false): { day: string } {
   const d = read(id);
   const e = d.event >= 0 ? d.candidates[d.event] : undefined;
-  const day = keep && d.notes?.trim() ? keepNotes({ from: d.from, notes: d.notes, eventId: e?.entity ?? "", title: e?.title ?? d.title }) : "";
+  const day = keep && d.notes?.trim() ? keepNotes({ from: d.from, notes: d.notes, eventId: e ? cardFor(e) : "", title: e?.title ?? d.title }) : "";
   gone(d);
   return { day };
 }
@@ -1076,16 +1078,63 @@ function markWaiting(a: Approved, on: boolean): void {
   writePage(homeId(), dayPath(a.day), text.slice(0, at.start) + section + text.slice(at.end));
 }
 
+/** A local time as an event's start is written: `2026-12-21T09:00:00`. */
+const localStamp = (ms: number) => { const t = new Date(ms); const p = (n: number) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}:00`; };
+
+/**
+ * The card of the calendar's meeting: its own if it has one, else made from the calendar's event now, as opening it
+ * from the calendar would (eventcard.js) — so the daily note's heading links it. "" when it can't be.
+ */
+export function cardFor(e: EventRef | undefined): string {
+  if (!e) return "";
+  if (e.entity) return e.entity;
+  if (!e.calendar || !e.uid) return "";
+  try {
+    return mirrorEvent({ source: { kind: "eds-event", key: `${e.calendar}/${e.uid}` } as never, also: [{ kind: "ical-uid", key: e.uid } as never],
+      title: e.title || "", start: localStamp(e.start), end: localStamp(e.end), allDay: false }).id;
+  } catch { return ""; }
+}
+
+const MENTION = /\[@?([^\]\n]*)\]\(talaris:([A-Za-z0-9_-]+)\)/g;
+/** Words with what they name by @ as plain names: for a link's label, which can't hold links of its own. */
+const plainWords = (s: string) => s.replace(MENTION, (_m, label: string) => label);
+/** What a todo names by @, each once, as links: said after it, beside the link to its task. */
+const namedIn = (s: string) => [...new Map([...s.matchAll(MENTION)].map((m) => [m[2]!, link(`@${m[1]!.replace(/^@/, "")}`, m[2]!)])).values()];
+
+/**
+ * Your notes, put inside the meeting's section: a heading of theirs under the section's own (`###`), so the note's
+ * outline still reads — the highest made `####`, the rest kept as far below it as they were.
+ */
+function notesInSection(notes: string): string {
+  const lines = notes.trim().split("\n");
+  let fence = false;
+  const heads: number[] = [];
+  for (const l of lines) {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    else if (!fence) { const h = /^(#{1,6})\s/.exec(l); if (h) heads.push(h[1]!.length); }
+  }
+  const shift = heads.length ? Math.max(0, 4 - Math.min(...heads)) : 0;
+  if (!shift) return notes.trim();
+  fence = false;
+  return lines.map((l) => {
+    if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return l; }
+    if (fence) return l;
+    return l.replace(/^(#{1,6})(\s)/, (_m, h: string, sp: string) => `${"#".repeat(Math.min(6, h.length + shift))}${sp}`);
+  }).join("\n");
+}
+
 function sectionText(id: string, x: { title: string; eventId: string; eventTitle: string; parts: { from: number; to: number }[]; people: string[];
-  summary: string; outcome: string; decisions: string[]; tasks: { id: string; title: string }[]; theirs: { title: string; who: string }[] }): string {
+  summary: string; outcome: string; decisions: string[]; tasks: { id: string; title: string }[]; theirs: { title: string; who: string }[]; notes?: string }): string {
   const times = x.parts.map((p) => `${clock(p.from)}–${clock(p.to)}`).join(", ");
   const head = `### ${x.eventId ? link(`@${x.eventTitle}`, x.eventId) : x.title} · ${times}`;
   const withWhom = x.people.length ? `With ${x.people.map((p) => link(`@${personName(p)}`, p)).join(", ")}. ` : "";
   const parts = [opener(id), head, `${withWhom}*From AI listening, reviewed.*`];
   if (x.summary.trim()) parts.push(x.summary.trim());
   if (x.outcome.trim()) parts.push(`**Where it stands:** ${x.outcome.trim()}`);
+  if (x.notes?.trim()) parts.push(`**My notes**\n\n${notesInSection(x.notes)}`);
   if (x.decisions.length) parts.push(`**Decided**\n${x.decisions.map((d) => `- ${d}`).join("\n")}`);
-  const todo = [...x.tasks.map((t) => `- ${link(t.title, t.id)}`), ...x.theirs.map((t) => `- ${t.title}${t.who ? ` — ${t.who}` : ""}`)];
+  const todo = [...x.tasks.map((t) => `- ${link(plainWords(t.title), t.id)}${namedIn(t.title).length ? ` — ${namedIn(t.title).join(", ")}` : ""}`), ...x.theirs.map((t) => `- ${t.title}${t.who ? ` — ${t.who}` : ""}`)];
   if (todo.length) parts.push(`**To do**\n${todo.join("\n")}`);
   parts.push(CLOSER);
   return parts.join("\n\n");
@@ -1117,7 +1166,8 @@ export function approveListening(id: string) {
   const earlier = d.continues ? readApproved(d.continues) : null;
   const day = earlier?.day ?? localDate(new Date(d.from));
   // The event.
-  let eventId = d.event >= 0 ? d.candidates[d.event]?.entity ?? "" : "";
+  // A calendar's meeting with no card yet gets one, as opening it would: the heading links it.
+  let eventId = d.event >= 0 ? cardFor(d.candidates[d.event]) : "";
   let eventTitle = d.event >= 0 ? d.candidates[d.event]?.title ?? d.title : d.title;
   if (d.event < 0 && d.makeEvent) {
     const at = (ms: number) => { const t = new Date(ms); const p = (n: number) => String(n).padStart(2, "0");
@@ -1171,7 +1221,8 @@ export function approveListening(id: string) {
     if (!isMine(t.who)) { theirs.push({ title: named(t.text.trim()), who: t.who }); continue; }
     const made = createTask({ title: named(t.text.trim()), ...(t.available ? { start: t.available } : {}), ...(t.due ? { due: t.due } : {}), ...(t.project ? { projects: [t.project] } : {}),
       ...(eventId ? { description: `From ${link(eventTitle, eventId)}.` } : {}) });
-    tasks.push({ id: made.id, title: titleOf(made), who: t.who });
+    // As written, with what it names by @: the section links those beside it (a title read back is the words alone).
+    tasks.push({ id: made.id, title: named(t.text.trim()), who: t.who });
   }
   const parts = d.parts ?? [{ from: d.from, to: d.to }];
   // Nothing was heard: your notes, and nothing said to be from listening.
@@ -1181,15 +1232,16 @@ export function approveListening(id: string) {
     return { ok: true, day, event: eventId || null, tasks: 0, theirs: 0, people: people.length, meeting: "" };
   }
   const keepId = earlier?.id ?? newId("met");
+  // Your notes inside the section, above what was decided; gone on after a break, after the earlier part's.
+  const notes = [earlier?.notes?.trim() ?? "", d.notes?.trim() ?? ""].filter(Boolean).join("\n\n");
   const section = sectionText(keepId, { title: d.title, eventId, eventTitle, parts, people, summary: named(d.summary), outcome: named(d.outcome),
-    decisions: d.decisions.map(named), tasks, theirs: theirs.map((t) => ({ title: t.title, who: whoSaid(t.who) })) });
+    decisions: d.decisions.map(named), tasks, theirs: theirs.map((t) => ({ title: t.title, who: whoSaid(t.who) })), notes });
   const text = readDay(day).replace(/\s+$/, "");
   const at = earlier ? sectionAt(text, earlier.id) : null;
   writePage(homeId(), dayPath(day), `${at ? text.slice(0, at.start) + section + text.slice(at.end) : `${text ? `${text}\n\n` : ""}${section}`}\n`);
-  if (d.notes?.trim()) keepNotes({ from: ((earlier && parts.find((p) => p.from >= earlier.to)) || parts[0]!).from, notes: d.notes, eventId, title: eventId ? eventTitle : d.title, day });
   // Remembered, to be continued after a break.
   const kept: Approved = { id: keepId, day, approved: Date.now(), from: d.from, to: d.to, parts, title: d.title, event: eventId, eventTitle,
-    summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
+    summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, ...(notes ? { notes } : {}), speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
   put(approvedFile(keepId), APPROVED(), kept);
   // The event says where its meeting's notes are (its card opens the daily note there): kept on its entity, Talaris's
   // own, which the account never hears of; a series' entity has each occurrence's, by day.

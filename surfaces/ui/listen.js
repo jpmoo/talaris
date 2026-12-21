@@ -51,7 +51,23 @@
 
   // ---------------------------------------------------------------- drawing
 
+  // The shared editor, for your notes and each todo: what they name by @ chosen as you type, as on the meeting page.
+  const editorMod = import("./editor.js");
+  const mentions = () => (window.TalarisMentions ? TalarisMentions(api, null) : undefined);
+  let editors = [];
+  /** An editor in `host`, kept until the page is drawn again. */
+  function field(host, text, options) {
+    editorMod.then((mod) => {
+      if (!host.isConnected) return;
+      const ed = mod.createEditor(host, text, { live: true, compact: true, mentions: mentions(), ...options });
+      editors.push(ed);
+    });
+    return host;
+  }
+
   function draw() {
+    for (const ed of editors) { try { ed.destroy(); } catch { /* gone */ } }
+    editors = [];
     const main = $("main");
     $("foot").hidden = !d;
     drawAsk();
@@ -227,7 +243,6 @@
       (v) => { t.who = v; saveTodos().then(draw); }, { cls: "who-sel" });
       return el("div", { class: "who" }, "For ", sel, el("span", { class: "whose" }, mine ? " · a task of yours" : " · in the note, not your tasks"));
     };
-    const fit = (ta) => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
     todos.forEach((t) => {
       const dueSaid = (iso) => (iso ? ` · due ${Kit.day(new Date(`${iso.slice(0, 10)}T12:00`), { weekday: false })}` : "");
       // Said to be an open task already (chosen here): that task, linked rather than made; undone by Not this.
@@ -247,10 +262,12 @@
           el("span", {}, t.text), el("span", { class: "who", style: "grid-column: auto; margin: 0" }, "Already a task")));
         return;
       }
-      // As tall as what it says: the whole todo read, however long; no line breaks of its own.
-      const text = el("textarea", { class: "todo-text", rows: "1", value: t.text, onchange: (e) => { t.text = e.target.value; saveTodos(); },
-        oninput: (e) => fit(e.target), onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } } });
-      requestAnimationFrame(() => fit(text));
+      // As tall as what it says: the whole todo read, however long; no line breaks of its own; @ names someone or something.
+      let soon = null;
+      const text = el("div", { class: "todo-text field-editor" });
+      requestAnimationFrame(() => field(text, t.text, { singleLine: true, placeholder: "What to do",
+        onChange: (v) => { t.text = v; clearTimeout(soon); soon = setTimeout(saveTodos, 500); },
+        onEnter: () => { clearTimeout(soon); saveTodos(); document.activeElement && document.activeElement.blur(); } }));
       const proj = Kit.choice([{ value: "", label: "No project" }, ...choices.projects.map((p) => ({ value: p.id, label: p.title }))],
         t.project || "", (v) => { t.project = v; saveTodos(); });
       // When it is available and when it is due, once it is a task (as its card says them): each in Kit's month (themed,
@@ -288,12 +305,13 @@
       parts.push(row);
     });
     parts.push(el("button", { class: "t-btn small", onclick: () => { todos.push({ key: `n${Date.now()}`, text: "", who: "", project: "", due: "", keep: true }); d.todos = todos; draw(); } }, "Add a todo"));
-    // Yours, from the meeting page: into the daily note as they are, after what listening made of it.
+    // Yours, from the meeting page: into the meeting's section of the daily note, above what was decided.
     if (typeof d.notes === "string" && d.notes.trim()) {
-      const t = el("textarea", { rows: String(Math.min(18, d.notes.split("\n").length + 2)) });
-      t.value = d.notes;
-      t.addEventListener("change", () => edit({ notes: t.value }));
-      parts.push(el("h3", {}, "Your notes"), t, el("p", { class: "hint" }, "In the daily note as written, under a heading of their own"));
+      let soon = null;
+      const host = el("div", { class: "notes-editor field-editor" });
+      requestAnimationFrame(() => field(host, d.notes, { outline: true, placeholder: "Notes",
+        onChange: (v) => { clearTimeout(soon); soon = setTimeout(() => edit({ notes: v }), 500); } }));
+      parts.push(el("h3", {}, "Your notes"), host, el("p", { class: "hint" }, "In the daily note, above what was decided"));
     }
     $("main").replaceChildren(...parts);
   }
@@ -349,8 +367,6 @@
     return saving;
   }
 
-  // Wider or narrower (grown to a window, say): each todo's box as tall as its words again.
-  addEventListener("resize", () => { for (const ta of document.querySelectorAll(".todo-text")) { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; } });
 
   $("approve").addEventListener("click", async () => {
     if (!d) return;

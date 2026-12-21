@@ -471,3 +471,29 @@ test("the number of people guessed from the event: who was invited, or the title
   assert.ok(cs.speakers.some((s) => s.channel === "call") && cs.speakers.some((s) => s.channel === "mic"));
   listen.discardListening(c.id);
 });
+
+test("a calendar meeting with no card yet gets one; your notes go above what was decided, under the section; a todo's @ names are linked beside it", async () => {
+  // The calendar's event, never opened: made a card, once, as opening it would.
+  const start = new Date(2026, 11, 21, 9, 0).getTime(), end = new Date(2026, 11, 21, 9, 42).getTime();
+  const ev = { calendar: "cal-x", uid: "uid-elise", title: "Elise - Next Steps", start, end, source: "Work" };
+  const card = listen.cardFor(ev);
+  assert.ok(card, "a card made");
+  assert.equal(listen.cardFor(ev), card, "the same card the second time");
+  assert.equal(listen.cardFor({ ...ev, entity: "e_given" }), "e_given", "one it has already");
+  assert.equal(listen.cardFor(undefined), "");
+  const ann = entities.createEntity({ role: "person", properties: { title: "Ann Lee" } } as never);
+  const from = Date.now() - 20 * 60_000, to = Date.now();
+  const made = listen.takeHeard({ from, to, notes: "# Agenda\n- budget\n\n## Later\nthe rest",
+    lines: [{ speaker: "Speaker 1", text: "We went over the budget." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 300, person: "", sample: "We went", vector: voiceA }] });
+  const d = await settled(made.id);
+  listen.editListening(d.id, { todos: d.todos.map((t, i) => (i === 1 ? { ...t, text: `Call [@Ann Lee](talaris:${ann.id}) about it`, who: "" } : t)) });
+  const r = listen.approveListening(d.id);
+  const note = pages.readPage(threads.homeId(), `Daily/${d.day}`);
+  const section = note.slice(note.indexOf(`<!-- talaris:listening ${r.meeting} -->`));
+  const at = (s: string) => section.indexOf(s);
+  assert.ok(at("**My notes**") > 0 && at("**My notes**") < at("**Decided**"), "above what was decided");
+  assert.match(section, /\*\*My notes\*\*\n\n#### Agenda\n- budget\n\n##### Later\nthe rest/, "headings under the section's, kept apart as they were");
+  assert.ok(!/### My notes ·/.test(note), "not a heading of their own after it");
+  assert.match(section, new RegExp(`- \\[Call Ann Lee about it\\]\\(talaris:e_[a-z0-9]+\\) — \\[@Ann Lee\\]\\(talaris:${ann.id}\\)`));
+});

@@ -150,7 +150,8 @@ test("named as it goes: the voice holds to who you said, one not there is not ex
   await listen.tellHeld(true);
   assert.equal(existsSync(join(heldDir, "met-held.sealed")), false);
   assert.equal((during[0] as unknown as { id: string }).id, "met-held");
-  assert.ok(note.trimEnd().endsWith("### My notes · Central Staff · 8:45 AM\n\n## Buses\n- Ask @Tina about March"), note);
+  // The notes inside the meeting's section, their heading under its own.
+  assert.ok(/\*\*My notes\*\*\n\n#### Buses\n- Ask @Tina about March\n\n<!-- \/talaris:listening -->/.test(note), note);
 });
 
 test("two people named in what was heard as one voice: shared out between them", async () => {
