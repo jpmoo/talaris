@@ -27,10 +27,11 @@ const Board = (() => {
     weather: { name: "Weather", size: [8, 4], style: "card", opts: { show: "today" }, draw: drawWeather, menu: weatherMenu },
     events: { name: "Calendar", size: [9, 5], style: "card", opts: { count: 3 }, draw: drawEvents, menu: eventsMenu },
     health: { name: "Health", size: [5, 4], style: "card", opts: { metric: "steps" }, draw: drawHealth, menu: healthMenu },
-    tasks: { name: "Tasks", size: [9, 7], style: "card", opts: { when: "today", list: "", project: "", limit: 6 }, draw: drawTasks, menu: tasksMenu },
+    tasks: { name: "Tasks", size: [9, 7], style: "card", opts: { when: "today", list: "", project: "", limit: 20 }, draw: drawTasks, menu: tasksMenu },
+    library: { name: "Library", size: [8, 9], style: "card", opts: { where: "here", list: "", type: "", sort: "date", limit: 30 }, draw: drawLibrary, menu: libraryMenu },
   };
   /** What + Add offers: each kind, and each health reading as its own widget. */
-  const ADDS = [["Clock", "clock"], ["Date", "date"], ["Weather", "weather"], ["Calendar", "events"], ["Tasks", "tasks"],
+  const ADDS = [["Clock", "clock"], ["Date", "date"], ["Weather", "weather"], ["Calendar", "events"], ["Tasks", "tasks"], ["Library", "library"],
     "sep", ["Steps", "health", { metric: "steps" }], ["Sleep", "health", { metric: "sleep" }],
     ["Heart rate", "health", { metric: "heart" }], ["Measures", "health", { metric: "measures" }]];
 
@@ -111,7 +112,7 @@ const Board = (() => {
 
   function drawEvents(box, w, data) {
     const list = (data.events || []).slice(0, Number(w.opts.count) || 3);
-    const wrap = el("div", { class: "b-ev", style: `--rows:${Math.max(list.length, 1)}` });
+    const wrap = el("div", { class: "b-ev b-scroll" });
     if (!list.length) wrap.append(el("span", { class: "none" }, "Nothing coming up"));
     for (const e of list) {
       const started = e.start <= Date.now();
@@ -121,7 +122,7 @@ const Board = (() => {
       if (e.color) row.querySelector(".dot").style.setProperty("--c", e.color);
       wrap.append(row);
     }
-    box.append(wrap);
+    box.append(el("div", { class: "b-list" }, wrap));
   }
 
   // Health (fitness.ts, healthToday; gut.ts): one reading a widget, a large figure with what it is and a line more.
@@ -176,14 +177,38 @@ const Board = (() => {
     return Kit.dayName(d);
   }
   function drawTasks(box, w, data) {
-    const list = ((data.tasks || {})[w.id] || []).slice(0, Number(w.opts.limit) || 6);
-    const wrap = el("div", { class: "b-tasks", style: `--rows:${Math.max(list.length, 1) + 1}` }, el("div", { class: "head" }, tasksTitle(w, data)));
-    if (!list.length) wrap.append(el("span", { class: "none" }, data.tasks ? "Nothing here" : "…"));
+    const list = ((data.tasks || {})[w.id] || []).slice(0, Number(w.opts.limit) || 20);
+    const rows = el("div", { class: "b-scroll" });
+    if (!list.length) rows.append(el("span", { class: "none" }, data.tasks ? "Nothing here" : "…"));
     for (const t of list) {
-      wrap.append(el("div", { class: "row" + (t.overdue ? " late" : ""), "data-task": t.id || "" }, el("span", { class: "box", title: "Done" }),
+      rows.append(el("div", { class: "row" + (t.overdue ? " late" : ""), "data-task": t.id || "" }, el("span", { class: "box", title: "Done" }),
         el("span", { class: "what" }, t.title || "Untitled"), el("span", { class: "when" }, dueWord(t))));
     }
-    box.append(wrap);
+    box.append(el("div", { class: "b-list b-tasks" }, el("div", { class: "head" }, tasksTitle(w, data)), rows));
+  }
+
+  // Library: things as the Library has them (/files) — this desktop's project, one project or all, a collection, a kind.
+  const LIB_TYPES = [["", "Everything"], ["document", "Documents and pages"], ["canvas", "Canvases"], ["conversation", "Conversations"],
+    ["pdf", "PDFs"], ["image", "Pictures"], ["spreadsheet", "Spreadsheets"], ["presentation", "Presentations"], ["code", "Code"]];
+  const TYPE_MARK = { document: "Doc", canvas: "Canvas", conversation: "Talk", pdf: "PDF", image: "Pic", spreadsheet: "Sheet", presentation: "Slides", code: "Code" };
+  function libraryTitle(w, data) {
+    const ch = data.choices || {};
+    if (w.opts.list) return (ch.collections || []).find((l) => l.id === w.opts.list)?.title || "Collection";
+    const kind = (LIB_TYPES.find(([k]) => k === (w.opts.type || "")) || LIB_TYPES[0])[1];
+    const where = w.opts.where === "all" ? "Library" : w.opts.where === "here" || !w.opts.where ? "This project"
+      : (ch.places || []).find((p) => p.id === w.opts.where)?.title || "Project";
+    return kind === "Everything" ? where : `${where} · ${kind}`;
+  }
+  function drawLibrary(box, w, data) {
+    const list = (data.library || {})[w.id] || [];
+    const rows = el("div", { class: "b-scroll" });
+    if (!list.length) rows.append(el("span", { class: "none" }, data.library ? "Nothing here" : "…"));
+    for (const r of list) {
+      const when = r.mtime ? Kit.day(new Date(r.mtime), { month: "short", year: new Date(r.mtime).getFullYear() !== new Date().getFullYear() }) : "";
+      rows.append(el("div", { class: "row", "data-thing": r.key || "", title: r.name },
+        el("span", { class: "mark" }, TYPE_MARK[r.type] || ""), el("span", { class: "what" }, r.name || "Untitled"), el("span", { class: "when" }, when)));
+    }
+    box.append(el("div", { class: "b-list b-lib" }, el("div", { class: "head" }, libraryTitle(w, data)), rows));
   }
 
   // Each kind's own options, as items for its ⋯ menu: `set(change)` lays a change over its opts.
@@ -204,7 +229,7 @@ const Board = (() => {
       { label: "Five days", on: w.opts.show === "days", act: () => set({ show: "days" }) }];
   }
   function eventsMenu(w, set) {
-    return [{ head: "How many" }, ...[1, 2, 3, 4, 5, 6, 8].map((n) => ({ label: String(n), on: Number(w.opts.count) === n, act: () => set({ count: n }) }))];
+    return [{ head: "Up to" }, ...[1, 2, 3, 5, 8, 12, 20].map((n) => ({ label: String(n), on: Number(w.opts.count) === n, act: () => set({ count: n }) }))];
   }
 
   function healthMenu(w, set) {
@@ -217,7 +242,22 @@ const Board = (() => {
       ...((ch.lists || []).length ? [{ head: "Or a list" }, ...ch.lists.map((l) => ({ label: l.title, on: w.opts.list === l.id, act: () => set({ list: l.id }) }))] : []),
       ...(w.opts.list ? [] : [{ head: "Project" }, { label: "Any", on: !w.opts.project, act: () => set({ project: "" }) },
         ...(ch.projects || []).map((p) => ({ label: p.title, on: w.opts.project === p.id, act: () => set({ project: p.id }) }))]),
-      { head: "How many" }, ...[3, 5, 6, 8, 12].map((n) => ({ label: String(n), on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
+      { head: "Up to" }, ...[5, 10, 20, 50].map((n) => ({ label: String(n), on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
+  }
+
+  function libraryMenu(w, set, data) {
+    const ch = data.choices || {};
+    return [{ head: "From" },
+      { label: "This project", on: !w.opts.list && (w.opts.where || "here") === "here", act: () => set({ where: "here", list: "" }) },
+      { label: "The whole Library", on: !w.opts.list && w.opts.where === "all", act: () => set({ where: "all", list: "" }) },
+      ...(ch.places || []).map((p) => ({ label: p.title, on: !w.opts.list && w.opts.where === p.id, act: () => set({ where: p.id, list: "" }) })),
+      ...((ch.collections || []).length ? [{ head: "Or a collection" },
+        ...ch.collections.map((l) => ({ label: l.title, on: w.opts.list === l.id, act: () => set({ list: l.id }) }))] : []),
+      { head: "Kind" }, ...LIB_TYPES.map(([k, v]) => ({ label: v, on: (w.opts.type || "") === k, act: () => set({ type: k }) })),
+      { head: "Order" },
+      { label: "Newest first", on: w.opts.sort !== "name", act: () => set({ sort: "date" }) },
+      { label: "By name", on: w.opts.sort === "name", act: () => set({ sort: "name" }) },
+      { head: "Up to" }, ...[10, 30, 60, 100].map((n) => ({ label: String(n), on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
   }
 
   const TICKERS = { clock: tickClock, date: tickDate };
@@ -237,6 +277,8 @@ const Board = (() => {
       host.addEventListener("click", (e) => {
         if (arranging) return;
         const box = e.target.closest(".b-tasks .box"), task = e.target.closest("[data-task]"), ev = e.target.closest("[data-event]");
+        const thing = e.target.closest("[data-thing]");
+        if (thing && thing.dataset.thing) { opts.onOpenThing?.(thing.dataset.thing); return; }
         if (box && task && task.dataset.task) {
           e.stopPropagation();
           task.classList.add("done");

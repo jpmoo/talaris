@@ -1618,7 +1618,7 @@ class Desktop(QObject):
             # The opening's or closing's fade and sound, to see and hear without logging in or out (cover.py).
             "cover": self.try_cover,
             # The desktop's widgets arranged (desk.py), as its right-click menu does.
-            "desk": lambda a: a == "arrange" and (self.desk.arranging(True), self.desk.changed()),
+            "desk": lambda a: a == "arrange" and self.desk.ask_arrange(),
             # Changes from another machine (the core's sync): every page out reads what it shows again (surface.js).
             "synced": self.synced,
             # Back from sleep (hypridle's after_sleep_cmd): a fold or unfold while asleep is never sent.

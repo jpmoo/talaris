@@ -87,6 +87,8 @@ class DeskClock(QObject):
         self.up = False
         #: Being arranged (board.js): opened so from Settings, or by a long press.
         self.arrange = False
+        #: Arranging asked for from outside the page (Settings, the command), counted: the page arranges once for each.
+        self.arrange_ask = 0
         #: Opened by being idle (hypridle), not by hand: then whatever wakes the machine puts it away too.
         self.by_idle = False
         self.stamp = 0
@@ -107,10 +109,11 @@ class DeskClock(QObject):
 
     def describe(self) -> dict:
         return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
-                "display": self.settings(), "picture": self.stamp, "board": self.board(), "arrange": self.arrange,
+                "display": self.settings(), "picture": self.stamp, "board": self.board(), "arrangeAsk": self.arrange_ask,
                 **self.data.data()}
 
     def save_board(self, widgets: list) -> None:
+        self.arranging(False)
         error = self.desktop.change_config({"display": {"board": widgets}})
         if error:
             log(f"desktop display: the arrangement not kept — {error}")
@@ -130,8 +133,10 @@ class DeskClock(QObject):
     # ------------------------------------------------------------ coming and going
 
     def open(self, by_idle: bool = False, arrange: bool = False) -> None:
+        if arrange:
+            self.arrange_ask += 1
         if self.up:
-            if arrange and not self.arrange:
+            if arrange:
                 self.arranging(True)
                 self.changed()
             return

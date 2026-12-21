@@ -36,6 +36,7 @@ html, body { background: transparent !important; }
 <script src="board.js"></script>
 <script>
 "use strict";
+let askedAt = 0;
 (() => {
   let bridge = null, s = {};
   const menu = document.getElementById("menu");
@@ -51,6 +52,7 @@ html, body { background: transparent !important; }
   const board = Board.create(document.getElementById("board"), {
     interactive: true,
     onOpenTask: (id) => bridge && bridge.openTask(id),
+    onOpenThing: (key) => bridge && bridge.libraryAt(key),
     onOpenEvent: (calendar, uid, start) => bridge && bridge.openEvent(calendar, uid, String(start)),
     onDone: (id) => bridge && bridge.taskDone(id),
     onSave: (widgets) => bridge && bridge.saveBoard(JSON.stringify(widgets)),
@@ -89,8 +91,10 @@ html, body { background: transparent !important; }
   Surface.connect({ onState: (next) => {
     s = next;
     board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, clock: s.clock,
-      tasks: s.tasks, health: s.health, gut: s.gut, choices: s.choices });
-    if (s.arrange && !board.arranging) board.arrange(true);
+      tasks: s.tasks, library: s.library, health: s.health, gut: s.gut, choices: s.choices });
+    // Asked to arrange (a command, Settings): once for each asking — a lasting flag reopened it after Done, the save's
+    // own news arriving after the page had closed it.
+    if (s.arrangeAsk && s.arrangeAsk !== askedAt) { askedAt = s.arrangeAsk; if (!board.arranging) board.arrange(true); }
   } }).then((b) => { bridge = b; });
 })();
 </script>

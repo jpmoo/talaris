@@ -23,7 +23,9 @@ from core import get_json
 #: The board's grid (board.js, GRID): so many cells each way over the whole screen.
 GRID = 24
 #: The kinds of widget there are (board.js, KINDS).
-KINDS = ("clock", "date", "weather", "events", "health", "tasks")
+KINDS = ("clock", "date", "weather", "events", "health", "tasks", "library")
+#: A Library widget's kinds of thing and orders (board.js, its menu), as /files takes them.
+LIBRARY_TYPES = ("", "document", "conversation", "canvas", "pdf", "image", "spreadsheet", "presentation", "code")
 #: A tasks widget's question of the core (board.js, its menu): `when` as /tasks/find takes it.
 TASK_WHENS = ("today", "overdue", "tomorrow", "week", "available", "")
 #: How far ahead events are looked for, and how often what is shown is read again while it is up.
@@ -72,7 +74,9 @@ class BoardData(QObject):
         self.tasks: dict = {}
         self.health: dict | None = None
         self.gut: dict = {}
-        self.choices: dict = {"lists": [], "projects": []}
+        self.choices: dict = {"lists": [], "projects": [], "collections": [], "places": []}
+        #: Each Library widget's things, by its id.
+        self.library: dict = {}
         self._events_read.connect(self._got_events)
         self._more_read.connect(self._got_more)
         self._hooked = False
@@ -84,7 +88,7 @@ class BoardData(QObject):
 
     def data(self) -> dict:
         return {"weather": self.weather, "weatherError": self.weather_error, "events": self.events,
-                "tasks": self.tasks, "health": self.health, "gut": self.gut, "choices": self.choices}
+                "tasks": self.tasks, "library": self.library, "health": self.health, "gut": self.gut, "choices": self.choices}
 
     def start(self) -> None:
         """Read now, and again every so often until `stop`."""
@@ -170,12 +174,14 @@ class BoardData(QObject):
         widget's menu offers.
         """
         tasks_w, health_w, arranging = self._wanted("tasks"), self._wanted("health"), self.arranging()
+        library_w = self._wanted("library")
+        here = str((getattr(self.desktop, "project", None) or {}).get("id", ""))
 
         def run() -> None:
             out: dict = {"tasks": {}}
             for w in tasks_w:
                 o = w.get("opts") or {}
-                q = {"limit": str(max(1, min(int(o.get("limit", 6) or 6), 20)))}
+                q = {"limit": str(max(1, min(int(o.get("limit", 6) or 6), 50)))}
                 if o.get("list"):
                     q["list"] = str(o["list"])
                 else:
@@ -192,17 +198,37 @@ class BoardData(QObject):
                     out["tasks"][w["id"]] = [{"id": r.get("id"), "title": r.get("title", ""), "due": r.get("due") or "",
                                               "start": r.get("start") or "", "overdue": bool(r.get("overdue")),
                                               "projects": [p.get("title", "") for p in r.get("projects") or []]} for r in rows]
+            out["library"] = {}
+            for w in library_w:
+                o = w.get("opts") or {}
+                where = str(o.get("where", "here"))
+                q = {"limit": str(max(1, min(int(o.get("limit", 20) or 20), 100))), "sort": "name" if o.get("sort") == "name" else "date",
+                     "project": here if where == "here" else ("" if where == "all" else where)}
+                if o.get("list"):
+                    q["list"] = str(o["list"])
+                if o.get("type") in LIBRARY_TYPES and o.get("type"):
+                    q["type"] = str(o["type"])
+                got = get_json("/files?" + urllib.parse.urlencode(q), None, timeout=10)
+                rows = got.get("rows", []) if isinstance(got, dict) else []
+                out["library"][w["id"]] = [{"key": r.get("key"), "name": r.get("name", ""), "type": r.get("type", ""),
+                                            "mtime": r.get("mtime", "")} for r in rows]
             if health_w:
                 out["health"] = get_json("/health/today", None, timeout=10)
                 day = time.strftime("%Y-%m-%d")
                 gut = get_json(f"/gut?from={day}&to={day}", None, timeout=5)
                 out["gut"] = gut.get(day, {}) if isinstance(gut, dict) else {}
-            if arranging or tasks_w:
-                lists = get_json("/lists?tasks=1", None, timeout=5)
+            if arranging or tasks_w or library_w:
+                lists = get_json("/lists", None, timeout=5)
+                tlists = get_json("/lists?tasks=1", None, timeout=5)
                 projects = get_json("/tasks/projects", None, timeout=5)
+                places = get_json("/projects", None, timeout=5)
+                title = lambda x: x.get("title") or x.get("name") or ""  # noqa: E731
                 out["choices"] = {
-                    "lists": [{"id": l.get("id"), "title": l.get("title") or l.get("name") or ""} for l in lists] if isinstance(lists, list) else [],
-                    "projects": [{"id": p.get("id"), "title": p.get("title") or ""} for p in projects] if isinstance(projects, list) else []}
+                    "lists": [{"id": l.get("id"), "title": title(l)} for l in tlists] if isinstance(tlists, list) else [],
+                    "collections": [{"id": l.get("id"), "title": title(l)} for l in lists] if isinstance(lists, list) else [],
+                    "projects": [{"id": p.get("id"), "title": title(p)} for p in projects] if isinstance(projects, list) else [],
+                    "places": [{"id": p.get("id"), "title": title(p)} for p in places
+                               if isinstance(p, dict) and not p.get("archived")] if isinstance(places, list) else []}
             self._more_read.emit(json.dumps(out))
         threading.Thread(target=run, daemon=True).start()
 
@@ -212,6 +238,7 @@ class BoardData(QObject):
         except ValueError:
             return
         self.tasks = got.get("tasks", {})
+        self.library = got.get("library", {})
         if "health" in got:
             self.health = got["health"] if isinstance(got["health"], dict) else None
             self.gut = got.get("gut") or {}

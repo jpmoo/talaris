@@ -71,6 +71,8 @@ class Desk(QObject):
         self.view = make_view(profile, "desk", "talaris-ui://ui/desk.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-desk", nudge=False)
         self.arrange = False
+        #: Asked to arrange (`ask_arrange`), counted: the page arranges once for each.
+        self.arrange_ask = 0
         #: What its widgets show (boarddata.py): read all the while, as the desk is always there.
         self.data = BoardData(desktop, self.board, lambda: self.arrange, self)
         self.data.updated.connect(self.changed)
@@ -91,7 +93,7 @@ class Desk(QObject):
         return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
                 "project": here.get("id", ""), "name": here.get("name", ""),
                 "home": bool(here.get("home")), "own": wallpaper.for_project(self.desktop.config, here.get("id", ""))["own"],
-                "board": self.board(), "arrange": self.arrange, **self.data.data()}
+                "board": self.board(), "arrangeAsk": self.arrange_ask, **self.data.data()}
 
     def place(self) -> None:
         """The whole screen, under the windows, clear of what the bar and the dock keep — over them while arranged."""
@@ -107,8 +109,15 @@ class Desk(QObject):
         if on:
             self.data.read_more()
 
+    def ask_arrange(self) -> None:
+        """Arranging asked for from outside the page (the command): the page told once."""
+        self.arrange_ask += 1
+        self.arranging(True)
+        self.changed()
+
     def save_board(self, widgets: list) -> None:
         """This desktop's widgets as arranged, the other projects' own kept as they were."""
+        self.arranging(False)
         here = self.desktop.project.get("id", "")
         others = [w for w in self.all_widgets() if w.get("project", "") not in ("", here)]
         error = self.desktop.change_config({"desk": {"board": others + widgets}})
