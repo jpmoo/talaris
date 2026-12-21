@@ -336,7 +336,7 @@ class BoardData(QObject):
                 o = w.get("opts") or {}
                 where = str(o.get("where", "here"))
                 limit = max(1, min(int(o.get("limit", 30) or 30), MOST))
-                q = {"limit": str(limit), "sort": "name" if o.get("sort") == "name" else "date",
+                q = {"limit": str(limit), "sort": "name" if str(o.get("sort", "")).startswith("name") else "date",
                      "project": here if where == "here" else ("" if where == "all" else where)}
                 if o.get("list"):
                     q["list"] = str(o["list"])

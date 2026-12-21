@@ -192,3 +192,9 @@
 .card-editor .knob { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #fff;
   box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; }
 .card-editor .hue .knob { left: 50%; }
+/* The Library widget's order, at the right of its heading. */
+.lib-head .grow { flex: 1; }
+.lib-sort { flex: none; border: 0; padding: 0; width: 1.5em; height: 1.5em; min-width: 20px; min-height: 20px; display: grid; place-items: center;
+  border-radius: 0.3em; background: transparent; color: inherit; opacity: 0.75; cursor: pointer; }
+.lib-sort:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+.lib-sort svg { width: 1.05em; height: 1.05em; }

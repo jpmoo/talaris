@@ -301,6 +301,19 @@ const Board = (() => {
     const what = kind !== "everything" ? kind : w.opts.files ? "files" : "";
     return what ? `${name} has no ${what}` : `${name} has nothing in it`;
   }
+  /** A Library widget's orders: by when changed (newest or oldest first), by name (A to Z or back), by kind. */
+  const SORTS = [["date", "Newest first"], ["date-asc", "Oldest first"], ["name", "Name, A to Z"], ["name-desc", "Name, Z to A"], ["kind", "Kind"]];
+  const byName = (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true, sensitivity: "base" });
+  function sorted(list, sort) {
+    const out = [...list];
+    if (sort === "name") out.sort(byName);
+    else if (sort === "name-desc") out.sort((a, b) => byName(b, a));
+    else if (sort === "kind") out.sort((a, b) => (a.type || "").localeCompare(b.type || "") || byName(a, b));
+    else if (sort === "date-asc") out.sort((a, b) => (a.mtime || "").localeCompare(b.mtime || ""));
+    else out.sort((a, b) => (b.mtime || "").localeCompare(a.mtime || ""));
+    return out;
+  }
+
   /** Each Library widget's folder being looked in (icon view, on a board that is used), by widget; not kept. */
   const libDir = {};
   const fileTypeIcon = (r) => {
@@ -308,7 +321,7 @@ const Board = (() => {
     return `talaris-ui://filetype/?ext=${ext}&kind=${encodeURIComponent(r.type || "")}`;
   };
   function drawLibrary(box, w, data) {
-    const all = (data.library || {})[w.id] || [];
+    const all = sorted((data.library || {})[w.id] || [], w.opts.sort || "date");
     const view = w.opts.view || "list";
     // Icon view on the desktop is a folder at a time, as a file manager's window: its folders first, then its files.
     const browse = view === "icons" && boardInteractive;
@@ -317,7 +330,7 @@ const Board = (() => {
     if (browse) {
       const inside = (d) => (cwd ? d.startsWith(`${cwd}/`) : !!d);
       folders = [...new Set(all.filter((r) => inside(r.dir || "")).map((r) => (r.dir || "").slice(cwd ? cwd.length + 1 : 0).split("/")[0]))]
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) * (w.opts.sort === "name-desc" ? -1 : 1));
       list = all.filter((r) => (r.dir || "") === cwd);
     }
     const rows = el("div", { class: `b-scroll v-${view}` });
@@ -352,6 +365,14 @@ const Board = (() => {
     head.append(el("span", { class: "crumb", "data-lib-dir": "", "data-widget": w.id }, libraryTitle(w, data)));
     parts.forEach((p, i) => head.append(el("span", { class: "sep" }, "›"),
       el("span", { class: "crumb", "data-lib-dir": parts.slice(0, i + 1).join("/"), "data-widget": w.id }, p)));
+    // Its order, at the right of the heading, on a board that is used: chosen there, and kept.
+    if (boardInteractive) {
+      const now = (SORTS.find(([k]) => k === (w.opts.sort || "date")) || SORTS[0])[1];
+      const btn = el("button", { class: "lib-sort", "data-lib-sort": w.id, title: `Order: ${now}` });
+      btn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        + '<path d="M5 3v10M2.5 10.5 5 13l2.5-2.5M11 13V3M8.5 5.5 11 3l2.5 2.5"/></svg>';
+      head.append(el("span", { class: "grow" }), btn);
+    }
     box.append(el("div", { class: "b-list b-lib" }, head, rows));
   }
 
@@ -408,9 +429,7 @@ const Board = (() => {
         { label: "Everything", on: !w.opts.files, act: () => set({ files: false }) },
         { label: "Files only", on: !!w.opts.files, act: () => set({ files: true }) }]),
       { head: "Kind" }, ...LIB_TYPES.map(([k, v]) => ({ label: v, on: (w.opts.type || "") === k, act: () => set({ type: k }) })),
-      { head: "Order" },
-      { label: "Newest first", on: w.opts.sort !== "name", act: () => set({ sort: "date" }) },
-      { label: "By name", on: w.opts.sort === "name", act: () => set({ sort: "name" }) },
+      { head: "Order" }, ...SORTS.map(([k, v]) => ({ label: v, on: (w.opts.sort || "date") === k, act: () => set({ sort: k }) })),
       { head: "Up to" }, ...[[30, "30"], [100, "100"], [500, "500"], [2000, "All"]].map(([n, label]) => ({ label, on: Number(w.opts.limit) === n, act: () => set({ limit: n }) }))];
   }
 
@@ -484,6 +503,14 @@ const Board = (() => {
       host.addEventListener("click", (e) => {
         if (arranging) return;
         const box = e.target.closest(".b-tasks .box"), task = e.target.closest("[data-task]"), ev = e.target.closest("[data-event]");
+        const sorter = e.target.closest("[data-lib-sort]");
+        if (sorter) {
+          e.stopPropagation();
+          const w = widgets.find((x) => x.id === sorter.dataset.libSort);
+          if (w) Kit.menu(sorter, SORTS.map(([k, v]) => ({ label: v, on: (w.opts.sort || "date") === k,
+            act: () => { w.opts = { ...w.opts, sort: k }; draw(); opts.onSave?.(JSON.parse(JSON.stringify(widgets))); } })), { dots: true });
+          return;
+        }
         const into = e.target.closest("[data-lib-dir]");
         if (into && into.dataset.widget) {
           libDir[into.dataset.widget] = into.dataset.libDir;
