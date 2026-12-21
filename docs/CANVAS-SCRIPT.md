@@ -114,6 +114,13 @@ end
 **`me` is the script's own thing.** `self` is accepted when typed and saved
 as `me`, like the other short forms.
 
+**Comments** start with `--`, as in HyperTalk, and run to the end of the
+line. `//` is read too and written as `--`.
+
+**A plain word that no block sets** reads as itself, as in HyperTalk:
+`set status of me to done` sets the text "done". The checker warns, since
+it's more often a typo than meant, and the printer leaves it as written.
+
 **One syntax only.** Braces and `onClick()` (Ogham's) are not read. Two ways to
 write everything would leave the blocks unsure which to print. The short forms
 listed above (`me.fill`, `=`) are spellings of the same words, not a second
@@ -146,7 +153,7 @@ it does.
 | `when [attribute] changes` | any item | that attribute changed, by you or a script |
 | `when connected`, `when disconnected` | any item | a connector to or from it was added or removed |
 | `when created` | any item, connector | it was made: by you, by duplication, or by a script |
-| `when [item] enters`, `when [item] leaves` | region | an item was moved into or out of it (Tinderbox's OnAdd) |
+| `when an item enters`, `when an item leaves` | region | an item was moved into or out of it (Tinderbox's OnAdd); `the item` is the one |
 | `when I receive [message]` | anything | that message was broadcast, or sent to it |
 | `when canvas opens`, `when canvas closes` | canvas | |
 | `when key [k] pressed` | canvas | with the canvas focused |
@@ -288,7 +295,7 @@ arithmetic with them:
   `say "Done!" for 2 seconds` (a bubble beside the item), `flash`, `set
   shape to …`.
 - **Motion:** `move [item] to x y`, `move [item] by dx dy`, `glide to x y in 1
-  second`, `resize to w h`, `bring to front`, `send to back`, `put in region …`.
+  second`, `resize to w h`, `bring to front`, `bring to back`, `put in region …`.
 - **Make:** `create note "text" at x y` (the new note becomes `the new item`),
   `connect [a] to [b]`, `duplicate [item]`, `delete [item]`.
 - **Control:** `if … else … end`, `repeat 5 … end`, `repeat until … end`,
@@ -440,8 +447,10 @@ use and touch (the mini and the Pi deck).
 
 ## Order
 
-1. The language table, parser, printer and checker, with round-trip tests
-   (text → tree → text is identical).
+1. **Done:** the language table, parser, printer and checker, with round-trip
+   tests (text → tree → text is identical), in `packages/script`. Every entry
+   in the table must have a sample in its tests, so nothing gets added
+   untested.
 2. The interpreter, with items, attributes, prototypes, messages and
    `items where`, and
    tests without a screen.

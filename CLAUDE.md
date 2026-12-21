@@ -43,6 +43,9 @@ curl -s --unix-socket $XDG_RUNTIME_DIR/talaris.sock http://talaris/projects
   script. Designed, not built; its *Order* says what comes first.
 - `docs/PLUGINS.md` — how to write a plugin; `docs/PKM-INTERCHANGE.md` — the
   data format plugins and other apps share. `docs/SCREENSHOTS.md` — the gallery.
+- `packages/script` — canvas scripts (docs/CANVAS-SCRIPT.md): the language
+  table, parser, printer and checker. `src/table.ts` is the language; the
+  rest reads it. Tested with `node --test`, no screen.
 - `packages/canvas` — the canvas: Talaria's fork of Hermes' `CanvasView`, now
   Talaris's. It runs in a frame inside the canvas drawer and reaches the core
   through the drawer (`window.parent.talarisCore`), since only the drawer's main
