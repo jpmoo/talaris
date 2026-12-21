@@ -23,29 +23,18 @@ has them too) and Talaris's own calendar.
 from __future__ import annotations
 
 import json
-import threading
-import urllib.parse
 import time
 
-from PySide6.QtCore import QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
-from core import Bridge, get_json
+from boarddata import GRID, BoardData
+from core import Bridge
 from layershell import KEYBOARD_EXCLUSIVE, OVERLAY, LayerSurface, full_screen
 from views import log, make_view
 
-#: How far ahead events are looked for, and how often they and the weather are read again while it is up.
-AHEAD_DAYS = 7
-EVENTS_EVERY_MS = 5 * 60 * 1000
-WEATHER_EVERY_MS = 15 * 60 * 1000
 
 
-#: The board's grid (board.js, GRID): so many cells each way over the whole screen.
-GRID = 24
-#: The kinds of widget there are (board.js, KINDS).
-KINDS = ("clock", "date", "weather", "events", "health", "tasks")
-#: A tasks widget's question of the core (board.js, its menu): `when` as /tasks/find takes it.
-TASK_WHENS = ("today", "overdue", "tomorrow", "week", "available", "")
 
 
 def default_board(d: dict) -> list[dict]:
@@ -71,25 +60,6 @@ def default_board(d: dict) -> list[dict]:
     return out
 
 
-def board_error(board) -> str:
-    """Why a board cannot be kept (settings.py), or empty."""
-    if board is None:
-        return ""
-    if not isinstance(board, list) or len(board) > 40:
-        return "A board is a list of widgets"
-    for w in board:
-        if not isinstance(w, dict) or w.get("kind") not in KINDS or not isinstance(w.get("id"), str) \
-                or w.get("style", "bare") not in ("bare", "card") or not isinstance(w.get("opts", {}), dict):
-            return "Not a widget"
-        try:
-            x, y, wd, h = (int(w[k]) for k in ("x", "y", "w", "h"))
-        except (KeyError, TypeError, ValueError):
-            return "A widget has a place and a size"
-        if not (0 <= x and 0 <= y and 1 <= wd and 1 <= h and x + wd <= GRID and y + h <= GRID):
-            return "A widget is on the screen"
-    return ""
-
-
 class DeskClockBridge(Bridge):
     @Slot()
     def away(self) -> None:
@@ -111,11 +81,6 @@ class DeskClockBridge(Bridge):
 
 
 class DeskClock(QObject):
-    #: Events read off the screen's thread: handed back on it.
-    _events_read = Signal(str)
-    #: Tasks, health, and what a tasks widget's menu offers, read off the screen's thread: handed back on it.
-    _more_read = Signal(str)
-
     def __init__(self, profile: QWebEngineProfile, desktop) -> None:
         super().__init__(desktop)
         self.desktop = desktop
@@ -124,26 +89,13 @@ class DeskClock(QObject):
         self.arrange = False
         #: Opened by being idle (hypridle), not by hand: then whatever wakes the machine puts it away too.
         self.by_idle = False
-        self.weather: dict | None = None
-        self.weather_error = ""
-        self.events: list = []
-        #: Each tasks widget's tasks, by its id; today's health and gut check; the lists and projects to ask of.
-        self.tasks: dict = {}
-        self.health: dict | None = None
-        self.gut: dict = {}
-        self.choices: dict = {"lists": [], "projects": []}
         self.stamp = 0
         self.bridge = DeskClockBridge(self, self)
         self.view = make_view(profile, "deskclock", "talaris-ui://ui/deskclock.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-deskclock", nudge=False)
-        self._events_read.connect(self._got_events)
-        self._more_read.connect(self._got_more)
-        desktop.location.display_weather.connect(self._got_weather)
-        self._events_timer = QTimer(self)
-        self._events_timer.timeout.connect(self.read_events)
-        self._events_timer.timeout.connect(self.read_more)
-        self._weather_timer = QTimer(self)
-        self._weather_timer.timeout.connect(self.read_weather)
+        #: What its widgets show (boarddata.py), read while it is up.
+        self.data = BoardData(desktop, self.board, lambda: self.arrange, self)
+        self.data.updated.connect(lambda: self.up and self.changed())
 
     def settings(self) -> dict:
         return self.desktop.config.get("display", {})
@@ -156,18 +108,19 @@ class DeskClock(QObject):
     def describe(self) -> dict:
         return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
                 "display": self.settings(), "picture": self.stamp, "board": self.board(), "arrange": self.arrange,
-                "weather": self.weather, "weatherError": self.weather_error, "events": self.events,
-                "tasks": self.tasks, "health": self.health, "gut": self.gut, "choices": self.choices}
+                **self.data.data()}
 
     def save_board(self, widgets: list) -> None:
         error = self.desktop.change_config({"display": {"board": widgets}})
         if error:
             log(f"desktop display: the arrangement not kept — {error}")
+        else:
+            log(f"desktop display: {len(widgets)} widgets kept")
 
     def arranging(self, on: bool) -> None:
         self.arrange = on
         if on:
-            self.read_more()  # the lists and projects a tasks widget's menu offers
+            self.data.read_more()  # the lists and projects a tasks widget's menu offers
             # Brought by being idle, it would go at the first touch: arranging is being here.
             self.by_idle = False
 
@@ -189,11 +142,7 @@ class DeskClock(QObject):
         self.stamp = int(time.time())
         self.surface.apply(full_screen(KEYBOARD_EXCLUSIVE, layer=OVERLAY, exclusive=-1))
         self.changed()
-        self.read_events()
-        self.read_weather()
-        self.read_more()
-        self._events_timer.start(EVENTS_EVERY_MS)
-        self._weather_timer.start(WEATHER_EVERY_MS)
+        self.data.start()
 
     def close(self) -> None:
         if not self.up:
@@ -201,8 +150,7 @@ class DeskClock(QObject):
         self.up = False
         self.by_idle = False
         self.arrange = False
-        self._events_timer.stop()
-        self._weather_timer.stop()
+        self.data.stop()
         self.view.hide()
         self.surface.placement = None
         self.changed()
@@ -223,130 +171,11 @@ class DeskClock(QObject):
         if self.up and self.by_idle:
             self.close()
 
-    # ------------------------------------------------------------ what it shows
-
-    def _wanted(self, kind: str) -> list[dict]:
-        return [w for w in self.board() if w.get("kind") == kind]
-
-    def read_weather(self) -> None:
-        if self._wanted("weather"):
-            self.desktop.location.forecast("display")
-
-    def _got_weather(self, text: str) -> None:
-        try:
-            got = json.loads(text)
-        except ValueError:
-            return
-        self.weather, self.weather_error = got.get("state"), got.get("error", "")
-        if self.up:
-            self.changed()
-
-    def read_events(self) -> None:
-        count = max((int((w.get("opts") or {}).get("count", 3) or 3) for w in self._wanted("events")), default=0)
-        if count <= 0:
-            self.events = []
-            return
-        now = int(time.time() * 1000)
-        to = now + AHEAD_DAYS * 86_400_000
-
-        def run() -> None:
-            items: list = []
-            view = get_json(f"/calendar/view?from={now}&to={to}", None, timeout=10)
-            if isinstance(view, dict):
-                colors = {c.get("id"): c.get("color", "") for c in view.get("calendars", [])}
-                items += [{**e, "color": colors.get(e.get("calendar"), "")} for e in view.get("items", [])]
-            own = get_json(f"/plugins/calendars/events?from={now}&to={to}", None, timeout=10)
-            if isinstance(own, list):
-                items += own
-            elif isinstance(own, dict):
-                items += own.get("items", own.get("events", []))
-            self._events_read.emit(json.dumps(items))
-        threading.Thread(target=run, daemon=True).start()
-
-    def _got_events(self, text: str) -> None:
-        try:
-            items = json.loads(text)
-        except ValueError:
-            return
-        now = time.time() * 1000
-        seen, out = set(), []
-        # Still on, or still to come; the same meeting once, whichever calendar told of it first.
-        for e in sorted(items, key=lambda e: e.get("start", 0)):
-            key = (e.get("uid") or e.get("title"), e.get("start"))
-            if e.get("end", 0) <= now or key in seen:
-                continue
-            seen.add(key)
-            out.append({"title": e.get("title", ""), "start": e.get("start", 0), "end": e.get("end", 0),
-                        "allDay": bool(e.get("allDay")), "location": e.get("location", ""), "color": e.get("color", "")})
-        count = max((int((w.get("opts") or {}).get("count", 3) or 3) for w in self._wanted("events")), default=0)
-        self.events = out[:count]
-        if self.up:
-            self.changed()
-
-    def read_more(self) -> None:
-        """
-        What the tasks and health widgets show: each tasks widget's question asked of the core (a list it names, or when,
-        project and tag), today's health and gut check if a health widget is up, and — arranging — the lists and
-        projects a tasks widget's menu offers.
-        """
-        tasks_w, health_w, arranging = self._wanted("tasks"), self._wanted("health"), self.arrange
-
-        def run() -> None:
-            out: dict = {"tasks": {}}
-            for w in tasks_w:
-                o = w.get("opts") or {}
-                q = {"limit": str(max(1, min(int(o.get("limit", 6) or 6), 20)))}
-                if o.get("list"):
-                    q["list"] = str(o["list"])
-                else:
-                    q["when"] = str(o.get("when", "today")) if o.get("when", "today") in TASK_WHENS else "today"
-                    if not q["when"]:
-                        q.pop("when")
-                        q["status"] = "open"
-                    if o.get("project"):
-                        q["project"] = str(o["project"])
-                    if o.get("tag"):
-                        q["tag"] = str(o["tag"])
-                rows = get_json("/tasks/find?" + urllib.parse.urlencode(q), None, timeout=10)
-                if isinstance(rows, list):
-                    out["tasks"][w["id"]] = [{"id": r.get("id"), "title": r.get("title", ""), "due": r.get("due") or "",
-                                              "start": r.get("start") or "", "overdue": bool(r.get("overdue")),
-                                              "projects": [p.get("title", "") for p in r.get("projects") or []]} for r in rows]
-            if health_w:
-                out["health"] = get_json("/health/today", None, timeout=10)
-                day = time.strftime("%Y-%m-%d")
-                gut = get_json(f"/gut?from={day}&to={day}", None, timeout=5)
-                out["gut"] = gut.get(day, {}) if isinstance(gut, dict) else {}
-            if arranging or tasks_w:
-                lists = get_json("/lists?tasks=1", None, timeout=5)
-                projects = get_json("/tasks/projects", None, timeout=5)
-                out["choices"] = {
-                    "lists": [{"id": l.get("id"), "title": l.get("title") or l.get("name") or ""} for l in lists] if isinstance(lists, list) else [],
-                    "projects": [{"id": p.get("id"), "title": p.get("title") or ""} for p in projects] if isinstance(projects, list) else []}
-            self._more_read.emit(json.dumps(out))
-        threading.Thread(target=run, daemon=True).start()
-
-    def _got_more(self, text: str) -> None:
-        try:
-            got = json.loads(text)
-        except ValueError:
-            return
-        self.tasks = got.get("tasks", {})
-        if "health" in got:
-            self.health = got["health"] if isinstance(got["health"], dict) else None
-            self.gut = got.get("gut") or {}
-        if "choices" in got:
-            self.choices = got["choices"]
-        if self.up:
-            self.changed()
-
     def configured(self) -> None:
         """Settings changed: what is up shows it at once, and reads what it now needs."""
         if self.up:
             self.changed()
-            self.read_events()
-            self.read_weather()
-            self.read_more()
+            self.data.read_all()
 
     # What the page's bridge may call on its owner.
     def file_away(self) -> None:
@@ -357,4 +186,3 @@ class DeskClock(QObject):
 
     def touched(self) -> None:
         pass
-

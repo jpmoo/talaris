@@ -14,13 +14,16 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 
-from PySide6.QtCore import QObject, Slot
+from PySide6.QtCore import QObject, QTimer, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
 import wallpaper
+from boarddata import BoardData
 from core import Bridge
-from layershell import BOTTOM, KEYBOARD_NONE, LayerSurface, full_screen
+from core import call as core_call
+from layershell import BOTTOM, KEYBOARD_NONE, TOP, LayerSurface, full_screen
 from views import log, make_view
 
 
@@ -40,6 +43,24 @@ class DeskBridge(Bridge):
     def wallpaperSettings(self) -> None:  # noqa: N802 — called from the page by this name
         self.owner.desktop.settings.open("look")
 
+    @Slot(bool)
+    def arranging(self, on: bool) -> None:
+        """Its widgets being arranged (board.js): over the windows while it lasts, under them again after."""
+        self.owner.arranging(on)
+
+    @Slot(str)
+    def saveBoard(self, text: str) -> None:  # noqa: N802 — called from the page by this name
+        """Done: the widgets on this desktop as they now are, kept beside the other projects' own."""
+        try:
+            self.owner.save_board(json.loads(text))
+        except ValueError:
+            pass
+
+    @Slot(str)
+    def taskDone(self, entity: str) -> None:  # noqa: N802 — called from the page by this name
+        """A task's box ticked on the desktop: done, as Tasks does it (a series' next made, its stamp)."""
+        self.owner.task_done(entity)
+
 
 class Desk(QObject):
     def __init__(self, profile: QWebEngineProfile, desktop) -> None:
@@ -49,19 +70,66 @@ class Desk(QObject):
         self.bridge = DeskBridge(self, self)
         self.view = make_view(profile, "desk", "talaris-ui://ui/desk.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-desk", nudge=False)
+        self.arrange = False
+        #: What its widgets show (boarddata.py): read all the while, as the desk is always there.
+        self.data = BoardData(desktop, self.board, lambda: self.arrange, self)
+        self.data.updated.connect(self.changed)
+        # Begun once everything is made (Location among it), not as the desk is.
+        QTimer.singleShot(0, self.data.start)
+
+    def all_widgets(self) -> list[dict]:
+        board = self.desktop.config.get("desk", {}).get("board", [])
+        return board if isinstance(board, list) else []
+
+    def board(self) -> list[dict]:
+        """The widgets on this project's desktop: those on every project's, and its own."""
+        here = self.desktop.project.get("id", "")
+        return [w for w in self.all_widgets() if w.get("project", "") in ("", here)]
 
     def describe(self) -> dict:
         here = self.desktop.project
-        return {"up": self.up, "theme": self.desktop.config["theme"], "project": here.get("id", ""), "name": here.get("name", ""),
-                "home": bool(here.get("home")), "own": wallpaper.for_project(self.desktop.config, here.get("id", ""))["own"]}
+        return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
+                "project": here.get("id", ""), "name": here.get("name", ""),
+                "home": bool(here.get("home")), "own": wallpaper.for_project(self.desktop.config, here.get("id", ""))["own"],
+                "board": self.board(), "arrange": self.arrange, **self.data.data()}
 
     def place(self) -> None:
-        """The whole screen, under the windows, clear of what the bar and the dock keep."""
-        self.surface.apply(full_screen(KEYBOARD_NONE, layer=BOTTOM, exclusive=0))
+        """The whole screen, under the windows, clear of what the bar and the dock keep — over them while arranged."""
+        self.surface.apply(full_screen(KEYBOARD_NONE, layer=TOP if self.arrange else BOTTOM, exclusive=0))
         self.up = True
         self.changed()
 
+    def arranging(self, on: bool) -> None:
+        if on == self.arrange:
+            return
+        self.arrange = on
+        self.place()
+        if on:
+            self.data.read_more()
+
+    def save_board(self, widgets: list) -> None:
+        """This desktop's widgets as arranged, the other projects' own kept as they were."""
+        here = self.desktop.project.get("id", "")
+        others = [w for w in self.all_widgets() if w.get("project", "") not in ("", here)]
+        error = self.desktop.change_config({"desk": {"board": others + widgets}})
+        if error:
+            log(f"desk: the arrangement not kept — {error}")
+        else:
+            log(f"desk: {len(widgets)} widgets kept on {self.desktop.project.get('name', 'this desktop')}")
+        self.data.read_all()
+
+    def task_done(self, entity: str) -> None:
+        def run() -> None:
+            core_call("POST", f"/tasks/{entity}/done", json.dumps({"done": True}))
+            self.data.read_more()
+        threading.Thread(target=run, daemon=True).start()
+
     def changed(self) -> None:
+        # Another project's desktop (or its widgets changed): what they show read for them.
+        shown = [w.get("id") for w in self.board()]
+        if shown != getattr(self, "_shown", None):
+            self._shown = shown
+            self.data.read_all()
         self.bridge.state.emit(json.dumps(self.describe()))
 
     def pick(self, scope: str) -> None:

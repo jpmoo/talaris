@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+"""
+What a board of widgets shows (ui/board.js), read for it: the desktop display's (deskclock.py) and the desktop's
+(desk.py) alike. Only what its widgets need is read — the weather if one shows it, the calendars if one lists events,
+each tasks widget's own question, today's health if a health widget is there — off the screen's thread, and handed
+back on it (`updated`).
+
+Also the board's rules (`board_error`), which Settings checks a board against before it is kept.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.parse
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from core import get_json
+
+#: The board's grid (board.js, GRID): so many cells each way over the whole screen.
+GRID = 24
+#: The kinds of widget there are (board.js, KINDS).
+KINDS = ("clock", "date", "weather", "events", "health", "tasks")
+#: A tasks widget's question of the core (board.js, its menu): `when` as /tasks/find takes it.
+TASK_WHENS = ("today", "overdue", "tomorrow", "week", "available", "")
+#: How far ahead events are looked for, and how often what is shown is read again while it is up.
+AHEAD_DAYS = 7
+EVERY_MS = 5 * 60 * 1000
+WEATHER_EVERY_MS = 15 * 60 * 1000
+
+
+def board_error(board, projects: bool = False) -> str:
+    """Why a board cannot be kept (settings.py), or empty. `projects`: its widgets may say which project they show on."""
+    if board is None:
+        return ""
+    if not isinstance(board, list) or len(board) > 80:
+        return "A board is a list of widgets"
+    for w in board:
+        if not isinstance(w, dict) or w.get("kind") not in KINDS or not isinstance(w.get("id"), str) \
+                or w.get("style", "bare") not in ("bare", "card") or not isinstance(w.get("opts", {}), dict):
+            return "Not a widget"
+        if projects and not isinstance(w.get("project", ""), str):
+            return "A widget shows on every project or on one"
+        try:
+            x, y, wd, h = (int(w[k]) for k in ("x", "y", "w", "h"))
+        except (KeyError, TypeError, ValueError):
+            return "A widget has a place and a size"
+        if not (0 <= x and 0 <= y and 1 <= wd and 1 <= h and x + wd <= GRID and y + h <= GRID):
+            return "A widget is on the screen"
+    return ""
+
+
+class BoardData(QObject):
+    #: Something new to show.
+    updated = Signal()
+    _events_read = Signal(str)
+    _more_read = Signal(str)
+
+    def __init__(self, desktop, board, arranging, parent: QObject) -> None:
+        """`board()`: the widgets shown now; `arranging()`: whether they are being arranged (a tasks menu's choices)."""
+        super().__init__(parent)
+        self.desktop = desktop
+        self.board = board
+        self.arranging = arranging
+        self.weather: dict | None = None
+        self.weather_error = ""
+        self.events: list = []
+        #: Each tasks widget's tasks, by its id; today's health and gut check; the lists and projects to ask of.
+        self.tasks: dict = {}
+        self.health: dict | None = None
+        self.gut: dict = {}
+        self.choices: dict = {"lists": [], "projects": []}
+        self._events_read.connect(self._got_events)
+        self._more_read.connect(self._got_more)
+        self._hooked = False
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.read_events)
+        self._timer.timeout.connect(self.read_more)
+        self._weather_timer = QTimer(self)
+        self._weather_timer.timeout.connect(self.read_weather)
+
+    def data(self) -> dict:
+        return {"weather": self.weather, "weatherError": self.weather_error, "events": self.events,
+                "tasks": self.tasks, "health": self.health, "gut": self.gut, "choices": self.choices}
+
+    def start(self) -> None:
+        """Read now, and again every so often until `stop`."""
+        self.read_all()
+        self._timer.start(EVERY_MS)
+        self._weather_timer.start(WEATHER_EVERY_MS)
+
+    def stop(self) -> None:
+        self._timer.stop()
+        self._weather_timer.stop()
+
+    def read_all(self) -> None:
+        self.read_events()
+        self.read_weather()
+        self.read_more()
+
+    def _wanted(self, kind: str) -> list[dict]:
+        return [w for w in self.board() if w.get("kind") == kind]
+
+    def _count(self) -> int:
+        return max((int((w.get("opts") or {}).get("count", 3) or 3) for w in self._wanted("events")), default=0)
+
+    def read_weather(self) -> None:
+        # Hooked to the forecast once there is one: the desk is made before Location is (surfaces.py).
+        if not self._hooked and getattr(self.desktop, "location", None) is not None:
+            self.desktop.location.display_weather.connect(self._got_weather)
+            self._hooked = True
+        if self._wanted("weather") and self._hooked:
+            self.desktop.location.forecast("display")
+
+    def _got_weather(self, text: str) -> None:
+        try:
+            got = json.loads(text)
+        except ValueError:
+            return
+        self.weather, self.weather_error = got.get("state"), got.get("error", "")
+        self.updated.emit()
+
+    def read_events(self) -> None:
+        if self._count() <= 0:
+            self.events = []
+            return
+        now = int(time.time() * 1000)
+        to = now + AHEAD_DAYS * 86_400_000
+
+        def run() -> None:
+            items: list = []
+            view = get_json(f"/calendar/view?from={now}&to={to}", None, timeout=10)
+            if isinstance(view, dict):
+                colors = {c.get("id"): c.get("color", "") for c in view.get("calendars", [])}
+                items += [{**e, "color": colors.get(e.get("calendar"), "")} for e in view.get("items", [])]
+            own = get_json(f"/plugins/calendars/events?from={now}&to={to}", None, timeout=10)
+            if isinstance(own, list):
+                items += own
+            elif isinstance(own, dict):
+                items += own.get("items", own.get("events", []))
+            self._events_read.emit(json.dumps(items))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _got_events(self, text: str) -> None:
+        try:
+            items = json.loads(text)
+        except ValueError:
+            return
+        now = time.time() * 1000
+        seen, out = set(), []
+        # Still on, or still to come; the same meeting once, whichever calendar told of it first.
+        for e in sorted(items, key=lambda e: e.get("start", 0)):
+            key = (e.get("uid") or e.get("title"), e.get("start"))
+            if e.get("end", 0) <= now or key in seen:
+                continue
+            seen.add(key)
+            out.append({"title": e.get("title", ""), "start": e.get("start", 0), "end": e.get("end", 0),
+                        "allDay": bool(e.get("allDay")), "location": e.get("location", ""), "color": e.get("color", ""),
+                        "calendar": e.get("calendar", ""), "uid": e.get("uid", "")})
+        self.events = out[: self._count()]
+        self.updated.emit()
+
+    def read_more(self) -> None:
+        """
+        What the tasks and health widgets show: each tasks widget's question asked of the core (a list it names, or when,
+        project and tag), today's health and gut check if a health widget is up, and the lists and projects a tasks
+        widget's menu offers.
+        """
+        tasks_w, health_w, arranging = self._wanted("tasks"), self._wanted("health"), self.arranging()
+
+        def run() -> None:
+            out: dict = {"tasks": {}}
+            for w in tasks_w:
+                o = w.get("opts") or {}
+                q = {"limit": str(max(1, min(int(o.get("limit", 6) or 6), 20)))}
+                if o.get("list"):
+                    q["list"] = str(o["list"])
+                else:
+                    q["when"] = str(o.get("when", "today")) if o.get("when", "today") in TASK_WHENS else "today"
+                    if not q["when"]:
+                        q.pop("when")
+                        q["status"] = "open"
+                    if o.get("project"):
+                        q["project"] = str(o["project"])
+                    if o.get("tag"):
+                        q["tag"] = str(o["tag"])
+                rows = get_json("/tasks/find?" + urllib.parse.urlencode(q), None, timeout=10)
+                if isinstance(rows, list):
+                    out["tasks"][w["id"]] = [{"id": r.get("id"), "title": r.get("title", ""), "due": r.get("due") or "",
+                                              "start": r.get("start") or "", "overdue": bool(r.get("overdue")),
+                                              "projects": [p.get("title", "") for p in r.get("projects") or []]} for r in rows]
+            if health_w:
+                out["health"] = get_json("/health/today", None, timeout=10)
+                day = time.strftime("%Y-%m-%d")
+                gut = get_json(f"/gut?from={day}&to={day}", None, timeout=5)
+                out["gut"] = gut.get(day, {}) if isinstance(gut, dict) else {}
+            if arranging or tasks_w:
+                lists = get_json("/lists?tasks=1", None, timeout=5)
+                projects = get_json("/tasks/projects", None, timeout=5)
+                out["choices"] = {
+                    "lists": [{"id": l.get("id"), "title": l.get("title") or l.get("name") or ""} for l in lists] if isinstance(lists, list) else [],
+                    "projects": [{"id": p.get("id"), "title": p.get("title") or ""} for p in projects] if isinstance(projects, list) else []}
+            self._more_read.emit(json.dumps(out))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _got_more(self, text: str) -> None:
+        try:
+            got = json.loads(text)
+        except ValueError:
+            return
+        self.tasks = got.get("tasks", {})
+        if "health" in got:
+            self.health = got["health"] if isinstance(got["health"], dict) else None
+            self.gut = got.get("gut") or {}
+        if "choices" in got:
+            self.choices = got["choices"]
+        self.updated.emit()

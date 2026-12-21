@@ -82,3 +82,11 @@
 .b-tasks .when { opacity: 0.7; white-space: nowrap; font-size: 0.85em; font-variant-numeric: tabular-nums; }
 .b-tasks .late .when { color: var(--warn, #c9a74d); opacity: 1; }
 .b-tasks .none { opacity: 0.7; }
+
+/* Used (the desktop's): what opens shows it can, and a ticked task goes quiet while it is made done. */
+.board.interactive:not(.arranging) [data-task], .board.interactive:not(.arranging) [data-event] { cursor: pointer; border-radius: 0.3em; }
+.board.interactive:not(.arranging) [data-task]:hover .what, .board.interactive:not(.arranging) [data-event]:hover .what { text-decoration: underline; text-underline-offset: 0.15em; }
+.board.interactive:not(.arranging) .b-tasks .box:hover { background: color-mix(in srgb, currentColor 25%, transparent); opacity: 1; }
+.b-tasks .row.done { opacity: 0.4; }
+.b-tasks .row.done .box { background: currentColor; }
+.b-tasks .row.done .what { text-decoration: line-through; }

@@ -116,7 +116,8 @@ const Board = (() => {
     for (const e of list) {
       const started = e.start <= Date.now();
       const when = e.allDay ? `${dayWord(e.start)} · All day` : `${started ? "Now" : dayWord(e.start)} · ${Kit.clock(e.start)}`;
-      const row = el("div", { class: "row" }, el("span", { class: "dot" }), el("span", { class: "when" }, when), el("span", { class: "what" }, e.title || "Busy"));
+      const row = el("div", { class: "row", "data-event": JSON.stringify([e.calendar || "", e.uid || "", String(e.start)]) },
+        el("span", { class: "dot" }), el("span", { class: "when" }, when), el("span", { class: "what" }, e.title || "Busy"));
       if (e.color) row.querySelector(".dot").style.setProperty("--c", e.color);
       wrap.append(row);
     }
@@ -179,7 +180,7 @@ const Board = (() => {
     const wrap = el("div", { class: "b-tasks", style: `--rows:${Math.max(list.length, 1) + 1}` }, el("div", { class: "head" }, tasksTitle(w, data)));
     if (!list.length) wrap.append(el("span", { class: "none" }, data.tasks ? "Nothing here" : "…"));
     for (const t of list) {
-      wrap.append(el("div", { class: "row" + (t.overdue ? " late" : "") }, el("span", { class: "box" }),
+      wrap.append(el("div", { class: "row" + (t.overdue ? " late" : ""), "data-task": t.id || "" }, el("span", { class: "box", title: "Done" }),
         el("span", { class: "what" }, t.title || "Untitled"), el("span", { class: "when" }, dueWord(t))));
     }
     box.append(wrap);
@@ -230,6 +231,24 @@ const Board = (() => {
   function create(host, opts = {}) {
     let widgets = [], data = {}, arranging = false, before = null, bar = null;
     host.classList.add("board");
+    // Used, not only looked at (the desktop's): an event opens on the calendar, a task in Tasks, its box ticks it done.
+    if (opts.interactive) {
+      host.classList.add("interactive");
+      host.addEventListener("click", (e) => {
+        if (arranging) return;
+        const box = e.target.closest(".b-tasks .box"), task = e.target.closest("[data-task]"), ev = e.target.closest("[data-event]");
+        if (box && task && task.dataset.task) {
+          e.stopPropagation();
+          task.classList.add("done");
+          opts.onDone?.(task.dataset.task);
+        } else if (task && task.dataset.task) {
+          opts.onOpenTask?.(task.dataset.task);
+        } else if (ev) {
+          const [calendar, uid, start] = JSON.parse(ev.dataset.event);
+          if (uid) opts.onOpenEvent?.(calendar, uid, start);
+        }
+      });
+    }
 
     const cell = () => ({ w: host.clientWidth / GRID, h: host.clientHeight / GRID });
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -298,6 +317,7 @@ const Board = (() => {
       const kind = KINDS[w.kind] || { menu: () => [] };
       const set = (change) => { w.opts = { ...w.opts, ...change }; draw(); };
       Kit.menu(at, [...kind.menu(w, set, data),
+        ...(opts.extraMenu ? opts.extraMenu(w, () => draw()) : []),
         { head: "Style" },
         { label: "On the picture", on: w.style !== "card", act: () => { w.style = "bare"; draw(); } },
         { label: "On a card", on: w.style === "card", act: () => { w.style = "card"; draw(); } },
@@ -313,7 +333,8 @@ const Board = (() => {
       let at = null;
       for (let y = 0; y <= GRID - h && !at; y++) for (let x = 0; x <= GRID - w && !at; x++) if (free(x, y)) at = { x, y };
       at ||= { x: Math.round((GRID - w) / 2), y: Math.round((GRID - h) / 2) };
-      widgets.push({ id: `${kindName}-${Date.now().toString(36)}`, kind: kindName, ...at, w, h, style: kind.style, opts: { ...kind.opts, ...extra } });
+      widgets.push({ id: `${kindName}-${Date.now().toString(36)}`, kind: kindName, ...at, w, h, style: kind.style, opts: { ...kind.opts, ...extra },
+        ...(opts.newWidget ? opts.newWidget() : {}) });
       draw();
     }
 

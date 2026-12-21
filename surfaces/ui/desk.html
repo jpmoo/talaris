@@ -5,7 +5,8 @@ Copyright (c) 2026 Jeff Moore
 
 The desk (desk.py): the empty desktop, clear, over the wallpaper and under
 every window. A right-click on it offers this project's wallpaper — its own,
-or the default every project without one shows.
+or the default every project without one shows — and arranging its widgets
+(board.js): each on every project's desktop, or on this one's only.
 -->
 <html>
 <head>
@@ -14,17 +15,25 @@ or the default every project without one shows.
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="controls.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="board.css">
 <style>
 html, body { background: transparent !important; }
+/* Arranging, over the windows: the wallpaper drawn behind the widgets, so they are seen on the desktop as it will be,
+   the windows out of sight (and left where they are). */
+#board.arranging { background: black var(--wall, none) center / cover no-repeat; }
 #menu { position: fixed; z-index: var(--z-pop); min-width: 230px; background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent) !important; }
 #menu[hidden] { display: none; }
 </style>
 </head>
 <body>
+<div id="board"></div>
 <div class="menu" id="menu" hidden></div>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <script src="icons.js"></script>
+<script src="kit.js"></script>
 <script src="surface.js"></script>
+<script src="board.js"></script>
 <script>
 "use strict";
 (() => {
@@ -39,16 +48,37 @@ html, body { background: transparent !important; }
   };
   const head = (text) => Object.assign(document.createElement("div"), { className: "hint", textContent: text });
 
+  const board = Board.create(document.getElementById("board"), {
+    interactive: true,
+    onOpenTask: (id) => bridge && bridge.openTask(id),
+    onOpenEvent: (calendar, uid, start) => bridge && bridge.openEvent(calendar, uid, String(start)),
+    onDone: (id) => bridge && bridge.taskDone(id),
+    onSave: (widgets) => bridge && bridge.saveBoard(JSON.stringify(widgets)),
+    onArrange: (on) => {
+      const b = document.getElementById("board");
+      if (on) b.style.setProperty("--wall", `url("talaris-ui://wallpaper/?project=${encodeURIComponent(s.project || "")}&t=${Date.now()}")`);
+      if (bridge) bridge.arranging(on);
+    },
+    // A widget added here starts on every project's desktop; its menu puts it on this one's only, or back.
+    newWidget: () => ({ project: "" }),
+    extraMenu: (w, redraw) => [{ head: "Show on" },
+      { label: "Every project", on: !w.project, act: () => { w.project = ""; redraw(); } },
+      { label: `${s.name || "This project"} only`, on: !!w.project, act: () => { w.project = s.project; redraw(); } }],
+  });
+  setTimeout(() => { board.tick(); setInterval(() => board.tick(), 1000); }, 1000 - (Date.now() % 1000));
+
   addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    if (!bridge) return;
+    if (!bridge || board.arranging) return;
     // Home is a project like the rest: it has its own, or shows the default.
     menu.replaceChildren(
       head(`Wallpaper · ${s.name || "this project"}`),
       item(s.own ? `Change ${s.name}'s wallpaper…` : `A wallpaper for ${s.name}…`, () => bridge.wallpaperFor(s.project)),
       ...(s.own ? [item("Use the default here", () => bridge.useDefault(s.project))] : []),
       item("Default wallpaper…", () => bridge.wallpaperFor("")),
-      item("Wallpaper settings…", () => bridge.wallpaperSettings()));
+      item("Wallpaper settings…", () => bridge.wallpaperSettings()),
+      head("Widgets"),
+      item("Arrange widgets…", () => board.arrange(true)));
     menu.hidden = false;
     const w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.min(e.clientX, innerWidth - w - 6)}px`;
@@ -56,7 +86,12 @@ html, body { background: transparent !important; }
   });
   addEventListener("pointerdown", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
 
-  Surface.connect({ onState: (next) => { s = next; } }).then((b) => { bridge = b; });
+  Surface.connect({ onState: (next) => {
+    s = next;
+    board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, clock: s.clock,
+      tasks: s.tasks, health: s.health, gut: s.gut, choices: s.choices });
+    if (s.arrange && !board.arranging) board.arrange(true);
+  } }).then((b) => { bridge = b; });
 })();
 </script>
 </body>

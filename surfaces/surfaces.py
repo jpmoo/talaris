@@ -1617,6 +1617,8 @@ class Desktop(QObject):
             "prefs": lambda _a: prefsync.arrived(self),
             # The opening's or closing's fade and sound, to see and hear without logging in or out (cover.py).
             "cover": self.try_cover,
+            # The desktop's widgets arranged (desk.py), as its right-click menu does.
+            "desk": lambda a: a == "arrange" and (self.desk.arranging(True), self.desk.changed()),
             # Changes from another machine (the core's sync): every page out reads what it shows again (surface.js).
             "synced": self.synced,
             # Back from sleep (hypridle's after_sleep_cmd): a fold or unfold while asleep is never sent.
@@ -1689,7 +1691,7 @@ class Desktop(QObject):
 #: The control socket's verbs besides the panels' names: what main() sends on (Desktop._commands has their actions).
 COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "woke",
             "tablet", "hide-window", "send-window", "file-all", "settings", "osd", "app", "display", "review-remind", "listen",
-            "lid", "launcher", "popup", "quit", "cover")
+            "lid", "launcher", "popup", "quit", "cover", "desk")
 
 
 def send(command: str) -> int:

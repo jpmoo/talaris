@@ -206,9 +206,11 @@ def _checked(c: dict) -> str:
             or not 0 <= int(dp.get("dim", 0)) <= 90 or not 0 <= int(dp.get("blur", 0)) <= 40 or not 0 <= int(dp.get("events", 0)) <= 8 \
             or not (dp.get("color", "") == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", str(dp.get("color")))) or not isinstance(dp.get("picture", ""), str):
         return "Not a desktop display setting"
-    from deskclock import board_error  # noqa: PLC0415 — the board's own rules, beside the board
+    from boarddata import board_error  # noqa: PLC0415 — the board's own rules, beside the board
     if board_error(dp.get("board")):
         return board_error(dp.get("board"))
+    if board_error(c.get("desk", {}).get("board", []), projects=True):
+        return board_error(c.get("desk", {}).get("board", []), projects=True)
     if not isinstance(pw.get("autoBright", True), bool) or not isinstance(pw.get("autoBrightContent", False), bool) \
             or not 10 <= int(pw.get("autoBrightDim", 35)) <= 80:
         return "Following the light is on or off"

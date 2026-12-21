@@ -159,6 +159,8 @@ DEFAULTS = {
     # picture: "" for the wallpaper, or a picture kept among the wallpapers; dim and blur over it (%, px).
     # face: "digital" or "analog"; seconds; blink (the digital clock's colon); date; color: "" for the text's own.
     # weather: "off", "today" or "days" (five); events: how many coming up (0 for none).
+    # The desktop's widgets (desk.py, board.js): each on every project's desktop (`project` "") or on one's.
+    "desk": {"board": []},
     "display": {"picture": "", "dim": 35, "blur": 0, "face": "digital", "seconds": False, "blink": True, "date": True,
                 "color": "", "weather": "today", "events": 3},
     "windows": {"gap": 10, "between": 10, "outline": "focus", "border": 2, "motion": "pop", "speed": "normal", "solid": [], "tiling": "tiles", "tilingIn": {}},
