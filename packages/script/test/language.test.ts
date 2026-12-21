@@ -75,6 +75,7 @@ const COMMAND_SAMPLES: Record<string, string> = {
   "stop-script": "stop this script",
   "stop-all": "stop all",
   "pass": "pass",
+  "stop-message": "stop the message",
   "broadcast": 'broadcast "tally" with 5 and wait',
   "send-along": 'send "pulse" along outgoing with 1',
   "send": 'send "refresh" to item "Totals"',

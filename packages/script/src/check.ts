@@ -27,6 +27,8 @@ export interface CheckContext {
 }
 
 const BUILT_IN = new Map(ATTRIBUTES.map((a) => [a.name, a]));
+/** What an item, connector or region has of itself: a declared attribute can't take one of these names. A card's, a date's and a text's are read through them. */
+const OWN_BUILT_IN = new Map(ATTRIBUTES.filter((a) => a.of === "item" || a.of === "connector" || a.of === "region").map((a) => [a.name, a]));
 const CARD_FIELDS = new Set(ATTRIBUTES.filter((a) => a.of === "card").map((a) => a.name));
 const KIND_NAME: Record<ScriptKind, string> = { canvas: "the canvas's", item: "an item's", connector: "a connector's", region: "a region's" };
 const SECONDS: Record<string, number> = { second: 1, seconds: 1, minute: 60, minutes: 60, hour: 3600, hours: 3600, day: 86400, days: 86400, week: 604800, weeks: 604800 };
@@ -44,7 +46,7 @@ export function check(text: string, context: CheckContext): { script: Script; di
     const n = s.name.toLowerCase();
     if (declared.has(n)) say(s.line, "error", `“${s.name}” is declared twice.`);
     declared.add(n);
-    if (BUILT_IN.has(n)) say(s.line, "error", `“${s.name}” is a built-in attribute already.`);
+    if (OWN_BUILT_IN.has(n)) say(s.line, "error", `“${s.name}” is a built-in attribute already.`);
   }
   const known = new Set([...declared, ...(lower(context.attributes) ?? [])]);
 
@@ -99,8 +101,10 @@ export function check(text: string, context: CheckContext): { script: Script; di
         args(s.args, s.line, hat);
         if (s.id === "set-attr" || s.id === "change-attr") {
           const name = (s.args.attr as { v: string }).v;
-          const b = BUILT_IN.get(name.toLowerCase());
-          if (b?.readOnly) say(s.line, "error", `“${name}” can't be set: it is worked out from the canvas.`);
+          const target = s.args.item as Expr;
+          const onCard = target?.t === "word" && target.w === "card" || target?.t === "of" && target.attr === "card";
+          const b = (onCard ? BUILT_IN : OWN_BUILT_IN).get(name.toLowerCase());
+          if (b?.readOnly && (onCard ? b.of === "card" : true)) say(s.line, "error", `“${name}” can't be set: it is worked out from the canvas.`);
           libraryUse(name, s.args.item as Expr, s.line);
         }
         if (s.id === "ask" || s.id === "ask-along") hat.asked = true;

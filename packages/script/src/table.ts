@@ -108,6 +108,7 @@ export const COMMANDS: Entry[] = [
   { id: "wait", category: "control", pattern: "wait {duration}", help: "Wait so long." },
   { id: "stop-script", category: "control", pattern: "stop this script", help: "Stop here." },
   { id: "stop-all", category: "control", pattern: "stop all", help: "Stop every script on the canvas." },
+  { id: "stop-message", category: "messages", pattern: "stop the message", help: "Under “when a message passes”: the message goes no further along." },
   { id: "pass", category: "control", pattern: "pass", help: "Let the message go on up: to the prototype, the region, the canvas." },
   // Messages
   { id: "broadcast", category: "messages", pattern: "broadcast {message:atom} [with {value:atom}] [and wait]", help: "Every script listening for the message runs." },

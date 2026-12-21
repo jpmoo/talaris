@@ -451,9 +451,11 @@ use and touch (the mini and the Pi deck).
    tests (text → tree → text is identical), in `packages/script`. Every entry
    in the table must have a sample in its tests, so nothing gets added
    untested.
-2. The interpreter, with items, attributes, prototypes, messages and
-   `items where`, and
-   tests without a screen.
+2. **Done:** the interpreter, in `packages/script`: `World` is the canvas
+   document as scripts see it (attributes, prototypes, regions, connectors),
+   `Runtime` runs the scripts on it, and `Host` is what the page does for them
+   (bubbles, questions, the clock). Tested with a fake clock and host, no
+   screen.
 3. Hooking it into the canvas: events, the heartbeat, undo, saving, the script
    mark.
 4. The text editor, a CodeMirror pane with completions from the table.

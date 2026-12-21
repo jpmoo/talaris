@@ -6,3 +6,6 @@ export * from "./table.js";
 export { parse, parseExpr, type Parsed } from "./parse.js";
 export { print, expr as printExpr } from "./print.js";
 export { check, type CheckContext } from "./check.js";
+export * from "./values.js";
+export { World, type Doc, type Obj, type Change, type Library, SCRIPT, ATTRS, PROTOTYPE, IS_PROTOTYPE } from "./world.js";
+export { Runtime, LIMITS, type Host, type Limits, type Event } from "./run.js";
