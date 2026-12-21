@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { WORDS_TO_COLOR, check, offers, type Ref } from "@talaris/script";
+import { BlocksView } from "./BlocksView.tsx";
 import { scriptMarks, scriptPane, closeScript, openScript, scriptContext, scriptName, setScriptText, subscribeMarks, subscribeScriptPane, scriptText, prototypesOf } from "../scripts.ts";
 
 interface Problem { line: number; col?: number; severity: "error" | "warning"; message: string }
@@ -69,10 +70,15 @@ function Editor({ owner, readOnly, onProblems, editorRef }: { owner: Ref; readOn
   return <div className={`cv-script-editor${readOnly ? " read-only" : ""}`} ref={host} />;
 }
 
+const VIEW = "talaris.script.view";
+
 export function ScriptPane() {
   const owner = useSyncExternalStore(subscribeScriptPane, scriptPane);
   const marks = useSyncExternalStore(subscribeMarks, scriptMarks);
   const [problems, setProblems] = useState<Problem[]>([]);
+  // Text or blocks: the same script either way, the view kept from one script to the next.
+  const [view, setView] = useState<"text" | "blocks">(() => (localStorage.getItem(VIEW) === "blocks" ? "blocks" : "text"));
+  const show = (v: "text" | "blocks") => { localStorage.setItem(VIEW, v); setView(v); };
   const editor = useRef<CodeEditor | null>(null);
   useEffect(() => setProblems([]), [owner?.ref, owner?.id]);
   if (!owner) return null;
@@ -81,17 +87,23 @@ export function ScriptPane() {
   const stopped = mark && !problems.some((p) => `Line ${p.line}: ${p.message}` === mark) ? mark : undefined;
   const protos = owner.ref === "item" ? prototypesOf(owner.id) : [];
   return (
-    <aside className="cv-script-pane" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) closeScript(); }}>
+    <aside className={`cv-script-pane${view === "blocks" ? " blocks" : ""}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) closeScript(); }}>
       <header>
         <span className="title">Script · {scriptName(owner)}</span>
+        <span className="cv-seg" role="tablist">
+          <button role="tab" aria-selected={view === "text"} className={view === "text" ? "on" : ""} onClick={() => show("text")}>Text</button>
+          <button role="tab" aria-selected={view === "blocks"} className={view === "blocks" ? "on" : ""} onClick={() => show("blocks")}>Blocks</button>
+        </span>
         <button className="icon-btn" title="Close" onClick={closeScript}><X size={15} /></button>
       </header>
-      <Editor owner={owner} onProblems={setProblems} editorRef={editor} />
+      {view === "text"
+        ? <Editor owner={owner} onProblems={setProblems} editorRef={editor} />
+        : <BlocksView owner={owner} onText={(t) => setProblems(check(t, { kind: KIND[owner.ref], ...scriptContext() }).diagnostics)} />}
       {(stopped || problems.length > 0) && (
         <ul className="cv-script-problems">
           {stopped && <li className="error">Stopped: {stopped}</li>}
           {problems.map((p, i) => (
-            <li key={i} className={p.severity} onClick={() => editor.current?.goTo(p.line)}>
+            <li key={i} className={p.severity} onClick={() => { if (view === "text") editor.current?.goTo(p.line); else show("text"); }}>
               Line {p.line}: {p.message}
             </li>
           ))}

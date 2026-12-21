@@ -926,3 +926,31 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   font-size: var(--t-xs, 12px);
   color: var(--muted);
 }
+
+/* The blocks (components/BlocksView.tsx): the pane wider, Blockly's parts in the theme's tokens. */
+.cv-script-pane.blocks { width: min(860px, 72vw); }
+.cv-script-pane > header .cv-seg { display: inline-flex; border: 1px solid var(--control-edge); border-radius: var(--radius-pill); padding: 2px; gap: 2px; }
+.cv-seg button { font: inherit; font-size: var(--t-xs); border: 0; background: transparent; color: var(--muted); padding: 2px 10px; border-radius: var(--radius-pill); cursor: pointer; }
+.cv-seg button.on { background: var(--accent-wash); color: var(--accent); }
+.cv-script-blocks { flex: 1 1 auto; min-height: 200px; border-radius: var(--radius-control); border: 1px solid var(--line); overflow: hidden; position: relative; }
+.cv-script-blocks .blocklyToolbox, .cv-script-blocks .blocklyToolboxDiv { background: var(--surface); border-right: 1px solid var(--line); font-family: var(--font); }
+.cv-script-blocks .blocklyToolboxCategory { padding: 2px 0; }
+.cv-script-blocks .blocklyToolboxCategoryLabel, .cv-script-blocks .blocklyTreeLabel { font-family: var(--font); font-size: var(--t-sm); color: var(--text); }
+.cv-script-blocks .blocklyToolboxSelected, .cv-script-blocks .blocklyTreeSelected { background: var(--accent-wash) !important; }
+.cv-script-blocks .blocklyToolboxSelected .blocklyToolboxCategoryLabel { color: var(--accent); }
+.cv-script-blocks .blocklyFlyoutBackground { fill: var(--surface); fill-opacity: 0.97; }
+.cv-script-blocks .blocklyMainBackground { stroke: none; }
+.cv-script-blocks .blocklyText, .cv-script-blocks .blocklyFlyoutLabelText { font-family: var(--font) !important; }
+/* What Blockly puts over the page — dropdowns, menus, its tooltips, the field being typed in — drawn as Talaris's own. */
+.blocklyDropDownDiv { background: var(--surface) !important; border: 1px solid var(--frame) !important; border-radius: var(--radius-control) !important; box-shadow: var(--menu-shadow) !important; }
+.blocklyDropDownArrow { background: var(--surface) !important; border-color: var(--frame) !important; }
+.blocklyMenu, .blocklyContextMenu { background: var(--surface) !important; border: 1px solid var(--frame) !important; border-radius: var(--radius-control) !important; box-shadow: var(--menu-shadow) !important; padding: 4px !important; font-family: var(--font) !important; }
+.blocklyMenuItem, .blocklyMenuItemContent { color: var(--text) !important; font-family: var(--font) !important; font-size: var(--t-sm) !important; border-radius: var(--radius-row) !important; }
+.blocklyMenuItemHighlight, .blocklyMenuItem:hover { background: var(--accent-wash) !important; color: var(--accent) !important; }
+.blocklyMenuItemDisabled .blocklyMenuItemContent { color: var(--muted) !important; }
+.blocklyMenuItemCheckbox { filter: none; }
+.blocklyTooltipDiv { background: var(--surface) !important; color: var(--text) !important; border: 1px solid var(--frame) !important; border-radius: var(--radius-control) !important; box-shadow: var(--menu-shadow) !important;
+  font-family: var(--font) !important; font-size: var(--t-sm) !important; padding: 6px 10px !important; opacity: 1 !important; max-width: 280px; }
+.blocklyWidgetDiv .blocklyHtmlInput { font-family: var(--font) !important; }
+.blocklyScrollbarHandle { fill: var(--muted); }
+.blocklyZoom > image, .blocklyTrash > image { opacity: 0.55; }

@@ -474,7 +474,16 @@ use and touch (the mini and the Pi deck).
    wrong is tinted on its line and listed under it. An item's prototypes'
    scripts show below its own, read-only. Saved as typed, a burst of typing
    one undo step. Everything is drawn in the theme's tokens, light and dark.
-5. The block editor, with the palette from the table, slot menus from the
-   canvas, and switching between views.
+5. **Done:** the block editor. *Text* and *Blocks* at the top of the pane, the
+   same script either way. Blockly with the Zelos renderer, in the theme's
+   own palette (the accent and its tints, light and dark), its menus,
+   tooltips and fields drawn as Talaris's. The blocks and their palette come
+   from the table (`packages/script/src/blocks.ts`): a block for each way of
+   leaving out an entry's optional parts, a red one for a line that didn't
+   read, attribute names chosen from what the canvas's items have, with *New
+   attribute…*. Blocks read back into the text exactly (tested over every
+   sample line); brackets, comments and `end if` ride along on the blocks'
+   data. Blockly is a file of its own, loaded only for the blocks, its
+   pictures beside it.
 6. Library blocks, sound, notifications, and connector message flow with its
    moving dots.

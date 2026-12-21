@@ -182,6 +182,9 @@ async function goCanvas(name: string) {
   }
 }
 
+/** A name asked for in the canvas's own dialog: a block's "New attribute…". */
+export const askText = (q: string) => question(q, null);
+
 /** A question in the canvas's own dialog: buttons for choices, else a field. */
 function question(q: string, choices: string[] | null): Promise<string | null> {
   return new Promise((done) => {
