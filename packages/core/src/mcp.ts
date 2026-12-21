@@ -92,7 +92,22 @@ interface Tool {
   run: (args: Record<string, unknown>) => Promise<string>;
 }
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
+/**
+ * A tool's text, as the model meant it. A model sometimes sends text JSON-encoded, once or more — in quotes, its line
+ * breaks written as \\n — and it was written so: a checklist Morgan put in a daily note became one quoted line
+ * (2026-12-21). A value that is a whole JSON string with an escape in it is read back to the text inside, as often as it
+ * was wrapped; a plain quoted title ("Hope"), with no escape, is left as it is.
+ */
+const unwrapText = (v: string): string => {
+  let t = v;
+  for (let i = 0; i < 4; i++) {
+    const s = t.trim();
+    if (s.length < 2 || s[0] !== '"' || s.at(-1) !== '"' || !s.includes("\\")) break;
+    try { const inner = JSON.parse(s); if (typeof inner !== "string") break; t = inner; } catch { break; }
+  }
+  return t;
+};
+const str = (v: unknown) => (typeof v === "string" ? unwrapText(v) : "");
 
 const TOOLS: Tool[] = [
   {
