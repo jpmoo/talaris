@@ -66,15 +66,19 @@ export class World {
   /** Declared defaults, from the canvas script's `attribute` lines. */
   defaults = new Map<string, Value>();
   library: Library | null = null;
+  /** Where this canvas is, `project/canvas`: an item elsewhere is `project/canvas/item`, and one here just `item`. */
+  here = "";
+  /** Every prototype on other canvases, anywhere in the system, by its full id: for finding one by name. */
+  elsewhere: () => { id: string; name: string }[] = () => [];
 
   private readonly source: () => Doc;
 
   /**
    * `doc`: the document, or how to get the one held now — a canvas page replaces it whole on undo and on reading it
-   * anew, and a script waiting through that must change the new one. `other`: another canvas of the project, for a
-   * prototype that lives there.
+   * anew, and a script waiting through that must change the new one. `other`: another canvas, by its place
+   * (`project/canvas`), for a prototype that lives there — in any project.
    */
-  constructor(doc: Doc | (() => Doc), readonly other: (canvasId: string) => Doc | null = () => null) {
+  constructor(doc: Doc | (() => Doc), readonly other: (place: string) => Doc | null = () => null) {
     this.source = typeof doc === "function" ? doc : () => doc;
   }
 
@@ -104,14 +108,29 @@ export class World {
     }
   }
 
-  /** An item, here or (`canvas/id`) on another canvas — a prototype may live there. */
+  /** An item, here or (`project/canvas/id`) on another canvas — a prototype may live there. */
   private findItem(id: string): Obj | null {
-    const slash = id.indexOf("/");
+    const slash = id.lastIndexOf("/");
     if (slash > 0) {
-      const doc = this.other(id.slice(0, slash));
+      const place = id.slice(0, slash);
+      if (place === this.here) return this.doc.items.find((i) => i.id === id.slice(slash + 1)) ?? null;
+      const doc = this.other(place);
       return doc?.items.find((i) => i.id === id.slice(slash + 1)) ?? null;
     }
     return this.doc.items.find((i) => i.id === id) ?? null;
+  }
+
+  /** Whether an item's id names one on another canvas. */
+  isElsewhere(r: Ref): boolean {
+    if (r.ref !== "item") return false;
+    const slash = r.id.lastIndexOf("/");
+    return slash > 0 && r.id.slice(0, slash) !== this.here;
+  }
+
+  /** The canvas an item elsewhere is on, `project/canvas`; "" for one here. */
+  placeOf(r: Ref): string {
+    if (!this.isElsewhere(r)) return "";
+    return r.id.slice(0, r.id.lastIndexOf("/"));
   }
 
   exists(r: Ref): boolean { return r.ref === "canvas" || r.ref === "card" || this.obj(r) !== null; }
@@ -128,11 +147,13 @@ export class World {
     return r ? { ref: "region", id: r.id } : null;
   }
 
-  /** A prototype by name: any item marked so, on this canvas first. */
+  /** A prototype by name: one marked so on this canvas, then on any other, then any item here of that name. */
   prototypeNamed(name: string): Ref | null {
     const n = name.trim().toLowerCase();
     const i = this.doc.items.find((x) => x[IS_PROTOTYPE] && this.nameOf(x).toLowerCase() === n);
     if (i) return { ref: "item", id: i.id };
+    const far = this.elsewhere().find((p) => p.name.trim().toLowerCase() === n && !p.id.startsWith(this.here + "/"));
+    if (far) return { ref: "item", id: far.id };
     return this.itemNamed(name);
   }
 
@@ -174,8 +195,14 @@ export class World {
   /** The item this one is made from, by its own key: never more than eight deep, never round. */
   prototype(r: Ref): Ref | null {
     if (r.ref !== "item") return null;
-    const p = this.obj(r)?.[PROTOTYPE];
-    if (typeof p !== "string" || !p) return null;
+    const own = this.obj(r)?.[PROTOTYPE];
+    if (typeof own !== "string" || !own) return null;
+    let p: string = own;
+    // An item elsewhere names its own prototype as its canvas would: a bare id is on that canvas.
+    const place = this.placeOf(r);
+    if (place && !p.includes("/")) p = `${place}/${p}`;
+    // …and one that names this canvas is an item here.
+    if (this.here && p.startsWith(this.here + "/") && p.lastIndexOf("/") === this.here.length) p = p.slice(this.here.length + 1);
     const ref: Ref = { ref: "item", id: p };
     return this.obj(ref) ? ref : null;
   }
@@ -267,7 +294,7 @@ export class World {
     }
     const o = this.obj(r);
     if (!o) throw new ScriptError(`That ${r.ref} isn't on the canvas any more.`);
-    if (r.ref === "item" && r.id.includes("/")) throw new ScriptError("A prototype on another canvas is changed there.");
+    if (this.isElsewhere(r)) throw new ScriptError("A prototype on another canvas is changed there.");
     const before = this.get(r, a);
     if (!this.setBuiltIn(r, o, a, value)) {
       const attrs = ((o[ATTRS] as Record<string, unknown> | undefined) ??= {});
@@ -350,7 +377,8 @@ export class World {
       if (p) {
         item.w = p.w ?? item.w;
         item.h = p.h ?? item.h;
-        if (!text && typeof p.text === "string") item.text = p.text;
+        // Its starting text, when it has some beyond its name: a prototype that is only "Task" makes empty tasks.
+        if (!text && typeof p.text === "string" && p.text.trim().replace(/^#+\s*/, "") !== this.nameOf(p)) item.text = p.text;
       }
       item[PROTOTYPE] = prototype.id;
     }

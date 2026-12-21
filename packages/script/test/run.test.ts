@@ -363,3 +363,41 @@ test("a message along a connector waits to arrive while the page draws it going,
   assert.deepEqual(went, ["l1"]);
   assert.deepEqual(h.said, ["arrived", "after"]);
 });
+
+test("a prototype on another canvas, in another project: looks, attributes, script, chains, by name", async () => {
+  // The stencil canvas: Urgent is made from Task, by Task's bare id there.
+  const stencils: Doc = {
+    id: "cvS", title: "Stencils", links: [], regions: [],
+    items: [
+      note("task", "Task", { "talaris:isPrototype": true, fill: "#ffd", "talaris:attrs": { status: "open" }, "talaris:script": 'when clicked\n  log name of me\nend\n' }),
+      note("urg", "Urgent", { "talaris:isPrototype": true, "talaris:prototype": "task", stroke: "#f00" }),
+    ],
+  };
+  const h = host();
+  const world = new World({ id: "cv1", title: "Here", links: [], regions: [], items: [
+    note("a", "Call Ann", { "talaris:prototype": "pB/cvS/urg" }),
+    note("m", "Maker", { "talaris:script": 'when clicked\n  create note "Pay bill" from prototype "Task"\n  log status of the new item\n  log (the new item is made from "Task")\nend\n' }),
+  ] } as Doc, (place) => (place === "pB/cvS" ? stencils : null));
+  world.here = "pA/cv1";
+  world.elsewhere = () => [{ id: "pB/cvS/task", name: "Task" }, { id: "pB/cvS/urg", name: "Urgent" }];
+  const rt = new Runtime(world, h);
+  // Looks and attributes come down the chain across canvases.
+  assert.equal(world.get(ref("a"), "fill"), "#ffd");
+  assert.equal(world.get(ref("a"), "stroke"), "#f00");
+  assert.equal(world.get(ref("a"), "status"), "open");
+  assert.deepEqual(world.chain(ref("a")).map((r) => r.id), ["a", "pB/cvS/urg", "pB/cvS/task"]);
+  // Its script answers for the item, `me` still the item.
+  await rt.clicked(ref("a"));
+  assert.deepEqual(h.said, ["Call Ann"]);
+  // Found by name in the system catalog.
+  h.said.length = 0;
+  await rt.clicked(ref("m"));
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(h.said, ["open", "true"]);
+  // Changed only where it lives.
+  assert.throws(() => world.set(ref("pB/cvS/task"), "fill", "#000"), /changed there/);
+  // A prototype that names this canvas is an item here.
+  world.doc.items.push(note("local", "Local", { "talaris:isPrototype": true, fill: "#abc" }));
+  world.doc.items.push(note("b", "B", { "talaris:prototype": "pA/cv1/local" }));
+  assert.equal(world.get(ref("b"), "fill"), "#abc");
+});

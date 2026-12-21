@@ -98,6 +98,19 @@ test("a save that drops a child's card is refused unless it says detach", () => 
   assert.equal(canvases.canvasTree(p.id).children.length, 1, "the child still exists, only off the canvas");
 });
 
+test("prototypes are listed from every project's canvases, by their full id", () => {
+  const a = projects.createProject("Stencils");
+  const b = projects.createProject("Elsewhere");
+  const ca = canvases.createChild(a.id, null, "Shapes").canvas.id;
+  const cb = canvases.createChild(b.id, null, "Board").canvas.id;
+  const da = canvases.readCanvas(a.id, ca);
+  canvases.writeCanvas(a.id, { ...da, items: [{ id: "it_t", x: 0, y: 0, w: 1, h: 1, text: "## Task\nmore", "talaris:isPrototype": true } as any, { id: "it_n", x: 0, y: 0, w: 1, h: 1, text: "Plain" } as any] });
+  const db = canvases.readCanvas(b.id, cb);
+  canvases.writeCanvas(b.id, { ...db, items: [{ id: "it_p", x: 0, y: 0, w: 1, h: 1, text: "Person", "talaris:isPrototype": true } as any] });
+  const listed = canvases.listPrototypes().filter((x) => x.project === a.id || x.project === b.id);
+  assert.deepEqual(listed.map((x) => [x.name, x.id, x.canvasTitle]), [["Person", `${b.id}/${cb}/it_p`, "Board"], ["Task", `${a.id}/${ca}/it_t`, "Shapes"]]);
+});
+
 test("keys a canvas does not know survive a save", () => {
   const p = projects.createProject("Unknown keys");
   const top = canvases.createChild(p.id, null, "Top").canvas.id;

@@ -15,7 +15,8 @@
  */
 import { Runtime, World, type Change, type Doc, type Host, type Library, type Ref, type Value } from "@talaris/script";
 import { refreshCards } from "./cards.ts";
-import { ask, commit, document_, edited, flush, reading, saveQuietly, subscribe, where } from "./api.ts";
+import { ask, commit, document_, edited, flush, onWritten, reading, redraw, saveQuietly, subscribe, where } from "./api.ts";
+import { inheritLooksFrom, type Looks } from "./document.ts";
 import { tellDrawer } from "./protocol.ts";
 import { inField, onKey } from "./keys.ts";
 
@@ -33,14 +34,8 @@ function marksChanged(errors: Map<string, string>) {
 
 /** Whether an item has a script of its own, or one from what it is made from. */
 export function hasScript(itemId: string): boolean {
-  const items = document_().items as unknown as Record<string, unknown>[];
-  let o = items.find((i) => i.id === itemId);
-  for (let n = 0; o && n < 9; n++) {
-    if (typeof o["talaris:script"] === "string" && (o["talaris:script"] as string).trim()) return true;
-    const p = o["talaris:prototype"];
-    o = typeof p === "string" ? items.find((i) => i.id === p) : undefined;
-  }
-  return false;
+  world.here = here();
+  return world.chain({ ref: "item", id: itemId }).some((r) => world.script(r).trim() !== "");
 }
 
 /** Whether a click on this is a script's: a connector's menu then stays shut. */
@@ -113,7 +108,7 @@ export function scriptContext() {
   return {
     items: items.map((i) => world.nameOf(i)).filter(Boolean),
     regions: (d.regions ?? []).map((r) => String(r.title ?? "")).filter(Boolean),
-    prototypes: items.filter((i) => i["talaris:isPrototype"]).map((i) => world.nameOf(i)),
+    prototypes: [...new Set([...items.filter((i) => i["talaris:isPrototype"]).map((i) => world.nameOf(i)), ...world.elsewhere().map((p) => p.name)])],
     attributes: [...attributes],
     sounds: Object.keys(SOUNDS),
     library: libraryAllowed(),
@@ -374,7 +369,205 @@ const library: Library = {
 
 // --- the runtime, over whatever document the canvas holds now ---------------------------------
 
-const world = new World(() => document_() as unknown as Doc);
+// --- prototypes, here and on every other canvas, in any project (docs/CANVAS-SCRIPT.md, "Prototypes") -----------
+
+/** This canvas's place: an item elsewhere is `project/canvas/item`. */
+const here = () => `${where.project}/${where.canvas}`;
+/** The other canvases a prototype here is made from lives on, read once and kept: a script can't wait for the core. */
+const others = new Map<string, Doc | null>();
+const reading_ = new Set<string>();
+function otherCanvas(place: string): Doc | null {
+  if (others.has(place)) return others.get(place)!;
+  void readOther(place);
+  return null;
+}
+async function readOther(place: string) {
+  if (reading_.has(place)) return;
+  reading_.add(place);
+  const [project, canvas] = place.split("/");
+  try {
+    others.set(place, await ask<Doc>("GET", `/projects/${encodeURIComponent(project ?? "")}/canvases/${encodeURIComponent(canvas ?? "")}`));
+  } catch {
+    // Gone, or a project archived: what is made from it keeps only its own.
+    others.set(place, null);
+  } finally {
+    reading_.delete(place);
+  }
+  elsewhereChanged();
+}
+
+export interface Listed { id: string; name: string; project: string; projectName: string; canvas: string; canvasTitle: string }
+/** Every prototype in the system, from the core: for finding one by name, and for "New from prototype". */
+let catalog: Listed[] = [];
+const catalogReaders = new Set<() => void>();
+export const subscribeCatalog = (f: () => void) => { catalogReaders.add(f); return () => { catalogReaders.delete(f); }; };
+async function readCatalog() {
+  try { catalog = await ask<Listed[]>("GET", "/prototypes"); } catch { return; }
+  for (const f of catalogReaders) f();
+}
+
+/** Something elsewhere came or changed: scripts read again, looks drawn again. */
+function elsewhereChanged() {
+  scriptsSeen = "";
+  readScripts();
+  redraw();
+}
+
+const world = new World(() => document_() as unknown as Doc, otherCanvas);
+world.elsewhere = () => catalog.filter((p) => !p.id.startsWith(here() + "/"));
+const PASSED_LOOKS = ["fill", "stroke", "textColor", "shape"] as const;
+inheritLooksFrom((item) => {
+  const out: Looks = {};
+  if (!(item as unknown as Record<string, unknown>)["talaris:prototype"]) return out;
+  world.here = here();
+  for (const r of world.chain({ ref: "item", id: item.id }).slice(1)) {
+    const o = world.obj(r);
+    if (!o) continue;
+    for (const k of PASSED_LOOKS) if (out[k] == null && o[k] != null) out[k] = o[k] as string;
+  }
+  return out;
+});
+
+/**
+ * Other open canvases hear when a prototype here changes, and read this one again: a *Task* recolored on its own
+ * canvas recolors every task wherever it is open. Across the drawer's canvases, which share an origin.
+ */
+const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("talaris-prototypes") : null;
+let hadPrototypes = false;
+onWritten(() => {
+  const has = ((document_() as unknown as Doc).items ?? []).some((i) => i["talaris:isPrototype"]);
+  if (has || hadPrototypes) channel?.postMessage({ place: here() });
+  if (has !== hadPrototypes) void readCatalog();
+  hadPrototypes = has;
+});
+if (channel) channel.onmessage = (e: MessageEvent<{ place?: string }>) => {
+  const place = e.data?.place;
+  if (!place || place === here()) return;
+  void readCatalog();
+  if (others.has(place)) { others.delete(place); void readOther(place); }
+};
+/** Shown again after a while away: what is elsewhere may have changed meanwhile, on another machine too. */
+function freshenElsewhere() {
+  void readCatalog();
+  for (const place of [...others.keys()]) { others.delete(place); void readOther(place); }
+}
+
+/** The prototypes to make from: this canvas's, then everyone else's, each with where it lives. */
+export function prototypes(): { mine: Listed[]; elsewhere: Listed[] } {
+  const d = document_() as unknown as Doc;
+  const mine = (d.items ?? []).filter((i) => i["talaris:isPrototype"]).map((i) => ({
+    id: i.id, name: world.nameOf(i) || "Untitled", project: where.project, projectName: "", canvas: where.canvas, canvasTitle: String(d.title ?? ""),
+  }));
+  return { mine, elsewhere: world.elsewhere().map((p) => p as Listed) };
+}
+
+export const isPrototype = (itemId: string) => !!world.obj({ ref: "item", id: itemId })?.["talaris:isPrototype"];
+
+/** *Use as prototype*, and taking it back: one undo step. */
+export function setPrototypeMark(itemId: string, on: boolean) {
+  const o = world.obj({ ref: "item", id: itemId });
+  if (!o) return;
+  if (on) o["talaris:isPrototype"] = true;
+  else delete o["talaris:isPrototype"];
+  void commit();
+}
+
+/** *New from prototype*: a note made from it, where the canvas was right-clicked. The new note's id. */
+export function newFromPrototype(id: string, x: number, y: number): string {
+  world.here = here();
+  const r = world.create("", Math.round(x), Math.round(y), { ref: "item", id });
+  void commit();
+  return r.id;
+}
+
+/** What it is made from, nearest: its name and, when it's elsewhere, which canvas of which project. */
+export function madeFrom(itemId: string): { ref: Ref; name: string; where: string } | null {
+  world.here = here();
+  const p = world.prototype({ ref: "item", id: itemId });
+  if (!p) return null;
+  const place = world.placeOf(p);
+  const listed = place ? catalog.find((c) => c.id === p.id) : null;
+  return { ref: p, name: world.name(p) || "Untitled", where: listed ? `${listed.canvasTitle} · ${listed.projectName}` : place ? "another canvas" : "" };
+}
+
+/** No longer made from anything: it keeps only what it sets itself. */
+export function detach(itemId: string) {
+  const o = world.obj({ ref: "item", id: itemId });
+  if (!o || !o["talaris:prototype"]) return;
+  delete o["talaris:prototype"];
+  void commit();
+}
+
+/** Go to a prototype: on this canvas, to it; elsewhere, its canvas opened. */
+export function goToPrototype(r: Ref) {
+  const place = world.placeOf(r);
+  if (!place) { zoom(r, 300); return; }
+  const [project, canvas] = place.split("/");
+  tellDrawer({ talaris: "open-canvas", canvas: canvas ?? "", project });
+}
+
+/** How many on this canvas are made from it, at any depth: asked before a prototype is deleted. */
+export function madeFromHere(itemId: string): number {
+  return world.items().filter((r) => r.id !== itemId && world.madeFrom(r, { ref: "item", id: itemId })).length;
+}
+
+/**
+ * A prototype about to go: each item here made from it keeps what it inherits — looks, attributes, its script if it
+ * has none — as its own, and is made from what the prototype was made from. In the same undo step as the delete.
+ */
+export function bakeInherited(itemId: string) {
+  const proto: Ref = { ref: "item", id: itemId };
+  const p = world.obj(proto);
+  if (!p) return;
+  for (const r of world.items()) {
+    const o = world.obj(r);
+    if (!o || r.id === itemId || o["talaris:prototype"] !== itemId) continue;
+    for (const k of PASSED_LOOKS) if (o[k] == null && p[k] != null) o[k] = p[k];
+    const attrs = { ...((p["talaris:attrs"] as Record<string, unknown> | undefined) ?? {}), ...((o["talaris:attrs"] as Record<string, unknown> | undefined) ?? {}) };
+    if (Object.keys(attrs).length) o["talaris:attrs"] = attrs;
+    if (!o["talaris:script"] && p["talaris:script"]) o["talaris:script"] = p["talaris:script"];
+    if (p["talaris:prototype"]) o["talaris:prototype"] = p["talaris:prototype"];
+    else delete o["talaris:prototype"];
+  }
+}
+
+/** An item's attributes for its pane: its own, and what it inherits, with whose. */
+export function attributesOf(r: Ref): { name: string; value: Value; from: string | null }[] {
+  world.here = here();
+  const out = new Map<string, { name: string; value: Value; from: string | null }>();
+  world.chain(r).forEach((x, i) => {
+    const attrs = (world.obj(x)?.["talaris:attrs"] as Record<string, unknown> | undefined) ?? {};
+    for (const [k, v] of Object.entries(attrs)) if (!out.has(k)) out.set(k, { name: k, value: v as Value, from: i === 0 ? null : world.name(x) || "Untitled" });
+  });
+  for (const [k, v] of world.defaults) if (!out.has(k)) out.set(k, { name: k, value: v, from: "the canvas" });
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** An attribute set by hand in the pane: a number as a number, yes and no as true and false, the rest as words. */
+export function setAttribute(r: Ref, name: string, text: string) {
+  const t = text.trim();
+  const v: Value = t === "" ? "" : /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : /^(true|yes)$/i.test(t) ? true : /^(false|no)$/i.test(t) ? false : text;
+  world.set(r, name, v);
+  void commit();
+}
+
+/** Whether something it is made from, or the canvas's declared default, has this attribute: *Reset* then means something. */
+export function canReset(r: Ref, name: string): boolean {
+  world.here = here();
+  if (world.defaults.has(name)) return true;
+  return world.chain(r).slice(1).some((x) => name in ((world.obj(x)?.["talaris:attrs"] as Record<string, unknown> | undefined) ?? {}));
+}
+
+/** *Reset*: its own value taken off, so it inherits again. */
+export function resetAttribute(r: Ref, name: string) {
+  const o = world.obj(r);
+  const attrs = o?.["talaris:attrs"] as Record<string, unknown> | undefined;
+  if (!o || !attrs || !(name in attrs)) return;
+  delete attrs[name];
+  if (!Object.keys(attrs).length) delete o["talaris:attrs"];
+  void commit();
+}
+
 let runtime: Runtime | null = null;
 let scriptsSeen = "";
 
@@ -574,6 +767,9 @@ async function shown(on: boolean) {
 /** Start once the canvas has been read. */
 export function startScripts() {
   if (runtime || new URLSearchParams(location.search).has("export")) return;
+  world.here = here();
+  hadPrototypes = ((document_() as unknown as Doc).items ?? []).some((i) => i["talaris:isPrototype"]);
+  void readCatalog();
   runtime = new Runtime(world, host);
   scriptsSeen = "";
   readScripts();
@@ -581,7 +777,10 @@ export function startScripts() {
   subscribe(heardChange);
   listen();
   beat();
-  document.addEventListener("visibilitychange", () => { void shown(document.visibilityState === "visible"); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") freshenElsewhere();
+    void shown(document.visibilityState === "visible");
+  });
   addEventListener("pagehide", () => { void shown(false); });
   void shown(document.visibilityState === "visible");
 }

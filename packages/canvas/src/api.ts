@@ -274,6 +274,8 @@ import {
   isNoteId,
   noteIdOf,
   noteOf,
+  inheritedLooks,
+  LOOK_KEYS,
   getDocument,
   putDocument,
   type CanvasDocument,
@@ -303,6 +305,13 @@ function changed() {
   held = { ...held };
   for (const f of readers) f();
 }
+/** Drawn again with nothing changed in it: what it inherits from elsewhere (a prototype on another canvas) came or changed. */
+export function redraw() { changed(); }
+
+const written = new Set<() => void>();
+/** Told after each write the core took: scripts.ts tells other open canvases when a prototype here changed. */
+export function onWritten(f: () => void): () => void { written.add(f); return () => { written.delete(f); }; }
+
 /** Bumped as the document is read anew or put back by undo: what was drawn over it is about the one before. */
 let readings = 0;
 export const reading = () => readings;
@@ -444,6 +453,7 @@ function write(): Promise<unknown> {
   writing = writing.then(() => putDocument(held).then((answer) => {
     kept = structuredClone(answer);
     adoptRev(answer);
+    for (const f of written) f();
   }, refused));
   return writing;
 }
@@ -572,6 +582,7 @@ function itemFromNote(note: Record<string, unknown>, was: CanvasItem | undefined
   if (was?.kind === "card") return cardFromNote(note, was);
   const base: CanvasItem = was ?? { id, x: 0, y: 0, w: 200, h: 120 };
   const item = itemOverlaid(note, base, id);
+  if (was) keepInherited(item, note, was);
   /*
    * The entity a note stands for. Said only when the note says it: a string
    * links, `null` is "Unlink" and takes the key off, and a note that does not
@@ -628,6 +639,22 @@ export function keepSeen(entity: string, seen: { title: string; kind: string }) 
     changed = true;
   }
   if (changed) save();
+}
+
+/**
+ * A look the item had none of, handed back as its prototype's (`noteOf` draws it so): still none of its own, or the
+ * prototype's next change would not reach it.
+ */
+function keepInherited(item: CanvasItem, note: Record<string, unknown>, was: CanvasItem) {
+  const from = inheritedLooks(was) as Record<string, unknown>;
+  const own = was as unknown as Record<string, unknown>;
+  const out = item as unknown as Record<string, unknown>;
+  for (const [key, noteKey] of LOOK_KEYS) {
+    if (own[key] !== undefined && own[key] !== null) continue;
+    if (from[key] === undefined || from[key] === null || note[noteKey] !== from[key]) continue;
+    if (key in own) out[key] = own[key];
+    else delete out[key];
+  }
 }
 
 function itemOverlaid(note: Record<string, unknown>, base: CanvasItem, id: string): CanvasItem {

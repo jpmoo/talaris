@@ -60,6 +60,44 @@ function allCanvases(folder: string): CanvasDocument[] {
     .map((n) => readJson<CanvasDocument>(join(dir(folder), n)));
 }
 
+/** One canvas script prototype, as the canvases' "New from prototype" lists it (docs/CANVAS-SCRIPT.md, "Prototypes"). */
+export interface PrototypeListed {
+  /** `project/canvas/item`: what an item made from it keeps as its `talaris:prototype`. */
+  id: string;
+  name: string;
+  project: string;
+  projectName: string;
+  canvas: string;
+  canvasTitle: string;
+}
+
+/** A note's name as a script reads it (@talaris/script's `nameOf`): its card's title, or its first line, bare. */
+function itemName(o: Record<string, unknown>): string {
+  const seen = o.seen as { title?: string } | undefined;
+  if ((o.kind === "card" || o.kind === "canvas") && seen?.title) return seen.title;
+  const t = typeof o.text === "string" ? o.text : "";
+  const line = t.split("\n").find((l) => l.trim()) ?? "";
+  return line.replace(/^#+\s*/, "").replace(/<[^>]+>/g, "").trim();
+}
+
+/**
+ * Every prototype on every canvas of every project: a prototype is system-wide, so a *Person* set up once serves every
+ * canvas. Read from the canvases themselves, so it cannot disagree with them.
+ */
+export function listPrototypes(): PrototypeListed[] {
+  const out: PrototypeListed[] = [];
+  for (const p of listProjects()) {
+    for (const c of allCanvases(p.folder)) {
+      for (const item of c.items ?? []) {
+        const o = item as unknown as Record<string, unknown>;
+        if (!o["talaris:isPrototype"]) continue;
+        out.push({ id: `${p.id}/${c.id}/${item.id}`, name: itemName(o) || "Untitled", project: p.id, projectName: p.name, canvas: c.id, canvasTitle: c.title });
+      }
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name) || a.projectName.localeCompare(b.projectName));
+}
+
 /*
  * What the drawer's list knows of each canvas, kept apart from the canvases in
  * `.talaris/canvas-list.json` so a star or a drag is not an edit: `created`

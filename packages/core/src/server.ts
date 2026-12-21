@@ -35,6 +35,7 @@ import { BadRequest, Conflict, NotFound } from "./errors.js";
 import {
   backlinks,
   canvasTree,
+  listPrototypes,
   renameCanvas,
   orderCanvases,
   starCanvas,
@@ -290,6 +291,7 @@ route("GET", "/projects/:id", (_r, [id]) => {
 });
 
 route("GET", "/projects/:id/canvases", (_r, [id]) => canvasTree(id!));
+route("GET", "/prototypes", () => listPrototypes());
 // The top level, where a canvas is no other's: `root` in a path or a body (`/canvases/root/children`, `parent: "root"`
 // or none), as a project's pages are made at the top level by having no parent.
 const TOP = "root";

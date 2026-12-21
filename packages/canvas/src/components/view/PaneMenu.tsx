@@ -1,10 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { newFromPrototype, prototypes, subscribeCatalog } from "../../scripts.ts";
+import { onCanvas } from "../../signals.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
 import { tellDrawer } from "../../protocol.ts";
 import { signal } from "../../signals.ts";
+
+let catalogTick = 0;
+const tick = () => catalogTick;
+const watch = (f: () => void) => subscribeCatalog(() => { catalogTick++; f(); });
+
+/** *New from prototype*: this canvas's prototypes, then every other canvas's in the system, filtered when there are many. */
+function FromPrototype({ at, done }: { at: { x: number; y: number }; done: () => void }) {
+  useSyncExternalStore(watch, tick);
+  const [filter, setFilter] = useState("");
+  const { mine, elsewhere } = prototypes();
+  if (!mine.length && !elsewhere.length) return null;
+  const f = filter.trim().toLowerCase();
+  const hit = (p: { name: string; canvasTitle: string; projectName: string }) => !f || `${p.name} ${p.canvasTitle} ${p.projectName}`.toLowerCase().includes(f);
+  const make = (id: string) => {
+    done();
+    const spot = onCanvas(at.x, at.y);
+    signal("edit-node", { id: newFromPrototype(id, spot.x, spot.y) });
+  };
+  const many = mine.length + elsewhere.length > 8;
+  const shownMine = mine.filter(hit);
+  const shownElsewhere = elsewhere.filter(hit).slice(0, many ? 12 : undefined);
+  return (
+    <>
+      <div className="cv-menu-hint">New from prototype</div>
+      {many && (
+        <input className="cv-menu-filter" placeholder="Find a prototype" value={filter} autoFocus
+          onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+      )}
+      {shownMine.map((p) => (
+        <button key={p.id} className="menu-item" onClick={() => make(p.id)}>{p.name}</button>
+      ))}
+      {shownElsewhere.map((p) => (
+        <button key={p.id} className="menu-item cv-menu-proto" title={`On ${p.canvasTitle} · ${p.projectName}`} onClick={() => make(p.id)}>
+          {p.name}<span className="where">{p.projectName}</span>
+        </button>
+      ))}
+      {!shownMine.length && !shownElsewhere.length && <div className="cv-menu-empty">No prototype called that</div>}
+    </>
+  );
+}
 import { CustomColor } from "../CustomColor.tsx";
 import { CANVAS_BACKGROUNDS } from "./model.ts";
 
@@ -45,6 +88,7 @@ export function PaneMenu(p: PaneMenuProps) {
           Paste picture
         </button>
       )}
+      {!locked && <FromPrototype at={paneMenu} done={() => setPaneMenu(null)} />}
       {/* This canvas, as its row in the drawer's list offers it (drawer.js, canvasMenu): asked of the drawer. */}
       <div className="cv-menu-hint">This canvas</div>
       {([["rename", "Rename…"], ["move", "Move…"], ["glance", "Glance"], ["delete", "Delete…"]] as const).map(([act, label]) => (

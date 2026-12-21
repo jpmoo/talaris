@@ -973,3 +973,63 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
 .cv-travel { fill: var(--accent); stroke: var(--surface); stroke-width: 2; pointer-events: none; filter: drop-shadow(0 0 4px var(--accent)); }
 .cv-script-switch { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
 .cv-script-switch input { accent-color: var(--accent); }
+
+/* Prototypes (docs/CANVAS-SCRIPT.md, "Prototypes"): a small stamp in the corner of one, and the menus that make from them. */
+.cv-node.cv-prototype::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 3px var(--accent), inset 0 0 0 4.5px var(--surface);
+  pointer-events: none;
+}
+.cv-menu-filter {
+  margin: 4px 8px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: var(--t-sm, 13px);
+  color: var(--text);
+  background: var(--desk, transparent);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  outline: none;
+}
+.cv-menu-filter:focus { border-color: var(--accent); }
+.cv-menu-proto { display: flex; align-items: baseline; gap: 10px; }
+.cv-menu-proto .where { margin-left: auto; font-size: var(--t-xs, 12px); color: var(--muted); }
+.cv-menu-empty { padding: 4px 10px; font-size: var(--t-xs, 12px); color: var(--muted); }
+.cv-confirm-check { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm, 13px); color: var(--text); }
+
+.cv-script-attrs { font-size: var(--t-xs, 12px); }
+.cv-script-attrs-head {
+  font: inherit;
+  font-weight: 600;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.cv-script-attrs-head .n { font-weight: 400; margin-left: 4px; }
+.cv-script-attrs table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+.cv-script-attrs th { text-align: left; font-weight: 500; color: var(--text); padding: 2px 8px 2px 0; white-space: nowrap; width: 1%; }
+.cv-script-attrs td { padding: 2px 0; }
+.cv-script-attrs td.whose { text-align: right; white-space: nowrap; color: var(--muted); padding-left: 8px; width: 1%; }
+.cv-script-attrs input {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row, 4px);
+  padding: 2px 6px;
+}
+.cv-script-attrs input:hover { border-color: var(--control-edge); }
+.cv-script-attrs input:focus { border-color: var(--accent); outline: none; background: var(--desk, transparent); }
+.cv-script-attrs tr.inherited input { color: var(--muted); font-style: italic; }

@@ -216,14 +216,19 @@ From Tinderbox, and much like HyperCard's backgrounds: **an item can be made
 from another,** and it takes on whatever it doesn't set for itself.
 
 - **Any item can be a prototype.** *Use as prototype* in its menu marks it, and
-  it is shown with a small stamp. It can sit on any canvas of the project, so a
-  project's *Task* prototype serves all its canvases. It stays an ordinary item
-  that can be moved, edited and scripted.
-- **Making one:** *New from prototype* on the canvas menu, `create note "Call
-  Ann" from prototype "Task"` in a script, or `set prototype of me to item
-  "Task"` to change an existing item.
+  it is shown with a small stamp. **Prototypes are system-wide:** one can sit
+  on any canvas of any project, and every canvas can make from it, so a
+  *Person* set up once serves every project. It stays an ordinary item that
+  can be moved, edited and scripted, and it is changed only on its own canvas.
+- **Making one:** *New from prototype* on the canvas menu (this canvas's
+  first, then every other's, with the project each is in, and a filter when
+  there are many), `create note "Call Ann" from prototype "Task"` in a script
+  (this canvas's *Task* first, then any), or `set prototype of me to item
+  "Task"` to change an existing item. *Detach from Task* in an item's menu
+  takes it off.
 - **What it passes on:** your own attributes and the looks (fill, stroke,
-  text color, shape, size, and an empty note's starting text). Not its place,
+  text color, shape, size, and an empty note's starting text, when it has
+  more than its own name). Not its place,
   its connectors or its region. An attribute is looked up on the item, then on
   its prototype, then the prototype's prototype, then the canvas's declared
   default.
@@ -233,7 +238,9 @@ from another,** and it takes on whatever it doesn't set for itself.
   and an item with its own `when clicked` overrides it. `pass` inside the
   item's handler lets the prototype's run as well.
 - **Live:** changing the prototype changes every item made from it at once,
-  except for what they've set for themselves.
+  except for what they've set for themselves. Its looks are drawn, never copied
+  into the item. A canvas open elsewhere hears the change as the prototype's
+  canvas saves, and every canvas reads its prototypes again when it's shown.
 - **Chains** are allowed (*Urgent task* made from *Task*), up to eight deep. A
   loop is refused when it is set.
 
@@ -246,15 +253,19 @@ a reason you can't find:
 - In an item's script editor, the prototype's handlers are shown below its own,
   in both views, dimmed and read-only, with *Edit on Task*. A handler the item
   overrides is marked as overridden.
-- The item's card says "Made from *Task*", which links to the prototype.
+- The item's menu says *Made from Task*, which goes to the prototype: on this
+  canvas, to it; on another, that canvas opens (another project's is looked
+  through, as a mention's is).
 
-**Deleting a prototype** asks first: "12 notes are made from *Task*. Keep what
-they inherit?" Yes copies the inherited attributes and script into each one.
-No leaves them as they were before they had a prototype. Either way, one undo
-brings everything back.
+**Deleting a prototype** asks first, with "12 notes here are made from it:
+keep what they inherit" ticked. Kept, each gets its looks, attributes and
+script (if it has none) as its own, and is made from whatever the prototype
+was made from. Unticked, they're left with only what they set themselves.
+Either way, one undo brings everything back. Only notes on the same canvas are
+asked about: ones elsewhere lose what it gave them.
 
 In scripts: `prototype of me`, `items made from "Task"` (those made from it at
-any depth), `is me made from "Task"` (a test).
+any depth), `me is made from "Task"` (a test).
 
 ## Finding items
 
@@ -420,8 +431,10 @@ The language table is her vocabulary.
 
 - **An item, connector or region:** `talaris:script` holds the text and
   `talaris:attrs` holds your attributes, as keys on the item.
-  `talaris:prototype` holds the prototype's id, with its canvas's when it's on
-  another one, and `talaris:isPrototype` marks a prototype. Builds that don't
+  `talaris:prototype` holds the prototype's id: the item's own id when it's on
+  the same canvas, `project/canvas/item` when it's on another, and
+  `talaris:isPrototype` marks a prototype. The core lists every prototype in
+  the system (`GET /prototypes`) from the canvases themselves. Builds that don't
   know scripts carry them through untouched.
 - **The canvas:** `talaris:script` holds its text, at the top level of
   `canvas.json`.

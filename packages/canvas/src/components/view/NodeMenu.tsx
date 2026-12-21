@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { createPortal } from "react-dom";
-import { openScript } from "../../scripts.ts";
+import { detach, goToPrototype, isPrototype, madeFrom, openScript, setPrototypeMark } from "../../scripts.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
 import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Image as ImageIcon } from "lucide-react";
 import { commit, document_, pictureAt } from "../../api.ts";
@@ -452,6 +452,28 @@ export function NodeMenu(p: NodeMenuProps) {
           }}>
             Script…
           </button>
+          {(() => {
+            const id = nodeMenu.id.slice(2);
+            const from = madeFrom(id);
+            const marked = isPrototype(id);
+            return (
+              <>
+                <button className="menu-item" onClick={() => { setNodeMenu(null); setPrototypeMark(id, !marked); }}>
+                  {marked ? "Stop using as prototype" : "Use as prototype"}
+                </button>
+                {from && (
+                  <>
+                    <button className="menu-item" title={from.where ? `On ${from.where}` : undefined} onClick={() => { setNodeMenu(null); goToPrototype(from.ref); }}>
+                      Made from {from.name}{from.where ? " ›" : ""}
+                    </button>
+                    <button className="menu-item" onClick={() => { setNodeMenu(null); detach(id); }}>
+                      Detach from {from.name}
+                    </button>
+                  </>
+                )}
+              </>
+            );
+          })()}
         </>
       )}
       {!isChildCard(nodeMenu.id) && <div className="menu-sep" />}

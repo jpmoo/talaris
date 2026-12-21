@@ -14,7 +14,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { WORDS_TO_COLOR, check, offers, type Ref } from "@talaris/script";
 import { BlocksView } from "./BlocksView.tsx";
-import { libraryAllowed, setLibraryAllowed } from "../scripts.ts";
+import { attributesOf, canReset, goToPrototype, libraryAllowed, resetAttribute, setAttribute, setLibraryAllowed } from "../scripts.ts";
+import { document_, subscribe } from "../api.ts";
 import { scriptMarks, scriptPane, closeScript, openScript, scriptContext, scriptName, setScriptText, subscribeMarks, subscribeScriptPane, scriptText, prototypesOf } from "../scripts.ts";
 
 interface Problem { line: number; col?: number; severity: "error" | "warning"; message: string }
@@ -98,6 +99,7 @@ export function ScriptPane() {
         <button className="icon-btn" title="Close" onClick={closeScript}><X size={15} /></button>
       </header>
       {owner.ref === "canvas" && <LibrarySwitch />}
+      {owner.ref !== "canvas" && <Attributes owner={owner} />}
       {view === "text"
         ? <Editor owner={owner} onProblems={setProblems} editorRef={editor} />
         : <BlocksView owner={owner} onText={(t) => setProblems(check(t, { kind: KIND[owner.ref], ...scriptContext() }).diagnostics)} />}
@@ -115,12 +117,56 @@ export function ScriptPane() {
         <section key={p.id} className="cv-script-inherited">
           <header>
             <span>From {scriptName(p)}</span>
-            <button className="ghost" onClick={() => openScript(p)}>Edit on {scriptName(p)}</button>
+            <button className="ghost" onClick={() => (p.id.includes("/") ? goToPrototype(p) : openScript(p))}>Edit on {scriptName(p)}</button>
           </header>
           {scriptText(p).trim() ? <Editor owner={p} readOnly /> : <p className="hint">No script</p>}
         </section>
       ))}
     </aside>
+  );
+}
+
+const shown = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
+/**
+ * Its attributes, own and inherited: an inherited one dimmed, with whose it is; typing makes it its own, *Reset* takes
+ * its own off so it inherits again.
+ */
+function Attributes({ owner }: { owner: Ref }) {
+  useSyncExternalStore(subscribe, document_);
+  const [open, setOpen] = useState(true);
+  const rows = attributesOf(owner);
+  if (!rows.length) return null;
+  return (
+    <section className="cv-script-attrs">
+      <button className="cv-script-attrs-head" aria-expanded={open} onClick={() => setOpen(!open)}>Attributes <span className="n">{rows.length}</span></button>
+      {open && (
+        <table>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.name} className={a.from ? "inherited" : ""}>
+                <th scope="row">{a.name}</th>
+                <td>
+                  <input
+                    key={`${a.name}:${shown(a.value)}:${a.from ?? ""}`}
+                    defaultValue={shown(a.value)}
+                    aria-label={a.name}
+                    onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                    onBlur={(e) => { if (e.target.value !== shown(a.value)) setAttribute(owner, a.name, e.target.value); }}
+                  />
+                </td>
+                <td className="whose">
+                  {a.from ? <span title={`Inherited from ${a.from}`}>from {a.from}</span>
+                    : canReset(owner, a.name)
+                      ? <button className="ghost" title="Take this value off, so it inherits again" onClick={() => resetAttribute(owner, a.name)}>Reset</button>
+                      : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

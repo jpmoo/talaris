@@ -160,6 +160,18 @@ function notesOf(doc: CanvasDocument) {
   return doc.items.filter((item) => !item.blockId && item.kind !== "ink").map(noteOf);
 }
 
+/** The looks a canvas script prototype passes on (docs/CANVAS-SCRIPT.md, "Prototypes"), by the item's own keys. */
+export type Looks = { fill?: string | null; stroke?: string | null; textColor?: string | null; shape?: string | null };
+export const LOOK_KEYS = [["fill", "color"], ["stroke", "stroke"], ["textColor", "textColor"], ["shape", "shape"]] as const;
+let inherited: (item: CanvasItem) => Looks = () => ({});
+/**
+ * Where an item's inherited looks come from: its prototype, here or on another canvas — scripts.ts knows. Drawn
+ * where the item sets none of its own, and never written back into it (`itemFromNote`), so a prototype changed later
+ * still changes it.
+ */
+export function inheritLooksFrom(f: (item: CanvasItem) => Looks) { inherited = f; }
+export const inheritedLooks = (item: CanvasItem): Looks => inherited(item);
+
 /**
  * One item, as the note the component is handed.
  *
@@ -168,6 +180,7 @@ function notesOf(doc: CanvasDocument) {
  * round trip through the component writes nothing it did not mean to.
  */
 export function noteOf(item: CanvasItem) {
+  const from = inherited(item);
   return {
     id: NOTE_ID(item.id),
     x: item.x,
@@ -181,14 +194,14 @@ export function noteOf(item: CanvasItem) {
     // An absent shape is the rounded default — a name nobody wrote, not
     // "plain". Reading it as plain saved every rounded box as bare text on
     // its first save, which is how new shapes seemed not to work.
-    shape: item.shape ?? (item.kind?.startsWith("canvas") ? "rectangle" : undefined),
-    color: item.fill ?? null,
-    stroke: item.stroke ?? null,
+    shape: item.shape ?? from.shape ?? (item.kind?.startsWith("canvas") ? "rectangle" : undefined),
+    color: item.fill ?? from.fill ?? null,
+    stroke: item.stroke ?? from.stroke ?? null,
     strokeWidth: item.strokeWidth,
     strokeStyle: item.strokeStyle,
     hAlign: item.hAlign,
     vAlign: item.vAlign,
-    textColor: item.textColor ?? null,
+    textColor: item.textColor ?? from.textColor ?? null,
     /*
      * The picture, in the shape the component reads.
      *
