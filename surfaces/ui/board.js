@@ -165,7 +165,12 @@ const Board = (() => {
     const scroller = el("div", { class: "b-scroll ag-scroll" }, grid);
     const count = list.length ? `${list.length} event${list.length === 1 ? "" : "s"}` : "nothing on";
     // Stepped a day at a time on a board that is used (the desktop's), a week either way; the date back to today.
-    const step = (n, label, off) => el("button", { class: "ag-step", "data-day-step": String(n), "data-widget": w.id, title: label, disabled: off ? "" : null }, n < 0 ? "‹" : "›");
+    // Talaris's own chevrons (icons.js), centered as a glyph never quite is.
+    const step = (n, label, off) => {
+      const b = el("button", { class: "ag-step", "data-day-step": String(n), "data-widget": w.id, title: label, disabled: off ? "" : null });
+      b.innerHTML = n < 0 ? Icons.prev() : Icons.next();
+      return b;
+    };
     const head = el("div", { class: "head ag-head" },
       ...(boardInteractive ? [step(-1, "The day before", shift <= -7)] : []),
       el("span", { class: "ag-day", "data-day-step": "0", "data-widget": w.id, title: shift ? "Back to today" : "" }, `${dayLabel(day)} · ${count}`),

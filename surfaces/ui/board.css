@@ -145,8 +145,10 @@
 .ag-head { display: flex; align-items: center; gap: 0.4em; }
 .ag-day { flex: 1; }
 .board.interactive .ag-day[title]:not([title=""]) { cursor: pointer; }
-.ag-step { border: 0; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; border-radius: 50%; width: 1.6em; height: 1.6em;
-  min-width: 26px; min-height: 26px; padding: 0; font-size: 1.1em; line-height: 1; cursor: pointer; flex: none; }
+.ag-step { border: 0; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; border-radius: 50%; width: 1.3em; height: 1.3em;
+  min-width: 18px; min-height: 18px; padding: 0; display: grid; place-items: center; cursor: pointer; flex: none; }
+.ag-step svg { width: 0.85em; height: 0.85em; display: block; }
+.ag-head { line-height: 1; }
 .ag-step:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 .ag-step:disabled { opacity: 0.3; cursor: default; }
 .ag-now { position: absolute; left: calc(var(--gutter) - 0.3em); right: 0; height: 2px; background: var(--accent); z-index: 2; }
