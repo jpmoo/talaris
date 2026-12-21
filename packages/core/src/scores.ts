@@ -9,8 +9,8 @@
  *   is on it. It is only suggested: the daily page offers it, and the person confirms it or says another (gut.ts).
  * - **Load** is that effort as it weighs on the person: confirmed effort against the energy they said. Nothing until
  *   both are said.
- * - **Sleep quality** is the night that ended that morning: its length, its HRV against their own usual, and its
- *   temperature against their own usual nights (the tracker's baseline takes weeks to come; their own nights do not).
+ * - **Sleep quality** is the night that ended that morning: its length, how unbroken it was, its deep and REM, its
+ *   HRV against their own usual, and its temperature against their own usual nights (the tracker's baseline takes weeks to come; their own nights do not).
  *   Nothing until all three are there with five nights of each before (USUAL_NIGHTS): a part-score would change its
  *   meaning as the rest arrived. State, made of it, waits with it.
  * - **State** is that night's sleep quality with the mood they said. Nothing until both are there.
@@ -78,26 +78,52 @@ export function effortGuesses(from: string, to: string): Record<string, EffortGu
 
 // ------------------------------------------------------------ the scores
 
-export interface Scored extends Day { gut?: Gut; effortGuess?: EffortGuess; sleepQuality?: number; state?: number; load?: number; effort?: number }
+export interface Scored extends Day { gut?: Gut; effortGuess?: EffortGuess; sleepQuality?: number; sleepParts?: QualityParts; state?: number; load?: number; effort?: number }
 
 /**
- * Sleep quality, 0–100: length (half), HRV against the person's usual (three tenths), temperature against theirs (a
- * fifth). Only whole: a night with all three, and USUAL_NIGHTS before it with HRV and with temperature to be usual by —
- * nothing until then, rather than a score of length alone that changes its meaning when the rest arrives (2026-12-17).
+ * Sleep quality, 0–100, from five parts:
+ * - length, three tenths: seven and a half hours asleep is full marks, less in proportion;
+ * - unbroken, a quarter: the minutes awake once asleep, and past twenty minutes to fall asleep. Twenty or fewer is full
+ *   marks, two hours none. From the night's stretches (nightOf); a night without them, by its time in bed not asleep;
+ * - deep and REM, three twentieths: their share of the time asleep, 40% full marks, 15% none;
+ * - HRV against the person's usual, a fifth;
+ * - temperature against their usual, a tenth: a degree off, either way, none.
+ * Only whole: a night with its length, stages, HRV and temperature, and USUAL_NIGHTS before it with HRV and with
+ * temperature to be usual by — nothing until then, rather than a part-score that changes its meaning when the rest
+ * arrives (2026-12-17). Broken nights counted from 2026-12-21.
  */
 export const USUAL_NIGHTS = 5;
-export function sleepQuality(d: Day, before: Day[]): number | null {
-  if (d.asleep == null || d.hrv == null || d.sleepTemp == null) return null;
-  const hrvs = before.map((x) => x.hrv).filter((x): x is number => x != null);
+export interface QualityParts { length: number; unbroken: number; deepRem: number; hrv: number; temp: number }
+export function sleepParts(d: Day, before: Day[]): QualityParts | null {
+  if (d.asleep == null || d.hrv == null || d.sleepTemp == null || !d.stages) return null;
+  // An HRV of 0 is a reading missing, not a night that bad.
+  if (!d.hrv) return null;
+  const hrvs = before.map((x) => x.hrv).filter((x): x is number => x != null && x > 0);
   const temps = before.map((x) => x.sleepTemp).filter((x): x is number => x != null);
   if (hrvs.length < USUAL_NIGHTS || temps.length < USUAL_NIGHTS) return null;
   const usualHrv = median(hrvs)!, usualTemp = median(temps)!;
-  // Seven and a half hours asleep is full marks; less, in proportion.
-  const length = clamp(d.asleep / 450);
-  const hrv = usualHrv ? clamp(0.5 + (d.hrv / usualHrv - 1) * 1.5) : 0.5;
-  // A night a degree away from the usual, either way, scores nothing on this part.
-  const temp = clamp(1 - Math.abs(d.sleepTemp - usualTemp));
-  return Math.round((0.5 * length + 0.3 * hrv + 0.2 * temp) * 100);
+  const awake = d.waso != null ? d.waso + Math.max(0, (d.latency ?? 0) - 20) : Math.max(0, (d.inBed ?? d.asleep) - d.asleep);
+  const deepRem = d.asleep ? ((d.stages.deep ?? 0) + (d.stages.rem ?? 0)) / d.asleep : 0;
+  return {
+    length: clamp(d.asleep / 450),
+    unbroken: clamp(1 - (awake - 20) / 100),
+    deepRem: clamp((deepRem - 0.15) / 0.25),
+    hrv: usualHrv ? clamp(0.5 + (d.hrv / usualHrv - 1) * 1.5) : 0.5,
+    temp: clamp(1 - Math.abs(d.sleepTemp - usualTemp)),
+  };
+}
+export function sleepQuality(d: Day, before: Day[]): number | null {
+  const p = sleepParts(d, before);
+  return p && Math.round((0.3 * p.length + 0.25 * p.unbroken + 0.15 * p.deepRem + 0.2 * p.hrv + 0.1 * p.temp) * 100);
+}
+/** The night that ended on a day, scored, with its parts (0–1 each), for the Health panel; null until it can be. */
+export function nightScore(day: string): { score: number; parts: QualityParts } | null {
+  const early = dayOf(new Date(dateOf(day).getTime() - 30 * DAY_MS));
+  const h = healthDays(early, day), d = h[day];
+  if (!d) return null;
+  const before = Object.keys(h).filter((x) => x < day).map((x) => h[x]!);
+  const parts = sleepParts(d, before), score = sleepQuality(d, before);
+  return parts && score != null ? { score, parts } : null;
 }
 /** State, 0–100: the night's sleep quality and the mood said, as equals. */
 export const stateOf = (quality: number | null, mood?: number) => (quality == null || mood == null ? null : Math.round(quality / 2 + ((mood - 1) / 3) * 50));
@@ -117,8 +143,9 @@ export function scoredDays(from: string, to: string): Record<string, Scored> {
     if (g[day]) d.gut = g[day];
     if (guesses[day] && day <= today) d.effortGuess = guesses[day];
     const before = Object.keys(h).filter((x) => x < day && x >= dayOf(new Date(dateOf(day).getTime() - 30 * DAY_MS))).map((x) => h[x]!);
-    const q = sleepQuality(d, before);
+    const q = sleepQuality(d, before), parts = sleepParts(d, before);
     if (q != null) d.sleepQuality = q;
+    if (q != null && parts) d.sleepParts = parts;
     const st = stateOf(q, g[day]?.mood);
     if (st != null) d.state = st;
     if (g[day]?.effort != null) d.effort = g[day]!.effort!;

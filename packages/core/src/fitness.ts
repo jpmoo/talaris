@@ -41,7 +41,12 @@ const STALE_MS = 10 * 60_000;
 /** A sign-in not finished in this long is let go of, and its listener closed. */
 const SIGN_IN_MS = 10 * 60_000;
 
-export interface Sleep { start: string; end: string; asleep: number; inBed: number; stages: Record<string, number> }
+/**
+ * A night. `timeline`: each stretch of it in order, its stage and when (ISO times), for the hour-by-hour chart; `wakes`:
+ * the short awakenings Google lists apart, too brief to be stretches of their own. Both absent when Google gave none.
+ */
+export interface Sleep { start: string; end: string; asleep: number; inBed: number; stages: Record<string, number>;
+  timeline?: { stage: string; start: string; end: string }[]; wakes?: { start: string; end: string }[] }
 export interface Today {
   day: string;
   steps: number | null;
@@ -212,7 +217,11 @@ function refresh(): Promise<Today> {
  */
 export interface Day { steps?: number; asleep?: number; inBed?: number; stages?: Record<string, number>; restingHeartRate?: number; hrv?: number; spo2?: number;
   /** The night's skin temperature on the wrist (°C), as the tracker derives it: its own number, the person's usual worked out from it (scores.ts). */
-  sleepTemp?: number }
+  sleepTemp?: number;
+  /** From the night's stretches (nightOf): minutes to fall asleep, minutes awake after it (not the final waking), the longest of those. */
+  latency?: number; waso?: number; longestWake?: number;
+  /** The night itself, for seeing a past day as today is seen (the Health panel's days): when it began and ended, its stretches. */
+  night?: { start: string; end: string; timeline?: Sleep["timeline"]; wakes?: Sleep["wakes"] } }
 const DAYS = () => join(DATA_DIR, "health-days.sealed");
 /** A year: as far as the Health popup's trends go. */
 const BACKFILL = 366;
@@ -237,10 +246,11 @@ export function keepDay(day: string, d: Day, save = true): boolean {
   writeRecord({ of: `hday:${day}`, set });
   return true;
 }
+const nightAt = (s: Sleep) => ({ start: s.start, end: s.end, ...(s.timeline ? { timeline: s.timeline } : {}), ...(s.wakes ? { wakes: s.wakes } : {}) });
 function keepToday(t: Today): void {
   keepDay(t.day, { ...(t.steps !== null ? { steps: t.steps } : {}), ...(t.restingHeartRate !== null ? { restingHeartRate: t.restingHeartRate } : {}),
     ...(t.hrv !== null ? { hrv: t.hrv } : {}), ...(t.spo2 !== null ? { spo2: t.spo2 } : {}) });
-  if (t.sleep) keepDay(dayOf(new Date(t.sleep.end)), { asleep: t.sleep.asleep, inBed: t.sleep.inBed, stages: t.sleep.stages });
+  if (t.sleep) keepDay(dayOf(new Date(t.sleep.end)), { asleep: t.sleep.asleep, inBed: t.sleep.inBed, stages: t.sleep.stages, ...nightOf(t.sleep.timeline), night: nightAt(t.sleep) });
 }
 /** Another machine's day (sync-apply.ts). */
 export function applyHealthDay(r: Rec): boolean {
@@ -281,7 +291,7 @@ async function backfill(): Promise<void> {
       token = String(got.nextPageToken ?? "");
       if (!token) break;
     }
-    for (const [day, s] of sleepByDay({ dataPoints: sleeps })) add(day, { asleep: s.asleep, inBed: s.inBed, stages: s.stages });
+    for (const [day, s] of sleepByDay({ dataPoints: sleeps })) add(day, { asleep: s.asleep, inBed: s.inBed, stages: s.stages, ...nightOf(s.timeline), night: nightAt(s) });
     for (const [type, field] of [["daily-resting-heart-rate", "restingHeartRate"], ["daily-heart-rate-variability", "hrv"], ["daily-oxygen-saturation", "spo2"], ["daily-sleep-temperature-derivations", "sleepTemp"]] as const) {
       const got = await call(`dataTypes/${type}/dataPoints?pageSize=1000`).catch(() => ({}));
       for (const [day, v] of numbersByDay(got)) if (day >= dayOf(start)) add(day, { [field]: v } as Day);
@@ -398,15 +408,40 @@ export function stepsOf(got: Record<string, unknown>): number | null {
 
 /** Last night's sleep: the main one if Google says which, else the longest. */
 export function sleepOf(got: Record<string, unknown>): Sleep | null {
-  type P = { sleep?: { interval?: { startTime?: string; endTime?: string }; metadata?: { mainSleep?: boolean; main?: boolean }; summary?: Record<string, unknown> & { stagesSummary?: { type?: string; minutes?: unknown }[] } } };
+  type Span = { startTime?: string; endTime?: string; type?: string };
+  type P = { sleep?: { interval?: { startTime?: string; endTime?: string }; stages?: Span[]; shortAwakenings?: Span[]; metadata?: { mainSleep?: boolean; main?: boolean }; summary?: Record<string, unknown> & { stagesSummary?: { type?: string; minutes?: unknown }[] } } };
   const all = ((got.dataPoints ?? []) as P[]).map((p) => p.sleep).filter((s): s is NonNullable<P["sleep"]> => Boolean(s?.interval?.endTime));
   if (!all.length) return null;
   const asleep = (s: (typeof all)[number]) => num(s.summary?.minutesAsleep) ?? 0;
   const main = all.find((s) => s.metadata?.mainSleep || s.metadata?.main) ?? all.sort((a, b) => asleep(b) - asleep(a))[0]!;
   const stages: Record<string, number> = {};
   for (const x of main.summary?.stagesSummary ?? []) if (x.type) stages[x.type.toLowerCase()] = num(x.minutes) ?? 0;
-  return { start: main.interval!.startTime ?? "", end: main.interval!.endTime!, asleep: asleep(main),
+  const night: Sleep = { start: main.interval!.startTime ?? "", end: main.interval!.endTime!, asleep: asleep(main),
     inBed: num(main.summary?.minutesInSleepPeriod) ?? asleep(main) + (num(main.summary?.minutesAwake) ?? 0), stages };
+  const timeline = (main.stages ?? []).filter((x) => x.type && x.startTime && x.endTime)
+    .map((x) => ({ stage: x.type!.toLowerCase(), start: x.startTime!, end: x.endTime! }))
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const wakes = (main.shortAwakenings ?? []).filter((x) => x.startTime && x.endTime).map((x) => ({ start: x.startTime!, end: x.endTime! }));
+  if (timeline.length) night.timeline = timeline;
+  if (wakes.length) night.wakes = wakes;
+  return night;
+}
+
+/**
+ * How the night went, from its stretches: `latency`, the minutes awake before the first sleep; `waso`, the minutes
+ * awake after it, the final waking left out (getting up is not a broken night); `longestWake`, the longest of those.
+ * Nothing without stretches.
+ */
+export function nightOf(timeline?: Sleep["timeline"]): Pick<Day, "latency" | "waso" | "longestWake"> {
+  if (!timeline?.length) return {};
+  const min = (x: { start: string; end: string }) => (Date.parse(x.end) - Date.parse(x.start)) / 60_000;
+  const first = timeline.findIndex((x) => x.stage !== "awake");
+  if (first < 0) return {};
+  let last = timeline.length - 1;
+  while (last > first && timeline[last]!.stage === "awake") last--;
+  const latency = timeline.slice(0, first).reduce((n, x) => n + min(x), 0);
+  const awake = timeline.slice(first, last + 1).filter((x) => x.stage === "awake").map(min);
+  return { latency: Math.round(latency), waso: Math.round(awake.reduce((a, b) => a + b, 0)), longestWake: Math.round(Math.max(0, ...awake)) };
 }
 
 /** The latest heart rate in what came back, by its sample time. */

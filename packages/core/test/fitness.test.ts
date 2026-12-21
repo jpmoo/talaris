@@ -60,6 +60,11 @@ test("Google's answers read: steps, sleep, the latest heart rate, daily measures
   assert.deepEqual(fitness.sleepOf({ dataPoints: [{ sleep: nap }, { sleep: night }] }),
     { start: "2026-12-14T03:57:30Z", end: "2026-12-14T11:41:30Z", asleep: 407, inBed: 464, stages: { awake: 56, light: 198, deep: 114, rem: 94 } });
   assert.equal(fitness.sleepOf({ dataPoints: [] }), null);
+  const staged = { ...night, stages: [{ startTime: "2026-12-14T04:20:00Z", endTime: "2026-12-14T04:50:00Z", type: "DEEP" }, { startTime: "2026-12-14T03:57:30Z", endTime: "2026-12-14T04:20:00Z", type: "LIGHT" }, { type: "REM" }],
+    shortAwakenings: [{ startTime: "2026-12-14T04:30:00Z", endTime: "2026-12-14T04:31:00Z", type: "LIGHT" }] };
+  const got = fitness.sleepOf({ dataPoints: [{ sleep: staged }] })!;
+  assert.deepEqual(got.timeline, [{ stage: "light", start: "2026-12-14T03:57:30Z", end: "2026-12-14T04:20:00Z" }, { stage: "deep", start: "2026-12-14T04:20:00Z", end: "2026-12-14T04:50:00Z" }], "in order, a stretch with no times left out");
+  assert.deepEqual(got.wakes, [{ start: "2026-12-14T04:30:00Z", end: "2026-12-14T04:31:00Z" }]);
   assert.deepEqual(fitness.latestHeart({ dataPoints: [
     { heartRate: { beatsPerMinute: "61", sampleTime: { physicalTime: "2026-12-15T14:00:00Z" } } },
     { heartRate: { beatsPerMinute: "72", sampleTime: { physicalTime: "2026-12-15T14:05:00Z" } } }] }), { bpm: 72, at: "2026-12-15T14:05:00Z" });
@@ -143,11 +148,22 @@ test("scores: effort guessed from the calendar (away is light, overlaps once, ma
   assert.equal(declined.busyMinutes, 0, "declined: not busy");
   assert.equal(s.sleepQuality({}, []), null);
   assert.equal(s.sleepQuality({ asleep: 450 }, []), null, "length alone: nothing yet");
-  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33 }, Array.from({ length: 4 }, () => ({ hrv: 40, sleepTemp: 33 }))), null, "four usual nights: not yet");
+  const st = { deep: 90, rem: 90, light: 270 };
+  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33, stages: st }, Array.from({ length: 4 }, () => ({ hrv: 40, sleepTemp: 33 }))), null, "four usual nights: not yet");
   const usual = Array.from({ length: 10 }, () => ({ hrv: 40, sleepTemp: 33 }));
-  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40 }, usual), null, "no temperature that night: nothing");
-  assert.equal(s.sleepQuality({ asleep: 225, hrv: 40, sleepTemp: 33 }, usual), Math.round((0.5 * 0.5 + 0.3 * 0.5 + 0.2 * 1) * 100));
-  assert.equal(s.sleepQuality({ asleep: 450, hrv: 20, sleepTemp: 34.5 }, usual), 50, "a poor HRV and a fevered night pull it down");
+  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, stages: st }, usual), null, "no temperature that night: nothing");
+  assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33 }, usual), null, "no stages: nothing");
+  const good = { asleep: 450, hrv: 40, sleepTemp: 33, stages: st, waso: 10, latency: 10 };
+  assert.equal(s.sleepQuality(good, usual), 90, "all full but HRV, which is usual: half");
+  assert.equal(s.sleepQuality({ ...good, waso: 120 }, usual), 65, "two hours awake in the night: the unbroken part gone");
+  assert.equal(s.sleepQuality({ ...good, waso: 10, latency: 70 }, usual), 80, "an hour awake in all, counting fifty minutes past twenty to fall asleep: two fifths of it gone");
+  const noStretches = { asleep: 450, inBed: 530, hrv: 40, sleepTemp: 33, stages: st };
+  assert.equal(s.sleepQuality(noStretches, usual), 75, "no stretches: by time in bed not asleep (80 minutes, three fifths gone)");
+  assert.equal(s.sleepQuality({ ...good, hrv: 20, sleepTemp: 34.5 }, usual), 70, "a poor HRV and a fevered night pull it down");
+  assert.deepEqual(fitness.nightOf([{ stage: "awake", start: "2026-12-14T03:00:00Z", end: "2026-12-14T03:25:00Z" }, { stage: "light", start: "2026-12-14T03:25:00Z", end: "2026-12-14T05:00:00Z" },
+    { stage: "awake", start: "2026-12-14T05:00:00Z", end: "2026-12-14T05:40:00Z" }, { stage: "deep", start: "2026-12-14T05:40:00Z", end: "2026-12-14T06:00:00Z" },
+    { stage: "awake", start: "2026-12-14T06:00:00Z", end: "2026-12-14T06:05:00Z" }, { stage: "rem", start: "2026-12-14T06:05:00Z", end: "2026-12-14T07:00:00Z" },
+    { stage: "awake", start: "2026-12-14T07:00:00Z", end: "2026-12-14T07:30:00Z" }]), { latency: 25, waso: 45, longestWake: 40 }, "the final waking left out");
   assert.equal(s.stateOf(80, 4), 90);
   assert.equal(s.stateOf(80, undefined), null, "no mood, no state");
   assert.equal(s.loadOf(5, 1), 100, "heaviest day, least energy");

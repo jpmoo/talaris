@@ -822,7 +822,15 @@ route("GET", "/health/status", () => fitness.healthStatus());
 route("PUT", "/health/client", async (req) => fitness.setHealthClient(await json<{ clientId?: string; clientSecret?: string }>(req)));
 route("POST", "/health/sign-in", async (req) => fitness.beginSignIn(Number((await json<{ port?: number }>(req).catch((): { port?: number } => ({}))).port) || 0));
 route("DELETE", "/health/sign-in", () => fitness.signOut());
-route("GET", "/health/today", (_r, _p, q) => fitness.healthToday(q.has("fresh")));
+// With last night's sleep quality (scores.ts) beside its figures, once it can be worked out.
+route("GET", "/health/today", async (_r, _p, q) => {
+  const t = await fitness.healthToday(q.has("fresh"));
+  const sleep = (t as { sleep?: { end?: string } | null }).sleep;
+  if (!sleep?.end) return t;
+  const e = new Date(sleep.end), day = `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}-${String(e.getDate()).padStart(2, "0")}`;
+  const q2 = scores.nightScore(day);
+  return q2 ? { ...t, sleepQuality: q2 } : t;
+});
 route("GET", "/health/profile", () => fitness.healthProfile());
 route("PUT", "/health/profile", async (req) => fitness.setHealthProfile(await json<Record<string, unknown>>(req)));
 route("GET", "/health/raw", (_r, _p, q) => fitness.healthRaw(q.get("path") ?? ""));
