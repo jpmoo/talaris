@@ -125,3 +125,30 @@
 .b-lib .brick .what { font-size: 0.8em; line-height: 1.25; word-break: break-word; }
 .b-lib .brick.pic .what { font-size: 0.68em; opacity: 0.8; padding: 0 0.2em 0.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .b-lib .brick .when { font-size: 0.7em; opacity: 0.6; }
+
+/* Calendar, today's agenda: the hours down the left, events as blocks as tall as they last, a line at now. */
+.b-agenda { --gutter: 3.4em; }
+.ag-scroll { display: block; }
+.ag-grid { position: relative; height: calc(var(--hours) * 2.6em); margin: 0.5em 0.2em 0.6em 0; }
+.ag-hour { position: absolute; left: 0; right: 0; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.ag-hour span { position: absolute; left: 0; top: -0.62em; width: calc(var(--gutter) - 0.5em); text-align: right; font-size: 0.7em; opacity: 0.6;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ag-ev { position: absolute; box-sizing: border-box; border-radius: 0.3em; padding: 0.15em 0.4em; overflow: hidden; display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--c, var(--accent)) 42%, #202326); border-left: 0.22em solid var(--c, var(--accent)); font-size: 0.78em; line-height: 1.2; z-index: 1; }
+.ag-ev .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-ev .when { font-size: 0.82em; opacity: 0.75; }
+.ag-ev.past { background: color-mix(in srgb, var(--c, var(--accent)) 16%, #202326); border-left-color: color-mix(in srgb, var(--c, var(--accent)) 45%, #202326); }
+.ag-ev.past > * { opacity: 0.5; }
+.ag-head { display: flex; align-items: center; gap: 0.4em; }
+.ag-day { flex: 1; }
+.board.interactive .ag-day[title]:not([title=""]) { cursor: pointer; }
+.ag-step { border: 0; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; border-radius: 50%; width: 1.6em; height: 1.6em;
+  min-width: 26px; min-height: 26px; padding: 0; font-size: 1.1em; line-height: 1; cursor: pointer; flex: none; }
+.ag-step:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.ag-step:disabled { opacity: 0.3; cursor: default; }
+.ag-now { position: absolute; left: calc(var(--gutter) - 0.3em); right: 0; height: 2px; background: var(--accent); z-index: 2; }
+.ag-now::before { content: ""; position: absolute; left: -0.25em; top: -0.2em; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--accent); }
+.ag-allday { display: flex; flex-wrap: wrap; gap: 0.3em; flex: none; }
+.ag-allday .chip { font-size: 0.75em; padding: 0.1em 0.5em; border-radius: 0.3em; background: color-mix(in srgb, var(--c, var(--accent)) 40%, transparent);
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board.interactive:not(.arranging) .ag-ev:hover, .board.interactive:not(.arranging) .ag-allday .chip:hover { outline: 1px solid var(--c, var(--accent)); }

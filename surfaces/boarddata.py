@@ -106,6 +106,8 @@ class BoardData(QObject):
         self.weather: dict | None = None
         self.weather_error = ""
         self.events: list = []
+        #: Every event from a week ago to a week ahead, ended ones too: a calendar widget's agenda, any day of it.
+        self.span: list = []
         #: Each tasks widget's tasks, by its id; today's health and gut check; the lists and projects to ask of.
         self.tasks: dict = {}
         self.health: dict | None = None
@@ -123,7 +125,7 @@ class BoardData(QObject):
         self._weather_timer.timeout.connect(self.read_weather)
 
     def data(self) -> dict:
-        return {"weather": self.weather, "weatherError": self.weather_error, "events": self.events,
+        return {"weather": self.weather, "weatherError": self.weather_error, "events": self.events, "span": self.span,
                 "tasks": self.tasks, "library": self.library, "health": self.health, "gut": self.gut, "choices": self.choices}
 
     def start(self) -> None:
@@ -164,11 +166,13 @@ class BoardData(QObject):
         self.updated.emit()
 
     def read_events(self) -> None:
-        if self._count() <= 0:
-            self.events = []
+        if not self._wanted("events"):
+            self.events, self.span = [], []
             return
-        now = int(time.time() * 1000)
-        to = now + AHEAD_DAYS * 86_400_000
+        # From a week before today: the agenda shows a day's ended events too, and steps back through the week.
+        lt = time.localtime()
+        now = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000) - AHEAD_DAYS * 86_400_000
+        to = int(time.time() * 1000) + AHEAD_DAYS * 86_400_000
 
         def run() -> None:
             items: list = []
@@ -190,17 +194,22 @@ class BoardData(QObject):
         except ValueError:
             return
         now = time.time() * 1000
-        seen, out = set(), []
-        # Still on, or still to come; the same meeting once, whichever calendar told of it first.
+        seen, out, span = set(), [], []
+        # The same meeting once, whichever calendar told of it first; still on or to come for the list, all of today's
+        # for the agenda.
         for e in sorted(items, key=lambda e: e.get("start", 0)):
             key = (e.get("uid") or e.get("title"), e.get("start"))
-            if e.get("end", 0) <= now or key in seen:
+            if key in seen:
                 continue
             seen.add(key)
-            out.append({"title": e.get("title", ""), "start": e.get("start", 0), "end": e.get("end", 0),
-                        "allDay": bool(e.get("allDay")), "location": e.get("location", ""), "color": e.get("color", ""),
-                        "calendar": e.get("calendar", ""), "uid": e.get("uid", "")})
-        self.events = out[: self._count()]
+            row = {"title": e.get("title", ""), "start": e.get("start", 0), "end": e.get("end", 0),
+                   "allDay": bool(e.get("allDay")), "location": e.get("location", ""), "color": e.get("color", ""),
+                   "calendar": e.get("calendar", ""), "uid": e.get("uid", "")}
+            span.append(row)
+            if row["end"] > now:
+                out.append(row)
+        self.events = out[: max(self._count(), 1)]
+        self.span = span
         self.updated.emit()
 
     def read_more(self) -> None:

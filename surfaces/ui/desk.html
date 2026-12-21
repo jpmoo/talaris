@@ -114,7 +114,7 @@ let askedAt = 0;
 
   Surface.connect({ onState: (next) => {
     s = next;
-    board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, clock: s.clock,
+    board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, span: s.span, clock: s.clock,
       tasks: s.tasks, library: s.library, here: s.here, health: s.health, gut: s.gut, choices: s.choices });
     // Asked to arrange (a command, Settings): once for each asking — a lasting flag reopened it after Done, the save's
     // own news arriving after the page had closed it.

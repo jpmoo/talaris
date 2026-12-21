@@ -833,7 +833,9 @@ function seek() {
 }
 window.Calendar = {
   show({ calendar, uid, start }) {
-    const at = start ? new Date(start) : new Date();
+    // A time in milliseconds may come as a string of digits (a board's widget, through the bridge): read as a number.
+    const n = Number(start);
+    const at = start ? new Date(String(start).trim() !== "" && Number.isFinite(n) ? n : start) : new Date();
     sought = { calendar, uid, at: Number.isNaN(at.getTime()) ? new Date() : at };
     focus = startOfDay(sought.at);
     draw(); fetchRange();

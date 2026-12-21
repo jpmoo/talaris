@@ -25,7 +25,7 @@ const Board = (() => {
     clock: { name: "Clock", size: [14, 7], style: "bare", opts: { face: "digital", seconds: false, blink: true }, draw: drawClock, menu: clockMenu },
     date: { name: "Date", size: [12, 2], style: "bare", opts: { year: false }, draw: drawDate, menu: dateMenu },
     weather: { name: "Weather", size: [8, 4], style: "card", opts: { show: "today" }, draw: drawWeather, menu: weatherMenu },
-    events: { name: "Calendar", size: [9, 5], style: "card", opts: { count: 3 }, draw: drawEvents, menu: eventsMenu },
+    events: { name: "Calendar", size: [9, 5], style: "card", opts: { count: 3, view: "list" }, draw: drawEvents, menu: eventsMenu },
     health: { name: "Health", size: [5, 4], style: "card", opts: { metric: "steps" }, draw: drawHealth, menu: healthMenu },
     tasks: { name: "Tasks", size: [9, 7], style: "card", opts: { when: "today", list: "", project: "", limit: 20 }, draw: drawTasks, menu: tasksMenu },
     library: { name: "Library", size: [8, 9], style: "card", opts: { where: "here", folder: "", list: "", type: "", sort: "date", limit: 30, view: "list" }, draw: drawLibrary, menu: libraryMenu },
@@ -110,7 +110,81 @@ const Board = (() => {
     box.append(row);
   }
 
+  /**
+   * Today as a day planner: the hours down the left (8 to 6, or wider for an event outside them), each event a block
+   * as tall as it lasts, side by side where they overlap, all-day ones above, a line at now; scrolled to now.
+   */
+  /** Each agenda's day, as days from today, by widget (stepped by its arrows; not kept). */
+  const agendaDay = {};
+  function dayLabel(d) {
+    const today = Kit.startOfDay(new Date());
+    if (Kit.sameDay(d, today)) return "Today";
+    if (Kit.sameDay(d, Kit.addDays(today, 1))) return "Tomorrow";
+    if (Kit.sameDay(d, Kit.addDays(today, -1))) return "Yesterday";
+    return Kit.day(d, { weekday: "short", month: "short", year: false });
+  }
+  function drawAgenda(box, w, data) {
+    const shift = Math.max(-7, Math.min(7, agendaDay[w.id] || 0));
+    const day = Kit.addDays(Kit.startOfDay(new Date()), shift);
+    const H = 3600000, day0 = day.getTime(), day1 = Kit.addDays(day, 1).getTime(), now = Date.now();
+    const list = (data.span || []).filter((e) => e.start < day1 && e.end > day0);
+    const timed = list.filter((e) => !e.allDay).map((e) => ({ ...e, s: Math.max(e.start, day0), e2: Math.min(e.end || e.start + H / 2, day1) }))
+      .sort((a, b) => a.s - b.s || b.e2 - a.e2);
+    const allDay = list.filter((e) => e.allDay);
+    let from = 8, to = 18;
+    for (const e of timed) { from = Math.min(from, Math.floor((e.s - day0) / H)); to = Math.max(to, Math.ceil((e.e2 - day0) / H)); }
+    const span = (to - from) * H, at = (t) => ((t - day0 - from * H) / span) * 100;
+    // Columns where events overlap: each in the first column free at its start, a cluster as wide as its most.
+    const cols = [];
+    let cluster = [], clusterEnd = 0;
+    const settle = () => { const n = Math.max(...cluster.map((e) => e.col)) + 1; for (const e of cluster) e.of = n; cluster = []; };
+    for (const e of timed) {
+      if (cluster.length && e.s >= clusterEnd) { settle(); cols.length = 0; }
+      let c = cols.findIndex((end) => end <= e.s);
+      if (c < 0) { c = cols.length; cols.push(0); }
+      cols[c] = e.e2;
+      e.col = c;
+      cluster.push(e);
+      clusterEnd = Math.max(clusterEnd, e.e2);
+    }
+    if (cluster.length) settle();
+    const grid = el("div", { class: "ag-grid", style: `--hours:${to - from}` });
+    for (let h = from; h <= to; h++) {
+      const label = Kit.clock(day0 + h * H).replace(":00", "");
+      grid.append(el("div", { class: "ag-hour", style: `top:${((h - from) / (to - from)) * 100}%` }, el("span", {}, h < to ? label : "")));
+    }
+    for (const e of timed) {
+      const block = el("div", { class: "ag-ev" + (e.e2 <= now ? " past" : ""), "data-event": JSON.stringify([e.calendar || "", e.uid || "", String(e.start)]),
+        style: `top:${at(e.s)}%;height:${Math.max(at(e.e2) - at(e.s), 1.5)}%;left:calc(var(--gutter) + (100% - var(--gutter)) * ${e.col / e.of});`
+          + `width:calc((100% - var(--gutter)) / ${e.of} - 2px)`, title: `${Kit.clock(e.start)} – ${Kit.clock(e.end)}  ${e.title || ""}` },
+        el("span", { class: "t" }, e.title || "Busy"), el("span", { class: "when" }, Kit.clock(e.start)));
+      if (e.color) block.style.setProperty("--c", e.color);
+      grid.append(block);
+    }
+    if (now >= day0 + from * H && now <= day0 + to * H) grid.append(el("div", { class: "ag-now", style: `top:${at(now)}%` }));
+    const scroller = el("div", { class: "b-scroll ag-scroll" }, grid);
+    const count = list.length ? `${list.length} event${list.length === 1 ? "" : "s"}` : "nothing on";
+    // Stepped a day at a time on a board that is used (the desktop's), a week either way; the date back to today.
+    const step = (n, label, off) => el("button", { class: "ag-step", "data-day-step": String(n), "data-widget": w.id, title: label, disabled: off ? "" : null }, n < 0 ? "‹" : "›");
+    const head = el("div", { class: "head ag-head" },
+      ...(boardInteractive ? [step(-1, "The day before", shift <= -7)] : []),
+      el("span", { class: "ag-day", "data-day-step": "0", "data-widget": w.id, title: shift ? "Back to today" : "" }, `${dayLabel(day)} · ${count}`),
+      ...(boardInteractive ? [step(1, "The day after", shift >= 7)] : []));
+    const top = allDay.length ? el("div", { class: "ag-allday" }, ...allDay.map((e) => {
+      const chip = el("span", { class: "chip", "data-event": JSON.stringify([e.calendar || "", e.uid || "", String(e.start)]) }, e.title || "Busy");
+      if (e.color) chip.style.setProperty("--c", e.color);
+      return chip;
+    })) : "";
+    box.append(el("div", { class: "b-list b-agenda" }, head, top, scroller));
+    // Scrolled so the line at now (or the first event) sits in the middle.
+    requestAnimationFrame(() => {
+      const mark = now >= day0 + from * H && now <= day0 + to * H ? at(now) : timed.length ? at(timed[0].s) : 0;
+      scroller.scrollTop = Math.max(0, (mark / 100) * grid.offsetHeight - scroller.clientHeight / 2);
+    });
+  }
+
   function drawEvents(box, w, data) {
+    if (w.opts.view === "agenda") { drawAgenda(box, w, data); return; }
     const list = (data.events || []).slice(0, Number(w.opts.count) || 3);
     const wrap = el("div", { class: "b-ev b-scroll" });
     if (!list.length) wrap.append(el("span", { class: "none" }, "Nothing coming up"));
@@ -257,7 +331,11 @@ const Board = (() => {
       { label: "Five days", on: w.opts.show === "days", act: () => set({ show: "days" }) }];
   }
   function eventsMenu(w, set) {
-    return [{ head: "Up to" }, ...[1, 2, 3, 5, 8, 12, 20].map((n) => ({ label: String(n), on: Number(w.opts.count) === n, act: () => set({ count: n }) }))];
+    return [{ head: "View" },
+      { label: "Today's agenda", on: w.opts.view === "agenda", act: () => set({ view: "agenda" }) },
+      { label: "List of what's coming", on: w.opts.view !== "agenda", act: () => set({ view: "list" }) },
+      ...(w.opts.view === "agenda" ? [] : [{ head: "How many" },
+        ...[1, 2, 3, 5, 8, 12, 20].map((n) => ({ label: String(n), on: Number(w.opts.count) === n, act: () => set({ count: n }) }))])];
   }
 
   function healthMenu(w, set) {
@@ -297,6 +375,8 @@ const Board = (() => {
   const TICKERS = { clock: tickClock, date: tickDate };
   /** The page's way to choose a folder for a Library widget (`create`'s `chooseFolder`). */
   let chooseFolder = null;
+  /** Whether the board is used, not only seen (the desktop's): its agenda gets day arrows. */
+  let boardInteractive = false;
 
   // ------------------------------------------------------------------ the board
 
@@ -307,6 +387,7 @@ const Board = (() => {
   function create(host, opts = {}) {
     let widgets = [], data = {}, arranging = false, before = null, bar = null;
     if (opts.chooseFolder) chooseFolder = opts.chooseFolder;
+    if (opts.interactive) boardInteractive = true;
     host.classList.add("board");
     // Used, not only looked at (the desktop's): an event opens on the calendar, a task in Tasks, its box ticks it done.
     if (opts.interactive) {
@@ -314,6 +395,13 @@ const Board = (() => {
       host.addEventListener("click", (e) => {
         if (arranging) return;
         const box = e.target.closest(".b-tasks .box"), task = e.target.closest("[data-task]"), ev = e.target.closest("[data-event]");
+        const stepper = e.target.closest("[data-day-step]");
+        if (stepper) {
+          const n = Number(stepper.dataset.daystep ?? stepper.dataset.dayStep), id = stepper.dataset.widget;
+          agendaDay[id] = n === 0 ? 0 : Math.max(-7, Math.min(7, (agendaDay[id] || 0) + n));
+          draw();
+          return;
+        }
         const thing = e.target.closest("[data-thing]");
         if (thing && thing.dataset.thing) { opts.onOpenThing?.(thing.dataset.thing, !!thing.dataset.file); return; }
         if (box && task && task.dataset.task) {
