@@ -52,6 +52,8 @@ const board = Board.create($("board"), {
 const LONG_MS = 700;
 let held = null;
 addEventListener("keydown", (e) => {
+  // Typing in a field while arranging (a card's own color): the field's.
+  if (board.arranging && e.target.matches?.("input, textarea")) return;
   e.preventDefault();
   if (board.arranging) { if (e.key === "Escape" && !document.querySelector(".menu-list")) board.arrange(false); return; }
   if (bridge && s.up) bridge.away();

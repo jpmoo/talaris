@@ -6,7 +6,7 @@
 .bw { position: absolute; box-sizing: border-box; padding: 0.6vmin; }
 .bw .bc { width: 100%; height: 100%; container-type: size; display: flex; align-items: center; justify-content: center;
   overflow: hidden; text-shadow: 0 0 2.4vh color-mix(in srgb, black 55%, transparent); }
-.bw.card .bc { background: color-mix(in srgb, black 28%, transparent); border-radius: var(--radius-panel); padding: 4cqmin 5cqmin; box-sizing: border-box; text-shadow: none; }
+.bw.card .bc { background: color-mix(in srgb, var(--card, black) var(--card-alpha, 28%), transparent); border-radius: var(--radius-panel); padding: 4cqmin 5cqmin; box-sizing: border-box; text-shadow: none; }
 
 /* Arranging: outlined, a grip for each, its corner to size it, its ⋯ for the rest. */
 .board.arranging .bw { cursor: grab; }
@@ -152,3 +152,19 @@
 .ag-allday .chip { font-size: 0.75em; padding: 0.1em 0.5em; border-radius: 0.3em; background: color-mix(in srgb, var(--c, var(--accent)) 40%, transparent);
   max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board.interactive:not(.arranging) .ag-ev:hover, .board.interactive:not(.arranging) .ag-allday .chip:hover { outline: 1px solid var(--c, var(--accent)); }
+
+/* A card of a light color, mostly showing: its words dark, so they read. */
+.bw.card.on-light .bc { color: #1c1f22; text-shadow: none; }
+/* The card's color and transparency (board.js, cardEditor). */
+.card-editor { position: fixed; z-index: 20; width: 240px; display: flex; flex-direction: column; gap: 8px; padding: 12px; box-sizing: border-box;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow);
+  font: var(--t-md)/1.4 var(--font); text-shadow: none; cursor: default; }
+.card-editor .lbl { color: var(--muted); font-size: var(--t-sm); }
+.card-editor .sws { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.card-editor .sw { width: 100%; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--line); padding: 0; cursor: pointer; }
+.card-editor .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-editor .row { display: flex; align-items: center; gap: 8px; }
+.card-editor .row.end { justify-content: flex-end; }
+.card-editor .hex { flex: 1; min-width: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.card-editor input[type=range] { flex: 1; }
+.card-editor .n { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }

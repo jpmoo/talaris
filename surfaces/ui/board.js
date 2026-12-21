@@ -436,6 +436,7 @@ const Board = (() => {
     function widgetNode(w) {
       const kind = KINDS[w.kind];
       const node = el("div", { class: `bw ${w.style === "card" ? "card" : "bare"} k-${w.kind}`, "data-id": w.id });
+      paintCard(node, w);
       const body = el("div", { class: "bc" });
       if (kind) kind.draw(body, w, data);
       node.append(body);
@@ -484,6 +485,52 @@ const Board = (() => {
       node.addEventListener("pointercancel", up);
     }
 
+    /** A card's own color and how much of it shows (`w.card`: {color, alpha}), and words dark enough to read on it. */
+    function paintCard(node, w) {
+      const c = w.card || {};
+      if (w.style !== "card" || (!c.color && c.alpha == null)) return;
+      const color = c.color || "#000000", alpha = c.alpha ?? 28;
+      node.style.setProperty("--card", color);
+      node.style.setProperty("--card-alpha", `${alpha}%`);
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+      const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 && alpha >= 45;
+      node.classList.toggle("on-light", light);
+    }
+
+    /** The card's color and transparency, chosen beside its ⋯: swatches, a color of your own, a slider. Seen as it changes. */
+    function cardEditor(w, at) {
+      document.querySelector(".card-editor")?.remove();
+      const node = host.querySelector(`.bw[data-id="${CSS.escape(w.id)}"]`);
+      const c = { color: "#000000", alpha: 28, ...(w.card || {}) };
+      const apply = () => { w.card = { ...c }; if (node) paintCard(node, w); };
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#c98a5b";
+      const swatches = ["#000000", "#16181a", "#2b2f33", "#ffffff", accent, "#3d5a80", "#2f6f55", "#7a4b8c", "#9c3d3d", "#b8862b"];
+      const hex = el("input", { class: "hex", value: c.color, maxlength: "7", spellcheck: "false" });
+      const range = el("input", { type: "range", min: "0", max: "100", step: "5", value: String(c.alpha) });
+      const shown = el("span", { class: "n" }, `${c.alpha}%`);
+      const mark = () => { for (const b of box.querySelectorAll(".sw")) b.classList.toggle("on", b.dataset.c.toLowerCase() === c.color.toLowerCase()); };
+      const box = el("div", { class: "card-editor" },
+        el("div", { class: "lbl" }, "Card color"),
+        el("div", { class: "sws" }, ...swatches.map((col) => {
+          const b = el("button", { class: "sw", "data-c": col, style: `background:${col}`, title: col });
+          b.addEventListener("click", () => { c.color = col; hex.value = col; mark(); apply(); });
+          return b;
+        })),
+        el("div", { class: "row" }, el("span", { class: "lbl" }, "Own"), hex),
+        el("div", { class: "lbl" }, "How much shows"),
+        el("div", { class: "row" }, range, shown),
+        el("div", { class: "row end" }, el("button", { class: "t-btn", onclick: () => box.remove() }, "Done")));
+      hex.addEventListener("input", () => { if (/^#[0-9a-fA-F]{6}$/.test(hex.value.trim())) { c.color = hex.value.trim(); mark(); apply(); } });
+      range.addEventListener("input", () => { c.alpha = Number(range.value); shown.textContent = `${c.alpha}%`; apply(); });
+      box.addEventListener("pointerdown", (e) => e.stopPropagation());
+      box.addEventListener("click", (e) => e.stopPropagation());
+      document.body.append(box);
+      mark();
+      const r = (at.getBoundingClientRect ? at.getBoundingClientRect() : { left: at.x, bottom: at.y, right: at.x });
+      box.style.left = `${Math.max(8, Math.min(r.right - box.offsetWidth, innerWidth - box.offsetWidth - 8))}px`;
+      box.style.top = `${Math.min(r.bottom + 6, innerHeight - box.offsetHeight - 8)}px`;
+    }
+
     function widgetMenu(w, at) {
       const kind = KINDS[w.kind] || { menu: () => [] };
       const set = (change) => { w.opts = { ...w.opts, ...change }; draw(); };
@@ -492,6 +539,7 @@ const Board = (() => {
         { head: "Style" },
         { label: "On the picture", on: w.style !== "card", act: () => { w.style = "bare"; draw(); } },
         { label: "On a card", on: w.style === "card", act: () => { w.style = "card"; draw(); } },
+        ...(w.style === "card" ? [{ label: "Card color and transparency…", act: () => cardEditor(w, at) }] : []),
         "sep",
         { label: `Remove ${kind.name || "widget"}`, act: () => { widgets = widgets.filter((x) => x !== w); draw(); } }], { dots: true });
     }
@@ -535,6 +583,7 @@ const Board = (() => {
         widgets = JSON.parse(before);
       }
       arranging = on;
+      if (!on) document.querySelector(".card-editor")?.remove();
       host.classList.toggle("arranging", on);
       draw();
       opts.onArrange?.(on);

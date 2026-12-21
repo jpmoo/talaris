@@ -25,7 +25,7 @@ import files
 import spawn
 from core import Bridge
 from core import call as core_call
-from layershell import BOTTOM, KEYBOARD_EXCLUSIVE, KEYBOARD_NONE, TOP, LayerSurface, full_screen
+from layershell import BOTTOM, KEYBOARD_EXCLUSIVE, KEYBOARD_NONE, KEYBOARD_ON_DEMAND, TOP, LayerSurface, full_screen
 from views import log, make_view
 
 
@@ -128,8 +128,9 @@ class Desk(QObject):
     def place(self) -> None:
         """The whole screen, under the windows, clear of what the bar and the dock keep — over them while arranged."""
         over = self.arrange or self.showing
-        # Shown, it holds the keys, so Escape puts it back; arranging and under the windows, never.
-        keys = KEYBOARD_EXCLUSIVE if self.showing and not self.arrange else KEYBOARD_NONE
+        # Shown, it holds the keys, so Escape puts it back; arranging, when a field is pressed (a card's own color);
+        # under the windows, never.
+        keys = KEYBOARD_ON_DEMAND if self.arrange else KEYBOARD_EXCLUSIVE if self.showing else KEYBOARD_NONE
         self.surface.apply(full_screen(keys, layer=TOP if over else BOTTOM, exclusive=0))
         self.up = True
         self.changed()
