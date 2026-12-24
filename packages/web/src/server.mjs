@@ -296,6 +296,24 @@ function send(res, status, body, type = "application/json", extra = {}) {
   res.end(data);
 }
 
+/**
+ * One of Talaris's own files (a script, a style, a typeface): kept by the browser, which asks each time whether it is
+ * still the same, and is sent it only when it is not (304) — sent whole each time, a page was up to a megabyte again at
+ * every opening. `private`: these are for the signed in, so nothing between keeps them. The tag is weak, and matched
+ * without what a proxy that compresses adds to it (Caddy's `-zstd`).
+ */
+const bareTag = (t) => t.trim().replace(/^W\//, "").replace(/-(gzip|br|zstd)"$/, "\"");
+function sendFile(req, res, file) {
+  const st = statSync(file);
+  const tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+  const headers = { "cache-control": "private, no-cache", etag: `W/${tag}` };
+  if (String(req.headers["if-none-match"] ?? "").split(",").some((t) => bareTag(t) === tag)) {
+    res.writeHead(304, { ...SECURITY, ...headers });
+    return res.end();
+  }
+  return send(res, 200, readFileSync(file), TYPES[extname(file)] ?? "application/octet-stream", headers);
+}
+
 /** A file from a folder, never outside it. */
 function fileFrom(base, rel) {
   const full = normalize(join(base, rel));
@@ -504,10 +522,10 @@ async function handle(req, res) {
   // Each module at its own address; one that is a drawer is its file with its query, which the page reads.
   const mod = PAGES[path.slice(1)];
   if (mod) return send(res, 200, pageHtml(path.slice(1)), TYPES[".html"]);
-  if (path === "/web/bridge.js") return send(res, 200, readFileSync(join(PUBLIC, "bridge.js")), TYPES[".js"]);
+  if (path === "/web/bridge.js") return sendFile(req, res, join(PUBLIC, "bridge.js"));
   if (path.startsWith("/web/")) {
     const f = fileFrom(PUBLIC, path.slice(5));
-    return f ? send(res, 200, readFileSync(f), TYPES[extname(f)] ?? "application/octet-stream") : send(res, 404, { error: "not here" });
+    return f ? sendFile(req, res, f) : send(res, 404, { error: "not here" });
   }
   if (path.startsWith("/ui/")) {
     const rel = decodeURIComponent(path.slice(4));
@@ -517,7 +535,7 @@ async function handle(req, res) {
     if (rel === "canvas/index.html") return send(res, 200, readFileSync(join(UI, rel)), TYPES[".html"]);
     if (rel.endsWith(".html")) return send(res, 404, { error: "not a page on the web yet" });
     const f = fileFrom(UI, rel);
-    return f ? send(res, 200, readFileSync(f), TYPES[extname(f)] ?? "application/octet-stream") : send(res, 404, { error: "not here" });
+    return f ? sendFile(req, res, f) : send(res, 404, { error: "not here" });
   }
 
   // A project's file, opened from a page (bridge.js, openProjectFile): what a browser shows safely is shown; the rest is
