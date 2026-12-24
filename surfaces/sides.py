@@ -44,11 +44,15 @@ def keys_for(active: str, here: int | None, clients: list[dict], asked: tuple[st
     """
     Which window the keys go to as a panel goes: the one just asked forward (what the launcher brought: refused them
     while the launcher had them), else the one in use, else the last used of those here ("" for none).
+
+    The one in use only if it is in front of you: gone to an empty desktop, Hyprland still names the window left behind,
+    and the keys given to that one brought its desktop back (Home, empty, flipped straight back to Coding, 2026-12-24).
     """
     there = [c for c in clients if c.get("workspace", {}).get("id") == here and c.get("mapped", True) and not c.get("hidden")]
     if now - asked[1] < _LATELY and any(c.get("address") == asked[0] for c in there):
         return asked[0]
-    if active:
+    if active and any(c.get("address") == active and (c in there or c.get("pinned") or
+                      str(c.get("workspace", {}).get("name", "")).startswith("special")) for c in clients):
         return active
     there.sort(key=lambda c: c.get("focusHistoryID", 1 << 30))
     return there[0]["address"] if there else ""
