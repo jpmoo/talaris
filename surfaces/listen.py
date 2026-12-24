@@ -207,12 +207,19 @@ MEETING_APPS = (
 MEETING_EVERY_MS = 4000
 
 
+class NotSaid(Exception):
+    """PipeWire did not say who is on the microphone: not the same as no one."""
+
+
 def _on_mic() -> set[str]:
-    """What is recording from a microphone now (PipeWire): each by its application's name and program, lowercased."""
+    """
+    What is recording from a microphone now (PipeWire): each by its application's name and program, lowercased.
+    NotSaid where PipeWire does not answer, as while a browser begins to share a screen (2026-12-24).
+    """
     try:
         nodes = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=3).stdout or "[]")
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return set()
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        raise NotSaid from e
     out = set()
     for o in nodes:
         p = (o.get("info") or {}).get("props") or {}
@@ -257,7 +264,13 @@ class MeetingWatch(QObject):
     A meeting begun, in any of the meeting apps (MEETING_APPS): listening offered, never started by
     itself — a notification with Listen on it. Ended while listening that began with it: Stop offered the same way.
     Each meeting offered once; the offer taken away if the meeting ends unanswered.
+
+    Looked for on a thread of its own: PipeWire can take seconds to say who is on the microphone, and asked on the
+    desktop's thread it froze the whole desktop for them, every four seconds, as a screen began to be shared.
     """
+
+    #: What a look found: the meeting's window and its app's label, or two empties.
+    _found = Signal(str, str)
 
     def __init__(self, desktop, listener: "Listener") -> None:
         super().__init__(desktop)
@@ -269,16 +282,32 @@ class MeetingWatch(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(MEETING_EVERY_MS)
         self._timer.timeout.connect(self._look)
+        self._found.connect(self._now)
+        self._looking: threading.Thread | None = None
         self._timer.start()
 
     def _look(self) -> None:
+        """One look, unless the last is still waiting for its answer."""
+        if self._looking and self._looking.is_alive():
+            return
+        self._looking = threading.Thread(target=self._find, args=((self.meeting, self.what),), daemon=True)
+        self._looking.start()
+
+    def _find(self, going: tuple[str, str]) -> None:
         import hypr
         # Not hypr.clients(): Hyprland not answering (a reload) is not every window gone, which would end the meeting.
         try:
             clients = json.loads(hypr.ask("j/clients") or "[]")
         except (OSError, ValueError):
             return
-        now, what = find_meeting(clients, going=(self.meeting, self.what))
+        # Nor is PipeWire not answering the microphone let go of: whatever was so stays so.
+        try:
+            found = find_meeting(clients, going=going)
+        except NotSaid:
+            return
+        self._found.emit(*found)
+
+    def _now(self, now: str, what: str) -> None:
         if now and not self.meeting:
             self.meeting, self.what = now, what
             self.with_it = self.listener.up
