@@ -576,7 +576,7 @@ function worded(value, titles) {
   return String(value);
 }
 
-async function described(id, name) {
+async function described(id, name, most) {
   const got = await api("GET", `/entities/${enc(id)}`);
   const place = await api("GET", `/entities/${enc(id)}/place`).catch(() => null);
   const where = place && (place.kind === "page" || place.kind === "canvas") ? place : null;
@@ -592,7 +592,10 @@ async function described(id, name) {
     fields.add(key);
     lines.push(`${spaced(key)}: ${said}`);
   }
-  // What it touches, by how — a field already written out above is not said twice.
+  // All that Glance shows round it, with dates and what the notes say of it (the core's about.ts).
+  const about = await api("GET", `/entities/${enc(id)}/about?most=${most}`).then((r) => r?.text || "").catch(() => "");
+  if (about) lines.push("", about, "");
+  // Else — a core older than that — what it touches, by how; a field already written out above is not said twice.
   const how = new Map();
   let count = 0, more = 0;
   const touch = (word, title) => {
@@ -603,8 +606,8 @@ async function described(id, name) {
     count++;
     how.set(word, [...had, title]);
   };
-  for (const c of got.out || []) if (!fields.has(c.name)) touch(OUT[c.name] || spaced(c.name), c.entity.title);
-  for (const c of got.in || []) touch(BACK[c.name] || `${spaced(c.name)} of`, c.entity.title);
+  if (!about) for (const c of got.out || []) if (!fields.has(c.name)) touch(OUT[c.name] || spaced(c.name), c.entity.title);
+  if (!about) for (const c of got.in || []) touch(BACK[c.name] || `${spaced(c.name)} of`, c.entity.title);
   for (const [word, names] of how) lines.push(`${word}: ${names.join(", ")}`);
   if (more) lines.push(`(and ${more} more connections)`);
   if (where?.kind === "page") {
@@ -620,7 +623,9 @@ async function described(id, name) {
 // user's own for Morgan's sorting, recall and record.
 async function linked(text) {
   const ids = new Map([...text.matchAll(MENTION)].map((m) => [m[2], m[1]]));
-  const blocks = await Promise.all([...ids].map(([id, name]) => described(id, name).catch(() => `## ${name}\n(could not be read from Talaris)`)));
+  // Shared among them: a message naming many says less of each.
+  const most = Math.max(1500, Math.min(12_000, Math.floor(24_000 / Math.max(1, ids.size))));
+  const blocks = await Promise.all([...ids].map(([id, name]) => described(id, name, most).catch(() => `## ${name}\n(could not be read from Talaris)`)));
   return blocks.map((b) => {
     const [head, ...rest] = b.split("\n");
     return { name: `${head.replace(/^#+\s*/, "").replace(/[\/]/g, "-").trim() || "Linked"} — from Talaris`, content: rest.join("\n").trim() };

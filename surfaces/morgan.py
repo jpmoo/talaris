@@ -86,6 +86,7 @@ ALLOWED = tuple((method, re.compile(path)) for method, path in (
     ("GET", r"/mentionables\?.*"),
     ("GET", r"/people/find\?.*"),
     ("GET", r"/entities/[A-Za-z0-9_]+(/place)?"),
+    ("GET", r"/entities/[A-Za-z0-9_]+/about\?most=[0-9]+"),
     ("GET", r"/projects/[^/?]+/page\?path=.*"),
     ("POST", r"/entities(/people/known|/person|/place)?"),
     ("POST", r"/tasks"),

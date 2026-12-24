@@ -314,6 +314,15 @@ for `/editor.js` and the composer was never made (an empty gray bar). On a
 phone or tablet nothing is focused as the page loads, since the browser raises
 its keyboard only for a tap, and Return is labeled Send.
 
+**An `@` in a message** (here and on the desktop, the same page) sends what
+Talaris knows of the thing beside the words: its own fields, and all that
+Glance shows round it, in words (`GET /entities/:id/about`, the core's
+`about.ts`) — open tasks by due date, events to come and past, what the notes
+and pages that name it say there, people, organizations, projects, files. Each
+kind is held to its most current, with how many more there are, 12,000
+characters at most (24,000 shared among several); what Settings has Glance
+leave out is left out here.
+
 ### Morgan's voice on the web (2026-11-27)
 
 Press the microphone on Morgan's page, talk, and Morgan's answer is spoken

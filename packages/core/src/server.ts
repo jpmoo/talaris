@@ -81,6 +81,7 @@ import * as filelists from "./filelists.js";
 import * as threads from "./threads.js";
 import * as meaning from "./meaning.js";
 import { contextFor, projectsNamedIn } from "./context.js";
+import { MOST_ABOUT, aboutEntity } from "./about.js";
 import { mergeEntities, mergedInto } from "./merge.js";
 import * as suggest from "./suggest.js";
 import { aboutIsYours, keptAbout, saveFileText } from "./filetext.js";
@@ -623,6 +624,8 @@ route("POST", "/entities/place", async (req) => {
 // Where an entity standing for a page or a canvas points, to open it there; null for any other.
 // Not a page's or a canvas's entity: a 404, not an empty answer — a null here
 // was answered {ok: true}, which every page took for a place.
+// All of it that Glance shows, in words, for Morgan (about.ts): what goes with an `@` in a message.
+route("GET", "/entities/:id/about", (_r, [id], q) => ({ text: aboutEntity(id!, Math.max(1000, Math.min(MOST_ABOUT, Number(q.get("most")) || MOST_ABOUT))) }));
 route("GET", "/entities/:id/place", (_r, [id]) => {
   const place = placeOf(entities.getEntity(id!));
   if (!place) throw new NotFound(`${id} is not a page or a canvas`);

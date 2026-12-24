@@ -555,6 +555,11 @@ function bornAndChanged(full: string): { created: string; updated: string } {
   }
 }
 
+/** The glance of one entity, a step out, by whatever key it is known by (its place, its project, itself): about.ts. */
+export function glanceAround(projectId: string, o: Entity): Glance {
+  return glance(projectId, 1, new Walk(projectId).keyOf(o));
+}
+
 export function glance(projectId: string, steps = 1, from = ""): Glance {
   steps = Math.max(1, Math.min(MOST_STEPS, Math.floor(steps) || 1));
   const p = findProject(projectId);
