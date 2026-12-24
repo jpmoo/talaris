@@ -23,6 +23,9 @@ a document — is dimmed in proportion to the level it would otherwise have, up 
 white, since the same level reads brighter there: the same feel at any level. Never brightened
 for a dark one. Seen from a capture of the built-in screen so small it is a smudge (grim, a few dozen pixels a side),
 averaged and let go at once: nothing of it is kept or logged. Smoothed, so moving between windows does not pump.
+Looked at when it can have changed — a window opened, another one or another desktop in front, a panel — and otherwise
+now and then (`Looks`): a capture is of the whole screen however small it is made, and one every two seconds was more
+than half of what Talaris used at rest (2026-12-24).
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ import math
 import os
 import shutil
 import subprocess
+import time
 
 from PySide6.QtCore import QObject, QProcess, QTimer
 
@@ -52,8 +56,11 @@ LOWEST, HIGHEST = 3, 100
 LEAN_MOST = 45
 #: Dimmed for a bright screen: from this mean brightness of what is shown (0 black, 1 white) up, by as much as
 #: `CONTENT_MOST` of the level for a screen all white (unless Settings, Power's slider says otherwise: `autoBrightDim`, %) — a share, not points, so it feels the same at any level. Looked at
-#: every `CONTENT_EVERY` steps; smoothed by `CONTENT_SMOOTH`.
-CONTENT_FROM, CONTENT_MOST, CONTENT_EVERY, CONTENT_SMOOTH = 0.5, 0.35, 1, 0.6
+#: as `Looks` says.
+CONTENT_FROM, CONTENT_MOST = 0.5, 0.35
+#: With nothing said to have changed, looked at this often all the same (a page scrolled, a video), in seconds; and
+#: after a window's title changed, no sooner than this since the last: a new page in a browser, or a title that only turns.
+CONTENT_REST_S, CONTENT_TITLE_S = 20.0, 8.0
 #: Where a screen counts as all white: a page of text with its bars and borders reads about 0.84, so the full dimming
 #: comes by here, not at pure white (2026-12-14: at 1.0, a white page had two thirds of it).
 CONTENT_FULL = 0.85
@@ -111,6 +118,29 @@ def available() -> bool:
     return bool(sensor()) and bool(shutil.which("brightnessctl")) and level() is not None
 
 
+class Looks:
+    """When to look at the screen: at once, and once more to agree, when it has changed; seldom when it has not."""
+
+    def __init__(self) -> None:
+        self.left = 2          # looks still to be taken for a change
+        self.maybe = False     # a title changed since the last
+        self.at = -math.inf    # when it was last looked at
+
+    def changed(self) -> None:
+        self.left = 2
+
+    def titled(self) -> None:
+        self.maybe = True
+
+    def due(self, now: float, unsettled: bool = False) -> bool:
+        """Whether to look at this step, taken as looked at if so; `unsettled`, the last look waiting for another to agree."""
+        since = now - self.at
+        if not (self.left > 0 or unsettled or since >= CONTENT_REST_S or (self.maybe and since >= CONTENT_TITLE_S)):
+            return False
+        self.left, self.maybe, self.at = max(0, self.left - 1), False, now
+        return True
+
+
 class AutoBright(QObject):
     def __init__(self, desktop) -> None:
         super().__init__(desktop)
@@ -123,7 +153,11 @@ class AutoBright(QObject):
         self.shown: float | None = None      # how bright what is on the screen is, smoothed (0 black, 1 white)
         self.held: float | None = None       # that brightness as last acted on (`CONTENT_HOLD`): what the dimming follows
         self.pending: float | None = None    # a change seen once, acted on if the next reading agrees
-        self.ticks = 0
+        self.looks = Looks()
+        ev = desktop.events
+        for signal in (ev.changed, ev.focus, ev.fullscreen, ev.layer):
+            signal.connect(lambda *_: self.looks.changed())
+        ev.windows.connect(self.looks.titled)
         self.looking: QProcess | None = None
         self.lean = self._kept_lean()
         self.claim: QProcess | None = None
@@ -242,6 +276,7 @@ class AutoBright(QObject):
         if idle:
             self.fader.stop()
         else:
+            self.looks.changed()
             # The level as it was put back is where it stands now: not a change of yours to learn.
             QTimer.singleShot(600, lambda: setattr(self, "made", level()))
 
@@ -256,11 +291,11 @@ class AutoBright(QObject):
     def _tick(self) -> None:
         if self.idle or not self.folder:
             return
-        self.ticks += 1
-        if self.content_wanted() and self.ticks % CONTENT_EVERY == 0:
-            self._look()
-        elif not self.content_wanted():
+        if not self.content_wanted():
             self.shown = self.held = self.pending = None
+            self.looks.changed()  # looked at as soon as it is wanted
+        elif self.looks.due(time.monotonic(), self.pending is not None):
+            self._look()
         light = lux(self.folder)
         if light is None:
             return
