@@ -105,6 +105,16 @@ def runs(path: str, name: str, svc: dict) -> str | None:
     return ""
 
 
+#: What the web side reads of the surfaces as it starts: each panel's routes and the look's defaults (server.mjs). The
+#: pages themselves (surfaces/ui) it reads at each request.
+WEB_READS = re.compile(r"surfaces/[^/]+\.py")
+
+
+def touches(area: str, f: str) -> bool:
+    """Whether a changed file is something that area runs."""
+    return any(f.startswith(p) for p in TALARIS_AREAS[area]) or (area == "packages/web/" and bool(WEB_READS.fullmatch(f)))
+
+
 def plan(path: str, name: str, changed: list[str], svcs: list[dict]) -> dict:
     """What updating over these changed files means: {install, build, restart: [{unit, scope}]}."""
     code = [f for f in changed if not NOT_CODE.search(f)]
@@ -114,7 +124,7 @@ def plan(path: str, name: str, changed: list[str], svcs: list[dict]) -> dict:
         area = runs(path, name, svc)
         if area is None:
             continue
-        hit = everything or (bool(code) if area == "" else any(f.startswith(p) for p in TALARIS_AREAS[area] for f in code))
+        hit = everything or (bool(code) if area == "" else any(touches(area, f) for f in code))
         if hit:
             restart.append({"unit": svc["unit"], "scope": svc["scope"]})
     return {"install": any(f in EVERYTHING for f in changed),

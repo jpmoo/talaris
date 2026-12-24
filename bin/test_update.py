@@ -40,7 +40,9 @@ def units(path, name, changed):
     return sorted(r["unit"] for r in p["restart"]), p["install"], p["build"]
 
 
-check("a surfaces change restarts the surfaces only", units(T, "talaris", ["surfaces/listen.py"]), (["talaris-surfaces"], False, False))
+check("a page's change restarts the surfaces only", units(T, "talaris", ["surfaces/ui/morgan/index.html"]), (["talaris-surfaces"], False, False))
+check("a panel's Python, whose routes the web reads as it starts, restarts the web too", units(T, "talaris", ["surfaces/morgan.py"]),
+      (["talaris-surfaces", "talaris-web"], False, False))
 check("the core's model restarts the core, built", units(T, "talaris", ["packages/model/src/a.ts"]), (["talaris-core"], False, True))
 check("the web side restarts the web, not built", units(T, "talaris", ["packages/web/src/morgan.mjs"]), (["talaris-web"], False, False))
 check("the canvas is built into the surfaces", units(T, "talaris", ["packages/canvas/src/x.tsx"]), (["talaris-surfaces"], False, True))

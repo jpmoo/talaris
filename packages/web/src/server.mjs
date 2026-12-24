@@ -95,7 +95,7 @@ const PAGES = {
 /** The page a request for a file is, by its file and its query (the two drawers are one file). */
 const pageFor = (rel, search) => Object.entries(PAGES).find(([, p]) => p.file === rel && (!p.query || search.includes(p.query)))?.[0];
 
-/** A panel's routes (`ALLOWED`, or the name given), read from its Python: the raw strings of `re.compile(r"…")`, as one pattern. */
+/** A panel's routes (`ALLOWED`, or the name given), read from its Python as this starts (so an update to one restarts the web: bin/talaris-update, WEB_READS): the raw strings of `re.compile(r"…")`, as one pattern. */
 function allowedOf(panel, name = "ALLOWED") {
   const src = readFileSync(join(ROOT, "surfaces", panel), "utf8");
   const m = src.match(new RegExp(`^\\s*${name}\\s*=\\s*re\\.compile\\(([\\s\\S]*?)\\)\\s*$`, "m"));
