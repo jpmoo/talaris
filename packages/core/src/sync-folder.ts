@@ -98,6 +98,13 @@ function readState<T>(path: string, fallback: T): T {
   try { return JSON.parse(readFileSync(path, "utf8")) as T; } catch { return fallback; }
 }
 
+/**
+ * Each log file as it was when last read to its end: not read again until its size or time is another. A round comes
+ * every few seconds, and the logs only grow — read whole each time, it was megabytes a second for nothing new.
+ * Kept only for one with nothing left in it: a line not whole yet is looked at again next time.
+ */
+const readTo = new Map<string, string>();
+
 /** What the others wrote since this machine last looked, in their order. */
 function incoming(folder: string, seen: Seen): Rec[] {
   const me = machine().id;
@@ -109,16 +116,26 @@ function incoming(folder: string, seen: Seen): Rec[] {
     const at = seen[other] ?? { file: "", line: 0 };
     for (const name of readdirSync(dir).filter((n) => /^\d{6}$/.test(n)).sort()) {
       if (name < at.file) continue;
-      const lines = readFileSync(join(dir, name), "utf8").split("\n");
+      const path = join(dir, name);
       let i = name === at.file ? at.line : 0;
+      // Looked at before it is read: grown in between, it is another by the next round.
+      const st = statSync(path);
+      const as = `${st.ino} ${st.size} ${st.mtimeMs} ${i}`;
+      if (readTo.get(path) === as) continue;
+      const lines = readFileSync(path, "utf8").split("\n");
+      let whole = true;
       for (; i < lines.length; i++) {
         if (!lines[i]) continue;
         let rec: Rec;
         // A line not yet whole (still arriving): stop here, and look again next time.
-        try { rec = JSON.parse(unseal(storeKey(), Buffer.from(lines[i]!, "base64")).toString("utf8")) as Rec; } catch { break; }
+        try { rec = JSON.parse(unseal(storeKey(), Buffer.from(lines[i]!, "base64")).toString("utf8")) as Rec; } catch { whole = false; break; }
         out.push(rec);
         seen[other] = { file: name, line: i + 1 };
       }
+      // By where it was read to, as `seen` has it: put back (the state restored), it is read again from there.
+      const now = seen[other];
+      if (whole) readTo.set(path, `${st.ino} ${st.size} ${st.mtimeMs} ${now?.file === name ? now.line : 0}`);
+      else readTo.delete(path);
     }
   }
   return out;
