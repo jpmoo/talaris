@@ -420,6 +420,32 @@ test("who a voice is, changed in review: changed in the summary, the decisions a
   listen.discardListening(d.id);
 });
 
+test("who a voice is, changed in review: its first name alone changes too, and whose a todo is, in every todo", async () => {
+  const dana = entities.createEntity({ role: "person", properties: { title: "Dana Holt" } } as never);
+  const will = entities.createEntity({ role: "person", properties: { title: "Will Orr" } } as never);
+  const omar = entities.createEntity({ role: "person", properties: { title: "Omar Pike" } } as never);
+  const made = listen.takeHeard({ from: Date.now() - 60_000, to: Date.now(), lines: [{ speaker: "Speaker 1", text: "Hi." }, { speaker: "Speaker 2", text: "Yes." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 60, person: "", vector: unit([1, 0, 0, -1]) }, { label: "Speaker 2", channel: "call", seconds: 50, person: "", vector: unit([0, 1, 1, 0]) }] });
+  const d = await settled(made.id);
+  listen.editListening(d.id, { people: { "Speaker 1": dana.id, "Speaker 2": will.id } });
+  const todo = (key: string, text: string, who: string) => ({ key, text, who, project: "", due: "", keep: true });
+  const as = listen.editListening(d.id, { summary: "Dana Holt met Will Orr. Dana's plan stands; Dana Smith was not there.",
+    todos: [todo("a", "Connect Dana with Will", "Dana"), todo("b", "Will send the plan to Will", "Will Orr")] });
+  assert.equal(as.summary, "Dana Holt met Will Orr. Dana's plan stands; Dana Smith was not there.", "read back as written");
+  assert.deepEqual(as.todos.map((t) => [t.text, t.who]), [["Connect Dana with Will", "Speaker 1"], ["Will send the plan to Will", "Speaker 2"]]);
+  const now = listen.editListening(d.id, { people: { "Speaker 1": omar.id } });
+  assert.equal(now.summary, "Omar Pike met Will Orr. Omar's plan stands; Dana Smith was not there.");
+  assert.deepEqual(now.todos.map((t) => t.text), ["Connect Omar with Will", "Will send the plan to Will"]);
+  const none = listen.editListening(d.id, { people: { "Speaker 1": "" } });
+  assert.equal(none.todos[0]!.text, "Connect Speaker 1 with Will", "no mark left in what is read");
+  // Two of one first name: which is meant is not known, so it is left.
+  const dana2 = entities.createEntity({ role: "person", properties: { title: "Dana Reed" } } as never);
+  listen.editListening(d.id, { people: { "Speaker 1": dana.id, "Speaker 2": dana2.id } });
+  listen.editListening(d.id, { todos: [todo("c", "Ask Dana", "")] });
+  assert.equal(listen.editListening(d.id, { people: { "Speaker 1": omar.id } }).todos[0]!.text, "Ask Dana");
+  listen.discardListening(d.id);
+});
+
 test("heard turn by turn: gathered into voices here; with your voice known and several in the room, whoever spoke most is not taken for you", async () => {
   const a = unit([-1, -1, 0, 0.2]), b = unit([-0.2, 0.3, -1, -0.5]);
   const turn = (t: number, v: number[] | null, seconds: number, text: string) => ({ t, channel: "mic", seconds, text, vector: v });

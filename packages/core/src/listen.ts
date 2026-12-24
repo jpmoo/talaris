@@ -246,21 +246,41 @@ function allApproved(): Approved[] {
  * A draft's words name its voices by their labels ("Speaker 2"), whoever they are taken to be: so a voice named, or
  * named otherwise, or let go as someone else, is so in the summary too, at once, and back again. Morgan and the review
  * read and write names: `asNames` puts them in, `toLabels` takes them out (as `who` had them, for what came back).
+ *
+ * A first name alone ("Connect Jackie with John", as Morgan mostly writes a todo) is the voice's too, where only one
+ * person in the meeting has it: its label with `FIRST` after it, an invisible mark, so it is read back as a first name.
  */
+const FIRST = "\u2060";
+const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+/** First names that are also words: at the start of a sentence, taken for the word ("Will send the plan"). */
+const ALSO_WORDS = new Set(["Will", "Mark", "May", "Grace", "Hope", "Rich", "Bill", "Art", "Pat", "Drew", "Chase", "Grant", "Rob", "Sue", "Frank", "Faith", "Joy", "Dawn", "June", "April", "August"]);
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const voiceNames = (speakers: Speaker[]) => new Map(speakers.map((s) => [s.label, s.person ? personName(s.person) || s.label : s.label]));
 const ONE: Record<string, string> = { are: "is", were: "was", have: "has", do: "does" };
 const YOU: Record<string, string> = { is: "are", was: "were", has: "have", does: "do" };
 function asNames(text: string, who: Map<string, string>): string {
-  return text.replace(/(\band |, )?\b(Speaker \d+)\b(?: (are|were|have|do|is|was|has|does)\b)?/g, (all, lead: string | undefined, label: string, verb: string | undefined) => {
-    const name = who.get(label);
-    if (!name) return all;
+  return text.replace(/(\band |, )?\b(Speaker \d+)\b(\u2060)?(?: (are|were|have|do|is|was|has|does)\b)?/g, (all, lead: string | undefined, label: string, first: string | undefined, verb: string | undefined) => {
+    const whole = who.get(label);
+    if (!whole) return all.replace(FIRST, "");
+    const name = first && whole !== label ? firstOf(whole) : whole;
     // "You were" of a voice that is now someone else: "Tina was"; and the other way. Not after "and": that is several.
     const said = !verb || lead ? verb : name === "You" ? YOU[verb] ?? verb : ONE[verb] ?? verb;
     return `${lead ?? ""}${name}${said ? ` ${said}` : ""}`;
   });
 }
-function toLabels(text: string, who: Map<string, string>): string {
+/** The first names that say which voice: of one person here, and of no one else in the meeting (`others`, their names). */
+function firstNames(who: Map<string, string>, others: string[]): Map<string, string> {
+  const people = [...new Set([...who].filter(([l, name]) => name !== l && name !== "You").map(([, name]) => name))];
+  const out = new Map<string, string>();
+  for (const [l, name] of who) {
+    const first = firstOf(name);
+    if (name === l || name === "You" || first.length < 2 || out.has(first)) continue;
+    if ([...people, ...others].some((x) => x !== name && firstOf(x) === first)) continue;
+    out.set(first, l);
+  }
+  return out;
+}
+function toLabels(text: string, who: Map<string, string>, others: string[] = []): string {
   let out = text;
   // Two voices the same person: the first's (the one heard longest). The longest names first, one within another.
   const label = new Map<string, string>();
@@ -268,16 +288,28 @@ function toLabels(text: string, who: Map<string, string>): string {
   for (const [name, l] of [...label].sort((a, b) => b[0].length - a[0].length)) {
     out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}@])${esc(name)}(?![\\p{L}\\p{N}]|['’](?!s\\b))`, "gu"), l);
   }
+  // A first name alone: not one with another surname after it, which is someone else.
+  for (const [first, l] of firstNames(who, others)) {
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}@])${esc(first)}(?![\\p{L}\\p{N}]|['’](?!s\\b)| \\p{Lu}\\p{Ll})`, "gu"), (all, at: number, whole: string) =>
+      (ALSO_WORDS.has(first) && /(^|[.!?:\n]\s*|[-*•]\s+)$/.test(whole.slice(0, at)) ? all : l + FIRST));
+  }
   return out;
 }
 function retext(d: Draft, f: (text: string) => string): void {
   d.summary = f(d.summary);
   d.outcome = f(d.outcome);
   d.decisions = d.decisions.map(f);
-  // A task already made says what it says.
-  d.todos = d.todos.map((t) => (t.task ? t : { ...t, text: f(t.text) }));
+  // A task already made says what it says; one only linked in this review is still the todo as heard.
+  d.todos = d.todos.map((t) => (t.task && !t.chosen ? t : { ...t, text: f(t.text) }));
 }
-const labelled = (d: Draft, who = voiceNames(d.speakers)) => retext(d, (t) => toLabels(t, who));
+function labelled(d: Draft, who = voiceNames(d.speakers)): void {
+  const voices = new Set(d.speakers.map((s) => s.person));
+  const others = [...(d.candidates[d.event]?.people ?? []).filter((p) => !voices.has(p.id)).map((p) => p.name), ...(d.here ?? []).filter((id) => !voices.has(id)).map((id) => personName(id))].filter(Boolean).map(spokenName);
+  retext(d, (t) => toLabels(t, who, others));
+  // Whose a todo is: the voice, by either name, so it follows who the voice is said to be.
+  const voiceOf = new Map([...[...firstNames(who, others)], ...[...who].reverse().map(([l, name]) => [name, l] as [string, string])].map(([name, l]) => [name.toLowerCase(), l]));
+  d.todos = d.todos.map((t) => { const l = voiceOf.get(t.who.trim().toLowerCase()); return l && !(t.task && !t.chosen) ? { ...t, who: l } : t; });
+}
 /** The draft's text as it is read: by name. A copy. */
 function byName(d: Draft): Draft {
   const x = { ...d }, who = voiceNames(d.speakers);
@@ -778,9 +810,6 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
     // Distilled again: the todos carried from an approved earlier part kept, the rest made anew.
     d.todos = again ? [...d.todos.filter((t) => again.keep.includes(t.key) || (t.task && !t.chosen)), ...fresh] : before ? [...d.todos, ...fresh] : fresh;
     d.readAs = readAs;
-    // Whose a todo is: the voice, so it follows who the voice is said to be.
-    const voiceOf = new Map([...nameOf].reverse().map(([l, name]) => [name.toLowerCase(), l]));
-    for (const t of fresh) t.who = voiceOf.get(t.who.toLowerCase()) ?? t.who;
     labelled(d, nameOf);
   }
   save(d);
