@@ -692,7 +692,7 @@ function hear(line) {
     // One set, changed, or come due: the strip read again.
     case "reminder": loadTimers(); break;
     case "state":
-      if (e.name && e.name !== name) { name = e.name; $("name").textContent = name; bridge.title(name); hint(`Type to ${name}. Enter sends; Shift+Enter starts a new line.`); }
+      if (e.name && e.name !== name) { name = e.name; $("name").textContent = name; bridge.title(name); hint(TOUCH_WEB ? `Type to ${name}` : `Type to ${name}. Enter sends; Shift+Enter starts a new line.`); }
       state = e.state;
       $("state").textContent = STATES[state] ?? "";
       $("mic").classList.toggle("on", state === "listening");
@@ -857,40 +857,27 @@ async function send() {
 // The composer: Talaris's editor, one that takes @. Enter sends (the picker's
 // Enter first, while it is open); Shift+Enter is the editor's own new line.
 let draft = null;
-// A phone or a tablet on the web (packages/web): its own keyboard, which comes up only for a tap (below).
+// A phone or a tablet on the web (packages/web): its own keyboard comes up only for a tap, so nothing is focused for it.
 const TOUCH_WEB = !!window.talarisWeb && matchMedia("(pointer: coarse)").matches;
 let hintText = TOUCH_WEB ? "Type here" : "Type here. Enter sends; Shift+Enter starts a new line.";
 function hint(text) { hintText = text; for (const node of document.querySelectorAll("#draft .cm-placeholder .hint")) node.textContent = text; }
 window.focusDraft = () => draft?.focus();
 const peek = (id) => Peek.show(id, api, { openPerson: (pid) => bridge.openPerson(pid), openPlace: (p) => bridge.openPlace(p.kind, p.project, p.where),
   openTask: (tid) => bridge.openTask(tid), openEvent: (c, u, s) => bridge.openEvent(c, u, s), openUrl: (u) => bridge.openUrl(u) });
-import("../editor.js").then((m) => {
+// Its address in full, from the page's base: in a script written in the page, Safari finds a relative import from the
+// page's own address and not its <base> (packages/web), so an iPhone asked for /editor.js and had no box (2026-12-24).
+import(new URL("../editor.js", document.baseURI).href).then((m) => {
   draft = m.createEditor($("draft"), "", {
     live: true, compact: true, singleLine: true, onEnter: () => { send(); },
     placeholder: () => el("span", "hint", hintText),
     mentions: TalarisMentions(api, peek),
   });
-  if (TOUCH_WEB) tapToType(); else draft.focus();
+  if (TOUCH_WEB) $("draft").querySelector(".cm-content").setAttribute("enterkeyhint", "send"); else draft.focus();
 }).catch((error) => console.error(error));
-/*
- * On a phone on the web the keyboard is raised by a tap that gives the composer the focus. Focused as the page loaded,
- * it had the focus already: the tap gave it nothing new, and an iPhone left its keyboard down (2026-12-23). So it is not
- * focused on loading; and a tap on it when it has the focus and the keyboard is down (put away, or the focus given back
- * by the page) takes the focus off and gives it again, within the tap. A tap beside the words, in the box, counts too.
- */
-function tapToType() {
-  const box = document.querySelector(".composer"), words = $("draft").querySelector(".cm-content");
-  words.setAttribute("enterkeyhint", "send");
-  const keyboardUp = () => !!window.visualViewport && innerHeight - visualViewport.height * visualViewport.scale > 120;
-  let had = false;
-  box.addEventListener("pointerdown", () => { had = document.activeElement === words && !keyboardUp(); }, true);
-  box.addEventListener("click", (event) => {
-    if (event.target.closest("button, a, .chip-link")) return;
-    if (had) words.blur();
-    if (document.activeElement !== words) draft.focus();
-    had = false;
-  });
-}
+// A tap beside the words, in the box, is a tap on it: a finger is less exact than a mouse.
+if (TOUCH_WEB) document.querySelector(".composer").addEventListener("click", (event) => {
+  if (!event.target.closest("button, a, .chip-link, .cm-editor")) focusDraft();
+});
 $("draft").addEventListener("keydown", (event) => {
   // Not when the editor took it — Escape closing the @ picker.
   if (event.key === "Escape" && !event.defaultPrevented && state !== "idle") bridge.call("stop");

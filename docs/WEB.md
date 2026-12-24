@@ -307,11 +307,12 @@ cancelling a reminder. Not on the web: the daemon's own listening (`toggle`),
 files from this disk, Morgan's settings, and project chat (its brief comes from
 `core.py`).
 
-On a phone or tablet nothing is focused as the page loads: the browser raises
-its keyboard only for a tap that *gives* a field the focus, so a composer
-focused already left an iPhone with no keyboard. A tap on the composer focuses
-it, afresh if it had the focus and the keyboard was down (`tapToType` in
-`morgan/index.html`). Return is labeled Send.
+Its editor is imported by its address in full (`document.baseURI`): in a
+script written in the page, Safari resolves a relative `import()` from the
+page's address and not from the `<base>` the web side adds, so an iPhone asked
+for `/editor.js` and the composer was never made (an empty gray bar). On a
+phone or tablet nothing is focused as the page loads, since the browser raises
+its keyboard only for a tap, and Return is labeled Send.
 
 ### Morgan's voice on the web (2026-11-27)
 
