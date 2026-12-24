@@ -22,7 +22,7 @@ from PySide6.QtCore import Signal, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
 from core import Bridge, projects as core_projects
-from layershell import KEYBOARD_EXCLUSIVE
+from layershell import KEYBOARD_EXCLUSIVE, keys_let_go
 from overlay import Overlay
 from views import log
 
@@ -38,10 +38,8 @@ class JumpBridge(Bridge):
     def choose(self, project_id: str) -> None:
         picking, self.owner.picking = self.owner.picking, None
         self.owner.file_away()
-        if picking:
-            picking(project_id)
-        else:
-            self.owner.desktop.go_to_project(project_id, announce=True)
+        then = picking or (lambda pid: self.owner.desktop.go_to_project(pid, announce=True))
+        keys_let_go(lambda: then(project_id))
 
 
 class Jump(Overlay):

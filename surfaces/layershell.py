@@ -265,6 +265,28 @@ def keys_held(but: frozenset[str] = frozenset()) -> bool:
                for s in list(_surfaces) if s.scope not in but)
 
 
+#: How long the compositor is given to hear that the keys were let go of (`keys_let_go`).
+LET_GO_MS = 80
+
+
+def keys_let_go(then) -> None:
+    """
+    `then` done with no panel holding the keyboard to itself: each that is lets go of it, and `then` follows once the
+    compositor has heard; at once, if none is. For whatever a panel's choice does that goes to another desktop.
+
+    While a surface has the keyboard to itself Hyprland moves its focus nowhere, so the window in use on the desktop
+    left behind stayed the one it knew; and as the panel's surface went, Hyprland focused that window again — and
+    brought its desktop back, a fifth of a second after it was left (an empty Home flipped to Coding, 2026-12-24).
+    """
+    held = [s for s in list(_surfaces) if s.placement is not None and s.placement.keyboard == KEYBOARD_EXCLUSIVE and s.widget.isVisible()]
+    for s in held:
+        s.let_go_keys()
+    if held:
+        QTimer.singleShot(LET_GO_MS, then)
+    else:
+        then()
+
+
 class LayerSurface:
     """One widget, drawn as a layer surface, re-placed on demand."""
 
@@ -287,6 +309,13 @@ class LayerSurface:
         self._window = None
         self._exposed = None
         self.placement = None
+
+    def let_go_keys(self) -> None:
+        """The keyboard no longer its own, where it stands; put anywhere again (`apply`), it is as that asks."""
+        self._attach().setProperty("keyboardInteractivity", KEYBOARD_NONE)
+        self.placement = dataclasses.replace(self.placement, keyboard=KEYBOARD_NONE)
+        # Heard by the compositor with the surface's next frame: one asked for.
+        self.widget.update()
 
     def _attach(self) -> QObject:
         if self._window is None:

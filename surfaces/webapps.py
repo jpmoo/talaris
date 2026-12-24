@@ -26,6 +26,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Slot
 import hypr
 from core import get_json
 import spawn
+from layershell import keys_let_go
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APPS_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "applications")
@@ -138,10 +139,14 @@ class WebApps(QObject):
         # Not open, and its dock pin kept in another project: started there, not here. (Not by `kept`, which
         # starts it through its desktop entry — this, again.)
         home = self.desktop.config["dock"].get("stays", {}).get(app_id)
-        if home and home != self.desktop.project.get("id", ""):
-            self.desktop.go_to_project(home, announce=True)
         args = [sys.executable, os.path.join(HERE, "webapp.py"), "--id", k, "--name", a["name"], "--url", a["url"]]
         if a.get("icon"):
             args += ["--icon", a["icon"]]
-        # Its own process, in a place of its own (spawn.py): a crash or a restart of either leaves the other.
-        spawn.start(*args)
+
+        def start() -> None:
+            if home and home != self.desktop.project.get("id", ""):
+                self.desktop.go_to_project(home, announce=True)
+            # Its own process, in a place of its own (spawn.py): a crash or a restart of either leaves the other.
+            spawn.start(*args)
+
+        keys_let_go(start)

@@ -88,5 +88,25 @@ menu.widget.show()
 app.sendEvent(bar.widget, QEvent(QEvent.Type.Leave))
 check("the pointer off the bar into a menu", [])
 
+# A choice that goes to another desktop: the panel's hold on the keyboard let go of first, then it is done.
+done: list[str] = []
+menu.widget.hide()
+launcher.widget.show()
+launcher.asked = launcher.placement = ls.Placement(ls.OVERLAY, 0, 10, 10, ls.KEYBOARD_EXCLUSIVE)
+let_go: list[object] = []
+launcher._attach = lambda: type("W", (), {"setProperty": lambda _s, name, value: let_go.append((name, value))})()
+ls.keys_let_go(lambda: done.append("went"))
+if done or let_go != [("keyboardInteractivity", ls.KEYBOARD_NONE)] or ls.keys_held(but=frozenset(("talaris-bar",))):
+    failed += 1
+    print(f"not ok: the keys let go of before going: {done}, {let_go}")
+check("nothing given the keys by letting go", [])
+if done != ["went"]:
+    failed += 1
+    print(f"not ok: gone once the keys are let go of: {done}")
+ls.keys_let_go(lambda: done.append("at once"))
+if done != ["went", "at once"]:
+    failed += 1
+    print(f"not ok: nothing holding the keys, done at once: {done}")
+
 print("keys: ok" if not failed else f"keys: {failed} failed")
 sys.exit(1 if failed else 0)

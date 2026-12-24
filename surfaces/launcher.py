@@ -35,7 +35,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 import hypr
 from apps import Apps, keeps_one_window, opens_new_windows
 from core import Bridge, call, get_json, projects as core_projects
-from layershell import KEYBOARD_EXCLUSIVE, KEYBOARD_ON_DEMAND
+from layershell import KEYBOARD_EXCLUSIVE, KEYBOARD_ON_DEMAND, keys_let_go
 from morgan import command as morgan_command
 from overlay import Overlay
 from views import log
@@ -409,7 +409,7 @@ class Launcher(Overlay):
                 return "That window has gone"
             hypr.focus(r["address"])
         elif kind == "project":
-            self.desktop.go_to_project(str(r["id"]), announce=True)
+            keys_let_go(lambda: self.desktop.go_to_project(str(r["id"]), announce=True))
         elif kind == "canvas" and r.get("project"):
             # A canvas wherever it is, found by what it says: opened here, its project looked through.
             self.desktop.open_place("canvas", str(r["project"]), str(r["id"]))
@@ -576,11 +576,15 @@ class Launcher(Overlay):
             hypr.focus(visible[0]["address"])
             log(f"launcher: gone to {app_id}, kept where it is")
             return True
-        self.desktop.go_to_project(home, announce=True)
-        if mine:
-            hypr.show(mine[0]["address"])
-        else:
-            hypr.launch("gtk-launch", app_id)
+
+        def there() -> None:
+            self.desktop.go_to_project(home, announce=True)
+            if mine:
+                hypr.show(mine[0]["address"])
+            else:
+                hypr.launch("gtk-launch", app_id)
+
+        keys_let_go(there)
         log(f"launcher: {app_id} opened in its own project")
         return True
 
