@@ -307,6 +307,12 @@ cancelling a reminder. Not on the web: the daemon's own listening (`toggle`),
 files from this disk, Morgan's settings, and project chat (its brief comes from
 `core.py`).
 
+On a phone or tablet nothing is focused as the page loads: the browser raises
+its keyboard only for a tap that *gives* a field the focus, so a composer
+focused already left an iPhone with no keyboard. A tap on the composer focuses
+it, afresh if it had the focus and the keyboard was down (`tapToType` in
+`morgan/index.html`). Return is labeled Send.
+
 ### Morgan's voice on the web (2026-11-27)
 
 Press the microphone on Morgan's page, talk, and Morgan's answer is spoken

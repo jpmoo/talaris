@@ -857,7 +857,9 @@ async function send() {
 // The composer: Talaris's editor, one that takes @. Enter sends (the picker's
 // Enter first, while it is open); Shift+Enter is the editor's own new line.
 let draft = null;
-let hintText = "Type here. Enter sends; Shift+Enter starts a new line.";
+// A phone or a tablet on the web (packages/web): its own keyboard, which comes up only for a tap (below).
+const TOUCH_WEB = !!window.talarisWeb && matchMedia("(pointer: coarse)").matches;
+let hintText = TOUCH_WEB ? "Type here" : "Type here. Enter sends; Shift+Enter starts a new line.";
 function hint(text) { hintText = text; for (const node of document.querySelectorAll("#draft .cm-placeholder .hint")) node.textContent = text; }
 window.focusDraft = () => draft?.focus();
 const peek = (id) => Peek.show(id, api, { openPerson: (pid) => bridge.openPerson(pid), openPlace: (p) => bridge.openPlace(p.kind, p.project, p.where),
@@ -868,8 +870,27 @@ import("../editor.js").then((m) => {
     placeholder: () => el("span", "hint", hintText),
     mentions: TalarisMentions(api, peek),
   });
-  draft.focus();
+  if (TOUCH_WEB) tapToType(); else draft.focus();
 }).catch((error) => console.error(error));
+/*
+ * On a phone on the web the keyboard is raised by a tap that gives the composer the focus. Focused as the page loaded,
+ * it had the focus already: the tap gave it nothing new, and an iPhone left its keyboard down (2026-12-23). So it is not
+ * focused on loading; and a tap on it when it has the focus and the keyboard is down (put away, or the focus given back
+ * by the page) takes the focus off and gives it again, within the tap. A tap beside the words, in the box, counts too.
+ */
+function tapToType() {
+  const box = document.querySelector(".composer"), words = $("draft").querySelector(".cm-content");
+  words.setAttribute("enterkeyhint", "send");
+  const keyboardUp = () => !!window.visualViewport && innerHeight - visualViewport.height * visualViewport.scale > 120;
+  let had = false;
+  box.addEventListener("pointerdown", () => { had = document.activeElement === words && !keyboardUp(); }, true);
+  box.addEventListener("click", (event) => {
+    if (event.target.closest("button, a, .chip-link")) return;
+    if (had) words.blur();
+    if (document.activeElement !== words) draft.focus();
+    had = false;
+  });
+}
 $("draft").addEventListener("keydown", (event) => {
   // Not when the editor took it — Escape closing the @ picker.
   if (event.key === "Escape" && !event.defaultPrevented && state !== "idle") bridge.call("stop");

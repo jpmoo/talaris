@@ -22,7 +22,8 @@ window.TalkTo = (() => {
     document.body.classList.toggle("talking-to-project", !!project);
     if (project) {
       chat = ProjectChat.mount($("pchat-host"), { bridge, id: project.id, name: project.name });
-      setTimeout(() => chat && chat.focus(), 50);
+      // Not on a phone on the web: its keyboard comes only for a tap on the box, and not on one focused already (index.html).
+      if (!TOUCH_WEB) setTimeout(() => chat && chat.focus(), 50);
     }
     label();
   }
