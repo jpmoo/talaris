@@ -5,7 +5,7 @@ import { bornOf } from "./store.js";
 import { cacheBy } from "./cache.js";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import type { CanvasNode, PageNode } from "@talaris/model";
+import type { CanvasDocument, CanvasNode, PageNode } from "@talaris/model";
 import { canvasIsEmpty, canvasTree, projectCanvases } from "./canvases.js";
 import { currentId, homeId, threadById, threads, unfiledThreads } from "./threads.js";
 import { allRecords, bySource, connections, getEntity, profilesOf, titleOf, typeFor, type Entity } from "./entities.js";
@@ -14,7 +14,7 @@ import { mentionsIn } from "./mentions.js";
 import { filedUnder, projectEntity } from "./filing.js";
 import { pageLocation, pageModified, pageTree, readPage } from "./pages.js";
 import { MACHINERY, WRITING } from "./paths.js";
-import { archivedProjects, findProject, listProjects } from "./projects.js";
+import { archivedProjects, findProject, listProjects, withProjectsKept } from "./projects.js";
 import { isComplete, shapeOf, spanOf, taskProjects } from "./tasks.js";
 import { SHORTCUT, listFiles, type FileRow } from "./files.js";
 import { leavesOut, leftOut, shownSettings, tooOld, type Shown } from "./shown.js";
@@ -123,17 +123,63 @@ interface Tie {
   back?: boolean;
 }
 
+/*
+ * What a walk reads from disk, each thing once: a project's canvases, its page tree, the words of a page or a canvas,
+ * Files' list. Shared by every walk made in one call (`reading`) — a glance of all projects is one for each, over the
+ * same files — and dropped at its end. Only read here, and nothing else runs meanwhile, so it is never out of date.
+ */
+class Read {
+  private canvases = new Map<string, CanvasDocument[]>();
+  private trees = new Map<string, PageNode[]>();
+  private links = new Map<string, Set<string>>();
+  readonly texts = new Map<string, string>();
+  private list: { rows: FileRow[]; byKey: Map<string, FileRow>; on: Map<string, FileRow[]> } | null = null;
+
+  canvasesOf(project: string): CanvasDocument[] {
+    let had = this.canvases.get(project);
+    if (!had) this.canvases.set(project, (had = projectCanvases(project)));
+    return had;
+  }
+  pagesOf(project: string): PageNode[] {
+    let had = this.trees.get(project);
+    if (!had) this.trees.set(project, (had = pageTree(project)));
+    return had;
+  }
+  /** The files a text links, by their paths in its project; `key` is what the text is kept by. */
+  linksIn(key: string, text: string): Set<string> {
+    let had = this.links.get(key);
+    if (!had) this.links.set(key, (had = new Set([...text.matchAll(FILE_LINK())].map((m) => decode(m[1]!)))));
+    return had;
+  }
+  /** Files' rows but the pages: all, by key, and by each thing they are on. */
+  get files() {
+    if (this.list) return this.list;
+    const rows = listFiles().rows.filter((r) => !r.status.includes("page"));
+    const byKey = new Map<string, FileRow>(), on = new Map<string, FileRow[]>();
+    for (const r of rows) {
+      if (!byKey.has(r.key)) byKey.set(r.key, r);
+      for (const id of new Set(r.on.map((o) => o.id))) { const l = on.get(id); if (l) l.push(r); else on.set(id, [r]); }
+    }
+    return (this.list = { rows, byKey, on });
+  }
+}
+let shared: Read | null = null;
+/** One call's walks, over one reading of the disk. */
+function reading<T>(look: () => T): T {
+  if (shared) return look();
+  shared = new Read();
+  try { return withProjectsKept(look); } finally { shared = null; }
+}
+
 class Walk {
   nodes = new Map<string, GlanceNode>();
   edges: GlanceEdge[] = [];
   private seen = new Set<string>();
-  private texts = new Map<string, string>();
+  private read = shared ?? new Read();
   private projectEntities = new Map<string, string>();
   /** Archived projects: out of every glance, and so is everything of theirs. */
   private archived = new Set(archivedProjects().map((p) => p.id));
 
-  private rowsCache: FileRow[] | null = null;
-  private get rows(): FileRow[] { return (this.rowsCache ??= listFiles().rows.filter((r) => !r.status.includes("page"))); }
   /** A Files row as a glance key: a folder's file by its place, a shortcut by its entity, anything else by its row. */
   private fileKey(r: FileRow): string {
     if (r.status.includes("folder") && r.path) return `file:${r.project}/${r.path}`;
@@ -199,7 +245,7 @@ class Walk {
           own: project === this.here, depth, how, place: { kind: "page", project, where: path } };
       } else if (key.startsWith("canvas:")) {
         const [project, cid] = split(key);
-        const docs = projectCanvases(project);
+        const docs = this.read.canvasesOf(project);
         const doc = docs.find((d) => d.id === cid);
         // An empty canvas is not a thing to show, unless it is the one the glance is of.
         if (!doc || (depth > 0 && canvasIsEmpty(doc, docs))) return null;
@@ -219,7 +265,7 @@ class Walk {
         try { t = bornAndChanged(join(findProject(project).folder, ...rel.split("/"))); } catch { /* gone */ }
         n = { key, title: rel.split("/").pop() || rel, kind: "file", updated: t.updated, created: t.created, own: project === this.here, depth, how, path: rel, fileProject: project };
       } else if (key.startsWith("att:")) {
-        const r = this.rows.find((x) => x.key === key.slice(4));
+        const r = this.read.files.byKey.get(key.slice(4));
         if (!r) return null;
         n = { key, title: r.name, kind: "file", updated: r.mtime ?? "", own: r.project === this.here, depth, how,
           ...(r.abs ? { abs: r.abs } : {}), ...(r.sha256 ? { sha256: r.sha256 } : {}) };
@@ -263,17 +309,17 @@ class Walk {
 
   private text(kind: "page" | "canvas", project: string, where: string): string {
     const k = `${kind}:${project}/${where}`;
-    if (!this.texts.has(k)) {
+    if (!this.read.texts.has(k)) {
       let t = "";
       try {
         t = kind === "page" ? readPage(project, where)
-          : ((projectCanvases(project).find((d) => d.id === where)?.items ?? []) as { text?: string }[]).map((i) => i.text ?? "").join("\n");
+          : ((this.read.canvasesOf(project).find((d) => d.id === where)?.items ?? []) as { text?: string }[]).map((i) => i.text ?? "").join("\n");
       } catch {
         // Sealed and locked, or gone: nothing to read.
       }
-      this.texts.set(k, t);
+      this.read.texts.set(k, t);
     }
-    return this.texts.get(k)!;
+    return this.read.texts.get(k)!;
   }
 
   /** What words tie to: the things they mention, the files they link. */
@@ -306,7 +352,7 @@ class Walk {
       const id = key.slice(8);
       const pages = (list: PageNode[]) => { for (const n of list) { out.push({ key: `page:${id}/${n.path}`, how: "in the project" }); pages(n.children); } };
       try {
-        pages(pageTree(id));
+        pages(this.read.pagesOf(id));
       } catch {
         // A project that cannot be read has no pages to list.
       }
@@ -325,7 +371,7 @@ class Walk {
       }
       for (const rel of this.folder(id)) out.push({ key: `file:${id}/${rel}`, how: "in the folder" });
       // Its shortcuts: to a file elsewhere (a linked folder's, say), or to a canvas or conversation of another project.
-      for (const r of this.rows) {
+      for (const r of this.read.files.rows) {
         if (r.project === id && r.status.includes("shortcut") && !r.status.includes("missing")) out.push({ key: r.thing ?? this.fileKey(r), how: "a shortcut here" });
       }
       // Home: Morgan's threads live there.
@@ -338,7 +384,7 @@ class Walk {
       if (e) this.ofEntity(e.id, out);
     } else if (key.startsWith("canvas:")) {
       const [project, cid] = split(key);
-      const docs = projectCanvases(project);
+      const docs = this.read.canvasesOf(project);
       const doc = docs.find((d) => d.id === cid);
       if (doc?.parent) out.push({ key: `canvas:${project}/${doc.parent}`, how: "inside", back: true });
       else out.push({ key: `project:${project}`, how: "in the project", back: true });
@@ -363,22 +409,22 @@ class Walk {
       const [project, rel] = split(key);
       out.push({ key: `project:${project}`, how: "in the folder", back: true });
       // What links it: the project's pages and canvases whose words name it.
-      const named = (t: string) => [...t.matchAll(FILE_LINK())].some((m) => decode(m[1]!) === rel);
+      const named = (kind: "page" | "canvas", where: string) => this.read.linksIn(`${kind}:${project}/${where}`, this.text(kind, project, where)).has(rel);
       const pages = (list: PageNode[]) => {
         for (const n of list) {
-          if (named(this.text("page", project, n.path))) out.push({ key: `page:${project}/${n.path}`, how: "links", back: true });
+          if (named("page", n.path)) out.push({ key: `page:${project}/${n.path}`, how: "links", back: true });
           pages(n.children);
         }
       };
       try {
-        pages(pageTree(project));
-        for (const d of projectCanvases(project)) if (named(this.text("canvas", project, d.id))) out.push({ key: `canvas:${project}/${d.id}`, how: "links", back: true });
+        pages(this.read.pagesOf(project));
+        for (const d of this.read.canvasesOf(project)) if (named("canvas", d.id)) out.push({ key: `canvas:${project}/${d.id}`, how: "links", back: true });
       } catch {
         // A project that cannot be read: only its folder, then.
       }
-      this.onIt(this.rows.find((r) => r.key === `p:${project}/${rel}`), out);
+      this.onIt(this.read.files.byKey.get(`p:${project}/${rel}`), out);
     } else if (key.startsWith("att:")) {
-      this.onIt(this.rows.find((r) => r.key === key.slice(4)), out);
+      this.onIt(this.read.files.byKey.get(key.slice(4)), out);
     } else if (key.startsWith("e:")) {
       this.ofEntity(key.slice(2), out);
       const id = key.slice(2);
@@ -388,7 +434,7 @@ class Walk {
       } catch {
         // Gone since.
       }
-      for (const r of this.rows) if (r.on.some((o) => o.id === id)) out.push({ key: this.fileKey(r), how: "file on it" });
+      for (const r of this.read.files.on.get(id) ?? []) out.push({ key: this.fileKey(r), how: "file on it" });
     }
     return out;
   }
@@ -477,7 +523,7 @@ class Walk {
  * search in the project puts first (a canvas's Task tool, an @). Kept a few
  * seconds, since a search asks it at every pause in typing.
  */
-const near = cacheBy(15_000, (projectId) => {
+const near = cacheBy(15_000, (projectId) => reading(() => {
   const walk = new Walk(projectId);
   const ids = new Set<string>();
   try {
@@ -487,7 +533,7 @@ const near = cacheBy(15_000, (projectId) => {
     // A project that cannot be read: nothing is nearer than anything else.
   }
   return ids;
-});
+}));
 export const nearProject = (projectId: string): Set<string> => near.get(projectId);
 
 /**
@@ -505,13 +551,15 @@ let allKept: { at: number; each: Array<{ id: string; name: string; g: Glance }> 
 function everyGlance(fresh = false): Array<{ id: string; name: string; g: Glance }> {
   if (!fresh && allKept && Date.now() - allKept.at < ALL_KEEP_MS) return allKept.each;
   const each: Array<{ id: string; name: string; g: Glance }> = [];
-  for (const p of listProjects()) {
-    try {
-      each.push({ id: p.id, name: p.name, g: glance(p.id, 1) });
-    } catch {
-      // A project that cannot be read now: left out, not the end of the others.
+  reading(() => {
+    for (const p of listProjects()) {
+      try {
+        each.push({ id: p.id, name: p.name, g: glance(p.id, 1) });
+      } catch {
+        // A project that cannot be read now: left out, not the end of the others.
+      }
     }
-  }
+  });
   allKept = { at: Date.now(), each };
   return each;
 }
@@ -561,6 +609,9 @@ export function glanceAround(projectId: string, o: Entity): Glance {
 }
 
 export function glance(projectId: string, steps = 1, from = ""): Glance {
+  return reading(() => glanceNow(projectId, steps, from));
+}
+function glanceNow(projectId: string, steps: number, from: string): Glance {
   steps = Math.max(1, Math.min(MOST_STEPS, Math.floor(steps) || 1));
   const p = findProject(projectId);
   const walk = new Walk(projectId, shownSettings());

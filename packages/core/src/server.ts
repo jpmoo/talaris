@@ -1190,7 +1190,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const m = re.exec(url.pathname);
       if (!m || method !== req.method) continue;
       const params = m.slice(1).map(decodeURIComponent);
-      const out = await handler(req, params, url.searchParams);
+      // Something only read looks for the projects once, not once a thing (withProjectsKept: for as long as it runs in
+      // one go, so not past its first wait — another request may change them there).
+      const out = await (req.method === "GET" ? withProjectsKept(() => handler(req, params, url.searchParams)) : handler(req, params, url.searchParams));
       if (out instanceof Bytes) {
         res.writeHead(200, { "content-type": out.type, "content-length": String(out.data.length) });
         res.end(req.method === "HEAD" ? undefined : out.data);

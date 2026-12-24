@@ -11,7 +11,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { PageNode } from "@talaris/model";
 import { MACHINERY } from "./paths.js";
-import { listProjects } from "./projects.js";
+import { listProjects, withProjectsKept } from "./projects.js";
 import { pageModified, pageTree } from "./pages.js";
 import { projectCanvases } from "./canvases.js";
 
@@ -28,6 +28,10 @@ export interface RecentItem {
 }
 
 export function recentlyEdited(kind: "page" | "canvas", limit = 5): RecentItem[] {
+  // Every page asks where its project is: looked for once, not once a page.
+  return withProjectsKept(() => recentNow(kind, limit));
+}
+function recentNow(kind: "page" | "canvas", limit: number): RecentItem[] {
   const found: RecentItem[] = [];
   for (const p of listProjects()) {
     const project = { id: p.id, name: p.name, code: p.code, home: Boolean(p.home) };
