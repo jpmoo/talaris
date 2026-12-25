@@ -279,9 +279,12 @@ export function sortEntities(rows: { o: Entity; position: string }[], order: Lis
  * and region together), so a card moved on two machines before they spoke has two entries after — each machine took
  * the old one away and put its own in. Read here as one, the same one on every machine (the later position, then
  * the entry itself, compared as text); the next change to the list writes the others away.
+ *
+ * And a list with nothing in it sends no members to sync, so it lands on another machine without the field: none.
  */
 function oneEach(l: List): List {
-  if (!Array.isArray(l.members) || l.members.length < 2) return l;
+  if (!Array.isArray(l.members)) return { ...l, members: [] };
+  if (l.members.length < 2) return l;
   const kept = new Map<string, Member>();
   const key = (m: Member) => `${m.position ?? ""}\u0000${JSON.stringify(m)}`;
   for (const m of l.members) {

@@ -151,3 +151,21 @@ test("Tasks lists only the collections that can hold a task; the rest are the Li
   lists.addMember(people.id, tasks.createTask({ title: "Call Ann" }).id);
   assert.equal(lists.holdsTasks(lists.getList(people.id)), true, "a task in it brings it back");
 });
+
+test("a collection synced here empty comes with no members at all: read as none, and can be added to", () => {
+  const t = tasks.createTask({ title: "Order the filters" });
+  const bare = (id: string) => {
+    const { members: _none, ...rest } = lists.getList(id);
+    lists.putList(rest as Parameters<typeof lists.putList>[0]);
+  };
+  const byHand = lists.createList({ name: "From the laptop", kind: "list" });
+  const byRule = lists.createList({ name: "Every project", kind: "list", query: { kind: "profile", profile: "project" } });
+  bare(byHand.id);
+  bare(byRule.id);
+  for (const l of lists.allLists()) assert.ok(Array.isArray(l.members), `${l.name} has its members, if none`);
+  assert.deepEqual(lists.getList(byHand.id).members, []);
+  assert.equal(lists.holdsTasks(lists.getList(byHand.id)), true, "nothing in it yet: Tasks may fill it");
+  assert.deepEqual(lists.showList(byHand.id).rows, []);
+  lists.addMember(byHand.id, t.id, {});
+  assert.deepEqual(lists.getList(byHand.id).members.map((m) => m.object), [t.id]);
+});
