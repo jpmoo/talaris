@@ -860,6 +860,9 @@ class Desktop(QObject):
         sides, and the bar's or the dock's edge while it hides or is not there. None in Tiles.
         """
         import spacers  # noqa: PLC0415
+        # Asked before the desk is made too (the dock's first listing).
+        if getattr(self, "desk", None) is not None:
+            self.desk.edges_changed()
         if not self.carousel():
             spacers.hold({})
             return

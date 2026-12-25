@@ -103,6 +103,8 @@ class Desk(QObject):
         self.view = make_view(profile, "desk", "talaris-ui://ui/desk.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-desk", nudge=False)
         self.arrange = False
+        #: The edges kept clear, as the page was last told (`insets`).
+        self._insets: dict = {}
         #: Shown over the windows (Super+Shift+D, `show`): the desktop and its widgets, the windows left where they are.
         self.showing = False
         #: Asked to arrange (`ask_arrange`), counted: the page arranges once for each.
@@ -124,19 +126,42 @@ class Desk(QObject):
 
     def describe(self) -> dict:
         here = self.desktop.project
-        return {"up": self.up, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
+        self._insets = self.insets()
+        return {"up": self.up, "insets": self._insets, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
                 "project": here.get("id", ""), "name": here.get("name", ""),
                 "home": bool(here.get("home")), "own": wallpaper.for_project(self.desktop.config, here.get("id", ""))["own"],
                 "board": self.board(), "arrangeAsk": self.arrange_ask,
                 "here": {"id": self.desktop.project.get("id", ""), "name": self.desktop.project.get("name", "")}, "showing": self.showing, **self.data.data()}
 
+    def insets(self) -> dict:
+        """
+        How far in from each edge the widgets keep, in the page's pixels: the bar and the dock themselves, where they do
+        not hide. Never what they reserve just now — the carousel's gaps are in that, and whether the dock has anything
+        in it, so it is one thing on Home's desktop and another on the next, and widgets laid out in it moved and
+        changed size at every switch between them. None while over the windows, where the surface itself keeps clear.
+        """
+        edges = {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
+        if self.arrange or self.showing:
+            return edges
+        desktop, z = self.desktop, self.view.zoomFactor() or 1
+        if not desktop.hides("bar"):
+            edges[desktop.bar.edge] += desktop.bar.depth() / z
+        if desktop.config["dock"].get("enabled", True) and not desktop.hides("dock"):
+            edges[desktop.dock.edge] += desktop.dock.thickness() / z
+        return edges
+
+    def edges_changed(self) -> None:
+        """The bar or the dock moved, hidden or sized: the page told, if that is any different for it."""
+        if self.up and self.insets() != self._insets:
+            self.changed()
+
     def place(self) -> None:
-        """The whole screen, under the windows, clear of what the bar and the dock keep — over them while arranged."""
+        """The whole screen, under the windows — over them, clear of what the bar and the dock keep, while arranged."""
         over = self.arrange or self.showing
         # Shown, it holds the keys, so Escape puts it back; arranging, when a field is pressed (a card's own color);
         # under the windows, never.
         keys = KEYBOARD_ON_DEMAND if self.arrange else KEYBOARD_EXCLUSIVE if self.showing else KEYBOARD_NONE
-        self.surface.apply(full_screen(keys, layer=TOP if over else BOTTOM, exclusive=0))
+        self.surface.apply(full_screen(keys, layer=TOP if over else BOTTOM, exclusive=0 if over else -1))
         self.up = True
         self.changed()
 
@@ -220,7 +245,7 @@ class Desk(QObject):
 
     def step_aside(self) -> None:
         """Out of the chooser's way (files.choose): under the windows while it is open."""
-        self.surface.apply(full_screen(KEYBOARD_NONE, layer=BOTTOM, exclusive=0))
+        self.surface.apply(full_screen(KEYBOARD_NONE, layer=BOTTOM, exclusive=0 if self.arrange or self.showing else -1))
 
     def come_back(self) -> None:
         self.place()
