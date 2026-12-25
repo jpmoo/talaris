@@ -81,13 +81,6 @@ const Board = (() => {
     if (n && n.textContent !== t) n.textContent = t;
   }
 
-  function dayWord(at) {
-    const d = new Date(at), today = Kit.startOfDay(new Date());
-    if (Kit.sameDay(d, today)) return "Today";
-    if (Kit.sameDay(d, Kit.addDays(today, 1))) return "Tomorrow";
-    return Kit.dayName(d, "long");
-  }
-
   function drawWeather(box, w, data) {
     const f = data.weather;
     if (!f) { box.append(el("div", { class: "b-note" }, data.weatherError || "Weather is on its way")); return; }
@@ -116,13 +109,8 @@ const Board = (() => {
    */
   /** Each agenda's day, as days from today, by widget (stepped by its arrows; not kept). */
   const agendaDay = {};
-  function dayLabel(d) {
-    const today = Kit.startOfDay(new Date());
-    if (Kit.sameDay(d, today)) return "Today";
-    if (Kit.sameDay(d, Kit.addDays(today, 1))) return "Tomorrow";
-    if (Kit.sameDay(d, Kit.addDays(today, -1))) return "Yesterday";
-    return Kit.day(d, { weekday: "short", month: "short", year: false });
-  }
+  /** The calendar's days, by day and date ("Fri, Dec 25"), near or far: never "Today" or "Tomorrow". */
+  const dayLabel = (at) => Kit.day(new Date(at), { weekday: "short", month: "short", year: false });
   function drawAgenda(box, w, data) {
     const shift = agendaDay[w.id] || 0;
     const day = Kit.addDays(Kit.startOfDay(new Date()), shift);
@@ -198,7 +186,7 @@ const Board = (() => {
     if (!list.length) wrap.append(el("span", { class: "none" }, "Nothing coming up"));
     for (const e of list) {
       const started = e.start <= Date.now();
-      const when = e.allDay ? `${dayWord(e.start)} · All day` : `${started ? "Now" : dayWord(e.start)} · ${Kit.clock(e.start)}`;
+      const when = e.allDay ? `${dayLabel(e.start)} · All day` : `${started ? "Now" : dayLabel(e.start)} · ${Kit.clock(e.start)}`;
       const row = el("div", { class: "row", "data-event": JSON.stringify([e.calendar || "", e.uid || "", String(e.start)]) },
         el("span", { class: "dot" }), el("span", { class: "when" }, when), el("span", { class: "what" }, e.title || "Busy"));
       if (e.color) row.querySelector(".dot").style.setProperty("--c", e.color);
