@@ -182,6 +182,8 @@ class BoardData(QObject):
         self.choices: dict = {"lists": [], "projects": [], "collections": [], "places": []}
         #: Each Library widget's things, by its id.
         self.library: dict = {}
+        #: The project they were read for: until the one gone to has its own, a board leaves the last one's up (board.js).
+        self.library_here: str | None = None
         self._events_read.connect(self._got_events)
         self._more_read.connect(self._got_more)
         self._day_read.connect(self._got_day)
@@ -195,7 +197,7 @@ class BoardData(QObject):
     def data(self) -> dict:
         return {"weather": self.weather, "weatherError": self.weather_error, "events": self.events, "span": self.span + [e for day in self.extra.values() for e in day],
                 "spanFrom": self.span_from, "spanTo": self.span_to, "daysHad": sorted(d for d in self.extra if d not in self._reading),
-                "tasks": self.tasks, "library": self.library, "health": self.health, "gut": self.gut, "choices": self.choices}
+                "tasks": self.tasks, "library": self.library, "libraryHere": self.library_here, "health": self.health, "gut": self.gut, "choices": self.choices}
 
     def start(self) -> None:
         """Read now, and again every so often until `stop`."""
@@ -339,7 +341,7 @@ class BoardData(QObject):
         here = str((getattr(self.desktop, "project", None) or {}).get("id", ""))
 
         def run() -> None:
-            out: dict = {"tasks": {}, "gen": gen}
+            out: dict = {"tasks": {}, "gen": gen, "here": here}
             for w in tasks_w:
                 o = w.get("opts") or {}
                 q = {"limit": str(max(1, min(int(o.get("limit", 6) or 6), 50)))}
@@ -431,6 +433,7 @@ class BoardData(QObject):
             return
         self.tasks = got.get("tasks", {})
         self.library = got.get("library", {})
+        self.library_here = got.get("here")
         if "health" in got:
             self.health = got["health"] if isinstance(got["health"], dict) else None
             self.gut = got.get("gut") or {}

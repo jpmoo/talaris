@@ -114,7 +114,7 @@ const Board = (() => {
   function drawAgenda(box, w, data) {
     const shift = agendaDay[w.id] || 0;
     const day = Kit.addDays(Kit.startOfDay(new Date()), shift);
-    const H = 3600000, day0 = day.getTime(), day1 = Kit.addDays(day, 1).getTime(), now = Date.now();
+    const H = 3600000, day0 = day.getTime(), day1 = Kit.addDays(day, 1).getTime(), now = Math.floor(Date.now() / 60000) * 60000;
     // A day beyond what was read (paged far): asked for, and drawn as it comes.
     const had = (data.spanFrom && day0 >= data.spanFrom && day1 <= data.spanTo) || (data.daysHad || []).includes(day0);
     if (!had && boardWantDay) boardWantDay(day0);
@@ -172,11 +172,15 @@ const Board = (() => {
       return chip;
     })) : "";
     box.append(el("div", { class: "b-list b-agenda" }, head, top, scroller));
-    // Scrolled so the line at now (or the first event) sits in the middle.
-    requestAnimationFrame(() => {
+    // Scrolled so the line at now (or the first event) sits in the middle — unless it was scrolled by hand, that day
+    // still on it. As it is put on the board (`draw`), before it is ever seen: a frame later, it showed midnight first.
+    scroller.dataset.scene = String(day0);
+    scroller.settle = (was) => {
       const mark = now >= day0 && now < day1 ? at(now) : timed.length ? at(timed[0].s) : at(day0 + 8 * H);
       scroller.scrollTop = Math.max(0, (mark / 100) * grid.offsetHeight - scroller.clientHeight / 2);
-    });
+      scroller.setTo = scroller.scrollTop;
+      if (was && Math.abs(was.scrollTop - was.setTo) > 2) scroller.scrollTop = was.scrollTop;
+    };
   }
 
   function drawEvents(box, w, data) {
@@ -307,6 +311,10 @@ const Board = (() => {
     return out;
   }
 
+  /** Whether a Library widget shows whichever project this desktop is; and whether that project's things are still being read. */
+  const ofHere = (w) => w.kind === "library" && !w.opts.list && (!w.opts.where || w.opts.where === "here");
+  const awaited = (w, data) => ofHere(w) && !!data.here && data.libraryHere != null && data.libraryHere !== data.here.id;
+
   /** Each Library widget's folder being looked in (icon view, on a board that is used), by widget; not kept. */
   const libDir = {};
   const fileTypeIcon = (r) => {
@@ -326,9 +334,11 @@ const Board = (() => {
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) * (w.opts.sort === "name-desc" ? -1 : 1));
       list = all.filter((r) => (r.dir || "") === cwd);
     }
-    const rows = el("div", { class: `b-scroll v-${view} size-${w.opts.iconSize || "large"}` });
+    // Its place kept as it is drawn again, while it is still the same things looked at the same way (`draw`).
+    const rows = el("div", { class: `b-scroll v-${view} size-${w.opts.iconSize || "large"}`,
+      "data-scene": [ofHere(w) ? data.here && data.here.id : w.opts.list || w.opts.where, w.opts.folder, w.opts.type, view, w.opts.sort, cwd].join("|") });
     // Nothing there: a grey folder, struck through, in the middle; no words. Still being read: nothing.
-    if (!list.length && !folders.length && data.library) {
+    if (!list.length && !folders.length && data.library && !awaited(w, data)) {
       const none = el("div", { class: "lib-empty", title: emptyLibrary(w, data) });
       none.innerHTML = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
         + '<path d="M6 14a3 3 0 0 1 3-3h9l4 4h17a3 3 0 0 1 3 3v17a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><path d="M8 40 40 8"/></svg>';
@@ -541,6 +551,8 @@ const Board = (() => {
         if (box && task && task.dataset.task) {
           e.stopPropagation();
           task.classList.add("done");
+          const d = drawn.get(task.closest(".bw")?.dataset.id);
+          if (d) d.text = "";   // drawn as it is at the next news, done or not
           opts.onDone?.(task.dataset.task);
         } else if (task && task.dataset.task) {
           opts.onOpenTask?.(task.dataset.task);
@@ -557,9 +569,46 @@ const Board = (() => {
       left: `${(w.x / GRID) * 100}%`, top: `${(w.y / GRID) * 100}%`, width: `${(w.w / GRID) * 100}%`, height: `${(w.h / GRID) * 100}%`,
     });
 
+    /** Each widget on the board, by its id: its node, and what was drawn in it, as text. */
+    const drawn = new Map();
+    /**
+     * The board as it is now. A widget that would be drawn the same is left alone, and one that is drawn again keeps its
+     * place: news comes several times as another project's desktop is gone to, and all of it made anew each time had
+     * the widgets jumping. A Library widget of this project's things waits for them, rather than put its name over the
+     * last one's.
+     */
     function draw() {
-      host.replaceChildren(...widgets.map(widgetNode));
-      if (arranging) host.append(bar);
+      if (arranging) {
+        drawn.clear();
+        host.replaceChildren(...widgets.map(widgetNode), bar);
+        for (const s of host.querySelectorAll(".b-scroll")) s.settle?.();
+        tick();
+        return;
+      }
+      const before = new Map(drawn), nodes = [];
+      drawn.clear();
+      for (const w of widgets) {
+        const had = before.get(w.id);
+        if (had && awaited(w, data)) { place(had.node, w); drawn.set(w.id, had); nodes.push(had.node); continue; }
+        const node = widgetNode(w), text = node.outerHTML;
+        const kept = had && had.text === text ? had : { node, text, was: had && had.node };
+        drawn.set(w.id, kept);
+        nodes.push(kept.node);
+      }
+      // One taken off and put back loses its place, so those that stay are never moved.
+      const stay = new Set(nodes);
+      for (const n of [...host.children]) if (!stay.has(n) && ![...drawn.values()].some((d) => d.was === n)) n.remove();
+      for (const d of drawn.values()) {
+        const now = d.node.querySelector(".b-scroll"), old = d.was && d.was.querySelector(".b-scroll");
+        const same = now && old && now.dataset.scene !== undefined && now.dataset.scene === old.dataset.scene;
+        const at = same ? { scrollTop: old.scrollTop, setTo: old.setTo ?? 0 } : null;
+        if (d.was && d.was.parentNode === host) d.was.replaceWith(d.node);
+        else if (d.node.parentNode !== host) host.append(d.node);
+        else continue;
+        d.was = null;
+        if (now && now.settle) now.settle(at);
+        else if (at) now.scrollTop = at.scrollTop;
+      }
       tick();
     }
 

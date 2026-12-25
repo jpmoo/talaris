@@ -122,7 +122,7 @@ let wasShowing = false;
   Surface.connect({ onState: (next) => {
     s = next;
     board.set(s.board, { weather: s.weather, weatherError: s.weatherError, events: s.events, span: s.span, spanFrom: s.spanFrom, spanTo: s.spanTo, daysHad: s.daysHad, clock: s.clock,
-      tasks: s.tasks, library: s.library, here: s.here, health: s.health, gut: s.gut, choices: s.choices });
+      tasks: s.tasks, library: s.library, libraryHere: s.libraryHere, here: s.here, health: s.health, gut: s.gut, choices: s.choices });
     // Asked to arrange (a command, Settings): once for each asking — a lasting flag reopened it after Done, the save's
     // own news arriving after the page had closed it.
     // Shown: the widgets come up clear and fade in with the wallpaper. Put back: both fade out, and the widgets are
