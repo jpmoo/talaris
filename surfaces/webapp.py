@@ -27,6 +27,8 @@ from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication
 
+from evenly import Evenly
+
 
 def same_site(a: QUrl, b: QUrl) -> bool:
     return a.scheme() == b.scheme() and a.host() == b.host() and a.port() == b.port()
@@ -110,6 +112,7 @@ def main() -> int:
                          ("Ctrl+Shift+R", QWebEnginePage.WebAction.ReloadAndBypassCache)):
         QShortcut(QKeySequence(keys), view, activated=lambda action=action: view.triggerPageAction(action))
     view.resize(1280, 860)
+    Evenly(view)
     view.setUrl(home)
     view.show()
     return app.exec()

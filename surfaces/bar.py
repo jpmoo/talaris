@@ -32,6 +32,7 @@ from PySide6.QtWidgets import QApplication
 
 import hypr
 from core import Bridge, call, get_json, projects as core_projects
+from evenly import Evenly
 from layershell import (
     ANCHOR_BOTTOM,
     ANCHOR_LEFT,
@@ -971,6 +972,7 @@ class Bar(QObject):
         win = make_view(self.popup.profile, "health-window", "talaris-ui://ui/health.html", self.popup.bridge, self)
         win.setWindowTitle("Health")
         win.resize(1000, 680)
+        Evenly(win)
         win.show()
         self._health_win = win
         # Its theme, as the popup's state says it: the window's page hears the popup's bridge.

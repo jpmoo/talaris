@@ -1826,11 +1826,6 @@ def main() -> int:
     flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
     if "--expose-gc" not in flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --js-flags=--expose-gc").strip()
-    # Letters on whole pixels: at a fractional scale (the laptop's 1.25) a thin stem placed between two pixel columns
-    # was drawn as two pale ones, so some "i"s and "l"s in notes came out faint (2026-12-18).
-    flags = os.environ["QTWEBENGINE_CHROMIUM_FLAGS"]
-    if "--disable-font-subpixel-positioning" not in flags:
-        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags + " --disable-font-subpixel-positioning"
     # The engine's spelling dictionaries (Hunspell's, converted: dictionaries/README.md), read once as it starts.
     os.environ.setdefault("QTWEBENGINE_DICTIONARIES_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "dictionaries"))
     app = QApplication(sys.argv)

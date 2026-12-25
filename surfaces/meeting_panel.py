@@ -18,6 +18,7 @@ from PySide6.QtCore import QEvent, QTimer, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
 from core import Bridge
+from evenly import Evenly
 from overlay import WINDOW_SIZE, Overlay
 from views import log, make_view
 
@@ -72,6 +73,7 @@ class Meeting(Overlay):
             self.window.setWindowTitle(self.TITLE)
             self.window.resize(*WINDOW_SIZE)
             self.window.installEventFilter(self)
+            Evenly(self.window)
         self.windowed = True
         self.window.show()
         self.tell()

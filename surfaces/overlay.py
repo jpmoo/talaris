@@ -31,6 +31,7 @@ from PySide6.QtWidgets import QApplication
 
 import hypr
 from core import Bridge
+from evenly import Evenly
 from layershell import KEYBOARD_ON_DEMAND, LayerSurface, Placement, full_screen
 from sensor import Presses
 from views import log, make_view
@@ -249,6 +250,7 @@ class Overlay(QObject):
             self.window.setWindowTitle(self.TITLE or self.NAME.title())
             self.window.resize(*WINDOW_SIZE)
             self.window.installEventFilter(self)
+            Evenly(self.window)
         # The panel goes at once — the window is where it went.
         if self.up:
             self.up = False
