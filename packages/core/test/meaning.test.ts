@@ -133,6 +133,40 @@ test("a file that gave no words: listed, and read again when asked", async () =>
   assert.ok(!meaning.filesWithNoWords().some((f) => f.key === blank.key));
 });
 
+test("how much has been read moves on when something is, and not at a pass that finds nothing to do", async () => {
+  await meaning.reindex();
+  const was = meaning.readingsSoFar();
+  await meaning.reindex();
+  assert.equal(meaning.readingsSoFar(), was, "nothing read: the Library has no reason to read its list again");
+  const blank = (await import("../src/files.js")).listFiles().rows.find((r) => r.name === "blank.txt")!;
+  meaning.readAgain([blank.key]);
+  await meaning.reindex();
+  assert.ok(meaning.readingsSoFar() > was);
+});
+
+/** A gray square as an uncompressed TIFF. */
+function tiff(side = 32): Buffer {
+  const tags = [[256, 3, 1, side], [257, 3, 1, side], [258, 3, 1, 8], [259, 3, 1, 1], [262, 3, 1, 1], [273, 4, 1, 8], [277, 3, 1, 1], [278, 3, 1, side], [279, 4, 1, side * side]] as const;
+  const head = Buffer.from([0x49, 0x49, 42, 0, 0, 0, 0, 0]), ifd = Buffer.alloc(2 + tags.length * 12 + 4);
+  head.writeUInt32LE(8 + side * side, 4);
+  ifd.writeUInt16LE(tags.length, 0);
+  tags.forEach(([tag, type, count, value], i) => { const at = 2 + i * 12; ifd.writeUInt16LE(tag, at); ifd.writeUInt16LE(type, at + 2); ifd.writeUInt32LE(count, at + 4); ifd.writeUInt32LE(value, at + 8); });
+  return Buffer.concat([head, Buffer.alloc(side * side, 0x80), ifd]);
+}
+
+test("a picture of a kind no model opens is described as a PNG", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const has = (c: string) => spawnSync("which", [c]).status === 0;
+  if (!has("ffmpeg") && !has("soffice")) { t.skip("nothing here to turn a TIFF into a PNG"); return; }
+  const filetext = await import("../src/filetext.js");
+  const sent: string[] = [];
+  filetext.setDescriber(async (bytes) => { sent.push(bytes.subarray(1, 4).toString("latin1")); return "A gray square."; });
+  try {
+    assert.equal(await filetext.textOfBytes(tiff(), "square.tiff"), "Picture: A gray square.");
+    assert.deepEqual(sent, ["PNG"]);
+  } finally { filetext.setDescriber(null); }
+});
+
 test("the words themselves are found, as typed together, case and accents aside, with no model server", () => {
   settings({});
   const other = projects.createProject("Words elsewhere");

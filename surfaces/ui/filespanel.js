@@ -76,6 +76,7 @@ let total = 0;
 let chosen = null;
 let visiting = null;   // the chosen row when it is another project's: its card, with this project still on show
 let version = -1;
+let readings = null;   // how much search had read, as last heard (/files/version)
 let glanceOld = true;  // something changed since the glance was read
 // Collections (the core's lists.ts): the same ones Tasks shows, of any kind of thing. One chosen is the whole of the
 // middle, its members as rows, each opening its card; nothing is a project's while it is on show.
@@ -314,9 +315,14 @@ setInterval(async () => {
   if (!bridge || !(surface.up || WINDOW)) return;
   try {
     const v = await api("GET", "/files/version");
-    if (v.version !== version) await load();
-    // Files still to be read: looked at again now and then, to see them read.
-    else if (reading.pending && ++sinceRead >= 5) { sinceRead = 0; await load(); }
+    sinceRead++;
+    const moved = readings !== null && v.readings !== readings;
+    if (v.version !== version) { readings = v.readings; await load(); }
+    // Search has read something since: the list again, to see it read — not at every one of a run of them. Files only
+    // waiting (for the machine to be idle, say) are no reason: the whole list was read again every ten seconds for as
+    // long as any was.
+    else if (moved && sinceRead >= 5) { sinceRead = 0; readings = v.readings; await load(); }
+    else if (readings === null) readings = v.readings;
   } catch { /* the core is away for a moment */ }
 }, 2000);
 let sinceRead = 0;

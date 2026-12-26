@@ -28,8 +28,10 @@ for qt in (1.0, 1.2, 1.25, 1.5, 2.0):
 
 app = QApplication([])
 w = QWidget()
-w.resize(961, 700)
 keep = Evenly(w)
+w.resize(961, 700)
+w.show()
 keep.settle()
+app.processEvents()
 assert w.width() == even(961, w.devicePixelRatioF() / QT_SCALE)
 print("test_evenly: ok")

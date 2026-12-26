@@ -363,7 +363,7 @@ route("GET", "/files", (_r, _p, q) => withProjectsKept(() => {
   // How far search has read each (meaning.ts): what the panel marks as not read yet.
   return { ...got, ...meaning.fileReadStates(got.rows) };
 }));
-route("GET", "/files/version", () => ({ version: files.filesVersion() }));
+route("GET", "/files/version", () => ({ version: files.filesVersion(), readings: meaning.readingsSoFar() }));
 // A canvas or one of Morgan's threads brought into another project: a shortcut there (files.ts).
 route("POST", "/files/thing-shortcut", async (req) => {
   const b = await json<{ project?: string; key?: string }>(req);

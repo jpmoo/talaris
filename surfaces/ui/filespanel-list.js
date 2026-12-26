@@ -161,12 +161,12 @@ function rowEl(r) {
   return row;
 }
 
-// Whether search has read it: a small book — grey waiting, lit in the accent read (its tip what it is about), red read with
+// Whether search has read it: a small book — grey waiting or on a network drive, lit in the accent read (its tip what it is about), red read with
 // nothing in it to find it by. None for what is not read (a page is a page; audio, archives…).
 function book(r) {
   const st = readState[r.key];
   const b = el("span", { class: `book ${st || "none"}`, title: st === "read" ? (readAbout[r.key] || "Read") : st === "waiting" ? "Not read yet. Settings → Data sets when files are read."
-    : st === "nowords" ? "No words in it, so it's found by its name only" : st === "unreadable" ? "Can't be read, so it's found by its name only" : "" });
+    : st === "nowords" ? "No words in it, so it's found by its name only" : st === "unreadable" ? "Can't be read, so it's found by its name only" : st === "byname" ? "On a network drive, so it's found by its name only" : "" });
   if (st) { b.innerHTML = Icons.book(); b.setAttribute("role", "img"); b.setAttribute("aria-label", b.title || st); }
   return b;
 }

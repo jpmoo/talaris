@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 import os
 
-from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtCore import QEvent, QObject
 
 QT_SCALE = float(os.environ.get("QT_SCALE_FACTOR") or 1)
 
@@ -37,23 +37,37 @@ def even(units: int, screen: float, qt: float = QT_SCALE) -> int:
 
 
 class Evenly(QObject):
-    """Keeps one window to such a size, whatever size it is given."""
+    """
+    Keeps one window to such a size, whatever size it is given. A size that is not is answered at once with one that
+    is, and kept from the window's page, which is laid out once: told of both, it was laid out twice at every size the
+    compositor gave (and it gives one at each change of focus).
+    """
 
     def __init__(self, window) -> None:
         super().__init__(window)
         self.window = window
-        self.soon = QTimer(self, singleShot=True, interval=0)
-        self.soon.timeout.connect(self.settle)
-        window.installEventFilter(self)
+        # Heard at the native window, before the widget is given the size: the widget lays its page out before any
+        # filter on it is asked. Made here, that there is one to listen to.
+        window.winId()
+        self.native = window.windowHandle()
+        self.settling = False
+        self.native.installEventFilter(self)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 — Qt's name
-        if watched is self.window and event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.DevicePixelRatioChange):
-            self.soon.start()
+        if watched is self.native and event.type() == QEvent.Type.Resize and not self.settling:
+            return self.settle()
         return False
 
-    def settle(self) -> None:
-        w = self.window
-        screen = w.devicePixelRatioF() / QT_SCALE
+    def settle(self) -> bool:
+        """The window made such a size; whether it was not one."""
+        w = self.native
+        screen = self.window.devicePixelRatioF() / QT_SCALE
         size = (even(w.width(), screen), even(w.height(), screen))
-        if size != (w.width(), w.height()):
+        if size == (w.width(), w.height()):
+            return False
+        self.settling = True
+        try:
             w.resize(*size)
+        finally:
+            self.settling = False
+        return True

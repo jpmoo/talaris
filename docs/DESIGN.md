@@ -1261,7 +1261,8 @@ with the passage that matched); and for Morgan (`talaris_search_meaning`).
   "Picture: …" and shown in Files; Morgan not answering, it waits. Every
   document read is described too (Morgan's `describe` with its words: what it
   is and what it is about), and the description leads what is embedded. In
-  Files each row wears a small book — grey waiting, green read (its tip the
+  Files each row wears a small book — grey waiting (or on a network drive, and
+  so found by its name only), green read (its tip the
   description, or a page's first words), red read with nothing to find it by
   — and a file's details show its description, which can be edited: yours
   stands, and is what it is found by, until the file changes. What was read is kept

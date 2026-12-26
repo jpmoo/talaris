@@ -222,7 +222,11 @@ function entityDocs(): Doc[] {
 /** What says a file changed: its hash, or its size and time; and how files are read (a change there reads each again). */
 const fileStamp = (r: FileRow) => `${r.sha256 ?? `${r.size ?? ""}|${r.mtime ?? ""}`}|r3`;
 
-export type ReadState = "read" | "nowords" | "waiting" | "unreadable";
+/** `byname`: on a network drive, so never downloaded to be read (fileDocs): found by its name, and not waiting. */
+export type ReadState = "read" | "nowords" | "waiting" | "unreadable" | "byname";
+/** Moves on as anything is read, or read again: the Library asks this, and reads its list again only when it has. */
+let readings = 0;
+export const readingsSoFar = (): number => readings;
 /** What a read file is about, for its tip in Files: its description, else the start of its words. */
 function aboutOf(key: string, about = keptAbout(key), words = () => keptText(key) ?? ""): string {
   // A description, or word that one is coming: never the file's own first words, which say little of what it is —
@@ -258,6 +262,7 @@ export function fileReadStates(rows: FileRow[]): { reading: { on: boolean; pendi
     if (r.status.includes("page") || r.status.includes("missing")) continue;
     // Of a kind Talaris cannot read (audio, video, archives…): said so, in red.
     if (!readable(r.name)) { read[r.key] = "unreadable"; continue; }
+    if (r.abs && onNetwork(r.abs)) { read[r.key] = "byname"; continue; }
     const key = `file:${r.key}`;
     const e = ix.entries.get(key);
     if (!e || e.doc.stamp !== fileStamp(r)) { read[r.key] = "waiting"; pending++; continue; }
@@ -382,7 +387,7 @@ export function readAgain(keys: string[]): number {
 function fileCounts(): { read: number; nowords: number; waiting: number } {
   const out = { read: 0, nowords: 0, waiting: 0 };
   try {
-    for (const v of Object.values(fileReadStates(listFiles().rows).read)) if (v !== "unreadable") out[v === "read" ? "read" : v === "nowords" ? "nowords" : "waiting"]++;
+    for (const v of Object.values(fileReadStates(listFiles().rows).read)) if (v !== "unreadable" && v !== "byname") out[v === "read" ? "read" : v === "nowords" ? "nowords" : "waiting"]++;
   } catch { /* the store locked for now */ }
   return out;
 }
@@ -614,6 +619,7 @@ export async function reindex(most = 400, options: { files?: boolean } = {}): Pr
         done++;
       } else ix.entries.set(d.key, { ...ix.entries.get(d.key)!, doc: d });
       dirty = true;
+      readings++;
       status.pending--;
       status.done++;
       // Kept as it goes, a while apart, so a long first pass is not lost to a restart.

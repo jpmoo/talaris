@@ -48,6 +48,22 @@ async function described(bytes: Buffer, name: string): Promise<string> {
   return said ? tidy(`Picture: ${said}`) : "";
 }
 
+/** The kinds of picture a vision model opens. Any other is made a PNG first. */
+const SEEN = new Set(".png .jpg .jpeg .webp".split(" "));
+/**
+ * A picture described, as one Morgan's model can open: sent a TIFF it answered with nothing said, which was taken for
+ * Morgan being away, and the picture read again at every scan for good (2026-12-26). One that cannot be made a PNG
+ * has no words to be found by.
+ */
+async function pictured(file: string, bytes: Buffer, name: string): Promise<string> {
+  if (!describer || SEEN.has(extname(file))) return described(bytes, name);
+  const png = `${file}.png`;
+  await run("ffmpeg", ["-v", "error", "-y", "-i", file, "-frames:v", "1", png]);
+  if (existsSync(png)) return described(readFileSync(png), name);
+  const made = await office(file, "png");
+  return made ? described(readFileSync(made), name) : "";
+}
+
 /** At most this much of a file's text is kept: enough to say what it is about. */
 const MOST = 120_000;
 const TEXT = new Set(".txt .md .markdown .csv .tsv .json .toml .yaml .yml .xml .html .htm .css .js .mjs .ts .py .sh .sql .ini .conf .log .tex .rs .go .java .c .h .cpp .rb .lua .org .rst".split(" "));
@@ -156,7 +172,7 @@ export async function textOfBytes(bytes: Buffer, name: string): Promise<string> 
     writeFileSync(file, bytes, { mode: 0o600 });
     if (e === ".pdf") return await pdf(file, name);
     // Words in a picture, read; none, the picture described.
-    if (IMAGE.has(e)) return wordsOnly(tidy(await run("tesseract", [file, "-", "--psm", "3"]))) || await described(bytes, name);
+    if (IMAGE.has(e)) return wordsOnly(tidy(await run("tesseract", [file, "-", "--psm", "3"]))) || await pictured(file, bytes, name);
     if (WRITER.has(e)) { const t = await office(file, "txt:Text"); return t ? tidy(readFileSync(t, "utf8")) : ""; }
     if (CALC.has(e)) { const t = await office(file, "csv"); return t ? tidy(readFileSync(t, "utf8")) : ""; }
     if (IMPRESS.has(e)) { const t = await office(file, "pdf"); return t ? await pdf(t, name) : ""; }

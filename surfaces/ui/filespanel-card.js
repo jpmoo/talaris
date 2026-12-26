@@ -174,6 +174,7 @@ function drawDetail() {
   const rs = readState[r.key];
   if (rs === "read") said.push(el("span", {}, el("b", {}, "Searchable"), " by what it says, not just its name."));
   else if (rs === "nowords") said.push(el("span", {}, el("b", {}, "No words in it,"), " so it's found by its name only."));
+  else if (rs === "byname") said.push(el("span", {}, el("b", {}, "On a network drive,"), " so it isn't downloaded to be read. It's found by its name only."));
   else if (rs === "waiting") said.push(el("span", {}, el("b", {}, "Not read yet."), " Settings → Data sets when files are read."));
   else if (!reading.on && !s.includes("page") && !s.includes("missing")) said.push(el("span", {}, el("b", {}, "Not read:"), " search by meaning is off (Settings → Data)."));
   const lines = [
@@ -329,7 +330,7 @@ function glanceKey(r) {
  */
 function drawMany(list) {
   const n = (f) => list.filter(f);
-  const readable = n((r) => readState[r.key] && readState[r.key] !== "unreadable" && !r.status.includes("page") && !r.status.includes("missing"));
+  const readable = n((r) => readState[r.key] && !["unreadable", "byname"].includes(readState[r.key]) && !r.status.includes("page") && !r.status.includes("missing"));
   const linkable = n((r) => r.abs && !r.status.includes("missing") && !r.status.includes("page"));
   const taggable = n((r) => (r.status.includes("folder") && !r.status.includes("page")) || r.status.includes("shortcut"));
   const shortcuts = n((r) => r.status.includes("shortcut"));
