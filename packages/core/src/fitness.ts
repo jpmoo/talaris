@@ -205,7 +205,7 @@ export async function healthToday(fresh = false): Promise<(Today & { connected: 
 
 function refresh(): Promise<Today> {
   if (reading) return reading;
-  reading = readAll().then((t) => { cache = t; carry(t); keepToday(t); void backfill(); return t; }).finally(() => { reading = null; });
+  reading = readAll().then(({ today: t, measured }) => { cache = t; carry(t); keepToday(t, measured); void backfill(); return t; }).finally(() => { reading = null; });
   return reading;
 }
 
@@ -251,9 +251,13 @@ export function keepDay(day: string, d: Day, save = true): boolean {
   return true;
 }
 const nightAt = (s: Sleep) => ({ start: s.start, end: s.end, ...(s.timeline ? { timeline: s.timeline } : {}), ...(s.wakes ? { wakes: s.wakes } : {}) });
-function keepToday(t: Today): void {
-  keepDay(t.day, { ...(t.steps !== null ? { steps: t.steps } : {}), ...(t.restingHeartRate !== null ? { restingHeartRate: t.restingHeartRate } : {}),
-    ...(t.hrv !== null ? { hrv: t.hrv } : {}), ...(t.spo2 !== null ? { spo2: t.spo2 } : {}), ...(t.stepsByHour ? { stepsByHour: t.stepsByHour } : {}) });
+/**
+ * What was read, on the days it is of. The measures a day has one of (`measured`) by their own dates: what the panel
+ * shows is the latest there is, which until the morning's has come is an earlier day's.
+ */
+function keepToday(t: Today, measured: Record<string, Day>): void {
+  keepDay(t.day, { ...(t.steps !== null ? { steps: t.steps } : {}), ...(t.stepsByHour ? { stepsByHour: t.stepsByHour } : {}) });
+  for (const [day, d] of Object.entries(measured)) keepDay(day, d);
   if (t.sleep) keepDay(dayOf(new Date(t.sleep.end)), { asleep: t.sleep.asleep, inBed: t.sleep.inBed, stages: t.sleep.stages, ...nightOf(t.sleep.timeline), night: nightAt(t.sleep) });
 }
 /** Another machine's day (sync-apply.ts). */
@@ -377,22 +381,32 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const civil = (d: Date) => ({ date: { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }, time: { hours: 0, minutes: 0, seconds: 0, nanos: 0 } });
 
-async function readAll(): Promise<Today> {
+async function readAll(): Promise<{ today: Today; measured: Record<string, Day> }> {
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), tomorrow = new Date(today.getTime() + 86_400_000);
   const weekAgo = new Date(today.getTime() - 7 * 86_400_000);
   const problems: Record<string, string> = {};
   const one = async <T>(name: string, f: () => Promise<T>): Promise<T | null> => {
     try { return await f(); } catch (e) { problems[name] = (e as Error).message; return null; }
   };
+  // A measure with one value a day: the last ten days' each kept for its day, the latest of the week answered.
+  const measured: Record<string, Day> = {};
+  const daily = async (type: string, field: "restingHeartRate" | "hrv" | "spo2" | "sleepTemp") => {
+    const got = await call(`dataTypes/${type}/dataPoints?pageSize=10`);
+    for (const [day, v] of numbersByDay(got)) measured[day] = { ...measured[day], [field]: v };
+    return latestNumber(got, weekAgo);
+  };
   const q = (filter: string, size = 25) => `filter=${encodeURIComponent(filter)}&pageSize=${size}`;
   const [steps, sleep, resting, heart, hrv, spo2, device] = await Promise.all([
     one("steps", async () => stepsOf(await call("dataTypes/steps/dataPoints:dailyRollUp", { method: "POST", body: { range: { start: civil(today), end: civil(tomorrow) }, windowSizeDays: 1 } }))),
     one("sleep", async () => sleepOf(await call(`dataTypes/sleep/dataPoints:reconcile?${q(`sleep.interval.civil_end_time >= "${dayOf(new Date(today.getTime() - 86_400_000))}T12:00:00" AND sleep.interval.civil_end_time < "${dayOf(tomorrow)}"`)}`))),
-    one("restingHeartRate", async () => latestNumber(await call("dataTypes/daily-resting-heart-rate/dataPoints?pageSize=10"), weekAgo)),
+    one("restingHeartRate", () => daily("daily-resting-heart-rate", "restingHeartRate")),
     one("heartRate", async () => latestHeart(await call(`dataTypes/heart-rate/dataPoints?${q(`heart_rate.sample_time.physical_time >= "${new Date(now.getTime() - 3 * 3_600_000).toISOString()}"`, 1000)}`))),
-    one("hrv", async () => latestNumber(await call("dataTypes/daily-heart-rate-variability/dataPoints?pageSize=10"), weekAgo)),
-    one("spo2", async () => latestNumber(await call("dataTypes/daily-oxygen-saturation/dataPoints?pageSize=10"), weekAgo)),
+    one("hrv", () => daily("daily-heart-rate-variability", "hrv")),
+    one("spo2", () => daily("daily-oxygen-saturation", "spo2")),
     one("device", async () => deviceOf(await call("pairedDevices"))),
+    // The night's temperature comes some time after waking: read once a day (backfill), a morning opened early went
+    // without it, and without a sleep score, all day (2026-12-26). Not shown itself, so no problem of its own.
+    daily("daily-sleep-temperature-derivations", "sleepTemp").catch(() => null),
   ]);
   // Hour by hour: Google keeps steps a minute at a time; read a page at a time and summed by the hour on the clock.
   const byHour = await (async () => {
@@ -407,7 +421,8 @@ async function readAll(): Promise<Today> {
   })().catch(() => null);
   if (Object.keys(problems).length === 7) lastError = Object.values(problems)[0]!;
   else lastError = "";
-  return { day: dayOf(now), steps, sleep, restingHeartRate: resting, heartRate: heart, hrv, spo2, device, ...(byHour ? { stepsByHour: byHour } : {}), at: Date.now(), problems };
+  const read: Today = { day: dayOf(now), steps, sleep, restingHeartRate: resting, heartRate: heart, hrv, spo2, device, ...(byHour ? { stepsByHour: byHour } : {}), at: Date.now(), problems };
+  return { today: read, measured };
 }
 
 // ------------------------------------------------------------ Google's answers, read (exported for the tests)
