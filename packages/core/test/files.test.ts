@@ -105,6 +105,23 @@ test("renamed or moved, its tags and the links to it follow; a writing page is W
   assert.throws(() => files.renameFile(alpha.id, "Writing/Camp rules.md", "x.md"), /Writing/);
 });
 
+test("a linked file on a network drive is not looked at until its drive has answered", async () => {
+  const { pretendNetwork } = await import("../src/netmount.js");
+  const drive = join(sandbox, "Drive");
+  write(join(drive, "Plan.txt"));
+  const made = await files.linkPaths(alpha.id, [join(drive, "Plan.txt")]);
+  assert.equal(made.made, 1);
+  const row = () => files.listFiles().rows.find((r) => r.name === "Plan.txt" && r.project === alpha.id)!;
+  rmSync(join(drive, "Plan.txt"));
+  pretendNetwork(drive);
+  try {
+    links.refreshLinks();
+    assert.ok(!row().status.includes("missing"), "left as it was: looked at, the whole core would wait on the drive");
+    links.refreshLinks(undefined, new Set([join(drive, "Plan.txt")]));
+    assert.ok(row().status.includes("missing"), "its drive has answered: gone, and said so");
+  } finally { pretendNetwork(""); files.removeShortcut(row().entity!); }
+});
+
 test("another machine's shortcut is shown as on it, and never marked missing here", () => {
   const away = { kind: "attachment", filename: "Contract.pdf", sha256: "0".repeat(64),
     "talaris:link": { path: join(sandbox, "elsewhere-only", "Contract.pdf"), size: 9, mtime: 1, machine: "m_other", on: "XPS 13" } };

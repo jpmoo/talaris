@@ -20,13 +20,12 @@ import { ensureHome } from "./projects.js";
 import { listen, VERSION } from "./server.js";
 import { startSealing } from "./sealed-projects.js";
 import { startSchedule } from "./backup.js";
-import { startWatching } from "./files.js";
+import { startWatching, watchLinked } from "./files.js";
 import { settleOrganizations } from "./entities.js";
 import { startMeaning } from "./meaning.js";
 import { startThreads } from "./threads.js";
 import { movePagesIntoHome } from "./pages-home.js";
 import { ensurePagesFolder, keepNotes } from "./notes.js";
-import { refreshLinks } from "./links.js";
 import { forgetNonPeople } from "./entities.js";
 import { startPlugins, stopPlugins } from "./plugins.js";
 import { startRecordingProjects } from "./project-records.js";
@@ -100,7 +99,8 @@ async function main(): Promise<void> {
   // written on another machine, a linked file changed or gone.
   const upkeep = () => {
     try { const said = keepNotes(); if (said) console.log(`talaris-core: notes: ${said}`); } catch (e) { console.log(`talaris-core: notes not tidied: ${(e as Error).message}`); }
-    try { const n = refreshLinks(); if (n) console.log(`talaris-core: ${n} linked files looked at again`); } catch (e) { console.log(`talaris-core: linked files not looked at: ${(e as Error).message}`); }
+    // Each looked at off this thread first: one on a drive that does not answer is left for next time.
+    watchLinked().then((n) => { if (n) console.log(`talaris-core: ${n} linked files looked at again`); }).catch((e: Error) => console.log(`talaris-core: linked files not looked at: ${e.message}`));
   };
   upkeep();
   setInterval(upkeep, 60 * 60 * 1000).unref();

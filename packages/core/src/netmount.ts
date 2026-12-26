@@ -23,7 +23,12 @@ const mounts = cache(60_000, (): { at: string; type: string }[] => {
 });
 const table = () => mounts.get();
 
+/** For tests: a folder taken to be a network drive. */
+let pretended = "";
+export function pretendNetwork(folder: string): void { pretended = folder; }
+
 export function onNetwork(path: string): boolean {
+  if (pretended && path.startsWith(`${pretended}/`)) return true;
   const m = table().find((x) => path === x.at || path.startsWith(x.at.endsWith("/") ? x.at : `${x.at}/`));
   return Boolean(m && NETWORK.test(m.type));
 }

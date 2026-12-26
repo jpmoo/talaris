@@ -36,6 +36,7 @@ import { seal, unseal } from "./seal.js";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { FILES, MACHINERY, WRITING } from "./paths.js";
 import { filesReached, folderReached } from "./reach.js";
+import { onNetwork } from "./netmount.js";
 import { ensureHome, findProject, listProjects, withProjectsKept } from "./projects.js";
 import { Conflict, NotFound } from "./errors.js";
 import { folderProjectOf } from "./filing.js";
@@ -786,18 +787,19 @@ const under = (folder: string, path: string) => path.startsWith(folder.endsWith(
 export async function syncFolder(projectId: string, folder: string): Promise<number> {
   // On a drive that does not answer now: next time.
   if (!await reached(folder)) return 0;
-  if (!existsSync(folder) || !listProjects().some((p) => p.id === projectId)) return 0;
+  folderThere.set(folder, existsSync(folder));
+  if (!folderThere.get(folder) || !listProjects().some((p) => p.id === projectId)) return 0;
   const out = new Set(skipped()[projectId] ?? []);
   let changed = (await linkPaths(projectId, folderFiles(folder).paths.filter((p) => !out.has(p)))).made;
-  const mine: string[] = [];
+  const mine: string[] = [], paths = new Set<string>();
   for (const { object: o } of allRecords()) {
     const path = o[SHORTCUT] === projectId ? shortcutPath(o) : undefined;
     if (!path || !under(folder, path)) continue;
-    if (existsSync(path)) { mine.push(o.id); continue; }
+    if (existsSync(path)) { mine.push(o.id); paths.add(path); continue; }
     deleteEntity(o.id);
     changed++;
   }
-  changed += refreshLinks(mine);
+  changed += refreshLinks(mine, paths);
   if (changed) version++;
   return changed;
 }
@@ -916,16 +918,18 @@ export function linkedInto(projectId: string): { folders: { folder: string; exis
     if (!path) continue;
     const f = folders.find((x) => under(x.folder, path));
     if (f) f.files++;
-    else files.push({ entity: o.id, path, name: basename(path), exists: existsSync(path) });
+    else files.push({ entity: o.id, path, name: basename(path), exists: onNetwork(path) ? !valuesIn(o.properties.file)[0]?.[MISSING] : existsSync(path) });
   }
   files.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
   return { folders, files };
 }
 
+/** Whether each linked folder was there when last looked at (syncFolder): what is said of one on a network drive, never looked at while something waits. */
+const folderThere = new Map<string, boolean>();
 /** The folders watched for a project (or every project's). */
 export function foldersLinked(projectId?: string): { project: string; folder: string; exists: boolean }[] {
   return Object.entries(linkedFolders()).filter(([p]) => !projectId || p === projectId)
-    .flatMap(([project, folders]) => folders.map((folder) => ({ project, folder, exists: existsSync(folder) })));
+    .flatMap(([project, folders]) => folders.map((folder) => ({ project, folder, exists: onNetwork(folder) ? folderThere.get(folder) ?? true : existsSync(folder) })));
 }
 
 /**
@@ -938,7 +942,7 @@ export async function watchLinked(): Promise<number> {
   // One outside the home folder is never looked at; the pass takes it as missing.
   const home = `${homedir()}/`;
   const answered = await filesReached([...new Set(links.map((l) => l.path))].filter((p) => p.startsWith(home)));
-  let changed = refreshLinks([...new Set(links.filter((l) => answered.has(l.path) || !l.path.startsWith(home)).map((l) => l.id))]);
+  let changed = refreshLinks([...new Set(links.filter((l) => answered.has(l.path) || !l.path.startsWith(home)).map((l) => l.id))], answered);
   for (const [project, folders] of Object.entries(linkedFolders())) {
     for (const folder of folders) {
       try { changed += await syncFolder(project, folder); } catch { /* unreadable for now */ }

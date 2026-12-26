@@ -34,6 +34,7 @@ const updateEntity: typeof storeUpdate = (id, patch) => trusted(() => storeUpdat
 import { Conflict, NotFound } from "./errors.js";
 import { machine, syncing } from "./records.js";
 import { DATA_DIR } from "./vault.js";
+import { onNetwork } from "./netmount.js";
 
 import { LINK, MISSING } from "./keys.js";
 export { LINK } from "./keys.js";
@@ -62,6 +63,7 @@ export function mine(link: Link): boolean {
 /** For a link not usable here — another machine's, its file not at its path here — the name of the machine it is on. */
 export function elsewhere(link: Link | undefined): string | null {
   if (!link || mine(link)) return null;
+  if (onNetwork(link.path)) return null; // the same drive at the same place here: not looked at, which could wait on it
   if (homeHolds(link.path) && existsSync(link.path)) return null; // the same file at the same path here: it works here too
   return link.on ?? "another machine";
 }
@@ -192,8 +194,12 @@ export function linkedPaths(): { id: string; path: string }[] {
  * Linked files looked at again (every thing's, or only those named): changed
  * since last seen, a new hash; gone, marked missing and its hash kept; back,
  * no longer missing. Answers how many things changed.
+ *
+ * One on a network drive is left as it was unless it is in `reached`, those that have just answered (reach.ts): a
+ * look at it here holds the whole core until the drive answers. At a start with Google Drive refusing questions, that
+ * was a minute and a half with nothing answered at all (2026-12-26).
  */
-export function refreshLinks(ids?: string[]): number {
+export function refreshLinks(ids?: string[], reached?: Set<string>): number {
   let changed = 0;
   const records = ids ? ids.map((id) => { try { return getEntity(id); } catch { return null; } }).filter((x): x is Entity => Boolean(x)) : allRecords().map((r) => r.object);
   for (const o of records) {
@@ -205,6 +211,7 @@ export function refreshLinks(ids?: string[]): number {
       const next = list.map((a) => {
         const link = a[LINK];
         if (!link || !mine(link)) return a;
+        if (onNetwork(link.path) && !reached?.has(link.path)) return a;
         // A path outside the home folder (however it got there) is never read: taken as missing.
         if (!homeHolds(link.path) || !existsSync(link.path)) { if (a[MISSING]) return a; dirty = true; return { ...a, [MISSING]: true }; }
         const st = statSync(link.path);
