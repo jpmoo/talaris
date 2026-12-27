@@ -233,6 +233,8 @@ of the same Talaris, not a second one: nothing else is pruned.
   the accent's wash as the name was. Its menu holds Tasks, People, the
   Library, the Canvas and Notes — off the bar now — and nothing of projects:
   each panel chooses its own, as it does anyway. Morgan and New stay on the bar.
+  Under them, the open applications. On desktops of their own it is an item of
+  the bar's library, "Talaris menu", beside the project's name (2026-12-27).
 - **What only a desktop could do is gone:** the project switcher
   (Super+Tab), sending a window to a project (Super+G, the dock's Send to…),
   and each project's likeness, which shows its wallpaper instead.
@@ -434,9 +436,9 @@ with two spaces is the floating bar. Arranged on the board in Settings › Bar
 (settings-io.js), by dragging along the bar itself (into another pill, or into the
 open between two, for one of its own), or from an item's right-click menu.
 
-**The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-five more
+**The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-six more
 things the bar can show, off until asked for: the day (next event, free until, tasks
-due, timer, countdown, your words, what is playing), time and sky, health, and this
+due, timer, countdown, your words, what is playing), time and sky, health, the Talaris menu, News, and this
 computer. `baritems.js` says what each reads, with nothing of the page in it. One
 with nothing to say is not there. `barinfo.py` reads only what an item on the bar
 needs: this computer every five seconds while the bar is out, the forecast each half

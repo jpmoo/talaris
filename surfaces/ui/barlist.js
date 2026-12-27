@@ -9,17 +9,18 @@
 const BAR_LIST = {
   "items": ["where", "ask", "morgan", "new", "tasks", "people", "files", "canvas", "writing", "review", "day", "time", "weather", "loc", "theme", "net", "bt", "vol", "bat", "bat-n", "shot", "clipboard", "bell", "power", "net-n", "vol-n", "bright", "bright-n", "rotate", "fitness",
     "next", "due", "timer", "music", "cpu", "mem", "temp", "disk", "speed", "sun", "moon", "zone", "count", "words", "sleep", "pulse",
-    "steps", "heart", "score", "hrv", "oxygen", "tracker", "feels", "rain", "hilo", "tomorrow", "week", "free", "left", "watts", "fan", "load", "uptime", "updates", "news"],
+    "steps", "heart", "score", "hrv", "oxygen", "tracker", "feels", "rain", "hilo", "tomorrow", "week", "free", "left", "watts", "fan", "load", "uptime", "updates", "news", "talaris"],
   "regions": {
     "start": ["where", "ask", "morgan", "new", "tasks", "people", "files", "canvas", "writing", "review"],
     "middle": ["clock", "weather", "fitness"],
     "end": ["loc", "tray", "shot", "clipboard", "theme", "net", "bt", "vol", "bright", "rotate", "bat", "settings", "bell", "power"]
   },
   "optIn": ["bright", "net-n", "next", "due", "timer", "music", "cpu", "mem", "temp", "disk", "speed", "sun", "moon", "zone", "count", "words", "sleep", "pulse",
-    "steps", "heart", "score", "hrv", "oxygen", "tracker", "feels", "rain", "hilo", "tomorrow", "week", "free", "left", "watts", "fan", "load", "uptime", "updates", "news"],
+    "steps", "heart", "score", "hrv", "oxygen", "tracker", "feels", "rain", "hilo", "tomorrow", "week", "free", "left", "watts", "fan", "load", "uptime", "updates", "news", "talaris"],
   "library": {
     "next": {"name": "Next event", "kind": "Your day", "region": "middle"},
-    "news": {"name": "News", "kind": "Your day", "region": "start"},
+    "talaris": {"name": "Talaris menu", "kind": "Talaris", "region": "start"},
+    "news": {"name": "News", "kind": "Talaris", "region": "start"},
     "due": {"name": "Tasks due", "kind": "Your day", "region": "middle"},
     "timer": {"name": "Next timer", "kind": "Your day", "region": "middle"},
     "count": {"name": "Countdown", "kind": "Your day", "region": "middle"},

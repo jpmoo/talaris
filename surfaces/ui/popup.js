@@ -54,7 +54,7 @@ if (window.ResizeObserver) {
 
 // The current project at a glance (Super+Shift+G): everything in it, as a list or a graph.
 document.getElementById("glance-here").addEventListener("click", () => bridge && bridge.glance());
-// On one desktop, the Talaris menu's panels (bar.py, openPanel), as their bar buttons are elsewhere.
+// The Talaris menu's panels (bar.py, openPanel), as their bar buttons open them.
 document.querySelectorAll("#talaris-panels [data-panel]").forEach((b) => {
   if (Icons[b.dataset.icon]) b.insertAdjacentHTML("afterbegin", Icons[b.dataset.icon]());
   b.addEventListener("click", () => bridge && bridge.openPanel(b.dataset.panel));
@@ -265,7 +265,7 @@ function watchSys(on) {
   if (!on && sysTimer) { clearInterval(sysTimer); sysTimer = 0; }
 }
 
-let clipsShown = null, todayShown = null;
+let clipsShown = null, todayShown = null, talarisShown = null;
 function onState(s) {
   const opening = s.popup && s.popup !== document.body.dataset.popup;
   watchSys(s.popup === "power");
@@ -277,10 +277,8 @@ function onState(s) {
   }
   // Drawn afresh each time it is shown: opened again on its own kind, it is not "opening" by kind,
   // and a list kept from before marks the project that was current then.
-  // On one desktop this is the Talaris menu: the panels alone, no projects (DESIGN, One desktop), and as tall as they are.
-  if (s.popup === "projects") { $("talaris-panels").hidden = !s.oneDesktop; $("project-part").hidden = !!s.oneDesktop; }
-  if (s.popup === "projects" && s.oneDesktop && bridge && bridge.openApps) drawOpenApps();
-  if (s.popup === "projects" && !s.oneDesktop && bridge && s.shown !== projectsShown) { projectsShown = s.shown; drawProjects(); }
+  if (s.popup === "talaris" && bridge && bridge.openApps && s.shown !== talarisShown) { talarisShown = s.shown; drawOpenApps(); }
+  if (s.popup === "projects" && bridge && s.shown !== projectsShown) { projectsShown = s.shown; drawProjects(); }
   if (s.popup === "clipboard" && bridge && s.shown !== clipsShown) { clipsShown = s.shown; document.body.dataset.popup = s.popup; Clips.open(); }
   if (s.popup === "today" && s.live) {
     document.body.dataset.popup = "today";

@@ -59,8 +59,8 @@ function onState(s) {
   const folded = !!(state.look || {}).trayFold;
   state = s;
   // A button whose popup is out shows it, as a pressed button would.
-  const out = { network: "net", bluetooth: "bt", volume: "vol", brightness: "bright", power: "power", battery: "bat", projects: "where", notifications: "bell", clipboard: "clipboard", weather: "weather", display: "display", fitness: "fitness" };
-  for (const [kind, id] of Object.entries(out)) $(id).classList.toggle("on", s.popup === kind);
+  const out = { network: "net", bluetooth: "bt", volume: "vol", brightness: "bright", power: "power", battery: "bat", projects: "where", talaris: s.oneDesktop ? "where" : "talaris", notifications: "bell", clipboard: "clipboard", weather: "weather", display: "display", fitness: "fitness" };
+  for (const [kind, id] of Object.entries(out)) nodeFor(id).classList.toggle("on", s.popup === kind);
   $("clock").classList.toggle("on", !!s.calendarOpen || s.popup === "today");
   $("ask").classList.toggle("on", !!s.launcherOpen);
   $("settings").classList.toggle("on", !!s.settingsOpen);
@@ -119,7 +119,7 @@ function onState(s) {
   // Morgan's button only where Morgan is installed (morgan.py, installed): it is a companion of its own.
   if (s.morganHere === false) hidden.add("morgan");
   // On one desktop the panels are in the Talaris menu (the pill), not each a button: Morgan and New stay.
-  if (s.oneDesktop) for (const id of ["tasks", "people", "files", "canvas", "writing"]) hidden.add(id);
+  if (s.oneDesktop) for (const id of ["tasks", "people", "files", "canvas", "writing", "talaris"]) hidden.add(id);
   // The weekly review's button only while a review is open and not done, if Settings, Bar says so — or while it is out.
   if ((s.look || {}).reviewShows === "open" && !s.reviewWaiting && !(s.panelsOpen || {}).review) hidden.add("review");
   for (const id of BAR_ITEMS) nodeFor(id).classList.toggle("bar-hidden", hidden.has(id));
@@ -279,8 +279,9 @@ $("bat").addEventListener("click", () => bridge && bridge.popupAt("battery", und
 $("display").addEventListener("click", () => bridge && bridge.popupAt("display", under("display")));
 // The project's pill, drawn again only when what it shows changes: the bar's state comes often (Morgan, the
 // machine, a popup), and a pill emptied and refilled between a press and its release loses that click.
-let whereDrawn = "";
+let whereDrawn = "", oneDesktop = false;
 function drawWhere(s, p, shows) {
+  oneDesktop = !!s.oneDesktop;
   const key = JSON.stringify([shows, p.name, p.code, !!s.demo, s.theme, (s.look || {}).font, !!s.oneDesktop]);
   if (key === whereDrawn) return;
   whereDrawn = key;
@@ -317,7 +318,7 @@ function drawWhere(s, p, shows) {
   }
 }
 // The project's name: the projects, to switch between.
-$("where").addEventListener("click", () => bridge && bridge.popupAt("projects", under("where")));
+$("where").addEventListener("click", () => bridge && bridge.popupAt(oneDesktop ? "talaris" : "projects", under("where")));
 // A project gone to (bar.py, went): its name flashes, again from the start if it already was.
 function flashWhere() {
   const w = $("where");
@@ -598,7 +599,7 @@ const middling = new ResizeObserver(() => evenSpaces());
 
 const LIB_OPENS = {
   next: () => bridge.popupAt("today", under("next")), timer: () => bridge.popupAt("today", under("timer")),
-  due: () => bridge.openPanel("tasks"), news: () => bridge.openPanel("news"), count: () => bridge.calendar(), zone: () => bridge.calendar(),
+  due: () => bridge.openPanel("tasks"), news: () => bridge.openPanel("news"), talaris: () => bridge.popupAt("talaris", under("talaris")), count: () => bridge.calendar(), zone: () => bridge.calendar(),
   music: () => bridge.playPause(), sun: () => bridge.popupAt("weather", under("sun")), moon: () => bridge.popupAt("weather", under("moon")),
   sleep: () => bridge.popupAt("fitness", under("sleep")), pulse: () => bridge.popupAt("fitness", under("pulse")),
   ...Object.fromEntries(["feels", "rain", "hilo", "tomorrow"].map((id) => [id, () => bridge.popupAt("weather", under(id))])),

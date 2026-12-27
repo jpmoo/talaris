@@ -69,7 +69,7 @@ BAR = 34
 #: shadow every menu here wears (18 a side, 4 above, 26 below; popup.html).
 #: Each popup's surface: the panel, and room round it for its shadow (popup.html .panel's inset).
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
-          "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "notifications": (388, 464),
+          "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "talaris": (260, 240), "notifications": (388, 464),
           "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200), "brightness": (272, 96),
           "listen": (332, 420), "today": (372, 420), "fitness": (332, 452), "trends": (720, 600)}
 
@@ -217,7 +217,7 @@ class BarBridge(Bridge):
     @Slot(result=str)
     def openApps(self) -> str:  # noqa: N802 — called from the page by this name
         """
-        The Talaris menu's open applications (one desktop): every window, its application's name and icon, and its
+        The Talaris menu's open applications: every window, its application's name and icon, and its
         title, the one in front first and then most recent — as the launcher's Open windows has them (hypr.windows).
         """
         desktop = getattr(self.owner, "desktop", None)
@@ -493,7 +493,7 @@ class BarBridge(Bridge):
 
     @Slot(str)
     def openPanel(self, name: str) -> None:  # noqa: N802 — called from the page by this name (`panel` is the popups' signal)
-        """The canvas, the writing surface or Tasks, from its button — or, on one desktop, the Talaris menu's row."""
+        """The canvas, the writing surface or Tasks, from its button or the Talaris menu's row."""
         self.owner.desktop.bar.close_popup()
         if name in ("tasks", "new", "people", "files", "review", "news"):
             getattr(self.owner.desktop, "files_panel" if name == "files" else name).toggle()
@@ -636,8 +636,6 @@ class Popup(QObject):
     def describe(self) -> dict:
         # `shown`: which showing this is — a popup opened again on the same kind is a new one to its page.
         return {"popup": self.kind, "shown": self.shown_at, "theme": self.desktop.config["theme"],
-                # On one desktop the projects' menu is the Talaris menu: the panels first, then the project to show.
-                "oneDesktop": self.desktop.one_desktop(),
                 "clock": self.desktop.config.get("clock", {}),
                 # The power menu's "Task manager…", where one is installed.
                 "taskManager": task_manager() if self.kind == "power" else None,
@@ -654,10 +652,6 @@ class Popup(QObject):
         self.kind = kind
         self.shown_at = self.away.shown()
         w, h = POPUPS[kind]
-        # The Talaris menu (one desktop): five rows, no projects' pictures — narrower, and as tall as they are (fit).
-        if kind == "projects" and self.desktop.one_desktop():
-            # Wider than its five rows need, for the open applications' titles under them (openApps).
-            w, h = 260, 240
         anchor = ANCHOR_BOTTOM if self.bar.edge == "bottom" else ANCHOR_TOP
         keys = KEYBOARD_ON_DEMAND
         # Respecting other surfaces' reserved space puts it just clear of the bar.
@@ -717,7 +711,7 @@ class Popup(QObject):
 
     #: Popups sized by what is in them, so no text size or typeface cuts them
     #: off or leaves them half empty; the lists scroll, and keep their size.
-    FITTED = ("power", "volume", "brightness", "tray", "trayicons", "battery", "projects", "display", "fitness", "weather", "today")
+    FITTED = ("power", "volume", "brightness", "tray", "trayicons", "battery", "projects", "talaris", "display", "fitness", "weather", "today")
 
     def fit(self, height: int) -> None:
         if self.kind not in self.FITTED or height <= 0:

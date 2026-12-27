@@ -85,3 +85,10 @@ test("the moon", () => {
   assert.equal(B.phase(Date.UTC(2026, 11, 24, 1, 28)), "Full moon");
   assert.equal(B.phase(Date.UTC(2026, 11, 9, 0, 52)), "New moon");
 });
+
+test("the Talaris menu is offered, off until asked for", () => {
+  assert.equal(L.LIBRARY.talaris.name, "Talaris menu");
+  assert.equal(L.isShown("talaris", {}, false), false);
+  assert.equal(L.isShown("talaris", { shown: ["talaris"] }, false), true);
+  assert.equal(B.say("talaris", {}).icon, "talaris");
+});
