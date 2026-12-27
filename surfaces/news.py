@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+"""
+The news, for its map (news_panel.py): outlets' own feeds read, each story put where its words say it is
+(newsplaces.py), sorted by kind and by how pressing it is, and the same story from several outlets made one.
+
+Nothing is asked but the feeds, as any reader asks for them: no account, no place, nothing about who is reading.
+What a story is about is worked out here from its words and the section it came in, so it is a good guess, not a fact.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
+from newsplaces import where
+
+BBC, NYT = "https://feeds.bbci.co.uk/news", "https://rss.nytimes.com/services/xml/rss/nyt"
+#: outlet, its feed, and the kind its section says when a story's words do not.
+FEEDS = [
+    *(("BBC", f"{BBC}/{p}/rss.xml", k) for p, k in (
+        ("world", ""), ("world/africa", ""), ("world/asia", ""), ("world/europe", ""), ("world/latin_america", ""), ("world/middle_east", ""),
+        ("world/us_and_canada", ""), ("business", "economy"), ("technology", "science"), ("science_and_environment", "science"),
+        ("entertainment_and_arts", "culture"), ("health", "health"))),
+    *(("New York Times", f"{NYT}/{p}.xml", k) for p, k in (
+        ("World", ""), ("US", ""), ("Politics", "politics"), ("Business", "economy"), ("Technology", "science"), ("Science", "science"),
+        ("Health", "health"), ("Arts", "culture"))),
+    ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml", ""),
+    ("NPR", "https://feeds.npr.org/1004/rss.xml", ""),
+    ("DW", "https://rss.dw.com/rdf/rss-en-world", ""),
+    ("France 24", "https://www.france24.com/en/rss", ""),
+    ("CBC", "https://www.cbc.ca/webfeed/rss/rss-world", ""),
+    ("Sky News", "https://feeds.skynews.com/feeds/rss/world.xml", ""),
+    ("PBS", "https://www.pbs.org/newshour/feeds/rss/world", ""),
+    ("ABC Australia", "https://www.abc.net.au/news/feed/51120/rss.xml", ""),
+    ("The Hindu", "https://www.thehindu.com/news/international/feeder/default.rss", ""),
+]
+QUAKES = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson"
+DISASTERS = "https://www.gdacs.org/xml/rss.xml"
+#: How far back the map goes, and the most of one answer read.
+OLDEST_S = 48 * 3600
+MOST_BYTES = 3_000_000
+
+#: The kinds of news, and the words that say each. Said in the title they count for more.
+KINDS = {
+    "conflict": r"wars?|warfare|air ?strikes?|strikes? (?:on|kill|hit)|attack(?:s|ed)?|troops|soldiers?|military|missiles?|drones?|rockets?|shell(?:ing|ed)|bomb(?:s|ed|ing|ard)?|ceasefire|truce|"
+                r"militants?|militia|rebels?|insurgen\w+|offensive|frontline|front line|invasion|invad\w+|hostages?|Hamas|Hezbollah|Houthis?|Taliban|jihadist\w*|terror\w*|coup|gunmen|navy|warships?|nuclear weapons?|combat|commander",
+    "disaster": r"earthquakes?|quakes?|tsunami|hurricane|typhoon|cyclone|tornado(?:es)?|floods?|flooding|flooded|wildfires?|bushfires?|landslides?|mudslides?|volcan\w+|erupt\w*|avalanche|"
+                r"storms?|drought|heat ?wave|blizzard|plane crash|train crash|derail\w*|collid\w+|collision|crash(?:es|ed)?|capsiz\w+|stampede|crush|collaps\w+|blaze|fire kills|explosion|blast|rescue(?:rs|d)?|evacuat\w+",
+    "politics": r"elections?|electoral|votes?|voters?|voting|ballots?|polls?|president\w*|prime minister|premier|parliament\w*|ministers?|government|coalition|opposition|senat\w+|congress\w*|lawmakers?|"
+                r"legislat\w+|diploma\w+|summit|treaty|sanctions?|referendum|protest\w*|demonstrat\w+|rally|ambassador|foreign (?:minister|policy)|white house|visas?|immigration|migrants?|asylum|deport\w*|impeach\w*|constitution\w*",
+    "economy": r"econom\w+|inflation|tariffs?|trade (?:deal|war|talks)|markets?|stocks?|shares|investors?|banks?|banking|interest rates?|central bank|jobs|unemployment|wages|budget|debt|oil prices?|gas prices?|"
+               r"compan(?:y|ies)|business\w*|retail\w*|sales|profits?|bankruptcy|currency|GDP|recession|merger|takeover|billion deal|exports?|imports?|factory|factories|housing",
+    "justice": r"court|judge|trial|jury|convict\w+|sentenced?|prison|jail\w*|police|arrest\w*|murder\w*|kill(?:er|ing) of|shooting|shot dead|stabb\w+|charged with|lawsuit|sued|sues|fraud|corruption|"
+               r"investigat\w+|suspects?|kidnap\w*|abduct\w*|traffick\w+|cartels?|gangs?|heist|robbery|stolen|rape|abuse|extradit\w+|manhunt",
+    "health": r"health|hospitals?|doctors?|patients?|virus|disease|outbreak|epidemic|pandemic|vaccin\w+|cancer|ebola|cholera|measles|malaria|mpox|flu|covid|drug (?:trial|approval)|medicines?|medical|mental health|famine|malnutrition|surge(?:ry|on)|obesity|diabetes",
+    "science": r"scien\w+|research\w*|space|nasa|rocket launch|satellites?|astronaut\w*|moon|mars|climate|emissions|carbon|species|wildlife|fossils?|dinosaurs?|archaeolog\w+|AI|artificial intelligence|"
+               r"chatbots?|tech|technology|robots?|software|cyber\w*|hack(?:ed|ers?|ing)|chips?|semiconductors?|quantum|telescope|environment\w*|conservation\w*|El Ni[nñ]o",
+    "culture": r"films?|movies?|cinema|actors?|actress\w*|directors? of|music\w*|singers?|albums?|concerts?|rapper|bands?|artists?|art|museums?|books?|novels?|authors?|theat(?:er|re)|opera|ballet|dance|"
+               r"festivals?|fashion|celebrit\w+|television|TV|Netflix|Oscars?|Grammys?|Christmas|heritage|cathedral|recipes?|religio\w+|pilgrim\w*|pope|traditions?",
+    "sport": r"premier league|kayak\w*|football\w*|soccer|cricket\w*|rugby|tennis|olympics?|olympic|world cup|championships?|tournament|league|match|coach|athletes?|formula 1|grand prix|boxing|basketball|baseball|golf|marathon|FIFA|medal|Test (?:win|series|match)",
+}
+#: Said in a title, there is no doubt of it, whatever else is: a stampede at a concert is no concert.
+_SURE = re.compile(r"\b(earthquakes?|tsunami|hurricane|typhoon|cyclone|stampede|crowd crush\w*|collid\w+|capsiz\w+|derail\w*|plane crash|landslides?|heat ?wave|flood(?:s|ing|ed)?|wildfires?|engulfs?)\b", re.I)
+_KINDS = {k: re.compile(rf"\b(?:{w})\b", re.I) for k, w in KINDS.items()}
+#: A page kept going all day, or a look back: about the news, but not a thing that happened.
+_BREAKING = re.compile(r"^\W*(breaking|live|just in)\b|\bbreaking news\b", re.I)
+_NOT_NEWS = re.compile(r"^(watch|listen|quiz|podcast|in pictures|photos?|opinion|newsletter|crossword|corrections?|weekly quiz)\b\W*|"
+                       r"\b(week in pictures|news quiz|what to (?:watch|read|stream)|review:|gift guide|best (?:books|movies|films|albums|tv|shows))\b", re.I)
+_SMALL = set("a an and are as at after amid be been but by for from has have he her his how in into is it its more new not of off on or our out over s say says said she than that the their them they this to "
+             "under up was were what when where who why will with you your first last year years day days week people could would may about against before between during".split())
+
+
+def _text(node, *names: str) -> str:
+    for name in names:
+        for child in node:
+            if child.tag.rpartition("}")[2] == name and (child.text or "").strip():
+                return child.text.strip()
+    return ""
+
+
+def plain(text: str) -> str:
+    """Words alone, of a feed's own markup."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", html.unescape(text)))).strip()
+
+
+def brief(text: str, most: int = 320) -> str:
+    """What is under a title, ended at a sentence if one ends in time, else at a word."""
+    if len(text) <= most:
+        return text
+    cut = text[:most]
+    end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
+    return cut[:end + 1] if end > most / 3 else cut.rpartition(" ")[0].rstrip(",;:") + "…"
+
+
+def when(text: str) -> int:
+    """A feed's date in epoch seconds, or 0."""
+    for read in (parsedate_to_datetime, lambda t: datetime.fromisoformat(t.replace("Z", "+00:00"))):
+        try:
+            at = read(text)
+            # No zone said ("-0000" too): Greenwich's, not this machine's.
+            return int((at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp())
+        except (TypeError, ValueError, IndexError):
+            continue
+    return 0
+
+
+def kind_of(title: str, summary: str, section: str = "") -> str:
+    """What a story is about: the kind its words say most, its section speaking for the doubtful; "other" if nothing says."""
+    score = {k: 3 * len(set(m.lower() for m in r.findall(title) if m != "ai")) + len(set(m.lower() for m in r.findall(summary) if m != "ai")) for k, r in _KINDS.items()}
+    if _SURE.search(title):
+        score["disaster"] += 5
+    if section:
+        score[section] += 3.5
+    best = max(score, key=lambda k: score[k])
+    return best if score[best] else "other"
+
+
+def read_feed(outlet: str, text: bytes, section: str) -> list[dict]:
+    """The stories in a feed (RSS 2 or 1), each with its place if its words name one."""
+    out = []
+    for item in ET.fromstring(text).iter():
+        if item.tag.rpartition("}")[2] != "item":
+            continue
+        title, link = plain(_text(item, "title")), _text(item, "link")
+        at = when(_text(item, "pubDate", "date"))
+        if not title or not link.startswith(("https://", "http://")) or not at or _NOT_NEWS.search(title):
+            continue
+        summary = brief(plain(_text(item, "description")))
+        tags = tuple(c.text for c in item if c.tag.rpartition("}")[2] == "category" and c.text and str(c.get("domain", "")).endswith("nyt_geo"))
+        place = where(title, summary, tags)
+        out.append({"outlet": outlet, "title": title, "link": link, "summary": summary, "at": at, "kind": kind_of(title, summary, section),
+                    "breaking": bool(_BREAKING.search(title)), "place": place})
+    return out
+
+
+def read_quakes(text: bytes) -> list[dict]:
+    """Earthquakes strong enough to be news: 5.5 and up, or any USGS expects harm from."""
+    out = []
+    for f in json.loads(text).get("features", []):
+        p, (lon, lat, *_) = f["properties"], f["geometry"]["coordinates"]
+        mag, alert = p.get("mag") or 0, p.get("alert") or "green"
+        if mag < 5.5 and alert == "green":
+            continue
+        out.append({"outlet": "USGS", "title": f"Magnitude {mag:.1f} earthquake, {p.get('place') or 'at sea'}", "link": p.get("url") or "", "at": int(p["time"] / 1000), "kind": "disaster",
+                    "summary": "Tsunami information has been issued." if p.get("tsunami") else "", "breaking": False, "level": 2 if alert in ("orange", "red") or mag >= 7 else 1 if mag >= 6 else 0,
+                    "place": {"name": (p.get("place") or "At sea").rpartition(" of ")[2], "lat": lat, "lon": lon, "country": (p.get("place") or "").rpartition(", ")[2], "city": True}})
+    return out
+
+
+def read_disasters(text: bytes) -> list[dict]:
+    """GDACS's floods, cyclones, eruptions and fires it rates orange or red. (Earthquakes are USGS's.)"""
+    out = []
+    for item in ET.fromstring(text).iter("item"):
+        level, what = _text(item, "alertlevel"), _text(item, "eventtype")
+        point = _text(item, "point").split()
+        if level not in ("Orange", "Red") or what == "EQ" or len(point) != 2:
+            continue
+        country = _text(item, "country").split(",")[0]
+        out.append({"outlet": "GDACS", "title": re.sub(r"^(Orange|Red) ", "", plain(_text(item, "title"))).strip().capitalize(), "link": _text(item, "link").replace("http://", "https://"),
+                    "summary": brief(plain(_text(item, "description"))), "at": when(_text(item, "datemodified", "pubDate")), "kind": "disaster", "breaking": False,
+                    "level": 2 if level == "Red" else 1, "place": {"name": country or "At sea", "lat": float(point[0]), "lon": float(point[1]), "country": country, "city": True}})
+    return out
+
+
+def _words(text: str) -> set[str]:
+    return {re.sub(r"(ing|ed|es|s)$", "", w) for w in re.findall(r"[\w]+", text.lower().replace("’s", "").replace("'s", "")) if w not in _SMALL and len(w) > 1}
+
+
+def together(stories: list[dict]) -> list[dict]:
+    """The same story told by several made one, the newest telling first; the same link in two sections, once."""
+    groups: list[dict] = []
+    seen: set[str] = set()
+    for s in sorted(stories, key=lambda s: -s["at"]):
+        key = s["link"].partition("?")[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        words = _words(s["title"])
+        rich = words | _words(s["summary"][:160])
+        best, most = None, 0.0
+        for g in groups:
+            if s["outlet"] in ("USGS", "GDACS") and g["outlets"] & {s["outlet"]}:
+                continue
+            same_place = bool(s["place"] and g["place"] and s["place"]["country"] == g["place"]["country"])
+            shared = len(words & g["words"]) / max(1, min(len(words), len(g["words"])))
+            wide = len(rich & g["rich"]) / max(1, min(len(rich), len(g["rich"])))
+            like = max(shared, wide * 1.15) + (.1 if same_place else -.1)
+            if like > most and abs(s["at"] - g["at"]) < 36 * 3600 and len(words & g["rich"]) >= 3:
+                best, most = g, like
+        if best and most >= .5:
+            best["told"].append(s)
+            best["outlets"].add(s["outlet"])
+        else:
+            groups.append({"told": [s], "outlets": {s["outlet"]}, "words": words, "rich": rich, "place": s["place"], "at": s["at"]})
+    return groups
+
+
+def urgency(told: list[dict], outlets: int, now: float) -> str:
+    """"breaking": said to be, or several outlets with it within two hours; "major": told widely, or a grave disaster;
+    "new": the last six hours; "earlier"."""
+    first, last = min(s["at"] for s in told), max(s["at"] for s in told)
+    level = max(s.get("level", 0) for s in told)
+    if now - last < 3 * 3600 and (any(s["breaking"] for s in told) or (outlets >= 2 and now - first < 2 * 3600) or (level == 2 and now - first < 6 * 3600)):
+        return "breaking"
+    if outlets >= 4 or level == 2 or (outlets >= 3 and now - last < 12 * 3600):
+        return "major"
+    return "new" if now - last < 6 * 3600 else "earlier"
+
+
+def told(stories: list[dict], now: float | None = None) -> list[dict]:
+    """The stories as the map takes them, the most pressing first."""
+    now = now or time.time()
+    out = []
+    for g in together([s for s in stories if 0 < now - s["at"] < OLDEST_S or 0 <= s["at"] - now < 900]):
+        every = g["told"]
+        placed = [s["place"] for s in every if s["place"]]
+        # Where most of them say it is; a city before its country.
+        place = max(placed, key=lambda p: (sum(q["country"] == p["country"] for q in placed), p["city"], sum(q["name"] == p["name"] for q in placed))) if placed else None
+        kinds = [s["kind"] for s in every]
+        lead = every[0]
+        # One link an outlet: its newest.
+        links = sorted({s["outlet"]: s for s in reversed(every)}.values(), key=lambda s: -s["at"])
+        out.append({"id": lead["link"].partition("?")[0], "title": lead["title"], "summary": lead["summary"], "at": max(s["at"] for s in every),
+                    "kind": max(kinds, key=kinds.count), "urgency": urgency(every, len(g["outlets"]), now), "outlets": len(g["outlets"]),
+                    "place": {k: place[k] for k in ("name", "lat", "lon")} if place else None,
+                    "told": [{"outlet": s["outlet"], "title": s["title"], "link": s["link"], "at": s["at"]} for s in links]})
+    rank = {"breaking": 0, "major": 1, "new": 2, "earlier": 3}
+    return sorted(out, key=lambda s: (rank[s["urgency"]], -s["at"]))
+
+
+def _get(url: str) -> bytes:
+    ask = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (feed reader)", "Accept": "application/rss+xml, application/xml, application/json, */*"})
+    with urllib.request.urlopen(ask, timeout=12) as reply:
+        return reply.read(MOST_BYTES)
+
+
+def gather() -> dict:
+    """Every feed read at once: `{stories, at, missing}`, `missing` the outlets none of whose feeds answered."""
+    jobs = [(o, u, lambda b, o=o, k=k: read_feed(o, b, k)) for o, u, k in FEEDS] + [("USGS", QUAKES, read_quakes), ("GDACS", DISASTERS, read_disasters)]
+    got, answered = [], set()
+    with ThreadPoolExecutor(8) as pool:
+        asked = {pool.submit(lambda u=u, r=r: r(_get(u))): o for o, u, r in jobs}
+        for done in as_completed(asked):
+            try:
+                got += done.result()
+                answered.add(asked[done])
+            except Exception:  # noqa: BLE001 — one outlet down, or its feed not a feed today: the rest stand
+                continue
+    return {"stories": told(got), "at": int(time.time()), "missing": sorted({o for o, _, _ in jobs} - answered)}

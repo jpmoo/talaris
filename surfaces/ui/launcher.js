@@ -41,6 +41,7 @@ const VERBS = [
   { name: "glance", title: "Glance", sub: "This project, all of it: a list, or a glance of how it is connected" },
   { name: "windows", title: "Open windows", sub: "Every one, by project: go to one, or close one, an app's, a project's or all" },
   { name: "archive", title: "Archive", sub: "Archived projects: browse them, search them, bring one back" },
+  { name: "news", title: "News", sub: "The world's stories on a map, by kind and by how pressing" },
   { name: "listen", title: "Listen to a meeting", sub: "Start or stop: a summary, decisions and todos, for your review; nothing recorded" },
   { name: "meeting", title: "Meeting notes and voices", sub: "The page for the meeting being listened to: your notes, who is there, whose voice is whose" },
   { name: "listen-review", title: "Review what listening heard", sub: "Drafts from listening, unreviewed" },

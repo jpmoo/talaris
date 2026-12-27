@@ -67,6 +67,7 @@ from people_panel import People
 from files_panel import FilesPanel
 from glance_panel import Glance
 from archive_panel import Archive
+from news_panel import News
 from review_panel import Review
 from listen import Listener, ListenPanel, MeetingWatch
 from meeting_panel import Meeting
@@ -226,11 +227,12 @@ DISPLAY_KEYS = "SUPER CTRL, D"
 #: The desktop shown: its widgets over the windows, the wallpaper behind them (desk.py, `show`); again to put it back.
 DESK_KEYS = "SUPER SHIFT, D"
 PANEL_KEYS = (("tasks", "SUPER SHIFT, T", "Tasks"), ("people", "SUPER SHIFT, P", "People"), ("files", "SUPER SHIFT, L", "The Library"),
-              ("calendar", "SUPER SHIFT, K", "The calendar"), ("review", "SUPER SHIFT, R", "The weekly review"))
+              ("calendar", "SUPER SHIFT, K", "The calendar"), ("review", "SUPER SHIFT, R", "The weekly review"),
+              ("news", "SUPER SHIFT, E", "The news"))
 #: The panels, by the one name every caller uses — a command, a launcher verb, the MCP, the bar — and the Desktop's
 #: attribute that holds each. Said once: each caller kept its own mapping, and they drifted.
 PANELS = {"calendar": "calendar", "tasks": "tasks", "people": "people", "files": "files_panel", "glance": "glance",
-          "archive": "archive", "review": "review", "new": "new", "morgan": "morgan"}
+          "archive": "archive", "news": "news", "review": "review", "new": "new", "morgan": "morgan"}
 #: Listening to a meeting, on or off.
 LISTEN_KEYS = "SUPER ALT, L"
 #: What Super+Alt was once bound to — the project jump, its letters, the old way
@@ -474,6 +476,7 @@ class Desktop(QObject):
         # Plugins' windows: a desktop entry, a key, one window each (webapps.py).
         self.webapps = WebApps(self, LAUNCHER)
         self.archive = Archive(profile, self)
+        self.news = News(profile, self)
         # The weekly review (review_panel.py): its panel, and the notification that brings it when it opens.
         self.review = Review(profile, self)
         # New: a task, an event, a person, a note or a project, from Super+Shift+N.
@@ -723,7 +726,7 @@ class Desktop(QObject):
     def overlays(self) -> list:
         """What opens from the bar, as a panel or a window: Morgan, the calendar, the canvas, the writing surface."""
         # Asked only once the Desktop is made (a command, a page, a change of settings or screens): every one is there.
-        return [self.morgan, self.calendar, self.tasks, self.people, self.files_panel, self.glance, self.archive, self.review,
+        return [self.morgan, self.calendar, self.tasks, self.people, self.files_panel, self.glance, self.archive, self.news, self.review,
                 self.listen_panel, self.meeting, self.new, self.jump, self.shot, *self.workspaces.values()]
 
     #: How far the dock's panel stops short of the space it reserves (dock.html:
@@ -1650,6 +1653,8 @@ class Desktop(QObject):
             self.glance.open()
         elif name == "archive":
             self.archive.show("")
+        elif name == "news":
+            self.news.open()
         elif name == "review":
             self.review.open()
         elif name == "listen":

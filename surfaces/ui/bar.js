@@ -65,6 +65,7 @@ function onState(s) {
   $("ask").classList.toggle("on", !!s.launcherOpen);
   $("settings").classList.toggle("on", !!s.settingsOpen);
   for (const name of ["canvas", "writing", "tasks", "new", "people", "files", "shot", "review"]) $(name).classList.toggle("on", !!(s.panelsOpen || {})[name]);
+  nodeFor("news").classList.toggle("on", !!(s.panelsOpen || {}).news);
   // The weekly review's button wears a dot while a review is open and not yet done (review_panel.py, `waiting`).
   $("review").classList.toggle("due", !!s.reviewWaiting);
   $("review").title = s.reviewWaiting ? "Weekly review — open now (Super+Shift+R)" : "Weekly review (Super+Shift+R)";
@@ -597,7 +598,7 @@ const middling = new ResizeObserver(() => evenSpaces());
 
 const LIB_OPENS = {
   next: () => bridge.popupAt("today", under("next")), timer: () => bridge.popupAt("today", under("timer")),
-  due: () => bridge.openPanel("tasks"), count: () => bridge.calendar(), zone: () => bridge.calendar(),
+  due: () => bridge.openPanel("tasks"), news: () => bridge.openPanel("news"), count: () => bridge.calendar(), zone: () => bridge.calendar(),
   music: () => bridge.playPause(), sun: () => bridge.popupAt("weather", under("sun")), moon: () => bridge.popupAt("weather", under("moon")),
   sleep: () => bridge.popupAt("fitness", under("sleep")), pulse: () => bridge.popupAt("fitness", under("pulse")),
   ...Object.fromEntries(["feels", "rain", "hilo", "tomorrow"].map((id) => [id, () => bridge.popupAt("weather", under(id))])),

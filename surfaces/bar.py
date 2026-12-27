@@ -495,7 +495,7 @@ class BarBridge(Bridge):
     def openPanel(self, name: str) -> None:  # noqa: N802 — called from the page by this name (`panel` is the popups' signal)
         """The canvas, the writing surface or Tasks, from its button — or, on one desktop, the Talaris menu's row."""
         self.owner.desktop.bar.close_popup()
-        if name in ("tasks", "new", "people", "files", "review"):
+        if name in ("tasks", "new", "people", "files", "review", "news"):
             getattr(self.owner.desktop, "files_panel" if name == "files" else name).toggle()
             return
         w = self.owner.desktop.workspaces.get(name)

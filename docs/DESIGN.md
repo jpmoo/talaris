@@ -434,7 +434,7 @@ with two spaces is the floating bar. Arranged on the board in Settings › Bar
 (settings-io.js), by dragging along the bar itself (into another pill, or into the
 open between two, for one of its own), or from an item's right-click menu.
 
-**The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-four more
+**The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-five more
 things the bar can show, off until asked for: the day (next event, free until, tasks
 due, timer, countdown, your words, what is playing), time and sky, health, and this
 computer. `baritems.js` says what each reads, with nothing of the page in it. One
@@ -2078,6 +2078,26 @@ Settings — a strip of the default and every project, each its own picture or
 the default's faded — from a project's properties in Tasks, or by a
 right-click on the empty desktop, which is a clear surface of Talaris's under
 the windows (`desk.py`).
+
+### News (2026-12-27)
+
+The world's stories on a map: a panel (Super+Shift+E, the launcher's "News", or its item in the bar's library), a window
+by its grow button. `news.py` reads outlets' own feeds — nine news outlets, USGS for earthquakes, GDACS for floods,
+storms, eruptions and fires — with no account and nothing said about who is reading. They are read as the panel opens,
+if what is kept is ten minutes old, and every ten minutes while it is out; closed, nothing is asked of anyone.
+
+- **Where.** `newsplaces.py` is a table of countries and cities, and the words for their people. A story is put at the
+  place its title names most plainly, a city before its country; one whose words name none is in the list only.
+- **What kind.** Conflict, politics, economy, disaster, crime and courts, health, science and tech, culture, sport, or
+  other, by a story's words, and its section when they are doubtful. A guess from words, not a reading of the story. Each
+  has its color and its icon, so neither carries it alone; each is hidden or shown by its chip.
+- **How pressing.** *Breaking*: said to be by its outlet, or two or more outlets with it, begun within two hours, or a
+  grave disaster within six; its marker is large and a ring spreads from it. *Major*: four or more outlets, or three
+  lately, or a grave disaster; large. *New*, within six hours, is filled; what is earlier is an outline.
+- **One story, once.** Tellings alike in their words, near in time and place, are one, with each outlet's link under it.
+- **The map** is drawn from the outlines the Location page has (`map-lines.js`), so no map service is asked. Wheel, pinch,
+  drag, double-press, arrows, + − 0; stories close together share a marker, the most pressing on top, and part as it
+  zooms. The list beside it is what the map shows, or what is under the marker pressed.
 
 ## Listening to a meeting
 

@@ -103,6 +103,7 @@ const BarItems = (() => {
         const today = next && new Date(next.start).toDateString() === new Date(now).toDateString();
         return { icon: "event", text: today ? `Free ${span(next.start - now)}` : "Free today", title: today ? `Until ${at(next.start, clock.hours)}` : "Nothing more today" };
       }
+      case "news": return { icon: "news", text: "", title: "News (Super+Shift+E)" };
       case "week": {
         // ISO's: the week its Thursday is in.
         const d = new Date(now), t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));

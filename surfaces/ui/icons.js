@@ -197,6 +197,14 @@ const Icons = (() => {
   const thing = () => svg('<circle cx="8" cy="8" r="4.5"/>');
   const warn = () => svg('<path d="M8 2.2 14.2 13H1.8z"/><path d="M8 6.5v3M8 11.3v.1"/>');
   // A timer: a stopwatch. A reminder: a clock face.
+  // The news (news.js): a folded paper; and its kinds, those the rest have no icon for.
+  const news = () => svg('<path d="M2 3.5h9.5v9H3.5A1.5 1.5 0 0 1 2 11zM11.5 6H14v5a1.5 1.5 0 0 1-1.5 1.5h-1M4.3 6h5M4.3 8.2h5M4.3 10.4h3"/>');
+  const conflict = () => svg('<path d="M2.5 2.5 11 11M13.5 2.5 5 11M9 12.5l3.5-3.5M7 12.5 3.5 9M11.5 11.5l2 2M4.5 11.5l-2 2"/>');
+  const economy = () => svg('<path d="M2 12.5 6 8.2l2.7 2.5L14 4.5M10.3 4.5H14v3.7"/>');
+  const justice = () => svg('<path d="M8 2.2v11.3M5 13.5h6M3 4.5h10M3 4.5 1.5 9a1.9 1.9 0 0 0 3 0zM13 4.5 11.5 9a1.9 1.9 0 0 0 3 0z"/>');
+  const science = () => svg('<path d="M6 2h4M6.7 2v4L3 12.2a1.1 1.1 0 0 0 1 1.6h8a1.1 1.1 0 0 0 1-1.6L9.3 6V2M5 10h6"/>');
+  const culture = () => svg('<path d="M3 3.5c3.3 1.3 6.7 1.3 10 0v4.8c0 3-2.3 5-5 5.7-2.7-.7-5-2.7-5-5.7zM5.7 7h1M9.3 7h1M5.8 10c1.4 1.1 3 1.1 4.4 0"/>');
+  const minus = () => svg('<path d="M3 8h10"/>');
   // The bar's library (baritems.js): a chip, a thermometer, a disk, what comes down the network; playing, and paused.
   const chip = () => svg('<rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/>');
   const thermometer = () => svg('<path d="M6.3 9.2V3.7a1.7 1.7 0 0 1 3.4 0v5.5a3 3 0 1 1-3.4 0z"/><path d="M8 6.5v5"/>');
@@ -241,5 +249,5 @@ const Icons = (() => {
   const typewriter = () => svg('<path d="M2.5 8h11" stroke-width="2"/><path d="M4 4.5h8M4 11.5h8" opacity=".4"/><path d="M5.5 1.8h5M5.5 14.2h5" opacity=".2"/>');
   // Talaris's mark, the feather wing (talaria.svg), in the color of what it is on: the Talaris menu's button.
   const talaris = () => '<svg class="ic" width="16" height="16" viewBox="0 0 32 32" fill="currentColor" stroke="none"><path d="M28.665 25.537c-1.966-1.094-3.116-2.962-3.232-4.673-0.619-9.164-15.889-10.357-23.662-19.509l-0 0c0.403 11.661 13.204 11.604 20.744 17.449-4.879-2.113-12.876-1.649-18.664-5.404 2.7 8.775 12.332 5.886 19.406 8.271-4.212-0.411-9.768 1.968-15.020 0.086 4.638 7.31 10.654 2.427 16.483 2.47-2.94 0.749-5.977 4.025-10.036 3.718 4.946 4.76 7.536 0.139 11.079-1.633-0.357 0.425-0.583 0.967-0.61 1.565-0.064 1.443 1.054 2.665 2.497 2.73s2.665-1.054 2.73-2.497c0.052-1.169-0.672-2.193-1.716-2.574z"/></svg>';
-  return { drop, bolt, fan, chip, thermometer, disk, down, playing, paused, map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display, heart, steps, loss, trophy, energyLow, energyHigh, frown, smile, effortLight, effortHeavy };
+  return { news, conflict, economy, justice, science, culture, minus, drop, bolt, fan, chip, thermometer, disk, down, playing, paused, map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display, heart, steps, loss, trophy, energyLow, energyHigh, frown, smile, effortLight, effortHeavy };
 })();
