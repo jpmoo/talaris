@@ -414,6 +414,7 @@
     $("sread").hidden = !undo && list.every(isRead);
     $("sback").hidden = !under;
     const was = $("list").scrollTop;
+    $("list").style.setProperty("--deep", shows.stack.length);
     $("list").replaceChildren(...(list.length ? rows(list) : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
     $("list").scrollTop = was;
   }
