@@ -12,7 +12,7 @@
   const WINDOW = new URLSearchParams(location.search).has("window");
   if (WINDOW) document.documentElement.dataset.window = "1";
   const KINDS = { conflict: "Conflict", politics: "Politics", economy: "Economy", disaster: "Disaster", justice: "Crime and courts", health: "Health", science: "Science and tech", culture: "Culture", sport: "Sport", other: "Other" };
-  const ICONS = { conflict: Icons.conflict, politics: Icons.organization, economy: Icons.economy, disaster: Icons.warn, justice: Icons.justice, health: Icons.heart, science: Icons.science, culture: Icons.culture, sport: Icons.trophy, other: Icons.news };
+  const ICONS = { conflict: Icons.conflict, politics: Icons.politics, economy: Icons.economy, disaster: Icons.warn, justice: Icons.justice, health: Icons.heart, science: Icons.science, culture: Icons.culture, sport: Icons.trophy, other: Icons.news };
   // Two things apart: breaking is how fresh, major how widely told; a story can be both.
   const isBreaking = (s) => s.urgency === "breaking", isMajor = (s) => s.major ?? s.urgency === "major";
   // The rest are regular. Those picked are shown, a story that is either or both once; none picked is all.
