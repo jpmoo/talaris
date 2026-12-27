@@ -2094,7 +2094,7 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   place its title names most plainly, a city before its country; one whose words name none is in the list only.
 - **What kind.** Conflict, politics, economy, disaster, crime and courts, health, science and tech, culture, sport, or
   other, by a story's words, and its section when they are doubtful. A guess from words, not a reading of the story. Each
-  has its color and its icon, so neither carries it alone; each is hidden or shown by its chip.
+  has its color and its icon, so neither carries it alone; All, or those picked, as in a glance.
 - **How pressing.** *Breaking*: said to be by its outlet, or two or more outlets with it, begun within two hours, or a
   grave disaster within six; its marker is large and a ring spreads from it. *Major*: four or more outlets, or three
   lately, or a grave disaster; large. *New*, within six hours, is filled; what is earlier is an outline.

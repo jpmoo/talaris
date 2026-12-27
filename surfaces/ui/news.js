@@ -19,7 +19,7 @@
   let stories = [], read = 0, names = [];
   let view = null, chosen = null, under = null; // the story open in the list; the stories of a marker pressed
   // What is shown is kept from one opening to the next.
-  const shows = { off: [], urgent: "all", hours: 48, ...JSON.parse(localStorage.getItem("news") || "{}") };
+  const shows = { kinds: [], urgent: "all", hours: 48, ...JSON.parse(localStorage.getItem("news") || "{}") };
   const keep = () => localStorage.setItem("news", JSON.stringify(shows));
 
   const map = $("map"), size = () => [map.clientWidth, map.clientHeight];
@@ -27,7 +27,7 @@
     const since = Date.now() / 1000 - shows.hours * 3600;
     return stories.filter((s) => s.at >= since && (shows.urgent === "all" || s.urgency === "breaking" || (shows.urgent === "major" && s.urgency === "major")));
   };
-  const showing = () => wanted().filter((s) => !shows.off.includes(s.kind));
+  const showing = () => wanted().filter((s) => !shows.kinds.length || shows.kinds.includes(s.kind));
 
   // ---------------------------------------------------------------- the map
 
@@ -202,20 +202,28 @@
     const set = (key) => (v) => { shows[key] = v; under = null; keep(); drawAll(); };
     Kit.seg($("urgent"), [["all", "All"], ["major", "Major"], ["breaking", "Breaking"]], shows.urgent, set("urgent"));
     Kit.seg($("hours"), [[6, "6 hours"], [24, "Day"], [48, "2 days"]], shows.hours, set("hours"));
-    const count = {};
-    for (const s of wanted()) count[s.kind] = (count[s.kind] || 0) + 1;
-    $("kinds").replaceChildren(...Object.entries(KINDS).map(([k, name]) => {
-      const c = el("button", { class: `chip${shows.off.includes(k) ? " off" : ""}`, title: shows.off.includes(k) ? "Show" : "Hide", onclick: () => {
-        shows.off = shows.off.includes(k) ? shows.off.filter((x) => x !== k) : [...shows.off, k];
+    // The kinds, as the Library's glance has them: All, or those picked, each pressed again to leave out; none picked is All.
+    const count = {}, all = wanted();
+    for (const s of all) count[s.kind] = (count[s.kind] || 0) + 1;
+    const chip = (k, name, n) => {
+      const on = k === "all" ? !shows.kinds.length : shows.kinds.includes(k);
+      const c = el("button", { class: `chip${on ? " on" : ""}`, "aria-pressed": String(on), onclick: () => {
+        shows.kinds = k === "all" ? [] : on ? shows.kinds.filter((x) => x !== k) : [...shows.kinds, k];
         under = null; keep(); drawAll();
       } });
-      c.innerHTML = ICONS[k]();
-      c.style.setProperty("--k", `var(--k-${k})`);
-      c.append(name, el("small", {}, String(count[k] || 0)));
+      if (k !== "all") { c.innerHTML = ICONS[k](); c.style.setProperty("--k", `var(--k-${k})`); }
+      c.append(name, el("small", {}, String(n || 0)));
       return c;
-    }));
+    };
+    $("kinds").replaceChildren(chip("all", "All", all.length), ...Object.entries(KINDS).map(([k, name]) => chip(k, name, count[k])));
   }
-  function drawAll() { drawControls(); drawMap(); drawList(); }
+  /** The buttons at once, what they change a frame later: the map takes a moment, and a press must not wait for it to light. */
+  let drawingAll = 0;
+  function drawAll() {
+    drawControls();
+    cancelAnimationFrame(drawingAll);
+    drawingAll = requestAnimationFrame(() => setTimeout(() => { drawMap(); drawList(); }));
+  }
   function came(text) {
     const got = JSON.parse(text);
     $("again").disabled = false;
