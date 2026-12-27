@@ -73,7 +73,7 @@ test("canvases and threads are rows in Files: canvases in their project, threads
   const t = rows.find((r) => r.key === `t:${T}-0`)!;
   assert.equal(t.project, home.id);
   assert.equal(t.type, "conversation");
-  assert.equal(files.listFiles({ project: garden.id, type: "conversation" }).rows.length, 0, "threads live in Home");
+  assert.equal(files.listFiles({ project: garden.id, types: ["conversation"] }).rows.length, 0, "threads live in Home");
   assert.equal(files.fileCounts().type.conversation, 2);
 });
 
@@ -134,7 +134,7 @@ test("a thread brought into a project by a shortcut; lists hold only the project
   const reading = filelists.createList(garden.id, "Reading");
   const sub = filelists.createList(garden.id, "Pests", reading.id);
   const mine = new Set(files.listFiles({ project: garden.id }).rows.map((r) => r.key));
-  const canvas = files.listFiles({ project: garden.id, type: "canvas" }).rows[0]!;
+  const canvas = files.listFiles({ project: garden.id, types: ["canvas"] }).rows[0]!;
   assert.deepEqual(filelists.addToList(garden.id, sub.id, [sc.key, `t:${T + 5000}-1`], (k) => mine.has(k)), { added: 1, refused: [`t:${T + 5000}-1`] });
   filelists.addToList(garden.id, reading.id, [canvas.key], (k) => mine.has(k));
   assert.deepEqual(files.listFiles({ project: garden.id, list: reading.id }).rows.map((r) => r.key), [canvas.key, sc.key], "its own, then its lists'");
@@ -149,7 +149,7 @@ test("what is in no other project is Home's; a thing with a shortcut elsewhere i
   assert.ok(homes.some((r) => r.key === `t:${T + 5000}-1`), "dinner, only in Home");
   const blight = files.listFiles({ project: home.id }).rows.find((r) => r.key === `t:${T + 9000}-0`)!;
   assert.deepEqual(blight.alsoIn, [garden.id]);
-  const sc = files.listFiles({ project: garden.id, type: "conversation" }).rows[0]!;
+  const sc = files.listFiles({ project: garden.id, types: ["conversation"] }).rows[0]!;
   assert.deepEqual(sc.alsoIn, [home.id]);
 });
 

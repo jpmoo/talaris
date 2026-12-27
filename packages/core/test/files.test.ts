@@ -75,7 +75,7 @@ test("by name, type, date and tag; across projects", async () => {
   write(join(beta.folder, "Budget draft.docx"));
   await wait(700);
   assert.deepEqual(rows(undefined, { q: "budget" }).map((r) => r.name).sort(), ["Budget draft.docx", "Budget.ods"]);
-  assert.deepEqual(rows(undefined, { type: "document", q: "budget" }).map((r) => r.name), ["Budget draft.docx"]);
+  assert.deepEqual(rows(undefined, { types: ["document"], q: "budget" }).map((r) => r.name), ["Budget draft.docx"]);
   files.setFileTags(alpha.id, "Budget.ods", ["money", "#2027"]);
   assert.deepEqual(rows(undefined, { tags: ["money"] }).map((r) => r.name), ["Budget.ods"]);
   assert.deepEqual(find(alpha.id, "Budget.ods")!.tags, ["money", "2027"]);
@@ -103,6 +103,17 @@ test("renamed or moved, its tags and the links to it follow; a writing page is W
   files.watchProjects();
   assert.throws(() => files.moveWithin(beta.id, "Money/Budget 2027.ods", alpha.id, "Money"), /already there — Budget 2027 2\.ods is free/);
   assert.throws(() => files.renameFile(alpha.id, "Writing/Camp rules.md", "x.md"), /Writing/);
+});
+
+test("files of several types at once; a page is a page, not a document; none asked for is every type", () => {
+  const all = files.listFiles({ project: alpha.id }).rows;
+  const typeOf = (r: { status: string[]; type: string }) => (r.status.includes("page") ? "page" : r.type);
+  const kinds = [...new Set(all.map(typeOf))];
+  assert.ok(kinds.length >= 2 && kinds.includes("page"));
+  const two = ["page", kinds.find((k) => k !== "page")!];
+  assert.deepEqual(files.listFiles({ project: alpha.id, types: two }).rows.map((r) => r.key).sort(), all.filter((r) => two.includes(typeOf(r))).map((r) => r.key).sort());
+  assert.ok(files.listFiles({ project: alpha.id, types: ["page"] }).rows.every((r) => r.status.includes("page")));
+  assert.equal(files.listFiles({ project: alpha.id, types: [] }).rows.length, all.length);
 });
 
 test("a linked file on a network drive is not looked at until its drive has answered", async () => {

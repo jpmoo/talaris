@@ -110,7 +110,7 @@ function drawSide() {
       reload();
     }, null, c.tags[t] ?? 0))) : []),
     ...section("status", "Where it is", Object.entries(STATUS).map(([k, label]) => item(label, filters.status === k, () => { filters.status = filters.status === k ? "" : k; reload(); }, null, c.status[k] ?? 0))),
-    ...section("type", "Type", TYPES.map(([k, label]) => item(label, filters.type === k, () => { filters.type = filters.type === k ? "" : k; reload(); }, null, c.type[k] ?? 0))),
+    ...section("type", "Type", TYPES.map(([k, label]) => item(label, filters.types.includes(k), () => { filters.types = filters.types.includes(k) ? filters.types.filter((x) => x !== k) : [...filters.types, k]; reload(); }, null, c.type[k] ?? 0))),
     ...section("kept", "Kept views", [
       ...kept.map((k, i) => item(k.name, false, () => useKept(k), xBtn("Forget it", (e) => {
         e.stopPropagation(); kept.splice(i, 1); store.set("talaris.files.kept", kept); drawSide();
@@ -175,9 +175,9 @@ function book(r) {
 function drawRows() { if (!asProject()) Kit.keepScroll($("rows"), drawRowsNow); }
 function drawRowsNow() {
   if (!rows.length) {
-    $("rows").replaceChildren(Kit.empty(filters.list && !(filters.q || filters.status || filters.type || filters.days || filters.tags.length)
+    $("rows").replaceChildren(Kit.empty(filters.list && !(filters.q || filters.status || filters.types.length || filters.days || filters.tags.length)
       ? `Nothing in ${listName(filters.list)} yet. Drag things onto it on the left, or choose one and Add to a list.`
-      : filters.q || filters.status || filters.type || filters.days || filters.tags.length
+      : filters.q || filters.status || filters.types.length || filters.days || filters.tags.length
       ? "Nothing matches" : `No files here yet. Add some with Add…${WINDOW ? ", or drop them on this window" : ""}.`));
     return;
   }
@@ -257,7 +257,7 @@ function drawTree() {
   const out = [];
   order = [];
   // Looking for something: everything open, so it is seen where it is.
-  const looking = Boolean(filters.q || filters.status || filters.type || filters.days || filters.tags.length || readFilter !== "all");
+  const looking = Boolean(filters.q || filters.status || filters.types.length || filters.days || filters.tags.length || readFilter !== "all");
   const walk = (list, depth) => {
     for (const n of list) {
       const has = n.kids.length > 0;

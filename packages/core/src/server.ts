@@ -357,7 +357,7 @@ route("GET", "/projects/:id/file", (_r, [id], q) => {
 route("GET", "/projects/:id/file/data", (_r, [id], q) => ({ data: readProjectFile(id!, need(q, "path")).toString("base64") }));
 // Files (files.ts): every project's files, and what Talaris holds for each project that is not a file there.
 route("GET", "/files", (_r, _p, q) => withProjectsKept(() => {
-  const got = files.listFiles({ project: q.get("project") ?? "", q: q.get("q") ?? "", type: q.get("type") ?? "",
+  const got = files.listFiles({ project: q.get("project") ?? "", q: q.get("q") ?? "", types: q.getAll("type").filter(Boolean),
     status: q.get("status") ?? "", tags: q.getAll("tag"), days: Number(q.get("days") ?? 0) || undefined,
     sort: q.get("sort") === "date" ? "date" : "name", limit: Number(q.get("limit") ?? 2000), ...(q.get("list") ? { list: q.get("list")! } : {}) });
   // How far search has read each (meaning.ts): what the panel marks as not read yet.

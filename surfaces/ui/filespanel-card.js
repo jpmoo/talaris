@@ -20,7 +20,7 @@ let startSeen = 0;    // the last "open on this thing" taken (surface.start.n)
 
 /** Whatever narrows the list, off: what was asked for is to be found in it. */
 function clearFilters() {
-  filters = { q: "", status: "", type: "", days: 0, tags: [], list: "" };
+  filters = { q: "", status: "", types: [], days: 0, tags: [], list: "" };
   collection = null; collOn = null;
   readFilter = "all";
   if ($("q")) $("q").value = "";

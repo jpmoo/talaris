@@ -19,9 +19,9 @@ function setProject(id) {
   reload();
 }
 function keepView() {
-  const name = [project ? projectName(project) : "All", filters.q && `“${filters.q}”`, filters.type && TYPE_WORD[filters.type], filters.status && STATUS[filters.status],
+  const name = [project ? projectName(project) : "All", filters.q && `“${filters.q}”`, filters.types.map((t) => TYPE_WORD[t]).join(", "), filters.status && STATUS[filters.status],
     filters.days && `${filters.days}d`, ...filters.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ");
-  kept.push({ name, project, view, filters: { ...filters, tags: [...filters.tags] } });
+  kept.push({ name, project, view, filters: { ...filters, types: [...filters.types], tags: [...filters.tags] } });
   store.set("talaris.files.kept", kept);
   drawSide();
 }
@@ -30,9 +30,11 @@ function useKept(k) {
   collection = null;
   project = k.project === "~none" ? (projects.find((p) => p.home) || {}).id || "" : k.project;
   view = k.view;
-  filters = { ...k.filters, tags: [...k.filters.tags] };
+  // Kept when a view had one type (`type`).
+  const { type: oneType, ...was } = k.filters;
+  filters = { ...was, types: [...(was.types || (oneType ? [oneType] : []))], tags: [...was.tags] };
   // Kept when these were here too: a page, a canvas or a conversation is a Type now.
-  if (filters.status && !STATUS[filters.status]) { filters.type = filters.status; filters.status = ""; }
+  if (filters.status && !STATUS[filters.status]) { filters.types = [filters.status]; filters.status = ""; }
   $("q").value = filters.q;
   filters.q = "";
   if (finding()) drawSaid();
@@ -47,7 +49,7 @@ function drawControls() {
     asProject() ? shape : "files", (v) => {
     shape = v;
     store.set("talaris.files.shape", v);
-    if (v !== "files") filters = { ...filters, status: "", type: "", days: 0, tags: [], list: "" };
+    if (v !== "files") filters = { ...filters, status: "", types: [], days: 0, tags: [], list: "" };
     chosen = null; cardOf = null; visiting = null; picked.clear();
     reload();
   });

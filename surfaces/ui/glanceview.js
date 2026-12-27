@@ -272,14 +272,16 @@ window.GlanceView = (o) => {
   // ---------------------------------------------------------------- the catalog
   //
   // Everything in the project — or in every project (`everyProject`) — as cards in columns that fill by height (a
-  // masonry), each in its kind's color: a tab for all of it and one for each kind. All is in sections by type, or in one
+  // masonry), each in its kind's color: a tab for all of it and one for each kind, several of which can be on. All, or several, is in sections by type, or in one
   // run by date edited, date made or name; a kind's tab by those, by hand (dragged), and a task's by when it is available
   // or due. Starred things come first, whatever the order. The tab and the orders are kept on this machine; the stars and
   // the hand-made orders are yours on every machine (the core's /projects/catalog, your settings).
 
   const FIRST = 20;
   let showing = new Map();   // how many of each group are out, this load
-  let tab = store.get("talaris.glance.tab", "all");
+  // The kinds on; none: all of them. (One tab only was kept once, as `tab`.)
+  const oneTab = store.get("talaris.glance.tab", "all");
+  let tabs = store.get("talaris.glance.tabs", oneTab === "all" ? [] : [oneTab]);
   let orderAll = store.get("talaris.glance.orderAll", "type");
   let orderKind = store.get("talaris.glance.orderKind", {});
   // Done tasks left out of the catalog — All and Tasks alike — while this is on; kept on this machine.
@@ -339,31 +341,37 @@ window.GlanceView = (o) => {
     const by = new Map();
     for (const n of rows) by.set(groupOf(n), [...(by.get(groupOf(n)) || []), n]);
     const kinds = LIST_ORDER.filter((k) => by.has(k));
-    if (tab !== "all" && !by.has(tab) && !q) tab = "all";
-    const tabBtn = (k, label, n) => el("button", { class: "gv-tab" + (tab === k ? " on" : ""), role: "tab", "aria-selected": String(tab === k),
+    if (!q) tabs = tabs.filter((k) => by.has(k));
+    // One kind has its own orders; all, or several, are laid out together.
+    const tab = tabs.length === 1 ? tabs[0] : "all";
+    const picked = tabs.length ? kinds.filter((k) => tabs.includes(k)) : kinds;
+    const pickedRows = tabs.length ? rows.filter((n) => tabs.includes(groupOf(n))) : rows;
+    const turn = (k) => { tabs = k === "all" ? [] : tabs.includes(k) ? tabs.filter((x) => x !== k) : [...tabs, k]; store.set("talaris.glance.tabs", tabs); drawList(); ui.list.scrollTop = 0; };
+    const isOn = (k) => (k === "all" ? !tabs.length : tabs.includes(k));
+    const tabBtn = (k, label, n) => el("button", { class: "gv-tab" + (isOn(k) ? " on" : ""), "aria-pressed": String(isOn(k)),
       style: k === "all" ? null : `--kc: var(--k-${k})`,
-      onclick: () => { tab = k; store.set("talaris.glance.tab", k); drawList(); ui.list.scrollTop = 0; } },
+      onclick: () => turn(k) },
       k === "all" ? null : kindIcon(k), el("span", {}, label), el("span", { class: "n" }, String(n)));
     const orderPick = tab === "all"
       ? Kit.choice(ALL_ORDERS, orderAll, (v) => { orderAll = v; store.set("talaris.glance.orderAll", v); drawList(); }, { cls: "gv-order", title: "How it is laid out" })
       : Kit.choice(kindOrders(tab), kindOrder(tab), (v) => { orderKind = { ...orderKind, [tab]: v }; store.set("talaris.glance.orderKind", orderKind); drawList(); },
         { cls: "gv-order", title: "In what order" });
-    const tabs = el("div", { class: "gv-tabs", role: "tablist" },
+    const bar = el("div", { class: "gv-tabs", role: "group", "aria-label": "Kinds" },
       tabBtn("all", "All", rows.length), ...kinds.map((k) => tabBtn(k, NAME[k], by.get(k).length)), el("span", { class: "gv-tabs-sp" }), doneToggle(doneCount), orderPick);
-    if (!rows.length) { ui.list.replaceChildren(tabs, Kit.empty("Nothing matches")); return; }
+    if (!pickedRows.length) { ui.list.replaceChildren(bar, Kit.empty("Nothing matches")); return; }
     let body;
     if (tab !== "all") {
       const k = tab, list = starredFirst([...(by.get(k) || [])].sort(sorter(kindOrder(k), k)));
       body = [masonry(k, list, FIRST * 3, kindOrder(k) === "manual")];
     } else if (orderAll === "type") {
-      const starred = rows.filter((n) => catalog.starred.has(n.key)).sort(newest("updated"));
+      const starred = pickedRows.filter((n) => catalog.starred.has(n.key)).sort(newest("updated"));
       body = [starred.length ? section("starred", "Starred", starred) : null,
-        ...kinds.map((k) => [k, by.get(k).filter((n) => !catalog.starred.has(n.key)).sort(sorter(kindOrder(k), k))])
+        ...picked.map((k) => [k, by.get(k).filter((n) => !catalog.starred.has(n.key)).sort(sorter(kindOrder(k), k))])
           .filter(([, list]) => list.length).map(([k, list]) => section(k, NAME[k], list))];
     } else {
-      body = [masonry("all", starredFirst([...rows].sort(sorter(orderAll, "all"))), FIRST * 3, false)];
+      body = [masonry("all", starredFirst([...pickedRows].sort(sorter(orderAll, "all"))), FIRST * 3, false)];
     }
-    ui.list.replaceChildren(tabs, ...body.filter(Boolean));
+    ui.list.replaceChildren(bar, ...body.filter(Boolean));
   }
 
   /** Hide done: shown only while there are done tasks to hide (or they are hidden), saying how many. */
@@ -454,7 +462,7 @@ window.GlanceView = (o) => {
     const c = el("div", { class: "gv-card" + (n.own ? " own" : "") + (n.key === marked ? " on" : "") + (n.done ? " done" : ""), style: `--kc: var(--k-${k})`,
       role: "button", tabindex: "0", onclick: () => open(n), ondblclick: () => { if (opener.place) opener.place(n); },
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n); } } },
-      el("span", { class: "top" }, kindIcon(k), el("span", { class: "mine", title: n.own ? "This project's own" : "" }),
+      el("span", { class: "top" }, kindIcon(k), el("span", { class: "mine", title: n.own ? "In this project, not only connected to it" : "" }),
         when ? el("span", { class: "when" }, when) : null, starBtn),
       el("span", { class: "t" }, n.title || "Untitled"),
       dates, where);

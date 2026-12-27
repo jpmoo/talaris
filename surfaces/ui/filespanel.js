@@ -30,7 +30,7 @@ if (view === "folders") view = "tree";
 let project = null;
 // A project is shown as a whole, everything it holds or touches (its glance); or everything suggested in it; or the files of it.
 let shape = store.get("talaris.files.shape", "whole");
-let filters = { q: "", status: "", type: "", days: 0, tags: [], list: "" };
+let filters = { q: "", status: "", types: [], days: 0, tags: [], list: "" };
 // The chosen project's lists (the core's filelists.ts), as a tree; and the lists of each project asked for, by id.
 let lists = [];
 const listsOf = new Map();
@@ -122,7 +122,7 @@ const oneProject = () => Boolean(project);
 /** A project on show as a whole: narrowing it to some of its files shows those, and taking that off comes back. */
 // A project as a whole (its Overview, or its Suggestions); All projects as a whole too, in Overview: every project's
 // Catalog at once (glanceview.js, everyProject). Files, or any file filter, is the file list.
-const asProject = () => shape !== "files" && (oneProject() || shape === "whole") && !(filters.status || filters.type || filters.days || filters.tags.length || filters.list);
+const asProject = () => shape !== "files" && (oneProject() || shape === "whole") && !(filters.status || filters.types.length || filters.days || filters.tags.length || filters.list);
 const whole = () => asProject() && shape === "whole";
 const reviewing = () => asProject() && shape === "review";
 const rowOf = (key) => rows.find((x) => x.key === key) || (visiting && visiting.key === key ? visiting : null);
@@ -262,7 +262,7 @@ async function load() {
   if (project) q.set("project", project);
   if (filters.q) q.set("q", filters.q);
   if (filters.status) q.set("status", filters.status);
-  if (filters.type) q.set("type", filters.type);
+  for (const t of filters.types) q.append("type", t);
   if (filters.days) q.set("days", String(filters.days));
   for (const t of filters.tags) q.append("tag", t);
   const inProject = oneProject();

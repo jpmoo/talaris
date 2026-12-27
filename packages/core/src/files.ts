@@ -463,7 +463,8 @@ export function makeThingShortcut(projectId: string, key: string): FileRow {
 export interface Query {
   project?: string;
   q?: string;
-  type?: string;
+  /** Of any of these types; none: of every type. */
+  types?: string[];
   status?: string;
   tags?: string[];
   /** Changed within this many days. */
@@ -478,11 +479,12 @@ export interface Query {
 export function listFiles(query: Query = {}): { rows: FileRow[]; total: number; version: number; unwatched: string[] } {
   const words = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const tags = cleanTags(query.tags ?? []);
+  const types = query.types ?? [];
   const since = query.days ? Date.now() - query.days * 86_400_000 : 0;
   let rows = allRows(query.project || undefined).filter((r) =>
     (!words.length || words.every((w) => `${r.name} ${r.path ?? ""} ${r.abs ?? ""}`.toLowerCase().includes(w)))
     // A page is its own type, as Files lists it: "page" is the pages, and "document" the documents that are not pages.
-    && (!query.type || (query.type === "page" ? r.status.includes("page") : r.type === query.type && !r.status.includes("page")))
+    && (!types.length || types.includes(r.status.includes("page") ? "page" : r.type))
     && (!query.status || r.status.includes(query.status as Status) || (query.status === "folder" && r.status.includes("page")))
     && (!tags.length || tags.every((t) => r.tags.includes(t)))
     && (!since || (r.mtime ? Date.parse(r.mtime) >= since : false)));
