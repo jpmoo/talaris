@@ -58,7 +58,7 @@
   });
   $("view-slot").replaceWith(view.view);
   // The kinds, one pick now (UX-AUDIT 5.2), on the header's row beside the reach rather than a row of their own.
-  $("q-slot").replaceWith(view.q, view.steps, view.kinds);
+  $("q-slot").replaceWith(view.q, view.steps);
   // No Read again: the glance is read each time this opens.
   $("refresh-slot").remove();
   $("trail-slot").replaceWith(view.trail);
@@ -133,7 +133,6 @@
       return;
     }
     if (s.up && !was.up) {
-      view.fresh();
       Motion.arrive(document.body, how());
       if (bridge) view.load();
     } else if (s.up && pid !== wasPid && bridge) view.load();

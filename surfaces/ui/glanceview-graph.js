@@ -10,7 +10,7 @@
 /**
  * @param gv  from GlanceView: its parts (ui, el, store, still), the kinds (GROUPS, KNOWN, groupOf), what is shown
  *            (isRoot, query, matches, shown, things), what it does (walkTo, reset, open, suggestedShown), and, read as
- *            they are now, data(), off() and showSuggested().
+ *            they are now, data(), kindOn() and showSuggested().
  */
 window.GlanceGraph = (gv) => {
   const { still, el, store, ui, GROUPS, KNOWN, groupOf, isRoot, query, matches, shown, things, walkTo, reset, open, suggestedShown } = gv;
@@ -407,7 +407,7 @@ window.GlanceGraph = (gv) => {
   const SPIKE_STEPS = 3;
   const fade = (c, a) => { const m = String(c).match(/[\d.]+/g) || [0, 0, 0]; return `rgba(${m[0]}, ${m[1]}, ${m[2]}, ${a})`; };
   function spikes(n, alpha) {
-    const kinds = Object.entries(n.beyond).map(([k, c]) => [KNOWN.has(k) ? k : "other", c]).filter(([k]) => !gv.off().has(k));
+    const kinds = Object.entries(n.beyond).map(([k, c]) => [KNOWN.has(k) ? k : "other", c]).filter(([k]) => gv.kindOn(k));
     const total = kinds.reduce((a, [, c]) => a + c, 0);
     if (!total) return;
     // A few, shared out by how many of each kind lie past it; at least one for each kind.

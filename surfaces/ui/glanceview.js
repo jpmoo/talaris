@@ -50,10 +50,11 @@ window.GlanceView = (o) => {
     q: part("input", "gv-q", { type: "search", placeholder: "Find", spellcheck: "false" }),
     steps: part("span", "seg gv-steps"),
     refresh: part("button", "icon-btn gv-refresh", { title: "Read it again" }),
-    kinds: part("div", "gv-kinds"),
     trail: part("div", "gv-trail", { hidden: "" }),
     list: part("section", "gv-list"),
     graph: part("section", "gv-graph", { hidden: "" }),
+    // The graph under its kinds, which stand over it as the Catalog's stand over the cards.
+    graphKinds: part("div", "gv-graph-kinds"),
     cv: part("canvas", "gv-cv"),
     displayBtn: iconed(el("button", { class: "icon-btn gv-gbtn", title: "Display: size, distance, repulsion, gravity, labels" }), "sliders"),
     reset: iconed(el("button", { class: "icon-btn gv-gbtn", title: "Reset: back to the project" }), "center"),
@@ -67,12 +68,14 @@ window.GlanceView = (o) => {
   };
   ui.graph.append(ui.cv, el("div", { class: "gv-gbtns" }, ui.displayBtn, ui.reset, ui.fit), ui.display, ui.legend, ui.gtip, ui.gempty);
   /** Where a page puts what it shows: the list or the graph, and the suggestions beside it. */
-  const main = el("div", { class: "gv-main" }, ui.list, ui.graph, ui.sugg, ui.probe);
+  const graphBox = el("div", { class: "gv-graph-box", hidden: "" }, ui.graphKinds, ui.graph);
+  const main = el("div", { class: "gv-main" }, ui.list, graphBox, ui.sugg, ui.probe);
 
   let view = store.get("talaris.glance.view", "list");
-  // Kinds' groups switched off, and only this project's: for while it is open — each opening shows everything,
-  // so nothing is missing for a filter set some other day and forgotten.
-  let off = new Set();
+  // The kinds picked, the Catalog's and the graph's alike; none: all of them. Kept: the tabs lit over either say so.
+  // (One tab only was kept once, as `tab`.)
+  const oneTab = store.get("talaris.glance.tab", "all");
+  let tabs = store.get("talaris.glance.tabs", oneTab === "all" ? [] : [oneTab]);
   let shut = new Set(store.get("talaris.glance.shut", []));   // list groups folded
   let data = null;        // the glance, as the core answers it
   // Where the walk is: "" for the project itself, or the key of the thing walked to, and
@@ -115,11 +118,47 @@ window.GlanceView = (o) => {
   const query = () => ui.q.value.trim().toLowerCase();
   // Found as everything is found (kit.js): every word typed, accents aside.
   const matches = (n, q) => Kit.matches(q, n.title);
-  // Shown at all: its kind is on, and it is the project's own when only those are wanted.
+  // Shown at all: its kind is on.
   // The project itself is always there — the graph hangs from it.
-  const shown = (n) => isRoot(n) || !off.has(groupOf(n));
+  const shown = (n) => isRoot(n) || kindOn(groupOf(n));
   // What is tied: not what is only suggested, which has its own column.
   const things = () => (data ? data.nodes.filter((n) => !isRoot(n) && !n.sugOnly) : []);
+
+  // The kinds picked that there are any of here: none of them (another project, a thing walked to), and all are shown.
+  let pickedOf = { data: null, tabs: null, on: [] };
+  function pickedKinds() {
+    if (pickedOf.data !== data || pickedOf.tabs !== tabs) {
+      const here = new Set(things().map(groupOf));
+      pickedOf = { data, tabs, on: tabs.filter((k) => here.has(k)) };
+    }
+    return pickedOf.on;
+  }
+  const kindOn = (k) => { const on = pickedKinds(); return !on.length || on.includes(k); };
+
+  /**
+   * The kinds as tabs, for the Catalog and the graph: All, and each kind there is with how many, a press turning it on
+   * or off. `counts` is how many of each (a Map); `end` what else stands at the right of them.
+   */
+  function kindTabs(counts, total, end = []) {
+    const on = pickedKinds();
+    const turn = (k) => {
+      tabs = k === "all" ? [] : on.includes(k) ? on.filter((x) => x !== k) : [...on, k];
+      store.set("talaris.glance.tabs", tabs);
+      if (view === "list") { drawList(); ui.list.scrollTop = 0; } else { drawGraphKinds(); Graph.filtered(); }
+    };
+    const btn = (k, label, n) => {
+      const lit = k === "all" ? !on.length : on.includes(k);
+      return el("button", { class: "gv-tab" + (lit ? " on" : ""), "aria-pressed": String(lit), style: k === "all" ? null : `--kc: var(--k-${k})`, onclick: () => turn(k) },
+        k === "all" ? null : kindIcon(k), el("span", {}, label), el("span", { class: "n" }, String(n)));
+    };
+    return el("div", { class: "gv-tabs", role: "group", "aria-label": "Kinds" }, btn("all", "All", total),
+      ...LIST_ORDER.filter((k) => counts.has(k) || on.includes(k)).map((k) => btn(k, NAME[k], counts.get(k) || 0)), ...end);
+  }
+  function drawGraphKinds() {
+    const counts = new Map(), all = things();
+    for (const n of all) counts.set(groupOf(n), (counts.get(groupOf(n)) || 0) + 1);
+    ui.graphKinds.replaceChildren(...(all.length ? [kindTabs(counts, all.length)] : []));
+  }
 
   function drawProject() {
     const p = (data && data.project) || project() || {};
@@ -177,58 +216,6 @@ window.GlanceView = (o) => {
     walkBack(0);
   }
 
-  /** Beside the chips: every one on, it turns them all off; otherwise, all on. */
-  function allOrNone(set, keys, then) {
-    const every = !set.size;
-    return el("button", { class: "t-btn small kall", title: every ? "Hide every kind" : "Show every kind",
-      onclick: () => { set.clear(); if (every) for (const k of keys) set.add(k); then(); } }, every ? "None" : "All");
-  }
-
-  /*
-   * The kinds shown: one pick, "Kinds ▾" (or "5 of 12 kinds ▾" when some are hidden), whose pop-up holds a row for
-   * each kind with its count, each on or off, and All or None (UX-AUDIT 5.2) — a row of twelve chips was a third row
-   * of controls before anything of the project showed. The pop-up stays up while kinds are turned on and off.
-   */
-  let kindsOpen = null; // the pop-up's list while it is up, drawn again as kinds change
-  let kindsShut = 0;
-  function kindCounts() {
-    const counts = new Map();
-    for (const n of things()) counts.set(groupOf(n), (counts.get(groupOf(n)) || 0) + 1);
-    return counts;
-  }
-  function kindsList() {
-    const counts = kindCounts();
-    const list = el("div", { class: "menu-list gv-kinds-list" },
-      ...GROUPS.map(([k, name]) => {
-        const n = counts.get(k) || 0;
-        return el("button", { class: "menu-item" + (off.has(k) ? "" : " on") + (n ? "" : " none"), role: "menuitemcheckbox", "aria-checked": String(!off.has(k)),
-          onclick: (e) => { e.stopPropagation(); if (off.has(k)) off.delete(k); else off.add(k); filtered(); } },
-          el("span", { class: "tick" }, off.has(k) ? "" : "✓"), el("span", { class: "dot", style: `background: var(--k-${k})` }),
-          el("span", { class: "lbl" }, name), el("span", { class: "n" }, String(n)));
-      }),
-      el("div", { class: "menu-sep" }),
-      allOrNone(off, GROUPS.map(([k]) => k), filtered));
-    return list;
-  }
-  function drawKinds() {
-    const shown = GROUPS.length - GROUPS.filter(([k]) => off.has(k)).length;
-    const pick = el("button", { class: "t-btn" + (shown < GROUPS.length ? " on" : ""), "aria-haspopup": "true",
-      title: "Which kinds of thing are shown" },
-      shown === GROUPS.length ? "Kinds ▾" : `${shown} of ${GROUPS.length} kinds ▾`);
-    pick.addEventListener("click", (e) => {
-      e.stopPropagation();
-      // A press on the pick while its pop-up is up puts it away (the press elsewhere did, a moment ago, if the pick was
-      // drawn anew under it): not out again at once.
-      if (Kit.openedBy() === pick || kindsOpen) { Kit.popAway(); return; }
-      if (Date.now() - kindsShut < 300) return;
-      kindsOpen = kindsList();
-      Kit.pop(pick, kindsOpen, { onClose: () => { kindsOpen = null; kindsShut = Date.now(); } });
-    });
-    ui.kinds.replaceChildren(pick);
-    // Up while a kind was turned on or off: the list drawn again where it is, under the pick drawn anew.
-    if (kindsOpen && kindsOpen.isConnected) { const next = kindsList(); kindsOpen.replaceWith(next); kindsOpen = next; }
-  }
-
   function drawView() {
     seg(ui.view, [["list", "Catalog"], ["graph", "Glance"]], view, (v) => {
       view = v; store.set("talaris.glance.view", v); drawView(); drawBody();
@@ -238,20 +225,12 @@ window.GlanceView = (o) => {
     ui.view.hidden = everyProject();
     ui.steps.hidden = everyProject();
     ui.list.hidden = view !== "list";
-    ui.graph.hidden = view !== "graph";
-    // The Catalog has its own tabs for kinds: the Kinds pick is the graph's.
-    ui.kinds.hidden = view === "list";
+    ui.graph.hidden = graphBox.hidden = view !== "graph";
   }
 
-  // What changing a filter does: the chips, and the view on show, drawn again.
-  function filtered() {
-    drawKinds();
-    if (view === "list") drawList();
-    else { Graph.filtered(); }
-  }
   function drawBody() {
     if (view === "list") drawList();
-    else Graph.show();
+    else { drawGraphKinds(); Graph.show(); }
   }
 
   // ---------------------------------------------------------------- opening
@@ -279,9 +258,6 @@ window.GlanceView = (o) => {
 
   const FIRST = 20;
   let showing = new Map();   // how many of each group are out, this load
-  // The kinds on; none: all of them. (One tab only was kept once, as `tab`.)
-  const oneTab = store.get("talaris.glance.tab", "all");
-  let tabs = store.get("talaris.glance.tabs", oneTab === "all" ? [] : [oneTab]);
   let orderAll = store.get("talaris.glance.orderAll", "type");
   let orderKind = store.get("talaris.glance.orderKind", {});
   // Done tasks left out of the catalog — All and Tasks alike — while this is on; kept on this machine.
@@ -334,30 +310,22 @@ window.GlanceView = (o) => {
     const q = query();
     if (!data) { ui.list.replaceChildren(); return; }
     if (!things().length) { ui.list.replaceChildren(Kit.empty(everyProject() ? "Nothing in any project yet" : "Nothing in this project yet")); return; }
-    // The tabs count what the search leaves; the kinds' pick (the graph's) does not narrow the catalog.
+    // The tabs count what the search leaves.
     const found = things().filter((n) => matches(n, q));
     const doneCount = found.filter((n) => n.done).length;
     const rows = hideDone ? found.filter((n) => !n.done) : found;
     const by = new Map();
     for (const n of rows) by.set(groupOf(n), [...(by.get(groupOf(n)) || []), n]);
-    const kinds = LIST_ORDER.filter((k) => by.has(k));
-    if (!q) tabs = tabs.filter((k) => by.has(k));
+    const on = pickedKinds();
     // One kind has its own orders; all, or several, are laid out together.
-    const tab = tabs.length === 1 ? tabs[0] : "all";
-    const picked = tabs.length ? kinds.filter((k) => tabs.includes(k)) : kinds;
-    const pickedRows = tabs.length ? rows.filter((n) => tabs.includes(groupOf(n))) : rows;
-    const turn = (k) => { tabs = k === "all" ? [] : tabs.includes(k) ? tabs.filter((x) => x !== k) : [...tabs, k]; store.set("talaris.glance.tabs", tabs); drawList(); ui.list.scrollTop = 0; };
-    const isOn = (k) => (k === "all" ? !tabs.length : tabs.includes(k));
-    const tabBtn = (k, label, n) => el("button", { class: "gv-tab" + (isOn(k) ? " on" : ""), "aria-pressed": String(isOn(k)),
-      style: k === "all" ? null : `--kc: var(--k-${k})`,
-      onclick: () => turn(k) },
-      k === "all" ? null : kindIcon(k), el("span", {}, label), el("span", { class: "n" }, String(n)));
+    const tab = on.length === 1 ? on[0] : "all";
+    const picked = LIST_ORDER.filter((k) => by.has(k) && kindOn(k));
+    const pickedRows = rows.filter((n) => kindOn(groupOf(n)));
     const orderPick = tab === "all"
       ? Kit.choice(ALL_ORDERS, orderAll, (v) => { orderAll = v; store.set("talaris.glance.orderAll", v); drawList(); }, { cls: "gv-order", title: "How it is laid out" })
       : Kit.choice(kindOrders(tab), kindOrder(tab), (v) => { orderKind = { ...orderKind, [tab]: v }; store.set("talaris.glance.orderKind", orderKind); drawList(); },
         { cls: "gv-order", title: "In what order" });
-    const bar = el("div", { class: "gv-tabs", role: "group", "aria-label": "Kinds" },
-      tabBtn("all", "All", rows.length), ...kinds.map((k) => tabBtn(k, NAME[k], by.get(k).length)), el("span", { class: "gv-tabs-sp" }), doneToggle(doneCount), orderPick);
+    const bar = kindTabs(new Map([...by].map(([k, list]) => [k, list.length])), rows.length, [el("span", { class: "gv-tabs-sp" }), doneToggle(doneCount), orderPick]);
     if (!pickedRows.length) { ui.list.replaceChildren(bar, Kit.empty("Nothing matches")); return; }
     let body;
     if (tab !== "all") {
@@ -473,7 +441,7 @@ window.GlanceView = (o) => {
 
   const Graph = GlanceGraph({
     still, el, store, ui, GROUPS, KNOWN, groupOf, isRoot, query, matches, shown, things, walkTo, reset, open, suggestedShown,
-    data: () => data, off: () => off, showSuggested: () => showSuggested,
+    data: () => data, kindOn, showSuggested: () => showSuggested,
   });
 
   // ---------------------------------------------------------------- loading
@@ -505,7 +473,7 @@ window.GlanceView = (o) => {
       if (p.id !== "*") loadSuggestions(seq);
     } catch (e) { if (seq === loadSeq) failed(e); }
   }
-  function drawAll() { drawProject(); drawKinds(); drawView(); drawBody(); drawSugg(); }
+  function drawAll() { drawProject(); drawView(); drawBody(); drawSugg(); }
 
 
   let showSuggested = store.get("talaris.glance.suggested", true) !== false;
@@ -666,8 +634,6 @@ window.GlanceView = (o) => {
     ...ui, main, load,
     /** The project it last asked for: a page compares, to know when to ask again. */
     loadedFor: () => loadedFor,
-    /** Every kind on and everything shown, as each opening starts. */
-    fresh() { off = new Set(); },
     /** The thing to have at the middle: from wherever the walk was, and kept if the project is new too. */
     startAt(key) { stepping++; from = key; trail = []; keepStart = true; },
     /** Back to the project at the middle. */

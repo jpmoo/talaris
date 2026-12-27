@@ -18,7 +18,7 @@ const glance = GlanceView({
   opener: { card: (key) => showCard(key, true).catch(failed), place: (n) => openGlanced(n) },
 });
 // No Read again: the glance is read again each time the Library opens, after a change made here, and after a sync.
-$("glance").append(el("div", { class: "g-bar" }, glance.view, glance.steps, glance.kinds), glance.trail, glance.main);
+$("glance").append(el("div", { class: "g-bar" }, glance.view, glance.steps), glance.trail, glance.main);
 
 // ---------------------------------------------------------------- everything suggested in a project
 
@@ -124,8 +124,7 @@ function onState(s) {
   }
   if (s.up && !was.up) {
     if (s.project) { project = s.project; chosen = null; cardOf = null; visiting = null; collection = null; collOn = null; }
-    // Each opening shows everything, and what has changed anywhere since.
-    glance.fresh();
+    // Each opening shows what has changed anywhere since.
     glanceOld = true;
     reviewOf = null;
     Motion.arrive(document.body, how());

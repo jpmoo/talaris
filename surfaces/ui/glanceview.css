@@ -21,7 +21,7 @@ A glance as a piece of a page (glanceview.js): its parts, each by its own class.
   --k-event: var(--tint-5); --k-note: var(--tint-6); --k-project: var(--tint-7); --k-conversation: var(--tint-8); --k-other: var(--muted);
 }
 
-/* The kinds: one pick, "Kinds ▾", and in its pop-up each kind on or off with its count (glanceview.js, drawKinds). */
+/* Find's kinds (filespanel.js, kindsPick): one pick, "Kinds ▾", and in its pop-up each kind on or off with its count. */
 .gv-kinds { flex: none; gap: 4px; }
 .gv-kinds-list .menu-item { gap: 8px; }
 .gv-kinds-list .tick { width: 12px; flex: none; color: var(--accent-text); }
@@ -52,7 +52,8 @@ A glance as a piece of a page (glanceview.js): its parts, each by its own class.
 .gv-main .more:empty { display: none; }
 
 /* The graph: a canvas over the whole of main. */
-.gv-graph { flex: 1; position: relative; overflow: hidden; }
+.gv-graph-box { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gv-graph { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .gv-graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .gv-graph canvas.panning, .gv-graph canvas.dragging { cursor: grabbing; }
 .gv-graph canvas.over { cursor: pointer; }
@@ -126,9 +127,7 @@ A glance as a piece of a page (glanceview.js): its parts, each by its own class.
 
 @media (max-width: 760px) { .gv-q { width: 120px; } }
 
-/* The kinds' pick is the graph's: hidden in the catalog, which has its own tabs (its display rule would otherwise win). */
-.gv-kinds[hidden] { display: none !important; }
-/* ---- the catalog (glanceview.js): tabs for all and each kind, then cards in columns filled by height, each in its
+/* ---- the catalog (glanceview.js): tabs for all and each kind (over the graph too), then cards in columns filled by height, each in its
    kind's color (--kc, from the kinds' --k-*: the graph's colors) — its icon in it, its card washed with it */
 .gv-view[hidden], .gv-steps[hidden] { display: none !important; }
 .gv-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; padding: 10px 12px 8px;
