@@ -51,24 +51,29 @@ MOST_BYTES = 3_000_000
 #: The kinds of news, and the words that say each. Said in the title they count for more.
 KINDS = {
     "conflict": r"wars?|warfare|air ?strikes?|strikes? (?:on|kill|hit)|attack(?:s|ed)?|troops|soldiers?|military|missiles?|drones?|rockets?|shell(?:ing|ed)|bomb(?:s|ed|ing|ard)?|ceasefire|truce|"
-                r"militants?|militia|rebels?|insurgen\w+|offensive|frontline|front line|invasion|invad\w+|hostages?|Hamas|Hezbollah|Houthis?|Taliban|jihadist\w*|terror\w*|coup|gunmen|navy|warships?|nuclear weapons?|combat|commander",
+                r"militants?|militia|rebels?|insurgen\w+|offensive|frontline|front line|invasion|invad\w+|hostages?|Hamas|Hezbollah|Houthis?|Taliban|jihadist\w*|terror\w*|coup|gunmen|navy|warships?|nuclear weapons?|combat|commander|army|armies|submarines?|Boko Haram|cease-fires?|airspace",
     "disaster": r"earthquakes?|quakes?|tsunami|hurricane|typhoon|cyclone|tornado(?:es)?|floods?|flooding|flooded|wildfires?|bushfires?|landslides?|mudslides?|volcan\w+|erupt\w*|avalanche|"
-                r"storms?|drought|heat ?wave|blizzard|plane crash|train crash|derail\w*|collid\w+|collision|crash(?:es|ed)?|capsiz\w+|stampede|crush|collaps\w+|blaze|fire kills|explosion|blast|rescue(?:rs|d)?|evacuat\w+",
-    "politics": r"elections?|electoral|votes?|voters?|voting|ballots?|polls?|president\w*|prime minister|premier|parliament\w*|ministers?|government|coalition|opposition|senat\w+|congress\w*|lawmakers?|"
+                r"storms?|drought|heat ?wave|blizzard|plane crash|train crash|derail\w*|collid\w+|collision|crash(?:es|ed)?|capsiz\w+|stampede|crush(?:es)?|collaps\w+|blaze|(?<!Israeli )(?<!Russian )fire kills|fires?\b.{0,40}\b(?:dead|killed)|explosion|blast|rescue(?:rs|d)?|evacuat\w+",
+    "politics": r"elections?|electoral|votes?|voters?|voting|ballots?|polls?|president\w*|prime minister|premier(?! league)|parliament\w*|ministers?|government|coalition|opposition|senat\w+|congress\w*|lawmakers?|"
                 r"legislat\w+|diploma\w+|summit|treaty|sanctions?|referendum|protest\w*|demonstrat\w+|rally|ambassador|foreign (?:minister|policy)|white house|visas?|immigration|migrants?|asylum|deport\w*|impeach\w*|constitution\w*",
     "economy": r"econom\w+|inflation|tariffs?|trade (?:deal|war|talks)|markets?|stocks?|shares|investors?|banks?|banking|interest rates?|central bank|jobs|unemployment|wages|budget|debt|oil prices?|gas prices?|"
                r"compan(?:y|ies)|business\w*|retail\w*|sales|profits?|bankruptcy|currency|GDP|recession|merger|takeover|billion deal|exports?|imports?|factory|factories|housing",
-    "justice": r"court|judge|trial|jury|convict\w+|sentenced?|prison|jail\w*|police|arrest\w*|murder\w*|kill(?:er|ing) of|shooting|shot dead|stabb\w+|charged with|lawsuit|sued|sues|fraud|corruption|"
+    "justice": r"court|judge|trial|jury|convict\w+|sentenced?|prison|jail\w*|police|arrest\w*|murder\w*|kill(?:er|ing) of|shooting(?! down)|shot dead|stabb\w+|charged with|lawsuit|sued|sues|fraud|corruption|"
                r"investigat\w+|suspects?|kidnap\w*|abduct\w*|traffick\w+|cartels?|gangs?|heist|robbery|stolen|rape|abuse|extradit\w+|manhunt",
     "health": r"health|hospitals?|doctors?|patients?|virus|disease|outbreak|epidemic|pandemic|vaccin\w+|cancer|ebola|cholera|measles|malaria|mpox|flu|covid|drug (?:trial|approval)|medicines?|medical|mental health|famine|malnutrition|surge(?:ry|on)|obesity|diabetes",
     "science": r"scien\w+|research\w*|space|nasa|rocket launch|satellites?|astronaut\w*|moon|mars|climate|emissions|carbon|species|wildlife|fossils?|dinosaurs?|archaeolog\w+|AI|artificial intelligence|"
                r"chatbots?|tech|technology|robots?|software|cyber\w*|hack(?:ed|ers?|ing)|chips?|semiconductors?|quantum|telescope|environment\w*|conservation\w*|El Ni[nñ]o",
-    "culture": r"films?|movies?|cinema|actors?|actress\w*|directors? of|music\w*|singers?|albums?|concerts?|rapper|bands?|artists?|art|museums?|books?|novels?|authors?|theat(?:er|re)|opera|ballet|dance|"
-               r"festivals?|fashion|celebrit\w+|television|TV|Netflix|Oscars?|Grammys?|Christmas|heritage|cathedral|recipes?|religio\w+|pilgrim\w*|pope|traditions?",
-    "sport": r"premier league|kayak\w*|football\w*|soccer|cricket\w*|rugby|tennis|olympics?|olympic|world cup|championships?|tournament|league|match|coach|athletes?|formula 1|grand prix|boxing|basketball|baseball|golf|marathon|FIFA|medal|Test (?:win|series|match)",
+    "culture": r"films?|movies?|cinema|Hollywood|Bollywood|composers?|maestro|orchestras?|soundtracks?|actors?|actress\w*|directors? of|music\w*|singers?|albums?|concerts?|rapper|bands?|artists?|art|museums?|books?|novels?|authors?|theat(?:er|re)|opera|ballet|dance|"
+               r"festivals?|fashion|celebrit\w+|television|TV|Netflix|Oscars?|Grammys?|heritage|cathedral|recipes?|religio\w+|pilgrim\w*|pope|traditions?",
+    "sport": r"premier league|NBA|NFL|EPL|goalkeeper|batter|bowler|stumps|Big Bash|football\w*|soccer|cricket\w*|rugby|tennis|olympics?|olympic|world cup|championships?|tournament|league|match|coach|athletes?|formula 1|grand prix|boxing|basketball|baseball|golf|marathon|FIFA|medal|Test (?:win|series|match)",
 }
 #: Said in a title, there is no doubt of it, whatever else is: a stampede at a concert is no concert.
 _SURE = re.compile(r"\b(earthquakes?|tsunami|hurricane|typhoon|cyclone|stampede|crowd crush\w*|collid\w+|capsiz\w+|derail\w*|plane crash|landslides?|heat ?wave|flood(?:s|ing|ed)?|wildfires?|engulfs?)\b", re.I)
+#: Names and sayings whose words say another thing alone: Star Wars is no war, Boxing Day no boxing. Taken out first, with what is put in their place.
+_SAYINGS = [(re.compile(rf"\b(?:{w})\b", re.I), to) for w, to in (
+    (r"Star Wars|Jaws|Hunger Games|Game of Thrones|Harry Potter|Call of Duty|War and Peace|Marvel|box office", "film"),
+    (r"(?:trade|price|tariff|bidding) wars?", "tariffs"), (r"(?:heart|panic|asthma) attacks?", "medical"), (r"cyber ?-?attacks?", "cyber"),
+    (r"Boxing Day|Awami League|Arab League|Ivy League|(?:tech|crypto|Wall Street) giants?|Red Cross|culture wars?|(?:post|pre)-?war|war of words|under fire|in the wake|art of", " "))]
 _KINDS = {k: re.compile(rf"\b(?:{w})\b", re.I) for k, w in KINDS.items()}
 #: A page kept going all day, or a look back: about the news, but not a thing that happened.
 _BREAKING = re.compile(r"^\W*(breaking|live|just in)\b|\bbreaking news\b", re.I)
@@ -114,11 +119,16 @@ def when(text: str) -> int:
 
 def kind_of(title: str, summary: str, section: str = "") -> str:
     """What a story is about: the kind its words say most, its section speaking for the doubtful; "other" if nothing says."""
+    for saying, to in _SAYINGS:
+        title, summary = saying.sub(to, title), saying.sub(to, summary)
     score = {k: 3 * len(set(m.lower() for m in r.findall(title) if m != "ai")) + len(set(m.lower() for m in r.findall(summary) if m != "ai")) for k, r in _KINDS.items()}
     if _SURE.search(title):
         score["disaster"] += 5
     if section:
         score[section] += 3.5
+    # The season says little: only what nothing else speaks for.
+    if re.search(r"\bChristmas\b", title, re.I):
+        score["culture"] += .5
     best = max(score, key=lambda k: score[k])
     return best if score[best] else "other"
 

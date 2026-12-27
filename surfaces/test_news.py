@@ -56,9 +56,13 @@ class Stories(unittest.TestCase):
 
     def test_kinds(self) -> None:
         for title, kind in (("Stampede at rapper's concert kills several", "disaster"), ("Central bank raises interest rates", "economy"), ("Troops shell border towns", "conflict"),
-                            ("Voters head to polls in election", "politics"), ("Nobody knows", "other")):
+                            ("Voters head to polls in election", "politics"), ("Nobody knows", "other"), ("Boxing Day break-ins leave schools damaged", "other"),
+                            ("Russia hammers Kyiv after Christmas cease-fire ends", "conflict"), ("Families gather for Christmas", "culture"),
+                            ("Premier League: City put pressure on Arsenal", "sport"), ("Trade war hits exports", "economy")):
             self.assertEqual(news.kind_of(title, ""), kind, title)
         self.assertEqual(news.kind_of("Nobody knows", "", "culture"), "culture")
+        # Star Wars is no war.
+        self.assertEqual(news.kind_of("Hollywood maestro John Williams and his link to Ottawa", "Star Wars. Jaws. He has composed some of the best known scores in film history."), "culture")
 
     def test_the_same_story_told_by_several_is_one(self) -> None:
         a = news.read_feed("BBC", feed(("Hezbollah commander killed near Beirut", "Israel says", "https://a.test/1", 3600)), "")

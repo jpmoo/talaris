@@ -2093,7 +2093,8 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
 - **Where.** `newsplaces.py` is a table of countries and cities, and the words for their people. A story is put at the
   place its title names most plainly, a city before its country; one whose words name none is in the list only.
 - **What kind.** Conflict, politics, economy, disaster, crime and courts, health, science and tech, culture, sport, or
-  other, by a story's words, and its section when they are doubtful. A guess from words, not a reading of the story. Each
+  other, by a story's words, and its section when they are doubtful. A guess from words, not a reading of the story. Names whose
+  words mislead (Star Wars, Boxing Day, a trade war) are read first as what they are (`_SAYINGS`). Each
   has its color and its icon, so neither carries it alone; All, or those picked, as in a glance.
 - **How pressing.** Two things apart, so a story can be both. *Breaking* is how fresh: said to be by its outlet, or two
   or more outlets with it, begun within two hours, or a grave disaster within six; and heard of in the last three. A red
