@@ -201,7 +201,7 @@ class InFirefox(unittest.TestCase):
         cls.log = open(d / "firefox.log", "w+")  # noqa: SIM115
         cls.firefox = subprocess.Popen(["firefox", "--headless", "--no-remote", "--marionette", "--profile", str(profile), "--width", "1200", "--height", "800"], env=env, stdout=cls.log, stderr=cls.log)
         cls.m = Marionette(number)
-        pack = next((HERE / "dist").glob("talaris-*.zip"))
+        pack = HERE / f"dist/talaris-{json.loads((HERE / 'addon/manifest.json').read_text())['version']}.zip"
         xpi = d / "talaris.xpi"
         shutil.copy(pack, xpi)
         cls.m("Addon:Install", {"path": str(xpi), "temporary": True})
@@ -282,6 +282,20 @@ class InFirefox(unittest.TestCase):
 
     def press(self, selector: str) -> None:
         self.assertEqual(self.side(f"const e = document.querySelector({json.dumps(selector)}); if (!e) return 'none'; e.click(); return 'ok';"), "ok", selector)
+
+    def keys(self, *held: str, then: str) -> None:
+        """Keys pressed in the window as a person presses them, so what Firefox itself does with them comes first."""
+        self.m.chrome("""
+          const w = Services.wm.getMostRecentWindow('navigator:browser'); w.focus();
+          const tip = Cc['@mozilla.org/text-input-processor;1'].createInstance(Ci.nsITextInputProcessor);
+          tip.beginInputTransactionForTests(w);
+          const [held, key] = arguments, codes = { Alt: 'AltLeft', Shift: 'ShiftLeft', Control: 'ControlLeft' };
+          const ev = (k, code) => new w.KeyboardEvent('', { key: k, code, keyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : 0 });
+          for (const k of held) tip.keydown(ev(k, codes[k]));
+          const k = ev(held.includes('Shift') ? key.toUpperCase() : key, 'Key' + key.toUpperCase());
+          tip.keydown(k); tip.keyup(k);
+          for (const k of held.reverse()) tip.keyup(ev(k, codes[k]));
+          return 1;""", list(held), then)
 
     def shot(self, name: str) -> None:
         if SHOTS:
@@ -414,6 +428,24 @@ class InFirefox(unittest.TestCase):
             self.press("#sets .join")
             wait(lambda: {"/x1", "/x2"} <= set(self.seen()), why=f"them open again: {self.tabs()}")
             self.assertEqual(self.words("#sets .t"), "")
+
+        with self.subTest("its keys do what they say, and none is one of Firefox's own"):
+            manifest = json.loads((HERE / "addon/manifest.json").read_text())
+            for name, c in manifest["commands"].items():
+                *held, key = c["suggested_key"]["default"].split("+")
+                mods = {{"Ctrl": "Control"}.get(h, h) for h in held}
+                taken = self.m.chrome("""
+                  const w = Services.wm.getMostRecentWindow('navigator:browser'), [mods, key] = arguments, want = (m) => mods.includes(m);
+                  const own = [...w.document.querySelectorAll('key[key]')].filter((k) => !k.closest('keyset[id^="ext-keyset"]') && k.getAttribute('key').toLowerCase() === key).filter((k) => {
+                    const m = k.getAttribute('modifiers') || ''; return want('Alt') === /alt/.test(m) && want('Control') === /accel|control/.test(m) && want('Shift') === /shift/.test(m); }).map((k) => k.id || 'key');
+                  const menus = want('Alt') && !want('Control') ? [...w.document.querySelectorAll('#main-menubar > menu')].filter((m) => (m.getAttribute('accesskey') || '').toLowerCase() === key).map((m) => m.id) : [];
+                  return JSON.stringify([...own, ...menus]);""", sorted(mods), key.lower())
+                self.assertEqual(json.loads(taken), [], (name, c["suggested_key"]["default"]))
+            *held, key = manifest["commands"]["_execute_sidebar_action"]["suggested_key"]["default"].split("+")
+            shown = lambda: self.m.chrome("return Services.wm.getMostRecentWindow('navigator:browser').SidebarController.isOpen;")
+            for want in (False, True):
+                self.keys(*({"Ctrl": "Control"}.get(h, h) for h in held), then=key.lower())
+                wait(lambda: bool(shown()) == want, 4, f"the sidebar {'shown' if want else 'hidden'} by its key")
 
         with self.subTest("projects on desktops of their own: a window stays its project's, and one opened on another is that one's"):
             self.now["oneDesktop"] = False
