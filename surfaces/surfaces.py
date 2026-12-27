@@ -93,6 +93,7 @@ from tip import Tip
 import desktop_api
 from followers import Followers
 import ghostty
+from tokens import colors
 from tray import Tray
 from winfx import WindowDraw
 import wallpaper
@@ -1021,7 +1022,7 @@ class Desktop(QObject):
         """
         theme = self.config["theme"]
         accent = theme["accent"].lstrip("#")
-        line = "c3c8cd" if theme.get("mode") == "light" else "3a3f44"
+        line = colors("light" if theme.get("mode") == "light" else "dark")["line"].lstrip("#")
         win = self.config["windows"]
         outline = win.get("outline", "focus")
         # The outline, as Settings says: the focused window's in the accent and

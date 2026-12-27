@@ -21,16 +21,17 @@ its own (they pushed its tool icons off center). theme.css imports it.
 @font-face { font-family: 'Exo 2'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/exo-2-latin-500-normal.woff2') format('woff2'); }
 
 :root {
-  --desk: #16181a;
-  --surface: #222528;
-  --paper: #272a2d;
-  --frame: #3a3f44;
-  --line: #3a3f44;
+  /* Grays, none near black: softened 2026-12-27, all of it having been darker by a third. */
+  --desk: #2b2f33;
+  --surface: #34383d;
+  --paper: #3c4146;
+  --frame: #4b5157;
+  --line: #4b5157;
   /* A control's own edge — a button's, a field's, a switch's — at 3:1 on the panel, where the hairline --line (1.45:1)
      is for rules between things (UX-AUDIT 3.3). */
-  --control-edge: #6a7077;
+  --control-edge: #898f96;
   --text: #d5d9dc;
-  --muted: #909699;
+  --muted: #a9afb3;
   /* The accent as words: the accent itself, unless it is too faint to read on the panel — surface.js mixes it toward
      the text until it reads at 4.5:1 (a light accent in light mode). Fills and lines keep --accent. */
   --accent-text: var(--accent);
@@ -39,20 +40,20 @@ its own (they pushed its tool icons off center). theme.css imports it.
   /* Text on a solid accent: a primary button, a badge. Dark in either theme, as the accent is the same in both. */
   --on-accent: #1c1f22;
   /* Not an accent: the one color that means "this destroys something". Muted, like the rest. */
-  --danger: #c26b6b;
+  --danger: #d08585;
   /* A concern, short of trouble: the power button's yellow (sysmon.health). Muted too. */
-  --warn: #c9a74d;
+  --warn: #d3b76d;
   /* Its opposite: a reading where it should be (Health's figures). Muted too. */
-  --good: #7fae78;
+  --good: #93bb8e;
   /* Muted tints, for telling kinds apart (people by id, Glance's kinds, Library's file types) beside the accent and danger. */
-  --tint-1: #6f93ad;
-  --tint-2: #7d9c6c;
-  --tint-3: #9c82b4;
-  --tint-4: #b39b5f;
-  --tint-5: #c27a8f;
-  --tint-6: #5fa3a0;
-  --tint-7: #8a95c9;
-  --tint-8: #c99a6b;
+  --tint-1: #80a0b7;
+  --tint-2: #8ea97f;
+  --tint-3: #a891bd;
+  --tint-4: #beaa77;
+  --tint-5: #ca8b9e;
+  --tint-6: #75b0ad;
+  --tint-7: #99a3d0;
+  --tint-8: #d2aa83;
   --font: 'Barlow Semi Condensed', system-ui, sans-serif;
 
   /* Type. Every size is one of these (UX-AUDIT 3.4; check-look.mjs fails on any other in px): a label, small
@@ -133,6 +134,10 @@ its own (they pushed its tool icons off center). theme.css imports it.
   --warn: #8a6a12;
   --good: #2f6f35;
   --accent-wash: rgba(201, 138, 91, .16);
+  --tint-1: #6f93ad;
+  --tint-2: #7d9c6c;
+  --tint-3: #9c82b4;
+  --tint-4: #b39b5f;
   --tint-5: #a45670;
   --tint-6: #3d817e;
   --tint-7: #5f6aa6;

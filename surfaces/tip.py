@@ -24,6 +24,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QPainter, 
 from PySide6.QtWidgets import QApplication, QLabel
 
 from layershell import ANCHOR_BOTTOM, ANCHOR_LEFT, ANCHOR_TOP, KEYBOARD_NONE, OVERLAY, LayerSurface, Placement
+from tokens import colors
 from views import zoom
 
 #: The typefaces the pages use, shipped as web fonts and not installed: Qt is
@@ -41,7 +42,7 @@ def _load_fonts() -> None:
     _loaded = True
 
 #: The theme's colors for a tip (ui/tokens.css): surface, frame, text.
-COLORS = {"dark": ("#222528", "#3a3f44", "#d5d9dc"), "light": ("#eceef0", "#b7bcc1", "#25292d")}
+COLORS = {m: tuple(colors(m)[k] for k in ("surface", "frame", "text")) for m in ("dark", "light")}
 PAD_X, PAD_Y = 9, 4
 #: Space between the tip and what it is about.
 GAP = 6
@@ -56,7 +57,7 @@ class _Label(QLabel):
 
     def __init__(self) -> None:
         super().__init__()
-        self.fill, self.edge, self.radius = QColor("#222528"), QColor("#3a3f44"), 5
+        self.fill, self.edge, self.radius = *(QColor(c) for c in COLORS["dark"][:2]), 5
 
     def paintEvent(self, event) -> None:  # noqa: N802 — Qt's name
         p = QPainter(self)

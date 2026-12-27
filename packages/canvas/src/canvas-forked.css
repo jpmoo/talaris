@@ -1009,7 +1009,7 @@ input.typed-title:focus {
   padding: 0 3px;
   border-radius: 3px;
   background: var(--danger);
-  color: #fff;
+  color: var(--surface);
   font-size: 10px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;

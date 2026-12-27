@@ -35,6 +35,7 @@ from PySide6.QtCore import QObject, QPointF, QTimer
 
 import hypr
 import layershell
+from tokens import colors
 from views import log
 
 #: The one keyboard, for the bridge's slot every page has (core.Bridge.keyboard).
@@ -71,7 +72,8 @@ def pressed_on_button(widget, x: float, y: float) -> bool:
     return True
 
 #: Talaris's grays (ui/tokens.css), and a raised one for the keys that change what the keyboard shows.
-DARK = {"desk": "#16181a", "surface": "#222528", "raised": "#2b2f33", "line": "#3a3f44", "text": "#d5d9dc", "muted": "#868c92"}
+_dark = colors("dark")
+DARK = {**{k: _dark[k] for k in ("desk", "surface", "line", "text", "muted")}, "raised": _dark["paper"]}
 LIGHT = {"desk": "#d9dcdf", "surface": "#eceef0", "raised": "#e1e4e7", "line": "#c3c8cd", "text": "#25292d", "muted": "#6c7277"}
 BEGIN = "/* >>> Talaris: the on-screen keyboard's look (keyboard.py) — written from Settings, Look and feel; replaced whole */"
 END = "/* <<< Talaris */"

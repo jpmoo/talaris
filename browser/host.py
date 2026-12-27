@@ -131,19 +131,13 @@ def morgan(command: str) -> dict:
 
 # ---------------------------------------------------------------- what the desktop is on, and its look
 
-#: Talaris's dark grays, lifted for Firefox: a browser is a whole window of them, beside pages that are mostly light,
-#: and the desk's near black, right for what lies behind panels, was severe down its side and across a new tab.
-SOFTER = {"desk": "#2b2f33", "surface": "#34383d", "paper": "#3c4146", "line": "#4b5157", "frame": "#4b5157",
-          "control-edge": "#898f96", "muted": "#a9afb3", "danger": "#d08585"}
-
-
 def look(theme: dict) -> dict:
     """Both modes' colors and which is in use: "system" is the add-on's to settle, which can ask Firefox."""
     accent = theme.get("accent")
     good = accent if isinstance(accent, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", accent) else "#c98a5b"
     mode = theme.get("mode")
     return {"mode": mode if mode in ("light", "system") else "dark", "font": str(theme.get("font") or ""),
-            "colors": {"dark": {**colors("dark"), **SOFTER, "accent": good}, "light": {**colors("light"), "accent": good}}}
+            "colors": {m: {**colors(m), "accent": good} for m in ("dark", "light")}}
 
 
 def follow() -> None:
