@@ -2110,8 +2110,12 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
 - **The bar's badge**, as the bell's: a dot, a dot and a number, or none; for all, major or breaking stories unread, within
   the time the panel shows. By its right-click, with *Mark all read*, or Settings, Bar. While it is worn the feeds are read
   every fifteen minutes with the panel closed.
-- **The list** stands as *Top stories*, *Newest*, or under headings that fold: by category, place (its country), outlet (its
-  newest telling's) or time. Find narrows list, map and counts, by title, summary, place and outlet.
+- **The list** is stacked as the user likes (2026-12-27): grouped by time, importance, category, region, country or
+  outlet, then by another within it, as many as wanted, under headings that fold. Each in the stack can be limited to what
+  is picked of it (Region: Europe, Middle East), which narrows the map and the counts too, and is dragged, or moved by its
+  menu, to stand earlier or later. Words go A to Z, *No place* and *Other* last; time from the newest; importance from
+  Breaking. The stories under them go by *Top stories*, *Newest*, *Oldest* or *Headline*. Regions are `newsplaces.py`'s;
+  a place not in its table (a quake at sea) takes the nearest one's. Find narrows list, map and counts, by title, summary, place and outlet.
 - **Who answered.** The read-again button is its own color when every feed did, yellow when some did not, red when none
   did; so is the bar's icon, as of the last reading. Pointed at, the button lists the outlets, unavailable first, each to
   mute or unmute there. One muted is not asked, colors nothing, and what it alone tells goes.

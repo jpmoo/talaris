@@ -24,7 +24,7 @@
   let stories = [], read = 0, names = [];
   let view = null, chosen = null, under = null; // the story open in the list; the stories of a marker pressed
   // What is shown is kept from one opening to the next.
-  const shows = { kinds: [], urgent: [], hours: 48, look: "line", state: "any", group: "pressing", ...JSON.parse(localStorage.getItem("news") || "{}") };
+  const shows = { kinds: [], urgent: [], hours: 48, look: "line", state: "any", ...JSON.parse(localStorage.getItem("news") || "{}") };
   if (!Array.isArray(shows.urgent)) shows.urgent = PRESSING[shows.urgent] ? [shows.urgent] : []; // was one word before 2026-12-27
   const keep = () => localStorage.setItem("news", JSON.stringify(shows));
 
@@ -50,11 +50,11 @@
   const map = $("map"), size = () => [map.clientWidth, map.clientHeight];
   let find = [];
   const said = (s) => [s.title, s.summary, s.place && `${s.place.name} ${s.place.country || ""}`, ...s.told.map((t) => t.outlet)].join(" ").toLowerCase();
-  const wanted = () => {
+  const wanted = (but) => {
     const since = Date.now() / 1000 - shows.hours * 3600;
     return stories.filter((s) => s.at >= since && (!shows.urgent.length || shows.urgent.some((u) => PRESSING[u](s)))
       && (shows.state === "any" || (shows.state === "read") === isRead(s) || (shows.state === "unread" && lately.has(s.id)))
-      && (!find.length || find.every((w) => said(s).includes(w))));
+      && allowed(s, but) && (!find.length || find.every((w) => said(s).includes(w))));
   };
   const showing = () => wanted().filter((s) => !shows.kinds.length || shows.kinds.includes(s.kind));
 
@@ -286,36 +286,98 @@
     drawMap();
     drawList();
   }
-  // How the list stands: in one run, or under headings; each group's name for a story, and the groups' order.
+  // How the list stands: under headings, one kind within another as they are stacked (`shows.stack`), each limited to
+  // what is picked of it (`only`), if anything; and the stories' own order. Words go A to Z, what says nothing last;
+  // time goes from the newest.
   const AGES = [["Last hour", 1], ["Last 6 hours", 6], ["Last day", 24], ["Earlier", Infinity]];
-  const age = (s) => AGES.findIndex(([, h]) => Date.now() / 1000 - s.at < h * 3600);
-  const GROUPS = {
-    pressing: { name: "Top stories" }, newest: { name: "Newest" },
-    kind: { name: "Category", of: (s) => KINDS[s.kind], order: Object.values(KINDS) },
-    place: { name: "Place", of: (s) => (s.place ? s.place.country || s.place.name : "No place") },
-    outlet: { name: "Outlet", of: (s) => s.told[0].outlet },
-    age: { name: "Time", of: (s) => AGES[age(s)][0], order: AGES.map(([n]) => n) },
+  const NONE = ["No place", "Other"];
+  const BY = {
+    age: { name: "Time", of: (s) => [AGES.find(([, h]) => Date.now() / 1000 - s.at < h * 3600)[0]], order: AGES.map(([n]) => n) },
+    pressing: { name: "Importance", of: (s) => [isBreaking(s) && "Breaking", isMajor(s) && "Major", !isBreaking(s) && !isMajor(s) && "Regular"].filter(Boolean), order: ["Breaking", "Major", "Regular"] },
+    kind: { name: "Category", of: (s) => [KINDS[s.kind]] },
+    region: { name: "Region", of: (s) => [(s.place && s.place.region) || "No place"] },
+    country: { name: "Country", of: (s) => [s.place ? s.place.country || s.place.name : "No place"] },
+    outlet: { name: "Outlet", of: (s) => [...new Set(s.told.map((t) => t.outlet))] }, // its newest telling's first
   };
+  const ORDERS = {
+    pressing: { name: "Top stories" }, newest: { name: "Newest", by: (a, b) => b.at - a.at }, oldest: { name: "Oldest", by: (a, b) => a.at - b.at },
+    title: { name: "Headline", by: (a, b) => a.title.localeCompare(b.title) },
+  };
+  if (!shows.stack) { // one choice before 2026-12-27
+    const was = { place: "country" }[shows.group] || shows.group;
+    shows.stack = BY[was] && was !== "pressing" ? [{ by: was, only: [] }] : [];
+    shows.order = was === "newest" || was === "age" ? "newest" : "pressing";
+    delete shows.group;
+  }
+  const alpha = (order) => (a, b) => (order ? order.indexOf(a) - order.indexOf(b) : NONE.includes(a) - NONE.includes(b) || a.localeCompare(b));
+  /** What a story is under in one of the stack: the first it has, of those picked. */
+  const under1 = ({ by, only }, s) => { const all = BY[by].of(s); return (only.length && all.find((x) => only.includes(x))) || all[0]; };
+  /** Whether the stack's limits let a story by; `but`, one not asked. */
+  const allowed = (s, but) => shows.stack.every((l) => l === but || !l.only.length || BY[l.by].of(s).some((x) => l.only.includes(x)));
+
   const shut = new Set(); // headings folded, till the page goes
   /** The list's rows, headings and all; no more than can be read. */
-  function rows(list, most = 150) {
-    const { of, order } = GROUPS[shows.group] || GROUPS.pressing;
-    if (shows.group === "newest" || shows.group === "age") list = [...list].sort((a, b) => b.at - a.at);
-    if (!of) return list.slice(0, most).map(row);
-    const groups = new Map();
-    for (const s of list) { const k = of(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
-    const last = (k) => k === "No place", sorted = [...groups].sort(([a, x], [b, y]) => (order ? order.indexOf(a) - order.indexOf(b) : last(a) - last(b) || y.length - x.length || a.localeCompare(b)));
-    return sorted.flatMap(([k, some]) => {
-      const key = `${shows.group} ${k}`, open = !shut.has(key), new_ = some.filter((s) => !isRead(s)).length;
-      const head = el("button", { class: "gh", "aria-expanded": String(open), title: `${new_} unread`, onclick: () => { if (open) shut.add(key); else shut.delete(key); drawList(); } }, el("span", {}, k), el("small", {}, String(some.length)));
-      const shown = open ? some.slice(0, Math.max(0, most)) : [];
-      most -= shown.length;
-      return [head, ...shown.map(row)];
-    });
+  function rows(list) {
+    const { by } = ORDERS[shows.order] || ORDERS.pressing;
+    if (by) list = [...list].sort(by);
+    let most = shows.stack.length ? 400 : 150;
+    const under = (some, depth, path) => {
+      const level = shows.stack[depth];
+      if (!level) { const shown = some.slice(0, Math.max(0, most)); most -= shown.length; return shown.map(row); }
+      const groups = new Map();
+      for (const s of some) { const k = under1(level, s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+      const order = alpha(BY[level.by].order);
+      return [...groups].sort(([a], [b]) => order(a, b)).flatMap(([k, these]) => {
+        const key = `${path}/${level.by} ${k}`, open = !shut.has(key), new_ = these.filter((s) => !isRead(s)).length;
+        const head = el("button", { class: "gh", "aria-expanded": String(open), title: `${new_} unread`, onclick: () => { if (open) shut.add(key); else shut.delete(key); drawList(); } }, el("span", {}, k), el("small", {}, String(these.length)));
+        head.style.setProperty("--d", depth);
+        return [head, ...(open ? under(these, depth + 1, key) : [])];
+      });
+    };
+    return under(list, 0, "");
   }
-  $("group").addEventListener("click", () => Kit.menu($("group"), Object.entries(GROUPS).map(([k, g]) => ({ label: g.name, on: shows.group === k, act: () => { shows.group = k; keep(); drawGroup(); $("list").scrollTop = 0; drawList(); } })), { dots: true }));
-  const drawGroup = () => { $("group").textContent = (GROUPS[shows.group] || GROUPS.pressing).name; };
-  drawGroup();
+  /** Stacked otherwise: the limits narrow the map and the counts too. */
+  function stacked() { under = undo = null; lately = new Set(); keep(); drawStack(); $("list").scrollTop = 0; drawAll(); }
+  const STACKED = (by) => shows.stack.some((l) => l.by === by);
+  /** One of the stack pressed: what to show of it, any number of them, and where it stands. The menu stays for the next. */
+  function levelMenu(at, level) {
+    const { of, order } = BY[level.by], count = {}, i = shows.stack.indexOf(level);
+    for (const s of wanted(level)) if (!shows.kinds.length || shows.kinds.includes(s.kind)) for (const x of of(s)) count[x] = (count[x] || 0) + 1;
+    const names = [...new Set([...Object.keys(count), ...level.only])].sort(alpha(order));
+    const pick = (only) => () => { level.only = only; stacked(); levelMenu($("stack").children[i].firstChild, level); };
+    const move = (to) => () => { shows.stack.splice(i, 1); shows.stack.splice(to, 0, level); stacked(); };
+    Kit.menu(at, [
+      { label: "All", on: !level.only.length, act: pick([]) },
+      ...names.map((x) => ({ label: x, sub: String(count[x] || 0), on: level.only.includes(x), act: pick(level.only.includes(x) ? level.only.filter((y) => y !== x) : [...level.only, x]) })),
+      ...(shows.stack.length > 1 ? ["sep"] : []),
+      ...(i > 0 ? [{ label: "Move earlier", act: move(i - 1) }] : []),
+      ...(i < shows.stack.length - 1 ? [{ label: "Move later", act: move(i + 1) }] : []),
+    ], { dots: true });
+  }
+  function drawStack() {
+    const pills = shows.stack.map((level) => {
+      const { name } = BY[level.by], { only } = level;
+      const said = only.length ? `${name}: ${only.length > 2 ? `${only.length} picked` : only.join(", ")}` : name;
+      const p = el("span", { class: `chip${only.length ? " on" : ""}` },
+        el("button", { class: "what", title: only.length > 2 ? only.join(", ") : null, "aria-haspopup": "menu", onclick: (e) => (Kit.openedBy() === e.currentTarget ? Kit.popAway() : levelMenu(e.currentTarget, level)) }, said),
+        el("button", { class: "x-btn", "aria-label": `Remove ${name}`, onclick: () => { shows.stack = shows.stack.filter((l) => l !== level); stacked(); } }, "×"));
+      // Carried onto another, it takes that one's place.
+      Kit.draggable(p, { level }, { ignore: ".x-btn" });
+      Kit.dropZone(p, { accepts: (d) => d.level && d.level !== level, where: () => null, drop: ({ level: d }) => {
+        const to = shows.stack.indexOf(level);
+        shows.stack = shows.stack.filter((l) => l !== d);
+        shows.stack.splice(to, 0, d);
+        stacked();
+      } });
+      return p;
+    });
+    const left = Object.entries(BY).filter(([k]) => !STACKED(k)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+    const add = el("button", { class: "t-btn small", "aria-haspopup": "menu", onclick: () => (Kit.openedBy() === add ? Kit.popAway() : Kit.menu(add, left.map(([by, { name }]) => ({ label: name, act: () => { shows.stack.push({ by, only: [] }); stacked(); } })))) }, pills.length ? "+ Then by" : "+ Group by");
+    $("stack").replaceChildren(...pills, ...(left.length ? [add] : []));
+    $("order").textContent = (ORDERS[shows.order] || ORDERS.pressing).name;
+  }
+  $("order").addEventListener("click", () => (Kit.openedBy() === $("order") ? Kit.popAway() : Kit.menu($("order"), Object.entries(ORDERS).map(([k, o]) => ({ label: o.name, on: shows.order === k, act: () => { shows.order = k; keep(); drawStack(); $("list").scrollTop = 0; drawList(); } })), { dots: true })));
+  drawStack();
   let typing = null;
   Kit.searchBox($("find")).addEventListener("input", () => {
     clearTimeout(typing);

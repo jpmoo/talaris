@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import newsread  # noqa: E402
 import news  # noqa: E402
-from newsplaces import where  # noqa: E402
+from newsplaces import CITIES, COUNTRIES, _REGION, region, where  # noqa: E402
 
 NOW = 1_800_000_000
 
@@ -44,6 +44,18 @@ class Places(unittest.TestCase):
 
     def test_the_summary_speaks_when_the_title_does_not(self) -> None:
         self.assertEqual(self.at("Dozens hurt in crush", "It happened in Lagos on Sunday"), "Lagos")
+
+    def test_every_country_has_its_region(self) -> None:
+        names = [line.split("|")[0] for line in COUNTRIES.strip().splitlines()]
+        self.assertEqual(sorted(names), sorted(_REGION))
+        self.assertEqual({line.split("|")[3] for line in CITIES.strip().splitlines()} - set(names), set())
+
+    def test_a_place_not_in_the_table_takes_the_nearest_ones_region(self) -> None:
+        for lat, lon, country, said in ((-20.0, -178.0, "south of the Fiji Islands", "Oceania"), (60.0, -152.0, "Alaska", "North America"), (0.5, 126.0, "", "Southeast Asia")):
+            self.assertEqual(region({"name": "x", "lat": lat, "lon": lon, "country": country}), said)
+
+    def test_one_name_a_country(self) -> None:
+        self.assertEqual([news.country({"country": c}) for c in ("Democratic Republic of Congo", "Peru", "Alaska", "")], ["DR Congo", "Peru", "Alaska", ""])
 
 
 class Stories(unittest.TestCase):

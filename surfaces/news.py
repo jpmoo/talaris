@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-from newsplaces import where
+from newsplaces import PLACES, WORDS, region, where
 
 BBC, NYT = "https://feeds.bbci.co.uk/news", "https://rss.nytimes.com/services/xml/rss/nyt"
 #: outlet, its feed, and the kind its section says when a story's words do not.
@@ -165,6 +165,12 @@ def read_quakes(text: bytes) -> list[dict]:
     return out
 
 
+def country(place: dict) -> str:
+    """A place's country, by the one name it has here: GDACS says Democratic Republic of Congo, the table DR Congo."""
+    said = place["country"]
+    return PLACES[WORDS[said][0]]["country"] if said in WORDS else said
+
+
 def read_disasters(text: bytes) -> list[dict]:
     """GDACS's floods, cyclones, eruptions and fires it rates orange or red. (Earthquakes are USGS's.)"""
     out = []
@@ -245,7 +251,7 @@ def told(stories: list[dict], now: float | None = None) -> list[dict]:
         links = sorted({s["outlet"]: s for s in reversed(every)}.values(), key=lambda s: -s["at"])
         out.append({"id": lead["link"].partition("?")[0], "title": lead["title"], "summary": lead["summary"], "at": max(s["at"] for s in every),
                     "kind": max(kinds, key=kinds.count), "urgency": urgency(every, len(g["outlets"]), now), "major": major(every, len(g["outlets"]), now), "outlets": len(g["outlets"]),
-                    "place": {k: place[k] for k in ("name", "lat", "lon", "country")} if place else None,
+                    "place": {k: place[k] for k in ("name", "lat", "lon", "country")} | {"country": country(place), "region": region(place)} if place else None,
                     "told": [{"outlet": s["outlet"], "title": s["title"], "link": s["link"], "at": s["at"]} for s in links]})
     rank = {"breaking": 0, "major": 1, "new": 2, "earlier": 3}
     return sorted(out, key=lambda s: (rank[s["urgency"]], not s["major"], -s["at"]))

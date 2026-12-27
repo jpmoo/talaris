@@ -9,6 +9,7 @@ as written, capitals and all: "Turkey" is a country, "turkey" is dinner.
 from __future__ import annotations
 
 import re
+from math import cos, radians, sin
 
 #: name | latitude | longitude | its people's word and what else says the place
 COUNTRIES = """
@@ -349,6 +350,40 @@ Wuhan|30.6|114.3|China|
 Zaporizhzhia|47.8|35.2|Ukraine|
 Zurich|47.4|8.5|Switzerland|
 """
+
+
+#: The part of the world each country is in, as news desks divide it.
+REGIONS = {
+    "Africa": "Algeria,Angola,Benin,Botswana,Burkina Faso,Burundi,Cameroon,Central African Republic,Chad,DR Congo,Djibouti,Egypt,Eritrea,Eswatini,Ethiopia,Gabon,Gambia,Ghana,Guinea,"
+              "Guinea-Bissau,Ivory Coast,Kenya,Lesotho,Liberia,Libya,Madagascar,Malawi,Mali,Mauritania,Mauritius,Morocco,Mozambique,Namibia,Niger,Nigeria,Rwanda,Senegal,Sierra Leone,"
+              "Somalia,Somaliland,South Africa,South Sudan,Sudan,Tanzania,Togo,Tunisia,Uganda,Western Sahara,Zambia,Zimbabwe",
+    "Antarctica": "Antarctica",
+    "Central America and Caribbean": "Bahamas,Belize,Costa Rica,Cuba,Dominican Republic,El Salvador,Guatemala,Haiti,Honduras,Jamaica,Nicaragua,Panama,Puerto Rico,Trinidad and Tobago",
+    "Central Asia": "Kazakhstan,Kyrgyzstan,Tajikistan,Turkmenistan,Uzbekistan",
+    "East Asia": "China,Hong Kong,Japan,Mongolia,North Korea,South Korea,Taiwan,Tibet",
+    "Europe": "Albania,Armenia,Austria,Azerbaijan,Belarus,Belgium,Bosnia,Bulgaria,Crimea,Croatia,Cyprus,Czech Republic,Denmark,Estonia,Finland,France,Georgia,Germany,Greece,Hungary,Iceland,"
+              "Ireland,Italy,Kosovo,Latvia,Lithuania,Luxembourg,Malta,Moldova,Montenegro,Netherlands,North Macedonia,Northern Ireland,Norway,Poland,Portugal,Romania,Russia,Scotland,Serbia,"
+              "Slovakia,Slovenia,Spain,Sweden,Switzerland,Ukraine,United Kingdom,Vatican,Wales",
+    "Middle East": "Bahrain,Gaza,Iran,Iraq,Israel,Jordan,Kuwait,Lebanon,Oman,Qatar,Saudi Arabia,Syria,Turkey,United Arab Emirates,West Bank,Yemen",
+    "North America": "Canada,Greenland,Mexico,United States",
+    "Oceania": "Australia,Fiji,New Caledonia,New Zealand,Papua New Guinea,Samoa,Solomon Islands,Tonga,Vanuatu",
+    "South America": "Argentina,Bolivia,Brazil,Chile,Colombia,Ecuador,Guyana,Paraguay,Peru,Suriname,Uruguay,Venezuela",
+    "South Asia": "Afghanistan,Bangladesh,Bhutan,India,Kashmir,Maldives,Nepal,Pakistan,Sri Lanka",
+    "Southeast Asia": "Cambodia,Indonesia,Laos,Malaysia,Myanmar,Philippines,Singapore,Thailand,Timor-Leste,Vietnam",
+}
+_REGION = {c: r for r, some in REGIONS.items() for c in some.split(",")}
+
+
+def region(place: dict) -> str:
+    """The part of the world a place is in: its country's, or (a quake at sea, a state) that of the nearest place known."""
+    if place["country"] in _REGION:
+        return _REGION[place["country"]]
+    lat, lon = radians(place["lat"]), radians(place["lon"])
+
+    def near(p: dict) -> float:
+        a, b = radians(p["lat"]), radians(p["lon"])
+        return sin(lat) * sin(a) + cos(lat) * cos(a) * cos(lon - b)
+    return _REGION[max(PLACES.values(), key=near)["country"]]
 
 
 def _table() -> tuple[dict, dict]:

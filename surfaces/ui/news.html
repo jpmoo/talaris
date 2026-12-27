@@ -102,8 +102,11 @@ main { flex: 1; min-height: 0; display: flex; }
 #shead span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #how { display: flex; align-items: center; gap: 6px; padding: 0 14px 8px; flex: none; }
 #how input { flex: 1; min-width: 0; }
+#stack { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 0 14px 8px; flex: none; }
+#stack .what { all: unset; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stack .what:hover, #stack .what:focus-visible { color: var(--accent-text); }
 #how > :first-child { flex: 1; min-width: 0; }
-.gh { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 6px; padding: 9px 8px 5px; cursor: pointer; font-size: var(--t-sm); color: var(--accent-text); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.gh { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 6px; height: 28px; padding: 5px 8px 0 calc(8px + var(--d, 0) * 14px); cursor: pointer; font-size: var(--t-sm); color: var(--accent-text); position: sticky; top: calc(var(--d, 0) * 28px); background: var(--surface); z-index: calc(9 - var(--d, 0)); }
 .gh::before { content: "▾"; width: 10px; } /* look: a caret */
 .gh[aria-expanded="false"]::before { content: "▸"; }
 .gh:hover, .gh:focus-visible { color: var(--text); }
@@ -149,7 +152,7 @@ main { flex: 1; min-height: 0; display: flex; }
     <span id="credit"></span>
     <div id="zoom"><button class="icon-btn" id="in" title="Closer (+)"></button><button class="icon-btn" id="out" title="Farther (-)"></button><button class="icon-btn" id="all" title="The whole world (0)"></button></div>
   </section>
-  <section id="side"><div id="shead"><span id="sname"></span><button class="t-btn small" id="sread" hidden>Mark all read</button><button class="t-btn small" id="sback" hidden>All in view</button></div><div id="how"><input type="search" id="find" placeholder="Find in the news" spellcheck="false"><button class="t-btn small" id="group" title="How the list is grouped"></button></div><div id="list"></div></section>
+  <section id="side"><div id="shead"><span id="sname"></span><button class="t-btn small" id="sread" hidden>Mark all read</button><button class="t-btn small" id="sback" hidden>All in view</button></div><div id="how"><input type="search" id="find" placeholder="Find in the news" spellcheck="false"><button class="t-btn small" id="order" title="The stories' order" aria-haspopup="menu"></button></div><div id="stack" role="group" aria-label="Grouped by"></div><div id="list"></div></section>
 </main>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <script src="pagetips.js"></script>
