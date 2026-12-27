@@ -139,7 +139,8 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 #live.held .hear { background: var(--warn) !important; }
 #live.hearing .hear { background: var(--danger); animation: listen-pulse 1.6s ease-in-out infinite; }
 #live.level #live-t { display: flex !important; align-items: center; gap: 6px; }
-#live .lv { flex: 1; }
+/* A pixel down: level with the middle of its number, whose figures stand low in their line. */
+#live .lv { flex: 1; position: relative; top: 1px; }
 #live .lv > i { transition: width var(--dur); }
 #live.muted { color: var(--muted); }
 #live.muted .lv > i { background: var(--muted); }
