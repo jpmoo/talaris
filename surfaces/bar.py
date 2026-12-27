@@ -79,6 +79,11 @@ HEALTH_EVERY_MS = 5000
 POPUP_IDLE_LONG_MS = 45000
 
 
+def floats(look: dict) -> bool:
+    """Whether the bar stands off the screen's edges by its margins: whole, or in three islands."""
+    return look.get("shape") in ("floating", "islands")
+
+
 def margins(look: dict) -> dict:
     """A floating bar's margins, side by side of the screen: the four set, or `inset` on all of them."""
     inset = int(look.get("inset", 8))
@@ -853,7 +858,7 @@ class Bar(QObject):
     def depth(self) -> int:
         """How far in from its edge the bar stands, out or not: itself, and the space off the edge when floating (_show)."""
         look = self.desktop.config["bar"]
-        near = margins(look)[self.edge] if look.get("shape") == "floating" else 0
+        near = margins(look)[self.edge] if floats(look) else 0
         return zoom(BAR + near, "bar")
 
     def cover(self, covered: bool) -> None:
@@ -871,7 +876,7 @@ class Bar(QObject):
         look = self.desktop.config["bar"]
         # Floating, the bar stands off the screen's edges: its surface is the
         # bar and the space between it and the edge, and reserves both.
-        near = margins(look)[self.edge] if look.get("shape") == "floating" else 0
+        near = margins(look)[self.edge] if floats(look) else 0
         tall = zoom(BAR + near, "bar")
         # A shadow needs room to fall into: the surface is that much taller
         # than the space it reserves, and the extra is clear.

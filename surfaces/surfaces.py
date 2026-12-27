@@ -52,7 +52,7 @@ import away
 import hypr
 from apps import Apps
 from bar import Bar
-from bar import margins as bar_margins
+from bar import floats as bar_floats, margins as bar_margins
 from config import CONFIG, load_config, pace, save_config
 from dock import Dock
 from launcher import Launcher
@@ -1027,7 +1027,7 @@ class Desktop(QObject):
         # A floating bar's margin on the side away from its edge is the space
         # between it and the windows: the window gap on that side.
         bar = self.config["bar"]
-        if bar.get("shape") == "floating" and not self.hides("bar"):
+        if bar_floats(bar) and not self.hides("bar"):
             sides[self.bar.edge] = zoom(bar_margins(bar)["bottom" if self.bar.edge == "top" else "top"], "bar")
         # Only a dock that reserves its edge stops short of it.
         dock = self.config["dock"]

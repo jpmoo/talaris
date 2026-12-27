@@ -417,6 +417,12 @@ Morgan, the daily review, meetings to listen to and effort see none; the
 calendar page asks for them and keeps them out itself, or shows them faded,
 dashed, under Show, "Hidden events", where their menu shows them again.
 
+**The bar's shape** (Settings › Bar): a strip from end to end, floating off the
+edges by its margins, or **islands** (2026-12-27, after Smooth): placed as the
+floating bar is, but each of its three regions a panel of its own, as wide as what
+it holds, with the desktop between them. Outline, shadow, opacity and margins are
+the bar's, on each. A region with everything in it hidden has no island.
+
 **The live pill** (livepill.js, live.py, today.js; 2026-12-27, after Smooth, a
 shell for Windows). One thing happening is said where the date is; the time
 beside it always stays. The most pressing first: a level a key just changed, a
@@ -2412,8 +2418,8 @@ of it and comes out at the end.
    a drawer set to touch-to-show has no handle and goes again when the pointer
    leaves (`sensor.py`: a strip two units thick, invisible, along the edge).
    And how things look: each drawer's outline (accent in use, line, none),
-   shadow and opacity; the bar's shape (a strip, or floating off the edges by
-   a set distance with rounded corners) and opacity; the dock's opacity.
+   shadow and opacity; the bar's shape (a strip, floating off the edges by
+   a set distance with rounded corners, or islands) and opacity; the dock's opacity.
    A pulled drawer holds the keyboard exclusively, so leaving it for a window
    cannot hand that window the keyboard (waking it, and flickering the
    drawer's in-use outline); scrolling still reaches what is under the

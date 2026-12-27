@@ -196,8 +196,8 @@ def _checked(c: dict) -> str:
     for x in (b, d):
         if x.get("outline") not in ("accent", "line", "none") or not isinstance(x.get("shadow"), bool) or x.get("motion") not in ("slide", "none"):
             return "Not a bar or dock outline, shadow or motion"
-    if b.get("shape") not in ("strip", "floating") or not all(0 <= int(v) <= 40 for v in (b.get("margins") or {}).values()):
-        return "The bar is a strip or floating, its margins up to 40 pixels"
+    if b.get("shape") not in ("strip", "floating", "islands") or not all(0 <= int(v) <= 40 for v in (b.get("margins") or {}).values()):
+        return "The bar is a strip, floating or islands, its margins up to 40 pixels"
     pw = c["power"]
     if not isinstance(pw.get("managed"), bool) or not 1 <= int(pw.get("dimTo", 20)) <= 100 \
             or any(not 0 <= int(pw.get(s, {}).get(k, 0)) <= 7200 for s in ("ac", "battery") for k in ("display", "dim", "lock", "screenOff", "suspend")):
