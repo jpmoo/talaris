@@ -2123,7 +2123,8 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
 - **The map** is drawn from the outlines the Location page has (`map-lines.js`), so no map service is asked (but for the satellite look). Wheel, pinch,
   drag, double-press, arrows, + − 0; stories close together share a marker, the most pressing on top, and part as it
   zooms. One that holds more than one kind has a ring in their colors, each as long as its share (its hover counts them);
-  its middle is still its most pressing story's. The list beside it is what the map shows, or what is under the marker pressed.
+  its middle is still its most pressing story's. Pressed, the map goes to where all it holds are seen, each place apart if
+  it can be, and the list is of them. The list beside it is what the map shows, or what is under the marker pressed.
 
 The map has three looks, chosen at its corner and kept. **Lines**: the outlines, in the theme. **CRT**: land and sea
 shaded, ruled every fifteen degrees, under a tube's lines; the land is worked out from the same outlines

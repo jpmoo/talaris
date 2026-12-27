@@ -33,6 +33,22 @@ test("stories close together share a marker, and part as it zooms", () => {
   assert.deepEqual(Array.from(M.markers(stories, near, W, H), (m) => m.stories.length), [1, 1]);
 });
 
+test("a marker opened: all it held in view, each place apart, and no closer than that needs", () => {
+  const near = [at("Beirut", 33.9, 35.5), at("Damascus", 33.5, 36.3), at("Tehran", 35.7, 51.4), at("Beirut", 33.9, 35.5)];
+  for (const some of [near, near.slice(0, 2), near.slice(1, 3)]) {
+    const v = M.opened(some, world, W, H);
+    for (const s of some) { const [x, y] = M.place(v, W, H, s.place.lat, s.place.lon); assert.ok(x > 0 && x < W && y > 0 && y < H); }
+    assert.equal(M.markers(some, v, W, H).length, new Set(some.map((s) => s.title)).size);
+  }
+  // Too far apart to be parted and all seen: all seen.
+  const wide = [at("Lima", -12, -77), at("Tokyo", 35.7, 139.7), at("Kyoto", 35, 135.8)], v = M.opened(wide, world, W, H);
+  for (const s of wide) { const [x] = M.place(v, W, H, s.place.lat, s.place.lon); assert.ok(x > 0 && x < W); }
+  // All in one place: nearer to it, and pressed again no farther.
+  const one = [at("Kyiv", 50.4, 30.5), at("Kyiv", 50.4, 30.5)];
+  assert.equal(M.opened(one, world, W, H).scale, 2600);
+  assert.equal(M.opened(one, { ...world, scale: 9000 }, W, H).scale, 9000);
+});
+
 test("land is told from sea by the outlines alone", () => {
   const w = {};
   vm.runInNewContext(readFileSync(new URL("./ui/map-lines.js", import.meta.url), "utf8"), { window: w });

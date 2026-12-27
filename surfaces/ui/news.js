@@ -215,8 +215,26 @@
     if (chosen) reading(m.stories[0]);
     drawMap();
     drawList();
+    // Several: gone to where all of them are seen, each at its place.
+    if (m.stories.length > 1) glide(NewsMap.opened(m.stories, view, ...size()));
   }
-  function go(to) { view = NewsMap.kept(to, ...size()); moved(); }
+  /** To a view, in a moment rather than at once, so the eye can follow; whatever moves the map meanwhile has it. */
+  let gliding = 0;
+  function glide(to) {
+    if (document.documentElement.dataset.motion === "none" || matchMedia("(prefers-reduced-motion: reduce)").matches) { go(to); return; }
+    const from = view, end = NewsMap.kept(to, ...size()), began = performance.now(), took = 380;
+    cancelAnimationFrame(gliding);
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, now - began) / took), eased = 1 - (1 - t) ** 3;
+      const scale = from.scale * (end.scale / from.scale) ** eased;
+      // The middle goes as the closeness does, so the place gone to stays on the map the whole way.
+      const by = Math.abs(end.scale - from.scale) < 1 ? eased : (1 / from.scale - 1 / scale) / (1 / from.scale - 1 / end.scale);
+      go({ scale, x: from.x + (end.x - from.x) * by, y: from.y + (end.y - from.y) * by });
+      if (t < 1) gliding = requestAnimationFrame(step);
+    };
+    gliding = requestAnimationFrame(step);
+  }
+  function go(to) { cancelAnimationFrame(gliding); view = NewsMap.kept(to, ...size()); moved(); }
   const closer = (by, x, y) => go(NewsMap.zoomed(view, ...size(), by, x, y));
 
   const fingers = new Map();
@@ -290,7 +308,7 @@
   function choose(s) {
     chosen = chosen === s.id ? null : s.id;
     if (chosen) reading(s);
-    if (chosen && s.place && view.scale < 2600) go({ x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: 2600 });
+    if (chosen && s.place && view.scale < 2600) glide({ x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: 2600 });
     drawMap();
     drawList();
   }

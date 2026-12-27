@@ -49,6 +49,20 @@ const NewsMap = (() => {
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     return kept({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale: Math.min(most, .6 * w / Math.max(x1 - x0, 1e-6), .6 * h / Math.max(y1 - y0, 1e-6)) }, w, h);
   }
+  /**
+   * The view that opens a marker: all its places in it, and no closer than shows each apart (`near` pixels). Those at
+   * one place cannot part: they are gone nearer to, `one` at least. Never farther than `v`.
+   */
+  function opened(stories, v, w, h, near = 46, one = 2600) {
+    const at = [], same = 30 / 48000; // as near as this, they share a marker at the closest there is
+    for (const s of stories) {
+      const p = [across(s.place.lon), down(s.place.lat)];
+      if (!at.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= same)) at.push(p);
+    }
+    let least = Infinity;
+    at.forEach((p, i) => at.slice(i + 1).forEach((q) => { least = Math.min(least, Math.hypot(q[0] - p[0], q[1] - p[1])); }));
+    return holding(stories, w, h, Math.max(v.scale, at.length > 1 ? near / least : one));
+  }
 
   /**
    * The land, from the outlines (map-lines.js): the ground the coasts and borders close off, as rings of `[lon, lat, …]`
@@ -125,5 +139,5 @@ const NewsMap = (() => {
     }
     return out;
   }
-  return { across, down, kept, zoomed, place, markers, holding, land, holds, tiles };
+  return { across, down, kept, zoomed, place, markers, holding, opened, land, holds, tiles };
 })();
