@@ -26,6 +26,8 @@ from views import log
 FRESH_S = 10 * 60
 #: How often the feeds are read for the badge alone, the panel closed.
 BADGE_S = 15 * 60
+#: How soon they are tried again when none answered: the laptop just woken, its Wi-Fi not yet up.
+RETRY_S = 60
 
 
 class NewsBridge(Bridge):
@@ -86,6 +88,10 @@ class News(Overlay):
         self._for_badge = QTimer(self)
         self._for_badge.setInterval(BADGE_S * 1000)
         self._for_badge.timeout.connect(lambda: self.read(False))
+        self._retry = QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.setInterval(RETRY_S * 1000)
+        self._retry.timeout.connect(self._try_again)
         # Once the desktop is up, not in the middle of it.
         QTimer.singleShot(20_000, self.configured)
 
@@ -158,11 +164,17 @@ class News(Overlay):
             self._got.emit(json.dumps(got))
         threading.Thread(target=run, daemon=True).start()
 
+    def _try_again(self) -> None:
+        """None answered a minute ago: asked again, if anyone is still to see it."""
+        if self._again.isActive() or self._for_badge.isActive():
+            self.read(True)
+
     def _keep(self, text: str) -> None:
         self._reading = False
         got = json.loads(text)
         if "sources" in got:
             self.sources = got["sources"]
+        self._retry.stop()
         # Every outlet muted: no stories, and nothing wrong.
         if got.get("stories") or got.get("sources") == {}:
             self.kept = got
@@ -178,6 +190,7 @@ class News(Overlay):
                 self.kept["sources"] = sources
             self._tell(error="The news could not be read just now", sources=sources)
             self.desktop.bar.changed()
+            self._retry.start()
         if self._stale:
             self._stale = False
             self.read(True)

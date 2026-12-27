@@ -186,8 +186,16 @@
     $("marks").replaceChildren(...marks.map((m) => {
       const s = m.stories[0], many = m.stories.length;
       const seen = m.stories.every(isRead), now = m.stories.some((x) => isBreaking(x) && (seen || !isRead(x))), big = m.stories.some(isMajor);
-      const b = el("button", { class: `mk${m.stories.some((x) => x.id === chosen) ? " on" : ""}${now && !seen ? " breaking" : ""}${seen ? " read" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}`, onclick: () => press(m) });
+      // Of more than one kind: a ring about it in their colors, each as long as its share, the most first.
+      const kinds = Object.entries(m.stories.reduce((n, x) => ({ ...n, [x.kind]: (n[x.kind] || 0) + 1 }), {})).sort(([, a], [, b]) => b - a), mixed = kinds.length > 1;
+      const b = el("button", { class: `mk${mixed ? " mixed" : ""}${m.stories.some((x) => x.id === chosen) ? " on" : ""}${now && !seen ? " breaking" : ""}${seen ? " read" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}${mixed ? `\n${kinds.map(([k, n]) => `${n} ${KINDS[k]}`).join(", ")}` : ""}`, onclick: () => press(m) });
       b.style.cssText = `left:${m.x}px;top:${m.y}px;--k:var(--k-${s.kind})`;
+      if (mixed) {
+        // A gap between each, the smallest still seen: no share is drawn under a twelfth.
+        const gap = 14, share = kinds.map(([k, n]) => [k, Math.max(n / many, 1 / 12)]), whole = share.reduce((t, [, n]) => t + n, 0);
+        let from = 0;
+        b.style.setProperty("--ring", `conic-gradient(${share.map(([k, n]) => { const to = from + n / whole * 360, piece = `transparent ${from}deg ${from + gap / 2}deg, var(--k-${k}) ${from + gap / 2}deg ${to - gap / 2}deg, transparent ${to - gap / 2}deg ${to}deg`; from = to; return piece; }).join(", ")})`);
+      }
       b.innerHTML = ICONS[s.kind]();
       if (now) b.append(bolt());
       if (many > 1) b.append(el("span", { class: "n" }, many > 99 ? "99" : String(many)));

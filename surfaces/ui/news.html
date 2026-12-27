@@ -82,8 +82,13 @@ main { flex: 1; min-height: 0; display: flex; }
 .mk.breaking { z-index: 2; }
 .mk.major { width: 34px; height: 34px; margin: -17px 0 0 -17px; box-shadow: 0 0 0 2px var(--k); }
 .mk.major .ic { width: 18px; height: 18px; }
+/* Of several kinds: their colors about it, in place of major's one. */
+.mk.mixed { box-shadow: 0 0 0 5px var(--surface); }
+.mk.mixed::after { content: ""; position: absolute; inset: -5.5px; border-radius: 50%; background: var(--ring); pointer-events: none;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); } /* look: a mask, not a color */
 .bolt { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: #d92d20; color: #fff; flex: none; } /* look: breaking's red, on any ground */
 .bolt svg { width: 9px; height: 9px; }
+.mk .bolt, .mk .n { z-index: 1; }
 .mk .bolt { position: absolute; left: -7px; top: -6px; width: 16px; height: 16px; box-shadow: 0 0 0 1.5px var(--surface); }
 .mk .bolt svg { width: 10px; height: 10px; }
 #urgent button { display: inline-flex; align-items: center; gap: 5px; }

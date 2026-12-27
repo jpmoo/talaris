@@ -2109,7 +2109,7 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   (`newsread.py`).
 - **The bar's badge**, as the bell's: a dot, a dot and a number, or none; for all, major or breaking stories unread, within
   the time the panel shows. By its right-click, with *Mark all read*, or Settings, Bar. While it is worn the feeds are read
-  every fifteen minutes with the panel closed.
+  every fifteen minutes with the panel closed, and a minute later when none answered (just woken, the Wi-Fi not yet up).
 - **The list** is stacked as the user likes (2026-12-27): grouped by time, importance, category, region, country or
   outlet, then by another within it, as many as wanted, under headings that fold. Each in the stack can be limited to what
   is picked of it (Region: Europe, Middle East), which narrows the map and the counts too, and is dragged, or moved by its
@@ -2122,7 +2122,8 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
 - **One story, once.** Tellings alike in their words, near in time and place, are one, with each outlet's link under it.
 - **The map** is drawn from the outlines the Location page has (`map-lines.js`), so no map service is asked (but for the satellite look). Wheel, pinch,
   drag, double-press, arrows, + − 0; stories close together share a marker, the most pressing on top, and part as it
-  zooms. The list beside it is what the map shows, or what is under the marker pressed.
+  zooms. One that holds more than one kind has a ring in their colors, each as long as its share (its hover counts them);
+  its middle is still its most pressing story's. The list beside it is what the map shows, or what is under the marker pressed.
 
 The map has three looks, chosen at its corner and kept. **Lines**: the outlines, in the theme. **CRT**: land and sea
 shaded, ruled every fifteen degrees, under a tube's lines; the land is worked out from the same outlines
