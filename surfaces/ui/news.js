@@ -15,6 +15,8 @@
   const ICONS = { conflict: Icons.conflict, politics: Icons.organization, economy: Icons.economy, disaster: Icons.warn, justice: Icons.justice, health: Icons.heart, science: Icons.science, culture: Icons.culture, sport: Icons.trophy, other: Icons.news };
   // Two things apart: breaking is how fresh, major how widely told; a story can be both.
   const isBreaking = (s) => s.urgency === "breaking", isMajor = (s) => s.major ?? s.urgency === "major";
+  // The rest are regular. Those picked are shown, a story that is either or both once; none picked is all.
+  const PRESSING = { regular: (s) => !isMajor(s) && !isBreaking(s), major: isMajor, breaking: isBreaking };
   const BOLT = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.5h6L9.5 22l10-12.5h-6.5z"/></svg>';
   const bolt = () => { const b = el("span", { class: "bolt" }); b.innerHTML = BOLT; return b; };
 
@@ -22,7 +24,8 @@
   let stories = [], read = 0, names = [];
   let view = null, chosen = null, under = null; // the story open in the list; the stories of a marker pressed
   // What is shown is kept from one opening to the next.
-  const shows = { kinds: [], urgent: "all", hours: 48, look: "line", state: "any", group: "pressing", ...JSON.parse(localStorage.getItem("news") || "{}") };
+  const shows = { kinds: [], urgent: [], hours: 48, look: "line", state: "any", group: "pressing", ...JSON.parse(localStorage.getItem("news") || "{}") };
+  if (!Array.isArray(shows.urgent)) shows.urgent = PRESSING[shows.urgent] ? [shows.urgent] : []; // was one word before 2026-12-27
   const keep = () => localStorage.setItem("news", JSON.stringify(shows));
 
   // The stories read, by their links, each with when: a story is its tellings', so a new one joining does not make it
@@ -49,7 +52,7 @@
   const said = (s) => [s.title, s.summary, s.place && `${s.place.name} ${s.place.country || ""}`, ...s.told.map((t) => t.outlet)].join(" ").toLowerCase();
   const wanted = () => {
     const since = Date.now() / 1000 - shows.hours * 3600;
-    return stories.filter((s) => s.at >= since && ({ breaking: isBreaking, major: isMajor }[shows.urgent] || (() => true))(s)
+    return stories.filter((s) => s.at >= since && (!shows.urgent.length || shows.urgent.some((u) => PRESSING[u](s)))
       && (shows.state === "any" || (shows.state === "read") === isRead(s) || (shows.state === "unread" && lately.has(s.id)))
       && (!find.length || find.every((w) => said(s).includes(w))));
   };
@@ -363,9 +366,13 @@
   }
   function drawControls() {
     const set = (key) => (v) => { shows[key] = v; under = undo = null; lately = new Set(); keep(); drawAll(); };
-    Kit.seg($("urgent"), [["all", "All"], ["major", "Major"], ["breaking", "Breaking"]], shows.urgent, set("urgent"));
+    // All, or those picked, as the kinds are.
+    const picked = (u) => (u === "all" ? !shows.urgent.length : shows.urgent.includes(u));
+    const levels = [["all", "All"], ["regular", "Regular"], ["major", "Major"], ["breaking", "Breaking"]];
+    Kit.seg($("urgent"), levels, null, (u) => set("urgent")(u === "all" ? [] : picked(u) ? shows.urgent.filter((x) => x !== u) : [...shows.urgent, u]));
+    [...$("urgent").children].forEach((b, i) => { const on = picked(levels[i][0]); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
     // Each with the sign it has on the map.
-    const [, big, now] = $("urgent").children;
+    const [, , big, now] = $("urgent").children;
     big.prepend(el("i", { class: "ring" }));
     now.prepend(bolt());
     Kit.seg($("hours"), [[6, "6 hours"], [24, "Day"], [48, "2 days"]], shows.hours, (h) => { if (bridge) bridge.hours(h); set("hours")(h); });

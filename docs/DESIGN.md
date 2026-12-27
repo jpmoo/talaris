@@ -2100,7 +2100,8 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   or more outlets with it, begun within two hours, or a grave disaster within six; and heard of in the last three. A red
   bolt on its marker and in the list, and a red ring that spreads. *Major* is how big: four or more outlets, or three in
   the last twelve hours, or a grave disaster; a large marker with a ring about it. Otherwise *new*, within six hours, is
-  filled; what is earlier is an outline. All, Major and Breaking each show only what is so.
+  filled; what is earlier is an outline. What is neither major
+  nor breaking is *Regular*. All, or those picked: Major and Breaking together show what is either.
 - **Read and unread** (2026-12-27). Opening a story reads it; its row and marker are shaded (a shared marker once all
   under it are read). All, Unread or Read, within the time chosen; in Unread, what was just read stays until something else
   is chosen. *Mark all read* marks what is listed, and can be undone; an open story can be marked unread. Kept by its
