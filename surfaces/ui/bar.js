@@ -614,7 +614,7 @@ function drawLibrary() {
   const now = Date.now(), shown = Object.keys(BarLayout.LIBRARY).filter((id) => made[id] && !made[id].classList.contains("bar-hidden"));
   let next = 60000 - (now % 60000) + 20, came = false;
   for (const id of shown) {
-    const said = BarItems.say(id, { now, look: state.look, info, live: state.live, timers: state.timers || [], fitness: state.fitness, clock });
+    const said = BarItems.say(id, { now, look: state.look, info, live: state.live, timers: state.timers || [], news: state.newsUnread, answering: state.newsAnswering, fitness: state.fitness, clock });
     const node = made[id], was = node.childElementCount;
     if (!said) node.replaceChildren();
     else {
@@ -624,8 +624,16 @@ function drawLibrary() {
       node.querySelector(".i").hidden = !icon;
       if (node.querySelector(".t").textContent !== said.text) node.querySelector(".t").textContent = said.text;
       node.querySelector(".t").hidden = !said.text;
+      if (said.badge) {
+        // As the bell's.
+        if (!node.querySelector(".dot")) node.append(Object.assign(document.createElement("span"), { className: "dot" }));
+        node.dataset.badge = said.badge.how;
+        node.classList.toggle("unread", said.badge.n > 0);
+        node.querySelector(".dot").textContent = said.badge.how !== "count" || !said.badge.n ? "" : said.badge.n > 99 ? "99+" : String(said.badge.n);
+      }
       node.title = said.title || "";
       node.classList.toggle("late", !!said.warn);
+      node.classList.toggle("bad", !!said.bad);
       if (said.every) next = Math.min(next, said.every - (now % said.every) + 10);
     }
     node.classList.toggle("steady", ["cpu", "mem", "speed", "watts", "load"].includes(id));

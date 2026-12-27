@@ -70,6 +70,7 @@ body.where-first .side:first-child { margin: -1px 0 -1px -9px; }
 .lib .t { display: block; line-height: normal; padding-bottom: 2px; position: relative; top: 1px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); letter-spacing: 1px; }
 .lib.steady .t { min-width: 2.8em; text-align: left; }
 .lib.late { color: var(--warn); }
+.lib.bad { color: var(--danger); }
 /* Pills: placed as the floating bar is, but the bar itself only a row of them, the desktop between. */
 body[data-shape="pills"] #bar { background: none; border-color: transparent !important; border-width: 0; box-shadow: none !important; padding: 0; column-gap: var(--between, 8px); }
 body[data-shape="pills"] :is(.side, #middle) { height: 100%; margin: 0; gap: var(--between, 8px); overflow: visible; }
@@ -213,7 +214,7 @@ body[data-shape="pills"][data-spread="fill"] .space { flex: 1 1 var(--even, 0px)
 /* The bell: a dot at its shoulder while something is unread. Placed on the
    button, not the bar, so a strip and a floating bar, top or bottom, put it
    in the same place on the icon; ringed in the bar's color to stand clear. */
-#bell { position: relative; }
+:is(#bell, #news) { position: relative; }
 /* The machine's health (sysmon.health): a dot at the power button's shoulder, yellow for a concern, red for trouble. */
 #power { position: relative; }
 #power .health-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%;
@@ -231,15 +232,18 @@ body[data-shape="pills"][data-spread="fill"] .space { flex: 1 1 var(--even, 0px)
 @media (prefers-reduced-motion: reduce) { #listening.on::before { animation: none; } }
 #review { position: relative; }
 #review.due::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-#bell .dot {
+:is(#bell, #news) .dot {
   position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%;
   background: var(--accent); box-shadow: 0 0 0 1.5px var(--surface); display: none; pointer-events: none;
 }
-#bell.unread .dot { display: block; }
+:is(#bell, #news).unread .dot { display: block; }
 /* The badge as Settings has it (bar.badge): a dot, the dot with how many in it, or nothing. */
-#bell[data-badge="none"] .dot { display: none !important; }
-#bell[data-badge="count"] .dot { width: auto; min-width: 13px; height: 13px; padding: 0 3px; top: 1px; right: 0; border-radius: var(--radius-pill);
+:is(#bell, #news)[data-badge="none"] .dot { display: none !important; }
+:is(#bell, #news)[data-badge="count"] .dot { width: auto; min-width: 13px; height: 13px; padding: 0 3px; top: 1px; right: 0; border-radius: var(--radius-pill);
   font-size: 9px; line-height: 13px; font-weight: 500; text-align: center; color: var(--on-accent); box-sizing: border-box; } /* look: a count sized to its 13px badge, not text */
+/* News's number may be long: it stands at the icon's shoulder, not over it. */
+#news[data-badge="count"].unread { margin-right: 8px; }
+#news[data-badge="count"] .dot { right: auto; left: calc(100% - 12px); }
 /* Any of Morgan's timers or reminders set: a dot at the other shoulder that
    pulses slowly; how many, and the next, are in the bell's tip and its list. */
 #bell .timing-dot {

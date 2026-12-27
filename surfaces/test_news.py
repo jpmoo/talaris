@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import time
 import unittest
 from email.utils import formatdate
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import newsread  # noqa: E402
 import news  # noqa: E402
 from newsplaces import where  # noqa: E402
 
@@ -83,6 +85,27 @@ class Stories(unittest.TestCase):
         self.assertEqual((news.urgency([s(3600)], 4, NOW), news.major([s(3600)], 4, NOW)), ("breaking", True))
         self.assertFalse(news.major([s(3600, breaking=True)], 1, NOW))
 
+    def test_what_is_read_and_the_badge(self) -> None:
+        story = lambda n, ago, urgency="new", major=False, more=(): {"id": f"https://{n}.test/1", "at": NOW - ago, "urgency": urgency, "major": major,  # noqa: E731
+                                                                      "told": [{"link": f"https://{n}.test/1?rss=1"}, *({"link": m} for m in more)]}
+        a, b, c = story("a", 3600, "breaking"), story("b", 3600, "breaking", True), story("c", 30 * 3600, "major", True)
+        with tempfile.TemporaryDirectory() as d:
+            r = newsread.Read(f"{d}/x/read.json")
+            count = lambda: [len(r.unread([a, b, c], k, NOW)) for k in newsread.COUNTS]  # noqa: E731
+            self.assertEqual(count(), [3, 2, 2])
+            r.within(6)
+            self.assertEqual(count(), [2, 1, 2])
+            r.mark(newsread.links(a), True, NOW)
+            self.assertEqual(count(), [1, 1, 1])
+            # Another outlet joins it, and leads: still read. And kept.
+            self.assertEqual(newsread.Read(r.path).unread([story("z", 60, more=("https://a.test/1?x",))], "all", NOW), [])
+            r.mark(newsread.links(a), False, NOW)
+            r.mute("A", True)
+            two = {**a, "told": [{"outlet": "A", "link": "x"}, {"outlet": "B", "link": "y"}]}
+            one = {**b, "told": [{"outlet": "A", "link": "x"}]}
+            self.assertEqual([[t["outlet"] for t in s["told"]] for s in newsread.Read(r.path).heard([two, one])], [["B"]])
+            self.assertEqual(count(), [2, 1, 2])
+
     def test_old_stories_are_left_out(self) -> None:
         self.assertEqual(news.told(news.read_feed("BBC", feed(("Old news in Paris", "", "https://a.test/1", 3 * 86400)), ""), NOW), [])
 
@@ -100,7 +123,12 @@ class Stories(unittest.TestCase):
             return b"<rss/>" if url == news.DISASTERS else feed(("Voting in Serbia", "", url, int(NOW - time.time()) + 60))
         was, news._get = news._get, get
         try:
-            self.assertEqual(news.gather()["missing"], ["BBC"])
+            got = news.gather()
+            self.assertEqual(got["missing"], ["BBC"])
+            self.assertEqual(got["sources"]["BBC"], [0, 12])
+            # Muted, it is not asked, and nothing is missing.
+            got = news.gather({"BBC"})
+            self.assertEqual((got["missing"], "BBC" in got["sources"]), ([], False))
         finally:
             news._get = was
 

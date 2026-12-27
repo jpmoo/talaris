@@ -2101,6 +2101,19 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   bolt on its marker and in the list, and a red ring that spreads. *Major* is how big: four or more outlets, or three in
   the last twelve hours, or a grave disaster; a large marker with a ring about it. Otherwise *new*, within six hours, is
   filled; what is earlier is an outline. All, Major and Breaking each show only what is so.
+- **Read and unread** (2026-12-27). Opening a story reads it; its row and marker are shaded (a shared marker once all
+  under it are read). All, Unread or Read, within the time chosen; in Unread, what was just read stays until something else
+  is chosen. *Mark all read* marks what is listed, and can be undone; an open story can be marked unread. Kept by its
+  tellings' links, so another outlet joining does not make it unread; on this machine alone, for four days
+  (`newsread.py`).
+- **The bar's badge**, as the bell's: a dot, a dot and a number, or none; for all, major or breaking stories unread, within
+  the time the panel shows. By its right-click, with *Mark all read*, or Settings, Bar. While it is worn the feeds are read
+  every fifteen minutes with the panel closed.
+- **The list** stands as *Top stories*, *Newest*, or under headings that fold: by category, place (its country), outlet (its
+  newest telling's) or time. Find narrows list, map and counts, by title, summary, place and outlet.
+- **Who answered.** The read-again button is its own color when every feed did, yellow when some did not, red when none
+  did; so is the bar's icon, as of the last reading. Pointed at, the button lists the outlets, unavailable first, each to
+  mute or unmute there. One muted is not asked, colors nothing, and what it alone tells goes.
 - **One story, once.** Tellings alike in their words, near in time and place, are one, with each outlet's link under it.
 - **The map** is drawn from the outlines the Location page has (`map-lines.js`), so no map service is asked (but for the satellite look). Wheel, pinch,
   drag, double-press, arrows, + − 0; stories close together share a marker, the most pressing on top, and part as it

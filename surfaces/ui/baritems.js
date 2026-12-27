@@ -41,7 +41,7 @@ const BarItems = (() => {
    * timer set, nothing playing), when it is not on the bar. `every` is how soon it should be asked again, in ms, if
    * sooner than the next minute.
    */
-  function say(id, { now = Date.now(), look = {}, info = {}, live = {}, timers = [], fitness = {}, clock = {} }) {
+  function say(id, { now = Date.now(), look = {}, info = {}, live = {}, timers = [], fitness = {}, clock = {}, news = 0, answering = "" }) {
     const sky = info.forecast;
     const unset = (text) => ({ text, title: "Set in Settings, Bar" });
     switch (id) {
@@ -104,7 +104,11 @@ const BarItems = (() => {
         return { icon: "event", text: today ? `Free ${span(next.start - now)}` : "Free today", title: today ? `Until ${at(next.start, clock.hours)}` : "Nothing more today" };
       }
       case "talaris": return { icon: "talaris", text: "", title: "Talaris: its panels, and what is open" };
-      case "news": return { icon: "news", text: "", title: "News (Super+Shift+E)" };
+      case "news": {
+        const n = news || 0, which = { all: "", breaking: "breaking " }[look.newsCounts] ?? "major ";
+        return { icon: "news", text: "", badge: { how: look.newsBadge || "dot", n }, warn: answering === "some", bad: answering === "none",
+          title: `News${n ? `, ${n} ${which}unread` : ""}${{ some: ", some sources not answering", none: ", no source answering" }[answering] || ""} (Super+Shift+E)` };
+      }
       case "week": {
         // ISO's: the week its Thursday is in.
         const d = new Date(now), t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));

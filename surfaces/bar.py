@@ -1004,6 +1004,9 @@ class Bar(QObject):
             # Morgan's timers and reminders, soonest first: the bell counts the next one down within the hour.
             "timers": self.timers,
             # The bell's dot: how many notifications have not been seen in its list.
+            # The News item's badge (news_panel.py).
+            "newsAnswering": self.desktop.news.answering() if getattr(self.desktop, "news", None) else "",
+            "newsUnread": self.desktop.news.unread() if getattr(self.desktop, "news", None) else 0,
             "unread": self.desktop.notifications.unread() if getattr(self.desktop, "notifications", None) else 0,
             "snoozed": self.desktop.notifications.snooze.by if getattr(self.desktop, "notifications", None) else "",
         }
@@ -1254,6 +1257,7 @@ class Bar(QObject):
     #: An item's percentage, shown or not from its menu.
     PERCENT = {"net": "net-n", "vol": "vol-n", "bat": "bat-n", "bright": "bright-n"}
     BADGES = (("dot", "Show dot"), ("count", "Show dot and number"), ("none", "Show no badge"))
+    NEWS_COUNTS = (("all", "All unread"), ("major", "Major unread"), ("breaking", "Breaking unread"))
     WEATHER = (("sky", "Show conditions"), ("temp", "Show temperature"), ("both", "Show both"))
     #: The weather's units, as Settings, Location has them (location.py).
     UNITS = (("auto", "Units by where you are"), ("c", "°C"), ("f", "°F"))
@@ -1304,6 +1308,12 @@ class Bar(QObject):
             entries.insert(2, {"type": "separator"})
             entries += [{"type": "separator"}] + [{"id": 10 + i, "label": label, "toggle": "radio", "state": 1 if badge == key_ else 0}
                                                    for i, (key_, label) in enumerate(self.BADGES)]
+        if item == "news":
+            look = self.desktop.config["bar"]
+            entries = [{"id": 22, "label": "Mark all read", "enabled": self.desktop.news.any_unread()}, {"type": "separator"}, *entries]
+            for first, choices, now in ((70, self.BADGES, look.get("newsBadge", "dot")), (80, self.NEWS_COUNTS, look.get("newsCounts", "major"))):
+                entries += [{"type": "separator"}] + [{"id": first + i, "label": label, "toggle": "radio", "state": 1 if now == k else 0}
+                                                       for i, (k, label) in enumerate(choices)]
         if item == "weather":
             shows = self.desktop.config["bar"].get("weatherShows", "both")
             units = self.desktop.config.get("location", {}).get("units", "auto")
@@ -1328,6 +1338,12 @@ class Bar(QObject):
             self.desktop.notifications.read_all()
         elif entry == 21:
             self.desktop.notifications.toggle_snooze()
+        elif entry == 22:
+            self.desktop.news.read_all()
+        elif 70 <= entry < 70 + len(self.BADGES):
+            error = self.desktop.settings.apply({"bar": {"newsBadge": self.BADGES[entry - 70][0]}})
+        elif 80 <= entry < 80 + len(self.NEWS_COUNTS):
+            error = self.desktop.settings.apply({"bar": {"newsCounts": self.NEWS_COUNTS[entry - 80][0]}})
         elif entry == 50:
             # Away for now, as a Ctrl-click puts it: back when the pointer touches its edge — once the menu has gone.
             QTimer.singleShot(150, lambda: self.desktop.tuck("bar", True))

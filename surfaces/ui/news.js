@@ -22,13 +22,36 @@
   let stories = [], read = 0, names = [];
   let view = null, chosen = null, under = null; // the story open in the list; the stories of a marker pressed
   // What is shown is kept from one opening to the next.
-  const shows = { kinds: [], urgent: "all", hours: 48, look: "line", ...JSON.parse(localStorage.getItem("news") || "{}") };
+  const shows = { kinds: [], urgent: "all", hours: 48, look: "line", state: "any", group: "pressing", ...JSON.parse(localStorage.getItem("news") || "{}") };
   const keep = () => localStorage.setItem("news", JSON.stringify(shows));
 
+  // The stories read, by their links, each with when: a story is its tellings', so a new one joining does not make it
+  // unread. Kept by the process (newsread.py).
+  const links = (s) => [s.id, ...s.told.map((t) => t.link.split("?")[0])];
+  let done = {};
+  const isRead = (s) => links(s).some((l) => done[l]);
+  // Read since what is shown was last chosen: they stay in Unread, shaded, so the list does not move under the pointer.
+  let lately = new Set();
+  function mark(some, as) {
+    const which = some.flatMap(links);
+    for (const l of which) { if (as) done[l] = 1; else delete done[l]; }
+    if (bridge) bridge.mark(JSON.stringify(which), as);
+  }
+  /** What is read, as the process has it: marked from the bar, or in another opening. */
+  function marked(text) {
+    const now = JSON.parse(text), same = Object.keys(now).length === Object.keys(done).length && Object.keys(now).every((l) => done[l]);
+    done = now;
+    if (!same && stories.length) drawAll();
+  }
+
   const map = $("map"), size = () => [map.clientWidth, map.clientHeight];
+  let find = [];
+  const said = (s) => [s.title, s.summary, s.place && `${s.place.name} ${s.place.country || ""}`, ...s.told.map((t) => t.outlet)].join(" ").toLowerCase();
   const wanted = () => {
     const since = Date.now() / 1000 - shows.hours * 3600;
-    return stories.filter((s) => s.at >= since && ({ breaking: isBreaking, major: isMajor }[shows.urgent] || (() => true))(s));
+    return stories.filter((s) => s.at >= since && ({ breaking: isBreaking, major: isMajor }[shows.urgent] || (() => true))(s)
+      && (shows.state === "any" || (shows.state === "read") === isRead(s) || (shows.state === "unread" && lately.has(s.id)))
+      && (!find.length || find.every((w) => said(s).includes(w))));
   };
   const showing = () => wanted().filter((s) => !shows.kinds.length || shows.kinds.includes(s.kind));
 
@@ -159,8 +182,8 @@
     drawLand();
     $("marks").replaceChildren(...marks.map((m) => {
       const s = m.stories[0], many = m.stories.length;
-      const now = m.stories.some(isBreaking), big = m.stories.some(isMajor);
-      const b = el("button", { class: `mk${m.stories.some((x) => x.id === chosen) ? " on" : ""}${now ? " breaking" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}`, onclick: () => press(m) });
+      const seen = m.stories.every(isRead), now = m.stories.some((x) => isBreaking(x) && (seen || !isRead(x))), big = m.stories.some(isMajor);
+      const b = el("button", { class: `mk${m.stories.some((x) => x.id === chosen) ? " on" : ""}${now && !seen ? " breaking" : ""}${seen ? " read" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}`, onclick: () => press(m) });
       b.style.cssText = `left:${m.x}px;top:${m.y}px;--k:var(--k-${s.kind})`;
       b.innerHTML = ICONS[s.kind]();
       if (now) b.append(bolt());
@@ -178,6 +201,7 @@
   function press(m) {
     under = m.stories.map((s) => s.id);
     chosen = m.stories.length === 1 ? m.stories[0].id : null;
+    if (chosen) reading(m.stories[0]);
     drawMap();
     drawList();
   }
@@ -231,24 +255,81 @@
 
   // ---------------------------------------------------------------- the list
 
+  /** Opened, so read. */
+  function reading(s) {
+    if (isRead(s)) return;
+    lately.add(s.id);
+    mark([s], true);
+    undo = null;
+    drawControls();
+  }
   function row(s) {
     const open = s.id === chosen, i = el("span", { class: "i" });
     i.innerHTML = ICONS[s.kind]();
     const facts = [s.place ? s.place.name : "", Kit.ago(s.at * 1000), s.outlets > 1 ? `${s.outlets} outlets` : s.told[0].outlet].filter(Boolean).join(" · ");
-    const r = el("div", { class: `st${open ? " on" : ""}`, onclick: (e) => { if (!e.target.closest("button")) choose(s); } }, i,
+    const r = el("div", { class: `st${open ? " on" : ""}${isRead(s) ? " read" : ""}`, onclick: (e) => { if (!e.target.closest("button")) choose(s); } }, i,
       el("div", {}, el("b", {}, s.title), el("small", {}, ...(isBreaking(s) ? [el("span", { class: "tag breaking" }, bolt(), "Breaking")] : []), ...(isMajor(s) ? [el("span", { class: "tag" }, "Major")] : []), facts),
         ...(open ? [...(s.summary && s.summary !== s.title ? [el("p", {}, s.summary)] : []),
-          el("div", { class: "told" }, ...s.told.map((t) => el("button", { title: t.title, onclick: () => bridge && bridge.openUrl(t.link) }, `Read at ${t.outlet} `, el("span", {}, Kit.ago(t.at * 1000)))))] : [])));
+          el("div", { class: "told" }, ...s.told.map((t) => el("button", { title: t.title, onclick: () => bridge && bridge.openUrl(t.link) }, `Read at ${t.outlet} `, el("span", {}, Kit.ago(t.at * 1000)))),
+            el("button", { class: "un", onclick: () => { mark([s], false); lately.delete(s.id); chosen = null; drawAll(); } }, "Mark unread"))] : [])));
     r.style.setProperty("--k", `var(--k-${s.kind})`);
     return r;
   }
   /** Pressed in the list: opened there, and brought into view on the map if it is out at the edge or lost in a crowd. */
   function choose(s) {
     chosen = chosen === s.id ? null : s.id;
+    if (chosen) reading(s);
     if (chosen && s.place && view.scale < 2600) go({ x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: 2600 });
     drawMap();
     drawList();
   }
+  // How the list stands: in one run, or under headings; each group's name for a story, and the groups' order.
+  const AGES = [["Last hour", 1], ["Last 6 hours", 6], ["Last day", 24], ["Earlier", Infinity]];
+  const age = (s) => AGES.findIndex(([, h]) => Date.now() / 1000 - s.at < h * 3600);
+  const GROUPS = {
+    pressing: { name: "Top stories" }, newest: { name: "Newest" },
+    kind: { name: "Category", of: (s) => KINDS[s.kind], order: Object.values(KINDS) },
+    place: { name: "Place", of: (s) => (s.place ? s.place.country || s.place.name : "No place") },
+    outlet: { name: "Outlet", of: (s) => s.told[0].outlet },
+    age: { name: "Time", of: (s) => AGES[age(s)][0], order: AGES.map(([n]) => n) },
+  };
+  const shut = new Set(); // headings folded, till the page goes
+  /** The list's rows, headings and all; no more than can be read. */
+  function rows(list, most = 150) {
+    const { of, order } = GROUPS[shows.group] || GROUPS.pressing;
+    if (shows.group === "newest" || shows.group === "age") list = [...list].sort((a, b) => b.at - a.at);
+    if (!of) return list.slice(0, most).map(row);
+    const groups = new Map();
+    for (const s of list) { const k = of(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+    const last = (k) => k === "No place", sorted = [...groups].sort(([a, x], [b, y]) => (order ? order.indexOf(a) - order.indexOf(b) : last(a) - last(b) || y.length - x.length || a.localeCompare(b)));
+    return sorted.flatMap(([k, some]) => {
+      const key = `${shows.group} ${k}`, open = !shut.has(key), new_ = some.filter((s) => !isRead(s)).length;
+      const head = el("button", { class: "gh", "aria-expanded": String(open), title: `${new_} unread`, onclick: () => { if (open) shut.add(key); else shut.delete(key); drawList(); } }, el("span", {}, k), el("small", {}, String(some.length)));
+      const shown = open ? some.slice(0, Math.max(0, most)) : [];
+      most -= shown.length;
+      return [head, ...shown.map(row)];
+    });
+  }
+  $("group").addEventListener("click", () => Kit.menu($("group"), Object.entries(GROUPS).map(([k, g]) => ({ label: g.name, on: shows.group === k, act: () => { shows.group = k; keep(); drawGroup(); $("list").scrollTop = 0; drawList(); } })), { dots: true }));
+  const drawGroup = () => { $("group").textContent = (GROUPS[shows.group] || GROUPS.pressing).name; };
+  drawGroup();
+  let typing = null;
+  Kit.searchBox($("find")).addEventListener("input", () => {
+    clearTimeout(typing);
+    typing = setTimeout(() => { find = $("find").value.toLowerCase().split(/\s+/).filter(Boolean); under = undo = null; $("list").scrollTop = 0; drawAll(); }, 120);
+  });
+
+  // What is listed, for the button that marks it; and what it marked last, to be put back.
+  let listed = [], undo = null;
+  $("sread").addEventListener("click", () => {
+    if (undo) { mark(undo, false); undo = null; } else {
+      undo = listed.filter((s) => !isRead(s));
+      mark(undo, true);
+      lately = new Set();
+      under = chosen = null;
+    }
+    drawAll();
+  });
   function drawList() {
     const all = showing(), [w, h] = size(), seen = new Set(marks.flatMap((m) => m.stories.map((s) => s.id)));
     let list, name;
@@ -262,10 +343,13 @@
       list = whole ? all : all.filter((s) => seen.has(s.id) || s.id === chosen);
       name = `${list.length} ${list.length === 1 ? "story" : "stories"}${whole ? "" : " in view"}`;
     }
+    listed = list;
     $("sname").textContent = name;
+    $("sread").textContent = undo ? "Undo" : "Mark all read";
+    $("sread").hidden = !undo && list.every(isRead);
     $("sback").hidden = !under;
     const was = $("list").scrollTop;
-    $("list").replaceChildren(...(list.length ? list.slice(0, 150).map(row) : [Kit.empty(stories.length ? "Nothing here" : "Reading the news…")]));
+    $("list").replaceChildren(...(list.length ? rows(list) : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
     $("list").scrollTop = was;
   }
   $("sback").addEventListener("click", () => { under = null; chosen = null; $("list").scrollTop = 0; drawMap(); drawList(); });
@@ -278,13 +362,14 @@
     Kit.seg($("look"), [["line", "Lines"], ["crt", "CRT"], ["satellite", "Satellite"]], shows.look, (look) => { shows.look = look; keep(); drawLook(); if (view) moved(); });
   }
   function drawControls() {
-    const set = (key) => (v) => { shows[key] = v; under = null; keep(); drawAll(); };
+    const set = (key) => (v) => { shows[key] = v; under = undo = null; lately = new Set(); keep(); drawAll(); };
     Kit.seg($("urgent"), [["all", "All"], ["major", "Major"], ["breaking", "Breaking"]], shows.urgent, set("urgent"));
     // Each with the sign it has on the map.
     const [, big, now] = $("urgent").children;
     big.prepend(el("i", { class: "ring" }));
     now.prepend(bolt());
-    Kit.seg($("hours"), [[6, "6 hours"], [24, "Day"], [48, "2 days"]], shows.hours, set("hours"));
+    Kit.seg($("hours"), [[6, "6 hours"], [24, "Day"], [48, "2 days"]], shows.hours, (h) => { if (bridge) bridge.hours(h); set("hours")(h); });
+    Kit.seg($("state"), [["any", "All"], ["unread", "Unread"], ["read", "Read"]], shows.state, set("state"));
     // The kinds, as the Library's glance has them: All, or those picked, each pressed again to leave out; none picked is All.
     const count = {}, all = wanted();
     for (const s of all) count[s.kind] = (count[s.kind] || 0) + 1;
@@ -292,7 +377,7 @@
       const on = k === "all" ? !shows.kinds.length : shows.kinds.includes(k);
       const c = el("button", { class: `chip${on ? " on" : ""}`, "aria-pressed": String(on), onclick: () => {
         shows.kinds = k === "all" ? [] : on ? shows.kinds.filter((x) => x !== k) : [...shows.kinds, k];
-        under = null; keep(); drawAll();
+        under = undo = null; lately = new Set(); keep(); drawAll();
       } });
       if (k !== "all") { c.innerHTML = ICONS[k](); c.style.setProperty("--k", `var(--k-${k})`); }
       c.append(name, el("small", {}, String(n || 0)));
@@ -307,19 +392,34 @@
     cancelAnimationFrame(drawingAll);
     drawingAll = requestAnimationFrame(() => setTimeout(() => { drawMap(); drawList(); }));
   }
+  /** Who answered: the button's color (some feed did not, or none did), and the list under it as it is pointed at. */
+  let mutedAll = false;
+  function answered(sources, muted) {
+    const all = Object.entries(sources).sort(([a], [b]) => a.localeCompare(b)), none = all.length && all.every(([, [n]]) => !n);
+    $("againbox").dataset.state = none ? "none" : all.some(([, [n, of]]) => n < of) ? "some" : "";
+    mutedAll = !all.length && muted.length > 0;
+    const turn = (name, on) => el("button", { class: "t-btn small", "aria-label": `${on ? "Mute" : "Unmute"} ${name}`, onclick: () => bridge && bridge.mute(name, on) }, on ? "Mute" : "Unmute");
+    const line = ([name, [n, of]]) => el("div", { class: n === of ? "" : n ? "some" : "none" }, el("span", {}, name), n && n < of ? el("small", {}, `${n} of ${of} feeds`) : null, turn(name, true));
+    const part = (head, some) => (some.length ? [el("b", {}, head), ...some.map(line)] : []);
+    $("sources").replaceChildren(...part("Unavailable", all.filter(([, [n]]) => !n)), ...part("Available", all.filter(([, [n]]) => n)),
+      ...(muted.length ? [el("b", {}, "Muted"), ...muted.map((name) => el("div", { class: "muted" }, el("span", {}, name), turn(name, false)))] : []));
+    $("sources").classList.toggle("empty", !all.length && !muted.length);
+  }
   function came(text) {
     const got = JSON.parse(text);
     $("again").disabled = false;
+    answered(got.sources || {}, got.muted || []);
     if (got.error) { Kit.say($("msg"), got.error, true, 0); if (!stories.length) $("list").replaceChildren(Kit.empty(got.error)); return; }
     stories = got.stories;
     read = got.at;
-    Kit.say($("msg"), `Read ${Kit.ago(read * 1000)}${got.missing.length ? `, without ${got.missing.join(", ")}` : ""}`, false, 0);
+    if (read) Kit.say($("msg"), `Read ${Kit.ago(read * 1000)}`, false, 0);
     drawAll();
   }
   function load(afresh = false) {
     if (!bridge) return;
     $("again").disabled = true;
     setTimeout(() => { $("again").disabled = false; }, 15000);
+    bridge.hours(shows.hours);
     bridge.read(afresh);
     if (!names.length) bridge.places((text) => { names = JSON.parse(text); if (view) drawLand(); });
   }
@@ -359,6 +459,7 @@
   drawControls();
   Surface.connect({ onState }).then((b) => {
     bridge = b;
+    b.marks.connect(marked);
     b.stories.connect(came);
     b.leave.connect(() => {
       if (WINDOW) return;

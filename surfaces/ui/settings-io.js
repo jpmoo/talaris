@@ -190,7 +190,9 @@ const IO = (() => {
       el("datalist", { id: "bar-zones" }, ...(Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : []).map((value) => el("option", { value })))]
       : unit === "count" ? [field({ value: (bar.count || {}).name || "", placeholder: "Name", maxlength: "60" }, (name) => save({ bar: { count: { ...(bar.count || {}), name } } })),
         field({ type: "date", value: (bar.count || {}).day || "" }, (day) => save({ bar: { count: { ...(bar.count || {}), day } } }))]
-        : unit === "words" ? [field({ value: bar.words || "", placeholder: "Anything", maxlength: "60" }, (words) => save({ bar: { words } }))] : null;
+        : unit === "words" ? [field({ value: bar.words || "", placeholder: "Anything", maxlength: "60" }, (words) => save({ bar: { words } }))]
+          : unit === "news" ? [segOf([["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], bar.newsBadge || "dot", (newsBadge) => save({ bar: { newsBadge } })),
+            ...(bar.newsBadge === "none" ? [] : [segOf([["all", "All unread"], ["major", "Major"], ["breaking", "Breaking"]], bar.newsCounts || "major", (newsCounts) => save({ bar: { newsCounts } }))])] : null;
     return parts && el("div", { class: "row bar-unit" }, el("span", { class: "name" }, nameOf(unit)), el("span", { class: "what" }, ...parts));
   }
 

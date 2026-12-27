@@ -245,7 +245,7 @@ def told(stories: list[dict], now: float | None = None) -> list[dict]:
         links = sorted({s["outlet"]: s for s in reversed(every)}.values(), key=lambda s: -s["at"])
         out.append({"id": lead["link"].partition("?")[0], "title": lead["title"], "summary": lead["summary"], "at": max(s["at"] for s in every),
                     "kind": max(kinds, key=kinds.count), "urgency": urgency(every, len(g["outlets"]), now), "major": major(every, len(g["outlets"]), now), "outlets": len(g["outlets"]),
-                    "place": {k: place[k] for k in ("name", "lat", "lon")} if place else None,
+                    "place": {k: place[k] for k in ("name", "lat", "lon", "country")} if place else None,
                     "told": [{"outlet": s["outlet"], "title": s["title"], "link": s["link"], "at": s["at"]} for s in links]})
     rank = {"breaking": 0, "major": 1, "new": 2, "earlier": 3}
     return sorted(out, key=lambda s: (rank[s["urgency"]], not s["major"], -s["at"]))
@@ -257,16 +257,19 @@ def _get(url: str) -> bytes:
         return reply.read(MOST_BYTES)
 
 
-def gather() -> dict:
-    """Every feed read at once: `{stories, at, missing}`, `missing` the outlets none of whose feeds answered."""
+def gather(muted: frozenset | set = frozenset()) -> dict:
+    """Every feed read at once: `{stories, at, missing, sources}`: `missing` the outlets none of whose feeds answered,
+    `sources` every outlet with how many of its feeds did, of how many. The `muted` are not asked, and are in neither."""
     jobs = [(o, u, lambda b, o=o, k=k: read_feed(o, b, k)) for o, u, k in FEEDS] + [("USGS", QUAKES, read_quakes), ("GDACS", DISASTERS, read_disasters)]
-    got, answered = [], set()
+    jobs = [j for j in jobs if j[0] not in muted]
+    got, answered = [], []
     with ThreadPoolExecutor(8) as pool:
         asked = {pool.submit(lambda u=u, r=r: r(_get(u))): o for o, u, r in jobs}
         for done in as_completed(asked):
             try:
                 got += done.result()
-                answered.add(asked[done])
+                answered.append(asked[done])
             except Exception:  # noqa: BLE001 — one outlet down, or its feed not a feed today: the rest stand
                 continue
-    return {"stories": told(got), "at": int(time.time()), "missing": sorted({o for o, _, _ in jobs} - answered)}
+    return {"stories": told(got), "at": int(time.time()), "missing": sorted({o for o, _, _ in jobs} - set(answered)),
+            "sources": {o: [answered.count(o), sum(o == x for x, _, _ in jobs)] for o, _, _ in jobs}}

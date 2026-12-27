@@ -42,7 +42,9 @@ DEFAULTS = {
             # hidden: it is the way back.
             # The screenshot button is off until it is asked for: Print does the same. `shown`: what is off until
             # it is asked for whatever `hidden` says (ui/barlayout.js, OPT_IN). The bell's badge: dot, count, none.
-            "hidden": ["shot"], "shown": [], "badge": "dot", "weatherShows": "both", "reviewShows": "always", "spacing": 4,
+            "hidden": ["shot"], "shown": [], "badge": "dot",
+            # The News item's badge, as the bell's, and which unread stories it counts: all, major, breaking.
+            "newsBadge": "dot", "newsCounts": "major", "weatherShows": "both", "reviewShows": "always", "spacing": 4,
             # The live pill (ui/livepill.js): what is happening said where the date is; off, the date alone.
             "live": True,
             # Pills (ui/barlayout.js): what stands with what, once arranged. spread: how they lie along the bar ("sides",
