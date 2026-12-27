@@ -236,6 +236,7 @@ let ticking = null;
 function dateText(now, style) {
   const wd = Kit.dayName(now), mo = Kit.monthName(now, "short"), d = now.getDate();
   switch (style) {
+    case "full": return `${Kit.dayName(now, "long")}, ${Kit.monthName(now, "long")} ${d}`;
     case "weekday-day-month": return `${wd} ${d} ${mo}`;
     case "month-day": return `${mo} ${d}`;
     case "day-month": return `${d} ${mo}`;

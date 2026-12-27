@@ -65,7 +65,7 @@ SIZE = (888, 648)
 FONTS = ["Barlow Semi Condensed", "Rajdhani", "Saira Semi Condensed", "Exo 2"]
 EDGES = ("top", "bottom", "left", "right")
 LAUNCHER_KEYS = ("SUPER, SPACE",)
-DATE_STYLES = ("weekday-month-day", "weekday-day-month", "month-day", "day-month", "iso", "off")
+DATE_STYLES = ("full", "weekday-month-day", "weekday-day-month", "month-day", "day-month", "iso", "off")
 
 #: The Morgan calls this page may make, and nothing else.
 #: What the Morgan page may ask of Morgan (heymorgan's `admin`; docs/protocol.md): the device

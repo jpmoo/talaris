@@ -182,9 +182,10 @@ function draw() {
   $("seconds").classList.toggle("on", !!k.seconds);
   const day = new Date();
   const wd = Kit.dayName(day), mo = Kit.monthName(day, "short"), d = day.getDate();
-  seg("datestyle", [["weekday-month-day", `${wd}, ${mo} ${d}`], ["weekday-day-month", `${wd} ${d} ${mo}`], ["month-day", `${mo} ${d}`],
-    ["day-month", `${d} ${mo}`], ["iso", `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`], ["off", "None"]],
-    k.date, (date) => save({ clock: { date } }));
+  const dates = [["full", `${Kit.dayName(day, "long")}, ${Kit.monthName(day, "long")} ${d}`], ["weekday-month-day", `${wd}, ${mo} ${d}`], ["weekday-day-month", `${wd} ${d} ${mo}`], ["month-day", `${mo} ${d}`],
+    ["day-month", `${d} ${mo}`], ["iso", `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`], ["off", "None"]];
+  $("datestyle").textContent = (dates.find(([v]) => v === k.date) || dates[1])[1];
+  $("datestyle").onclick = () => Kit.menu($("datestyle"), dates.map(([date, label]) => ({ label, on: date === k.date, act: () => save({ clock: { date } }) })), { dots: true });
   $("faces").replaceChildren(...shared.fonts.map((f) => el("button", { class: "face" + (f === t.font ? " on" : ""), style: `font-family:'${f}'`,
     onclick: () => save({ theme: { font: f } }) }, el("b", {}, f), el("small", {}, "CANVAS · WRITING · 0123"))));
 
