@@ -1817,6 +1817,28 @@ def send(command: str) -> int:
     return 0
 
 
+def only_one(path: str = f"{CONTROL}.lock", patience: float = 2.0) -> bool:
+    """
+    Whether this is the only Talaris: a lock held for as long as the process lives, let go by the kernel however it
+    ends, so a crash leaves nothing to clear. One just leaving is waited for a moment.
+    """
+    global _held
+    import fcntl  # noqa: PLC0415
+    f = open(path, "w")  # noqa: SIM115 — kept open: it is the lock. (Not passed on to what Talaris starts.)
+    until = time.monotonic() + patience
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if time.monotonic() >= until:
+                f.close()
+                return False
+            time.sleep(.1)
+        else:
+            _held = f
+            return True
+
+
 def main() -> int:
     args = sys.argv[1:]
     # A command for the running process: `--<verb> [arg]` sent as "<verb> [arg]" (Desktop._commands, PANELS).
@@ -1824,6 +1846,16 @@ def main() -> int:
         verb = {"listen-review": "listen review"}.get(args[0][2:], args[0][2:])
         if verb in PANELS or verb.split(" ")[0] in COMMANDS:
             return send(" ".join([verb, *args[1:2]]))
+    # Anything else is a question or a slip, never a reason to start: `--help` once put a second bar on the screen.
+    if args:
+        asked = args[0] in ("--help", "-h")
+        print("" if asked else f"talaris-surfaces: no command {args[0]}\n", end="", file=sys.stderr)
+        print("Talaris's surfaces: started with nothing after it, or told, while running, one of:\n  "
+              + "  ".join(f"--{v}" for v in sorted({*PANELS, *COMMANDS})), file=sys.stdout if asked else sys.stderr)
+        return 0 if asked else 2
+    if not only_one():
+        print("talaris-surfaces: already running; not started again", file=sys.stderr)
+        return 1
 
     register_scheme()
     # Where there is an on-screen keyboard: Talaris's surfaces never say to it "a field has the keys" (Wayland's
