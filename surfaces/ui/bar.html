@@ -121,7 +121,8 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 #clock .day { color: var(--muted); margin-right: 8px; }
 /* The live pill (livepill.js): what is happening, over the date's own place and as wide as the date, so nothing on the
    bar moves for it. Words too long for it scroll by once, and again under the pointer. */
-#slot { position: relative; display: flex; align-items: center; }
+/* Over `#clock span`, which would lay it out as a block and leave the date at its top. */
+#clock #slot { position: relative; display: flex; align-items: center; }
 /* The same width with something said and without, so the time beside it stays put. */
 #slot.room, #slot.live { min-width: 92px; min-height: 20px; }
 #slot.live .day { visibility: hidden; }
