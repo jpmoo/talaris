@@ -110,22 +110,92 @@ const IO = (() => {
     bat: ["Battery", [["bat", ""], ["bat-n", "Percent"]]], settings: ["Settings", []], bell: ["Notifications", [["bell", ""]]], power: ["Power", [["power", ""]]],
   };
   const REGION_NAMES = { start: "Left", middle: "Middle", end: "Right" };
-  /**
-   * Settings, Bar, Shown: the bar's items by region, in the order they stand,
-   * each shown or not — and dragged by its grip to another place in its region
-   * (barlayout.js), as they are along the bar itself.
-   */
+  const nameOf = (unit) => (BarLayout.isSpace(unit) ? "Space" : BarLayout.LIBRARY[unit] ? BarLayout.LIBRARY[unit].name : (BAR_UNITS[unit] || [unit])[0]);
+  /** What this machine has: Morgan installed, a screen that turns. */
+  const here = (unit) => (unit !== "morgan" || shared.morganHere) && (unit !== "rotate" || shared.canTurn);
+  /** The switches that show an item, not those for a part of it (its percentage). */
+  const switchesOf = (unit) => (BarLayout.LIBRARY[unit] ? [unit] : ((BAR_UNITS[unit] || [])[1] || []).map(([id]) => id).filter((id) => !id.endsWith("-n")));
+  const isOn = (unit) => (BarLayout.isSpace(unit) || unit === "settings" ? true : unit === "tray" ? shared.cfg.bar.tray !== false
+    : switchesOf(unit).some((id) => BarLayout.isShown(id, shared.cfg.bar, shared.canRotate)));
+  /** The change that puts an item on the bar or takes it off, by its every switch. */
+  function turning(unit, on) {
+    if (BarLayout.isSpace(unit) || unit === "settings") return {};
+    if (unit === "tray") return { tray: on };
+    return switchesOf(unit).reduce((change, id) => ({ ...change, ...BarLayout.showing(id, on, { ...shared.cfg.bar, ...change }, shared.canRotate) }), {});
+  }
+  /** What is carried, put at `to` (BarLayout.move): one from the library is shown as it lands, and a space is a new one. */
+  function place(p, to) {
+    const now = BarLayout.pills(shared.cfg.bar), ids = p.space ? [BarLayout.newSpace(now)] : p.ids;
+    const pills = BarLayout.move(now, ids, to);
+    if (pills !== now) save({ bar: { ...(p.off ? turning(ids[0], true) : {}), pills } });
+  }
+  function takeOff(unit) {
+    const now = BarLayout.pills(shared.cfg.bar), gone = BarLayout.isSpace(unit) || BarLayout.LIBRARY[unit];
+    save({ bar: { ...turning(unit, false), ...(gone ? { pills: BarLayout.drop(now, unit) } : {}) } });
+  }
+  const carries = (p) => !!p && (p.space || Array.isArray(p.ids));
+
+  /** Settings, Bar: the bar as its pills, each item dragged to where it is wanted, and the library to add from. */
+  function drawBarBoard() {
+    const now = BarLayout.pills(shared.cfg.bar), shows = (u) => here(u) && isOn(u);
+    const chip = (unit) => {
+      const c = el("span", { class: `chip${BarLayout.isSpace(unit) ? " space" : ""}` }, el("span", { class: "lbl" }, nameOf(unit)),
+        ...(unit === "settings" ? [] : [el("button", { class: "x-btn", title: "Take off the bar", onclick: () => takeOff(unit) }, "×")]));
+      Kit.draggable(c, { ids: [unit] });
+      return Kit.dropZone(c, { accepts: (p) => carries(p) && !(p.ids || []).includes(unit),
+        where: (ev, n) => { const r = n.getBoundingClientRect(); return ev.clientX < r.left + r.width / 2 ? "above" : "below"; },
+        drop: (p, where) => place(p, { by: unit, side: where === "below" ? "after" : "before" }) });
+    };
+    // Between two pills, and at a region's end: a pill of its own.
+    const slot = (to) => Kit.dropZone(el("span", { class: "bb-slot" }), { accepts: carries, where: () => "in", drop: (p) => place(p, to) });
+    $("bar-board").replaceChildren(...Object.keys(REGION_NAMES).map((region) => {
+      const pills = now[region].map((ids) => ({ ids, seen: ids.filter(shows) })).filter((p) => p.seen.some((u) => !BarLayout.isSpace(u)) || (p.seen.length && p.seen.length === p.ids.length));
+      return el("div", { class: "bb-region" }, el("small", {}, REGION_NAMES[region]), el("div", { class: "bb-pills" },
+        ...pills.flatMap(({ ids, seen }) => {
+          const grip = el("span", { class: "bb-grip", title: "Move the pill" }, "⠿"), box = el("div", { class: "bb-pill" }, grip, ...seen.map(chip));
+          Kit.draggable(grip, { ids: [...ids] });
+          return [el("span", { class: "bb-set" }, slot({ pillBy: ids[0], side: "before" }), box)];
+        }), slot({ region })));
+    }));
+    $("bar-presets").replaceChildren(...[["one", "One pill"], ["three", "Three pills"], ["each", "Each its own"]].map(([how, text]) =>
+      el("button", { class: "t-btn small", onclick: () => save({ bar: { shape: "pills", spread: how === "one" ? "fill" : "sides", pills: BarLayout.preset(now, how) } }) }, text)));
+    // Off the bar: the bar's own, then the library's by kind. Pressed, one goes back to its place, or to a pill of its own.
+    const adding = (unit) => {
+      const c = el("button", { class: "chip", title: "Add to the bar", onclick: () => save({ bar: turning(unit, true) }) }, nameOf(unit));
+      return Kit.draggable(c, { ids: [unit], off: true }, { ignore: "" }) || c;
+    };
+    const kinds = new Map([["The bar's own", Object.keys(BAR_UNITS).filter((u) => here(u) && !isOn(u)).map(adding)]]);
+    for (const [id, { kind }] of Object.entries(BarLayout.LIBRARY)) if (!isOn(id)) kinds.set(kind, [...(kinds.get(kind) || []), adding(id)]);
+    const space = el("button", { class: "chip", title: "Grows where its pill fills the bar", onclick: () => place({ space: true }, { by: now.middle.flat().at(-1) || "settings", side: "after" }) }, "Space");
+    Kit.draggable(space, { space: true }, { ignore: "" });
+    kinds.set("Between", [space]);
+    $("bar-library").replaceChildren(...[...kinds].filter(([, chips]) => chips.length).map(([kind, chips]) => el("div", { class: "bb-kind" }, el("small", {}, kind), el("span", {}, ...chips))));
+    Kit.dropZone($("bar-library"), { accepts: (p) => !!p && Array.isArray(p.ids) && !p.off && p.ids.length === 1 && p.ids[0] !== "settings", where: () => "in", drop: (p) => takeOff(p.ids[0]) });
+  }
+
+  /** The library's own settings: the second clock's place, the countdown's day, your words. */
+  function libraryRow(unit) {
+    const bar = shared.cfg.bar, field = (attrs, keep) => { const i = el("input", { spellcheck: "false", ...attrs }); i.addEventListener("change", () => keep(i.value.trim())); return i; };
+    const parts = unit === "zone" ? [field({ value: bar.zone || "", list: "bar-zones", placeholder: "Europe/London" }, (zone) => save({ bar: { zone } })),
+      el("datalist", { id: "bar-zones" }, ...(Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : []).map((value) => el("option", { value })))]
+      : unit === "count" ? [field({ value: (bar.count || {}).name || "", placeholder: "Name", maxlength: "60" }, (name) => save({ bar: { count: { ...(bar.count || {}), name } } })),
+        field({ type: "date", value: (bar.count || {}).day || "" }, (day) => save({ bar: { count: { ...(bar.count || {}), day } } }))]
+        : unit === "words" ? [field({ value: bar.words || "", placeholder: "Anything", maxlength: "60" }, (words) => save({ bar: { words } }))] : null;
+    return parts && el("div", { class: "row bar-unit" }, el("span", { class: "name" }, nameOf(unit)), el("span", { class: "what" }, ...parts));
+  }
+
+  /** Settings, Bar: what is on the bar, in the order it stands, each with its own settings. */
   function drawBarShown() {
+    drawBarBoard();
     // Shown or not as the bar has it (barlayout.js): what is off until asked for, by `shown`; the rest by `hidden`.
     const hidden = new Set(Object.keys(BAR_UNITS).flatMap((u) => BAR_UNITS[u][1].map(([id]) => id)).filter((id) => !BarLayout.isShown(id, shared.cfg.bar, shared.canRotate)));
     const ov = shared.cfg.overlays || {};
-    const order = shared.cfg.bar.order || {};
     const switchFor = (id, label) => {
       const sw = el("button", { class: "switch" + (hidden.has(id) ? "" : " on"), title: label || "Shown" });
       sw.addEventListener("click", () => save({ bar: BarLayout.showing(id, hidden.has(id), shared.cfg.bar, shared.canRotate) }));
       return label ? [el("small", { class: "note", style: "margin:0" }, label), sw] : [sw];
     };
-    const row = (region, unit) => {
+    const row = (unit) => {
       const [label, switches] = BAR_UNITS[unit] || [unit, []];
       const opens = BAR_OPENS[unit === "clock" ? "time" : unit];
       // Off the bar, what it opens is not opened from there — except the screenshot panel, which Print opens all the same.
@@ -169,28 +239,17 @@ const IO = (() => {
               onclick: () => !gone && value !== (ov[who] || "windows") && save({ overlays: { ...(shared.cfg.overlays || {}), [who]: value } }) }, text))));
       }
       const note = unit === "where" ? "The project's name, its code, or both" : !switches.length ? (unit === "settings" ? "Always on the bar: the way back here" : "Running applications' icons, each below") : opens && opens[1] ? opens[1] : "";
-      const r = el("div", { class: "row bar-unit", title: "Drag to move it along its part of the bar" },
-        el("span", { class: "name" }, el("span", { class: "grip" }, "⠿"), label, note ? el("small", {}, note) : ""),
+      const r = el("div", { class: "row bar-unit" },
+        el("span", { class: "name" }, label, note ? el("small", {}, note) : ""),
         el("span", { class: "what" }, ...parts));
-      Kit.draggable(r, { region, unit }, { ignore: "button, input, .seg" });
-      Kit.dropZone(r, {
-        accepts: (p) => p && p.region === region && p.unit !== unit,
-        drop: (p, where) => {
-          const ids = BarLayout.ordered(region, order).filter((id) => id !== p.unit);
-          const at = ids.indexOf(unit) + (where === "below" ? 1 : 0);
-          ids.splice(at, 0, p.unit);
-          save({ bar: { order: { ...(shared.cfg.bar.order || {}), [region]: ids } } });
-        },
-      });
       return r;
     };
     // The tray's icons, each with its switch, kept under the tray's row (trayRows fills it).
     const trayItems = $("tray-items");
     trayItems.classList.add("tray-items");
-    $("bar-shown").replaceChildren(...Object.keys(BarLayout.REGIONS).flatMap((region) => [
-      el("h3", { class: "bar-region" }, REGION_NAMES[region]),
-      ...BarLayout.ordered(region, order).filter((u) => (u !== "morgan" || shared.morganHere) && (u !== "rotate" || shared.canTurn)).flatMap((u) => (u === "tray" ? [row(region, u), trayItems] : [row(region, u)])),
-    ]));
+    const now = BarLayout.pills(shared.cfg.bar);
+    $("bar-shown").replaceChildren(...Object.keys(BarLayout.REGIONS).flatMap((region) => now[region].flat().filter((u) => here(u) && isOn(u) && !BarLayout.isSpace(u)))
+      .flatMap((u) => (BarLayout.LIBRARY[u] ? [libraryRow(u)] : u === "tray" ? [row(u), trayItems] : [row(u)])).filter(Boolean));
   }
 
   return { drawBarShown, drawExport, onPicked };

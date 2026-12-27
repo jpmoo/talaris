@@ -197,6 +197,16 @@ const Icons = (() => {
   const thing = () => svg('<circle cx="8" cy="8" r="4.5"/>');
   const warn = () => svg('<path d="M8 2.2 14.2 13H1.8z"/><path d="M8 6.5v3M8 11.3v.1"/>');
   // A timer: a stopwatch. A reminder: a clock face.
+  // The bar's library (baritems.js): a chip, a thermometer, a disk, what comes down the network; playing, and paused.
+  const chip = () => svg('<rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/>');
+  const thermometer = () => svg('<path d="M6.3 9.2V3.7a1.7 1.7 0 0 1 3.4 0v5.5a3 3 0 1 1-3.4 0z"/><path d="M8 6.5v5"/>');
+  const disk = () => svg('<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>');
+  const down = () => svg('<path d="M8 2.5v8.5M4.5 7.5 8 11l3.5-3.5M3.5 13.5h9"/>');
+  const drop = () => svg('<path d="M8 2.2S3.8 7 3.8 10a4.2 4.2 0 0 0 8.4 0C12.2 7 8 2.2 8 2.2z"/>');
+  const bolt = () => svg('<path d="M9 1.8 3.8 9H8l-1 5.2L12.2 7H8z"/>');
+  const fan = () => svg('<circle cx="8" cy="8" r="1.2"/><path d="M8 6.8C6.5 5 6.8 2.2 9 2.2S10.700 5.500 8 6.800M9.200 8c1.800-1.500 4.600-1.200 4.600 1S10.500 10.700 9.200 8M8 9.200c1.500 1.800 1.200 4.600-1 4.600S5.300 10.500 8 9.200M6.800 8C5 9.500 2.200 9.200 2.200 7S5.500 5.300 6.800 8"/>');
+  const playing = () => svg('<path d="M6 12V3.5l6.5-1.3v8.3"/><circle cx="4.3" cy="12" r="1.7"/><circle cx="10.8" cy="10.5" r="1.7"/>');
+  const paused = () => svg('<path d="M5.5 3.5v9M10.5 3.5v9"/>');
   const timer = () => svg('<circle cx="8" cy="9" r="5"/><path d="M8 9V6.5M6.5 2.5h3M8 2.5V4"/>');
   const clock = () => svg('<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>');
   // What a toolbar does, drawn rather than said (its words are its tip).
@@ -231,5 +241,5 @@ const Icons = (() => {
   const typewriter = () => svg('<path d="M2.5 8h11" stroke-width="2"/><path d="M4 4.5h8M4 11.5h8" opacity=".4"/><path d="M5.5 1.8h5M5.5 14.2h5" opacity=".2"/>');
   // Talaris's mark, the feather wing (talaria.svg), in the color of what it is on: the Talaris menu's button.
   const talaris = () => '<svg class="ic" width="16" height="16" viewBox="0 0 32 32" fill="currentColor" stroke="none"><path d="M28.665 25.537c-1.966-1.094-3.116-2.962-3.232-4.673-0.619-9.164-15.889-10.357-23.662-19.509l-0 0c0.403 11.661 13.204 11.604 20.744 17.449-4.879-2.113-12.876-1.649-18.664-5.404 2.7 8.775 12.332 5.886 19.406 8.271-4.212-0.411-9.768 1.968-15.020 0.086 4.638 7.31 10.654 2.427 16.483 2.47-2.94 0.749-5.977 4.025-10.036 3.718 4.946 4.76 7.536 0.139 11.079-1.633-0.357 0.425-0.583 0.967-0.61 1.565-0.064 1.443 1.054 2.665 2.497 2.73s2.665-1.054 2.73-2.497c0.052-1.169-0.672-2.193-1.716-2.574z"/></svg>';
-  return { map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display, heart, steps, loss, trophy, energyLow, energyHigh, frown, smile, effortLight, effortHeavy };
+  return { drop, bolt, fan, chip, thermometer, disk, down, playing, paused, map, typewriter, recent, newPage, newCanvas, newEvent, newPerson, addFiles, today, picture, twins, copy, save, send, eraser, sliders, center, fit, review, talaris, sky, pin_place, windows, book, prev, next, lock, sum, go, said, event, clipboard, pin, eye, trash, file, page, task, organization, note, thing, camera, brightness, warn, timer, clock, sideList, folder, library, clip, linked, people, tasks, plus, refresh, keyboard, bell, bellOff, canvas, writing, grow, shrink, close, zen, tray, search, morgan, wifi, ethernet, offline, bluetooth, volume, battery, mic, sun, moon, launcher, settings, power, logout, activity, display, heart, steps, loss, trophy, energyLow, energyHigh, frown, smile, effortLight, effortHeavy };
 })();

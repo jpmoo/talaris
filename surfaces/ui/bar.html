@@ -26,11 +26,11 @@ body[data-shadow][data-edge="bottom"] #bar { box-shadow: var(--edge-shadow-up); 
 /* Floating: off the screen's edges by its margins, framed all round, rounded.
    The margin on the far side is the space to the windows, which Hyprland's
    gap keeps; here only the near side and the two ends are the bar's to leave. */
-body:is([data-shape="floating"], [data-shape="islands"]) #bar {
+body:is([data-shape="floating"], [data-shape="pills"]) #bar {
   margin: var(--m-top) var(--m-right) 0 var(--m-left); height: calc(100% - var(--m-top) - var(--room, 0px));
   border: 1px solid var(--frame); border-radius: var(--radius-panel); --bar-r: var(--radius-panel);
 }
-body:is([data-shape="floating"], [data-shape="islands"])[data-edge="bottom"] #bar { margin: var(--room, 0px) var(--m-right) var(--m-bottom) var(--m-left); height: calc(100% - var(--m-bottom) - var(--room, 0px)); }
+body:is([data-shape="floating"], [data-shape="pills"])[data-edge="bottom"] #bar { margin: var(--room, 0px) var(--m-right) var(--m-bottom) var(--m-left); height: calc(100% - var(--m-bottom) - var(--room, 0px)); }
 .side { display: flex; align-items: center; gap: var(--bar-gap, 4px); min-width: 0; }
 /* Too many items for the room (a narrow screen, a large text size): the region scrolls along, by a finger's slide or
    a quick drag (bar.js), with no scroll bar drawn. */
@@ -54,32 +54,52 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
    without shouting. Going to another project still lights it fully (below). */
 /* Out over the bar's padding and its frame, so the project's pill (its first item) is the bar's own edge: on the
    region rather than the pill, since a region that scrolls clips what reaches out of it. */
-.side:first-child { align-self: stretch; margin: -1px 0 -1px -9px; }
+.side:first-child { align-self: stretch; }
+body.where-first .side:first-child { margin: -1px 0 -1px -9px; }
 #where { --where-rest: var(--accent-wash);
   cursor: pointer; align-self: stretch; display: flex; align-items: center; padding: 0 14px 0 16px;
   margin: 0; /* the region reaches over the bar's padding and frame (.side:first-child): the pill is the bar's own edge */
   border: 1px solid transparent; background: var(--where-rest);
   /* Both ends the bar's own corner (none, for a strip): its left end is the bar's edge, its right end the same shape. */
   border-radius: var(--bar-r, 0px); transition: background var(--dur), border-color var(--dur); }
-/* Islands: placed as the floating bar is, but the bar itself only a row of its three regions, each a panel of its own
-   as wide as what it holds, the desktop between them. Last, over the rules above that make the bar one panel. */
-body[data-shape="islands"] #bar { background: none; border-color: transparent !important; border-width: 0; box-shadow: none !important; padding: 0; column-gap: 8px; }
-body[data-shape="islands"] :is(.side, #middle) {
-  height: 100%; box-sizing: border-box; margin: 0; padding: 0 6px; border: 1px solid var(--frame); border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent); }
-body[data-shape="islands"] .side { justify-self: start; max-width: 100%; }
-body[data-shape="islands"] .side.end { justify-self: end; }
-body[data-shape="islands"] #middle { grid-column: 2; }
-body[data-shape="islands"] .side.end { grid-column: 3; }
-/* The project's pill is its island's own end, as it is the floating bar's. */
-body[data-shape="islands"] .side:has(> #where:not(.bar-hidden)) { padding-left: 0; }
-body[data-shape="islands"] #where { border-radius: calc(var(--radius-panel) - 1px); }
-body[data-shape="islands"][data-outline="none"] :is(.side, #middle) { border-color: transparent; }
-body[data-shape="islands"][data-outline="accent"] :is(.side, #middle) { border-color: var(--accent); }
-body[data-shape="islands"][data-shadow] :is(.side, #middle) { box-shadow: var(--edge-shadow); }
-body[data-shape="islands"][data-shadow][data-edge="bottom"] :is(.side, #middle) { box-shadow: var(--edge-shadow-up); }
-/* All of it hidden in Settings: no empty island. */
-body[data-shape="islands"] :is(.side, #middle):not(:has(> :not(.bar-hidden, [hidden], :empty))) { display: none; }
+/* A pill: what stands together (barlayout.js). Drawn only where the bar's shape is pills; elsewhere its items are the
+   region's own. */
+.pill { display: contents; }
+.space { align-self: stretch; width: 16px; }
+.lib:empty { display: none; }
+.lib .t { display: block; line-height: normal; padding-bottom: 2px; position: relative; top: 1px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); letter-spacing: 1px; }
+.lib.steady .t { min-width: 2.8em; text-align: left; }
+.lib.late { color: var(--warn); }
+/* Pills: placed as the floating bar is, but the bar itself only a row of them, the desktop between. */
+body[data-shape="pills"] #bar { background: none; border-color: transparent !important; border-width: 0; box-shadow: none !important; padding: 0; column-gap: var(--between, 8px); }
+body[data-shape="pills"] :is(.side, #middle) { height: 100%; margin: 0; gap: var(--between, 8px); overflow: visible; }
+body[data-shape="pills"] .pill {
+  display: flex; align-items: center; gap: var(--bar-gap, 4px); height: 100%; min-width: 0; box-sizing: border-box; padding: 0 6px; flex: 0 1 auto;
+  border: 1px solid var(--frame); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent);
+  /* Too much for the room: a pill gives way and scrolls, as a region does on the bar's other shapes. */
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
+.pill::-webkit-scrollbar { display: none; }
+.pill > * { flex: none; }
+/* The project's name is its pill's own end, as it is the floating bar's. */
+body[data-shape="pills"] .pill.lead { padding-left: 0; }
+body[data-shape="pills"] .pill.lead.solo { padding: 0; }
+body[data-shape="pills"] #where { border-radius: calc(var(--radius-panel) - 1px); }
+body[data-shape="pills"] .solo > #where { margin-right: 0; }
+body[data-shape="pills"][data-outline="none"] .pill { border-color: transparent; }
+body[data-shape="pills"][data-outline="accent"] .pill { border-color: var(--accent); }
+body[data-shape="pills"][data-shadow] .pill { box-shadow: var(--edge-shadow); }
+body[data-shape="pills"][data-shadow][data-edge="bottom"] .pill { box-shadow: var(--edge-shadow-up); }
+/* Nothing in it to see (hidden, or with nothing to say; spaces alone are nothing): no pill. */
+body[data-shape="pills"] .pill:not(:has(> :not(.bar-hidden, [hidden], :empty))) { display: none; }
+/* Laid along the bar some other way than by region (Settings, Bar, Layout): the regions step aside, and the pills
+   are one row. Filled, each grows by how much it holds (--n, bar.js); a space in it takes the room. */
+body[data-shape="pills"][data-spread] #bar { display: flex; justify-content: flex-start; gap: var(--between, 8px); }
+body[data-shape="pills"][data-spread] :is(.side, #middle) { display: contents; }
+body[data-shape="pills"][data-spread="even"] #bar { justify-content: space-between; }
+body[data-shape="pills"][data-spread="right"] #bar { justify-content: flex-end; }
+body[data-shape="pills"][data-spread="fill"] .pill { flex-grow: var(--n, 1); justify-content: safe center; }
+body[data-shape="pills"][data-spread="fill"] .pill.lead { justify-content: flex-start; }
+body[data-shape="pills"][data-spread="fill"] .space { flex: 1 1 var(--even, 0px); min-width: 16px; }
 #where:hover { background: var(--accent-strong); }
 #where:hover, #where:hover .code { color: var(--accent-text); }
 #where.on { border-color: var(--accent); background: var(--accent-wash); }
@@ -276,6 +296,7 @@ body[data-shape="islands"] :is(.side, #middle):not(:has(> :not(.bar-hidden, [hid
 <script src="barlist.js"></script>
 <script src="barlayout.js"></script>
 <script src="livepill.js"></script>
+<script src="baritems.js"></script>
 <script src="bar.js"></script>
 <script src="tips.js"></script>
 </body>

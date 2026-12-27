@@ -165,6 +165,20 @@ def _checked(c: dict) -> str:
     if not isinstance(order, dict) or any(r not in regions or not isinstance(ids, list) or len(set(ids)) != len(ids)
                                           or not all(i in regions[r] for i in ids) for r, ids in order.items()):
         return "Not an order of the bar's items"
+    # Pills (ui/barlayout.js): lists of items in each region, any item in any, each once; `gap1` and so on are spaces.
+    pills = c["bar"].get("pills") or {}
+    units = {i for ids in regions.values() for i in ids} | set(bar["library"])
+    lists = [p for r in pills.values() for p in r] if isinstance(pills, dict) and set(pills) <= set(regions) and all(isinstance(r, list) for r in pills.values()) else None
+    held = [i for p in lists for i in p] if lists is not None and all(isinstance(p, list) for p in lists) else None
+    if held is None or len(set(map(str, held))) != len(held) or not all(isinstance(i, str) and (i in units or re.fullmatch(r"gap\d{1,2}", i)) for i in held):
+        return "Not an arrangement of the bar's items"
+    if c["bar"].get("spread", "sides") not in ("sides", "fill", "even", "left", "right"):
+        return "The bar's pills go left, middle and right, fill it, spread evenly, or go to one side"
+    if not 0 <= int(c["bar"].get("between", 8)) <= 60:
+        return "The space between pills is 0 to 60"
+    count = c["bar"].get("count") or {}
+    if not isinstance(count, dict) or not all(isinstance(v, str) and len(v) <= 60 for v in [c["bar"].get("zone", ""), c["bar"].get("words", ""), *count.values()]):
+        return "The bar's own words are 60 letters or fewer"
     if not 0 <= int(c["bar"].get("spacing", 4)) <= 24:
         return "Spacing on the bar is 0 to 24"
     if c["bar"].get("project", "both") not in ("name", "code", "both"):
@@ -196,8 +210,8 @@ def _checked(c: dict) -> str:
     for x in (b, d):
         if x.get("outline") not in ("accent", "line", "none") or not isinstance(x.get("shadow"), bool) or x.get("motion") not in ("slide", "none"):
             return "Not a bar or dock outline, shadow or motion"
-    if b.get("shape") not in ("strip", "floating", "islands") or not all(0 <= int(v) <= 40 for v in (b.get("margins") or {}).values()):
-        return "The bar is a strip, floating or islands, its margins up to 40 pixels"
+    if b.get("shape") not in ("strip", "floating", "pills") or not all(0 <= int(v) <= 40 for v in (b.get("margins") or {}).values()):
+        return "The bar is a strip, floating or pills, its margins up to 40 pixels"
     pw = c["power"]
     if not isinstance(pw.get("managed"), bool) or not 1 <= int(pw.get("dimTo", 20)) <= 100 \
             or any(not 0 <= int(pw.get(s, {}).get(k, 0)) <= 7200 for s in ("ac", "battery") for k in ("display", "dim", "lock", "screenOff", "suspend")):

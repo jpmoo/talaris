@@ -550,6 +550,8 @@ class Desktop(QObject):
         # Where you are, and what is done with it — all off until Settings, Location says (location.py).
         self.location = Location(self)
         self.location.changed.connect(lambda: self.bar.changed())
+        self.location.changed.connect(self.bar.info.place_changed)
+        self.location.bar_weather.connect(self.bar.info.forecast_came)
         self.location.forecast_ready.connect(self.bar.popup.bridge.panel.emit)
         self.location.calendar_weather.connect(self.calendar.bridge.weather.emit)
         # The desktop display: a clock over a picture, by hand or after a while idle (deskclock.py).
@@ -711,6 +713,7 @@ class Desktop(QObject):
         what they were (the core's sync-folder.ts: `canvas:<id>`, or a kind such as `e:`), so a page reads again only
         what it shows."""
         self.bar.live.events_changed()
+        self.bar.info.tasks_changed()
         for p in self.overlays():
             for view in (getattr(p, "_view", None), getattr(p, "view", None), getattr(p, "window", None)):
                 page = getattr(view, "page", None) if view is not None else None
@@ -1219,13 +1222,14 @@ class Desktop(QObject):
             self.notifications.configured()
         # What is on the bar and in what order (Settings, Bar; a drag along it; a right-click): its page draws
         # that itself, so the bar is told, not put on the screen again — which made it flash at every drag.
-        in_place = ("order", "hidden", "shown", "badge", "weatherShows")
+        in_place = ("order", "hidden", "shown", "badge", "weatherShows", "pills", "spread", "between", "zone", "count", "words")
         if any(after["bar"].get(k) != before["bar"].get(k) for k in after["bar"].keys() | before["bar"].keys() if k not in in_place):
             self.bar.edge = after["bar"]["edge"]
             self.bar.place()
         elif after["bar"] != before["bar"]:
             self.bar.changed()
         if after["bar"] != before["bar"]:
+            self.bar.info.configured()
             # The tray as Settings now has it (on, off, which icons): said again, not
             # left as it was until an icon next changes.
             if any(after["bar"].get(k) != before["bar"].get(k) for k in ("tray", "trayHidden", "trayFold")):

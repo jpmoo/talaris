@@ -221,6 +221,8 @@ class Location(QObject):
     calendar_weather = Signal(str)
     #: The forecast for the desktop display (deskclock.py): {state, error}, as the calendar's.
     display_weather = Signal(str)
+    #: The forecast for the bar's library (barinfo.py): {state, error}, as the calendar's.
+    bar_weather = Signal(str)
     _forecast_fetched = Signal(str, str)
     _set_up = Signal(int, str)
     _finger = Signal()
@@ -761,6 +763,9 @@ class Location(QObject):
     def _forecast_out(self, to: str, state: dict | None, error: str) -> None:
         if to == "calendar":
             self.calendar_weather.emit(json.dumps({"state": state, "error": error}))
+            return
+        if to == "bar":
+            self.bar_weather.emit(json.dumps({"state": state, "error": error}))
             return
         if to == "display":
             self.display_weather.emit(json.dumps({"state": state, "error": error}))

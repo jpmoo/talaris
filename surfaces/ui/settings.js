@@ -144,7 +144,10 @@ function draw() {
   seg("shown-archived", [[false, "Shown"], [true, "Hidden"]], !!sh.archived, (archived) => save({ shown: { archived } }));
   seg("shown-older", [[0, "Show all"], [30, "A month"], [90, "3 months"], [180, "6 months"], [365, "A year"], [730, "2 years"]], sh.olderThan || 0,
     (olderThan) => save({ shown: { olderThan } }));
-  seg("bar-shape", [["strip", "Strip"], ["floating", "Floating"], ["islands", "Islands"]], shared.cfg.bar.shape, (shape) => save({ bar: { shape } }));
+  seg("bar-shape", [["strip", "Strip"], ["floating", "Floating"], ["pills", "Pills"]], shared.cfg.bar.shape, (shape) => save({ bar: { shape } }));
+  seg("bar-spread", [["sides", "Left, middle, right"], ["fill", "Fill"], ["even", "Even"], ["left", "Left"], ["right", "Right"]], shared.cfg.bar.spread || "sides", (spread) => save({ bar: { spread } }));
+  slider("bar-between", shared.cfg.bar.between ?? 8, (v) => `${v}px`, (between) => save({ bar: { between } }));
+  $("bar-between").disabled = shared.cfg.bar.shape !== "pills";
   const edgeMotion = [["slide", "Slide"], ["none", "None"]];
   const outlines = [["accent", "Accent"], ["line", "Line"], ["none", "None"]];
   for (const [part, c] of [["bar", shared.cfg.bar], ["dock", shared.cfg.dock]]) {
@@ -175,7 +178,7 @@ function draw() {
   const m = { top: inset, right: inset, bottom: inset, left: inset, ...(shared.cfg.bar.margins || {}) };
   for (const side of ["top", "right", "bottom", "left"]) {
     slider(`bar-m-${side}`, m[side], (v) => `${v}px`, (v) => save({ bar: { margins: { ...m, [side]: v } } }));
-    $(`bar-m-${side}`).disabled = !["floating", "islands"].includes(shared.cfg.bar.shape);
+    $(`bar-m-${side}`).disabled = !["floating", "pills"].includes(shared.cfg.bar.shape);
   }
   slider("bar-op", shared.cfg.bar.opacity, pct, (v) => save({ bar: { opacity: v } }));
   slider("dock-op", shared.cfg.dock.opacity, pct, (v) => save({ dock: { opacity: v } }));
@@ -207,7 +210,8 @@ function draw() {
 
   // Settings that only matter when another is on, dimmed while it is off.
   needs(["bar-motion", "bar-speed"], !!shared.cfg.bar.autohide);
-  needs(["bar-m-top"], ["floating", "islands"].includes(shared.cfg.bar.shape));
+  needs(["bar-spread"], shared.cfg.bar.shape === "pills");
+  needs(["bar-m-top"], ["floating", "pills"].includes(shared.cfg.bar.shape));
   needs(["dock-hide", "dock-icon", "dock-mag", "dock-scope", "dock-groups", "dock-outline", "dock-shadow", "dock-op"], shared.cfg.dock.enabled !== false);
   needs(["dock-motion", "dock-speed"], shared.cfg.dock.enabled !== false && !!shared.cfg.dock.autohide);
   // Projects on their own desktops, or all on one (DESIGN, One desktop): there, chosen rather than gone to, and always the carousel.

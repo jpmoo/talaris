@@ -26,7 +26,7 @@ DEFAULTS = {
     "theme": {"mode": "dark", "accent": "#c98a5b", "font": "Barlow Semi Condensed", "motion": "slide"},
     # shape: "strip" runs edge to edge; "floating" stands off the screen's
     # edges by `margins` (top, right, bottom, left; with none, `inset` on every
-    # side), its corners rounded; "islands" stands off the same, each of its
+    # side), its corners rounded; "pills" stands off the same, each of its
     # three regions a panel of its own. opacity is the panel's, in percent.
     # outline: "line" or "none"; shadow under it; motion as it comes out from
     # hiding: "slide" or "none".
@@ -44,7 +44,12 @@ DEFAULTS = {
             # it is asked for whatever `hidden` says (ui/barlayout.js, OPT_IN). The bell's badge: dot, count, none.
             "hidden": ["shot"], "shown": [], "badge": "dot", "weatherShows": "both", "reviewShows": "always", "spacing": 4,
             # The live pill (ui/livepill.js): what is happening said where the date is; off, the date alone.
-            "live": True},
+            "live": True,
+            # Pills (ui/barlayout.js): what stands with what, once arranged. spread: how they lie along the bar ("sides",
+            # by region; "fill", "even", "left", "right"); between: the space between two, in the page's pixels.
+            "pills": {}, "spread": "sides", "between": 8,
+            # The library's own: the second clock's time zone, the countdown's name and day, and your words.
+            "zone": "", "count": {}, "words": ""},
     # The bar's clock: 12- or 24-hour, seconds or not, and how the date reads.
     "clock": {"hours": "12", "seconds": False, "date": "weekday-month-day"},
     # Super+Space while Noctalia holds it; Talaris takes it when Noctalia goes.

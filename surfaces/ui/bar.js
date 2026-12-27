@@ -121,7 +121,7 @@ function onState(s) {
   if (s.oneDesktop) for (const id of ["tasks", "people", "files", "canvas", "writing"]) hidden.add(id);
   // The weekly review's button only while a review is open and not done, if Settings, Bar says so — or while it is out.
   if ((s.look || {}).reviewShows === "open" && !s.reviewWaiting && !(s.panelsOpen || {}).review) hidden.add("review");
-  for (const id of BAR_ITEMS) $(id).classList.toggle("bar-hidden", hidden.has(id));
+  for (const id of BAR_ITEMS) nodeFor(id).classList.toggle("bar-hidden", hidden.has(id));
   // Where you are (location.py): the weather after the clock, and a pin while anything else looks.
   const where = s.location || {};
   const w = where.weather;
@@ -153,7 +153,11 @@ function onState(s) {
     $("rotate").title = "Turn the screen" + (held ? " — held; right-click to follow the device again" : "");
   }
   document.body.style.setProperty("--bar-gap", `${(s.look || {}).spacing ?? 4}px`);
-  arrange((s.look || {}).order);
+  if (look.shape === "pills" && (look.spread || "sides") !== "sides") document.body.dataset.spread = look.spread; else delete document.body.dataset.spread;
+  document.body.style.setProperty("--between", `${look.between ?? 8}px`);
+  info = s.info || {};
+  arrange(look);
+  drawLibrary();
   requestAnimationFrame(tellOsk);
   // In portrait, the project by its name alone.
   drawWhere(s, p, portrait ? "name" : shows);
@@ -517,29 +521,131 @@ function drawTray(items) {
 
 // ---------------------------------------------------------------- the order of things on it
 //
-// Each region (barlayout.js) laid out as Settings keeps it, and reordered by
-// dragging an item along the bar — within its region only. A press that does
-// not move is the item's own (a click); one held with Ctrl is the bar's (tuck).
+// The pills (barlayout.js) as Settings keeps them, and rearranged by dragging
+// an item along the bar: into another pill, or, where pills are drawn, into
+// the open between two of them for a pill of its own. A press that does not
+// move is the item's own (a click); one held with Ctrl is the bar's (tuck).
 
-/** The bar's regions, laid out in the order kept: what is already in place is left alone. */
-function arrange(order) {
-  for (const host of document.querySelectorAll("[data-region]")) {
-    if (dragging && dragging.host === host) continue;
-    const want = BarLayout.ordered(host.dataset.region, order).map((id) => $(id)).filter(Boolean);
-    const now = [...host.children].filter((c) => want.includes(c));
-    if (now.length === want.length && now.every((c, i) => c === want[i])) continue;
-    for (const node of want) host.append(node);
-  }
+const regions = () => [...document.querySelectorAll("[data-region]")];
+const unitsIn = (pill) => [...pill.children].map((c) => c.id).filter(BarLayout.known);
+/** The arrangement as it stands on the page. */
+const standing = () => Object.fromEntries(regions().map((r) => [r.dataset.region, [...r.children].filter((p) => p.classList.contains("pill")).map(unitsIn).filter((p) => p.length)]));
+const newPill = () => Object.assign(document.createElement("div"), { className: "pill" });
+/** An item's own node: the bar's, a space, or one of the library's, made as it is first wanted. */
+const made = {};
+function nodeFor(id) {
+  if (made[id] || !(BarLayout.isSpace(id) || BarLayout.LIBRARY[id])) return made[id] || $(id);
+  const node = document.createElement(BarLayout.isSpace(id) ? "span" : "button");
+  node.id = id;
+  node.className = BarLayout.isSpace(id) ? "space" : "bar-item lib";
+  if (!BarLayout.isSpace(id)) node.addEventListener("click", () => bridge && LIB_OPENS[id] && LIB_OPENS[id]());
+  return (made[id] = node);
 }
 
+/** The bar laid out in the pills kept: left alone if it stands so already. */
+function arrange(look) {
+  if (dragging) return;
+  const want = BarLayout.pills(look);
+  if (JSON.stringify(want) !== JSON.stringify(standing())) {
+    const fresh = new Set();
+    for (const host of regions()) {
+      const pills = want[host.dataset.region].map((ids) => { const p = newPill(); p.append(...ids.map(nodeFor).filter(Boolean)); fresh.add(p); return p; });
+      // What is no item of its own goes with one: what waits for review with the clock, the rest before the right's first.
+      host.prepend(...pills);
+    }
+    $("clock").before($("listening"));
+    const end = document.querySelector('[data-region="end"]');
+    if (!want.end.length) { const p = newPill(); fresh.add(p); end.prepend(p); }
+    end.querySelector(".pill").prepend($("osk"), $("display"));
+    for (const host of regions()) for (const c of [...host.children]) if (!fresh.has(c)) c.remove();
+  }
+  markPills();
+}
+const seen = (c) => c.id && !c.hidden && getComputedStyle(c).display !== "none";
+/** What a pill's looks go by: how much it holds, and whether the project's name is its end. */
+function markPills() {
+  let first = true;
+  for (const pill of document.querySelectorAll(".pill")) {
+    const shown = [...pill.children].filter(seen), items = shown.filter((c) => !BarLayout.isSpace(c.id));
+    pill.style.setProperty("--n", String(items.length || 1));
+    const lead = shown[0] && shown[0].id === "where";
+    pill.classList.toggle("lead", !!lead);
+    pill.classList.toggle("solo", items.length === 1);
+    if (first && shown.length) { document.body.classList.toggle("where-first", !!lead); first = false; }
+    middling.observe(pill);
+    for (const c of items) middling.observe(c);
+  }
+  evenSpaces();
+}
+/**
+ * Two spaces in a filled pill hold its middle in the middle of it, whatever stands either side: the space by the
+ * narrower side is given the difference first, and what is left is shared.
+ */
+function evenSpaces() {
+  for (const pill of document.querySelectorAll(".pill")) {
+    const shown = [...pill.children].filter(seen), spaces = shown.filter((c) => BarLayout.isSpace(c.id));
+    for (const s of spaces) s.style.removeProperty("--even");
+    if (spaces.length !== 2 || document.body.dataset.spread !== "fill") continue;
+    const box = pill.getBoundingClientRect(), [a, b] = spaces.map((s) => s.getBoundingClientRect());
+    const more = (a.left - box.left) - (box.right - b.right);
+    spaces[more > 0 ? 1 : 0].style.setProperty("--even", `${Math.abs(more)}px`);
+  }
+}
+const middling = new ResizeObserver(() => evenSpaces());
+
+// ------------------------------------------------------------ the library (baritems.js)
+
+const LIB_OPENS = {
+  next: () => bridge.popupAt("today", under("next")), timer: () => bridge.popupAt("today", under("timer")),
+  due: () => bridge.openPanel("tasks"), count: () => bridge.calendar(), zone: () => bridge.calendar(),
+  music: () => bridge.playPause(), sun: () => bridge.popupAt("weather", under("sun")), moon: () => bridge.popupAt("weather", under("moon")),
+  sleep: () => bridge.popupAt("fitness", under("sleep")), pulse: () => bridge.popupAt("fitness", under("pulse")),
+  ...Object.fromEntries(["feels", "rain", "hilo", "tomorrow"].map((id) => [id, () => bridge.popupAt("weather", under(id))])),
+  ...Object.fromEntries(["steps", "heart", "score", "hrv", "oxygen", "tracker"].map((id) => [id, () => bridge.popupAt("fitness", under(id))])),
+  free: () => bridge.popupAt("today", under("free")), week: () => bridge.calendar(), left: () => bridge.popupAt("battery", under("left")), watts: () => bridge.popupAt("battery", under("watts")),
+  ...Object.fromEntries(["cpu", "mem", "temp", "disk", "speed", "fan", "load", "uptime", "updates"].map((id) => [id, () => bridge.popupAt("power", under(id))])),
+};
+let libWait = null, info = {};
+/** What each says now, and when next to ask: with the minute, or by the second while a timer counts. */
+function drawLibrary() {
+  clearTimeout(libWait);
+  const now = Date.now(), shown = Object.keys(BarLayout.LIBRARY).filter((id) => made[id] && !made[id].classList.contains("bar-hidden"));
+  let next = 60000 - (now % 60000) + 20, came = false;
+  for (const id of shown) {
+    const said = BarItems.say(id, { now, look: state.look, info, live: state.live, timers: state.timers || [], fitness: state.fitness, clock });
+    const node = made[id], was = node.childElementCount;
+    if (!said) node.replaceChildren();
+    else {
+      const icon = said.sky ? Icons.sky(said.sky, true) : said.icon === "battery" ? Icons.battery(100, false) : !said.icon ? "" : said.icon.startsWith("<") ? said.icon : Icons[said.icon]();
+      if (!node.firstChild) node.innerHTML = '<span class="i"></span><span class="t"></span>';
+      drawn(node.querySelector(".i"), icon);
+      node.querySelector(".i").hidden = !icon;
+      if (node.querySelector(".t").textContent !== said.text) node.querySelector(".t").textContent = said.text;
+      node.querySelector(".t").hidden = !said.text;
+      node.title = said.title || "";
+      node.classList.toggle("late", !!said.warn);
+      if (said.every) next = Math.min(next, said.every - (now % said.every) + 10);
+    }
+    node.classList.toggle("steady", ["cpu", "mem", "speed", "watts", "load"].includes(id));
+    if (!!was !== !!node.childElementCount) came = true;
+  }
+  if (came) markPills();
+  if (shown.length) libWait = setTimeout(drawLibrary, next);
+}
+
+// ------------------------------------------------------------ carried along the bar
+
 let dragging = null;  // { node, host, x, moved }
+/** The open between two pills that takes an item for a pill of its own: narrower, it is only the way from one to the next. */
+const OPEN = 32;
 addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || e.ctrlKey || !bridge) return;
-  const host = e.target.closest("[data-region]");
-  if (!host) return;
-  const node = [...host.children].find((c) => c.contains(e.target));
-  if (!node || !node.id) return;
-  // A region whose items do not all fit scrolls: a finger's slide is the engine's own scrolling (pan-x), and a
+  const pill = e.target.closest(".pill");
+  if (!pill) return;
+  const node = [...pill.children].find((c) => c.contains(e.target));
+  if (!node || !BarLayout.known(node.id)) return;
+  const host = document.body.dataset.shape === "pills" ? pill : pill.closest("[data-region]");
+  // One whose items do not all fit scrolls: a finger's slide is the engine's own scrolling (pan-x), and a
   // mouse's quick drag scrolls it here. Held a moment first, a drag carries the item to a new place instead.
   const scrolls = host.scrollWidth > host.clientWidth + 1;
   if (scrolls && e.pointerType === "touch") return;
@@ -562,31 +668,49 @@ addEventListener("pointermove", (e) => {
     try { d.node.setPointerCapture(d.pointer); } catch { /* fine */ }
     if (state.popup) bridge.file();
   }
-  // Before the first neighbour whose middle is past the pointer: the item moves there at once, as it is carried.
-  const others = [...d.host.children].filter((c) => c !== d.node && c.id && !c.hidden && getComputedStyle(c).display !== "none");
-  const before = others.find((c) => { const r = c.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
-  if (before) { if (d.node.nextElementSibling !== before) d.host.insertBefore(d.node, before); }
-  else if (d.host.lastElementChild !== d.node) d.host.append(d.node);
+  carry(d.node, e.clientX);
 });
+/** The item to where the pointer is, at once, as it is carried. */
+function carry(node, x) {
+  const over = (el) => { const r = el.getBoundingClientRect(); return x >= r.left && x <= r.right; };
+  const among = (items, into) => {
+    const others = items.filter((c) => c !== node && seen(c));
+    const before = others.find((c) => { const r = c.getBoundingClientRect(); return x < r.left + r.width / 2; });
+    if (before) { if (node.nextElementSibling !== before) before.before(node); }
+    else if (others.length ? others.at(-1).nextElementSibling !== node : into && node.parentElement !== into) { if (others.length) others.at(-1).after(node); else into.append(node); }
+  };
+  if (document.body.dataset.shape !== "pills") {
+    const host = regions().find(over);
+    if (host) among([...host.querySelectorAll(".pill > *")], host.querySelector(".pill") || host.appendChild(newPill()));
+    return;
+  }
+  const pills = [...document.querySelectorAll(".pill")].filter((p) => p.getBoundingClientRect().width > 0);
+  const on = pills.find(over);
+  if (on) { among([...on.children], on); markPills(); return; }
+  const next = pills.find((p) => p.getBoundingClientRect().left > x), prev = pills.filter((p) => p.getBoundingClientRect().right < x).at(-1);
+  const left = prev ? prev.getBoundingClientRect().right : 0, right = next ? next.getBoundingClientRect().left : innerWidth;
+  if (right - left < OPEN || (!prev && !next)) return;
+  const near = !next || (prev && x - left < right - x) ? prev : next;
+  const own = node.parentElement, alone = [...own.children].every((c) => c === node || !seen(c));
+  if (alone && (near === own || (near === prev ? prev.nextElementSibling : next.previousElementSibling) === own)) return;
+  const pill = newPill();
+  pill.append(node);
+  if (near === prev) prev.after(pill); else next.before(pill);
+  markPills();
+}
 const dropped = () => {
   const d = dragging;
   dragging = null;
   if (!d || !d.moved) return;
-  if (d.mode === "scroll") {
-    // The press was a scroll, not the item's click.
-    const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
-    addEventListener("click", swallow, true);
-    setTimeout(() => removeEventListener("click", swallow, true), 0);
-    return;
-  }
-  d.node.classList.remove("bar-dragging");
-  document.body.classList.remove("bar-drag-on");
-  // The press was a drag, not the item's click.
+  // The press was a scroll or a drag, not the item's click.
   const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
   addEventListener("click", swallow, true);
   setTimeout(() => removeEventListener("click", swallow, true), 0);
-  const ids = [...d.host.children].map((c) => c.id).filter((id) => BarLayout.regionOf(id) === d.host.dataset.region);
-  bridge.barOrder(d.host.dataset.region, JSON.stringify(ids));
+  if (d.mode === "scroll") return;
+  d.node.classList.remove("bar-dragging");
+  document.body.classList.remove("bar-drag-on");
+  markPills();
+  bridge.barPills(JSON.stringify(standing()));
 };
 addEventListener("pointerup", dropped);
 addEventListener("pointercancel", dropped);
@@ -614,13 +738,25 @@ addEventListener("contextmenu", (e) => {
 // A press anywhere else on the bar puts an open popup away.
 addEventListener("pointerdown", (e) => {
   if (!bridge || !state.popup) return;
-  if (e.target.closest("#where, #clock, #vol, #power, #bell, #clipboard, #shot, #bat, #net, #bt, #ask, #new, #morgan, #people, #files, #tasks, #theme, #canvas, #writing, #settings, .tray-item")) return;
+  if (e.target.closest("#where, #clock, #vol, #power, #bell, #clipboard, #shot, #bat, #net, #bt, #ask, #new, #morgan, #people, #files, #tasks, #theme, #canvas, #writing, #settings, .tray-item, .lib")) return;
   bridge.file();
 }, true);
 
 Surface.connect({ onState, onMachine }).then((b) => {
   bridge = b;
   if (b.flash) b.flash.connect(flashWhere);
+  // Readings of this computer (barinfo.py), every few seconds while one is on the bar.
+  // From an item's menu (bar.py): out into a pill of its own, or into the one beside it.
+  b.regroup.connect((item, how) => {
+    const id = item === "day" || item === "time" ? "clock" : item, node = nodeFor(id), now = standing();
+    const pills = [...document.querySelectorAll(".pill")].filter((p) => p.getBoundingClientRect().width > 0);
+    const at = pills.indexOf(node.closest(".pill")), next = pills[at + (how === "left" ? -1 : 1)];
+    const by = next && [...next.children].filter((c) => seen(c) && BarLayout.known(c.id)).at(how === "left" ? -1 : 0);
+    if (how !== "own" && !by) return;
+    const moved = BarLayout.move(now, [id], how === "own" ? { pillBy: id, side: "after" } : { by: by.id, side: how === "left" ? "after" : "before" });
+    if (moved !== now) bridge.barPills(JSON.stringify(moved));
+  });
+  b.info.connect((text) => { info = { ...info, ...JSON.parse(text) }; drawLibrary(); });
   b.tray.connect((text) => drawTray(JSON.parse(text)));
   b.trayItems((text) => drawTray(JSON.parse(text)));
 });

@@ -32,6 +32,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWidgets import QApplication
 
 import hypr
+from barinfo import Info
 from live import Live
 from core import Bridge, call, get_json, projects as core_projects
 from evenly import Evenly
@@ -50,6 +51,7 @@ from layershell import (
 )
 from machine import Machine
 from morgan import command as morgan_command
+from settings import bar_list
 from apps import task_manager
 from sysmon import health, monitor
 from sensor import Autohide, ClickAway
@@ -80,8 +82,8 @@ POPUP_IDLE_LONG_MS = 45000
 
 
 def floats(look: dict) -> bool:
-    """Whether the bar stands off the screen's edges by its margins: whole, or in three islands."""
-    return look.get("shape") in ("floating", "islands")
+    """Whether the bar stands off the screen's edges by its margins: whole, or in pills."""
+    return look.get("shape") in ("floating", "pills")
 
 
 def margins(look: dict) -> dict:
@@ -104,6 +106,10 @@ TODAY_ROUTES = re.compile(r"^/calendar/view\?from=\d+&to=\d+$|^/tasks/days\?from
 
 class BarBridge(Bridge):
     """The drawer's bridge, plus what the bar and its popup may ask."""
+
+    #: Readings for the bar's library (barinfo.py); and an item to go into a pill of its own, or the one beside it.
+    info = Signal(str)
+    regroup = Signal(str, str)
 
     @Slot(str, str, str, str)
     def core(self, ident: str, method: str, path: str, body: str) -> None:
@@ -388,14 +394,16 @@ class BarBridge(Bridge):
         """A bar item right-clicked: its menu, under it — hide it, or the bar's settings."""
         self.owner.desktop.bar.item_menu(item, x)
 
-    @Slot(str, str)
-    def barOrder(self, region: str, ids: str) -> None:  # noqa: N802 — called from the page by this name
-        """An item dragged along the bar: its region's order kept, as Settings, Bar keeps it."""
-        order = dict(self.owner.desktop.config["bar"].get("order") or {})
-        order[region] = json.loads(ids)
-        error = self.owner.desktop.settings.apply({"bar": {"order": order}})
+    @Slot(str)
+    def barPills(self, pills: str) -> None:  # noqa: N802 — called from the page by this name
+        """Something carried along the bar, or joined or split from its menu: the pills kept, as Settings, Bar keeps them."""
+        error = self.owner.desktop.settings.apply({"bar": {"pills": json.loads(pills)}})
         if error:
-            log(f"bar: the order was not kept ({error})")
+            log(f"bar: the pills were not kept ({error})")
+
+    @Slot()
+    def playPause(self) -> None:  # noqa: N802 — called from the page by this name
+        self.owner.desktop.bar.info.play_pause()
 
     @Slot()
     def screenshot(self) -> None:
@@ -793,6 +801,9 @@ class Bar(QObject):
         self.popup = Popup(profile, self)
         #: The live pill (live.py): what it can say that the bar does not know already.
         self.live = Live(self)
+        self.info = Info(self)
+        self.info.sampled.connect(self.bridge.info.emit)
+        QTimer.singleShot(2500, self.info.configured)
         #: A fullscreen window covers the top layer: the bar hides, and comes out over it from the edge (fullscreen.py).
         self.covered = False
         #: The clear room it holds below (or above) itself, as last placed (`place`).
@@ -969,6 +980,8 @@ class Bar(QObject):
             # A weekly review open and not done: its button's dot (review_panel.py).
             "reviewWaiting": bool(getattr(getattr(self.desktop, "review", None), "waiting", False)),
             "live": self.live.describe(),
+            # The library's readings (barinfo.py).
+            "info": self.info.describe(),
             # Listening (listen.py): on, since when, being distilled; and drafts waiting for review.
             "listening": {"up": bool(getattr(getattr(self.desktop, "listener", None), "up", False)),
                           "since": int(getattr(getattr(self.desktop, "listener", None), "began", 0) * 1000),
@@ -1229,8 +1242,11 @@ class Bar(QObject):
                   "loc": "Location in use", "shot": "Screenshot", "clipboard": "Clipboard", "theme": "Light/dark", "net": "Wi-Fi",
                   "bt": "Bluetooth", "vol": "Volume", "bat": "Battery", "bat-n": "Battery percent", "bell": "Notifications", "power": "Power",
                   "bright": "Brightness", "fitness": "Health"}
-    #: Off until asked for (ui/barlayout.js, OPT_IN): shown when `shown` names them.
-    OPT_IN = ("bright", "net-n")
+    ITEM_NAMES.update({k: v["name"] for k, v in bar_list()["library"].items()})
+    #: Off until asked for (ui/barlist.js, optIn): shown when `shown` names them.
+    OPT_IN = tuple(bar_list()["optIn"])
+    #: Where the bar's shape is pills: an item's own, or the one beside it.
+    REGROUP = (("own", "Put in its own pill"), ("left", "Join the pill on the left"), ("right", "Join the pill on the right"))
     #: An item's percentage, shown or not from its menu.
     PERCENT = {"net": "net-n", "vol": "vol-n", "bat": "bat-n", "bright": "bright-n"}
     BADGES = (("dot", "Show dot"), ("count", "Show dot and number"), ("none", "Show no badge"))
@@ -1291,6 +1307,8 @@ class Bar(QObject):
                                                    for i, (k, label) in enumerate(self.WEATHER)]
             entries += [{"type": "separator"}] + [{"id": 40 + i, "label": label, "toggle": "radio", "state": 1 if units == k else 0}
                                                    for i, (k, label) in enumerate(self.UNITS)]
+        if self.desktop.config["bar"].get("shape") == "pills":
+            entries += [{"type": "separator"}] + [{"id": 60 + i, "label": label} for i, (_, label) in enumerate(self.REGROUP)]
         entries += [{"type": "separator"}, {"id": 2, "label": "Bar settings…"}]
         self.popup.bridge.trayMenu.emit(json.dumps({"id": key, "title": self.ITEM_NAMES[item], "items": entries}))
         self.bridge.state.emit(json.dumps(self.describe()))
@@ -1311,6 +1329,8 @@ class Bar(QObject):
             QTimer.singleShot(150, lambda: self.desktop.tuck("bar", True))
         elif entry == 51:
             error = self.desktop.settings.apply({"bar": {"autohide": not self.desktop.config["bar"].get("autohide")}})
+        elif 60 <= entry < 60 + len(self.REGROUP):
+            self.bridge.regroup.emit(item, self.REGROUP[entry - 60][0])
         elif 30 <= entry < 30 + len(self.WEATHER):
             error = self.desktop.settings.apply({"bar": {"weatherShows": self.WEATHER[entry - 30][0]}})
         elif 40 <= entry < 40 + len(self.UNITS):
@@ -1361,6 +1381,7 @@ class Bar(QObject):
 
     def close_popup(self) -> None:
         self.popup.close()
+        self.info.tasks_changed()
 
     # What the bar page's bridge calls on its owner.
     def toggle(self) -> None:

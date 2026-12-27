@@ -417,11 +417,31 @@ Morgan, the daily review, meetings to listen to and effort see none; the
 calendar page asks for them and keeps them out itself, or shows them faded,
 dashed, under Show, "Hidden events", where their menu shows them again.
 
-**The bar's shape** (Settings › Bar): a strip from end to end, floating off the
-edges by its margins, or **islands** (2026-12-27, after Smooth): placed as the
-floating bar is, but each of its three regions a panel of its own, as wide as what
-it holds, with the desktop between them. Outline, shadow, opacity and margins are
-the bar's, on each. A region with everything in it hidden has no island.
+**The bar's shape** (Settings › Bar; 2026-12-27, after Smooth): a strip from end to
+end, floating off the edges by its margins, or **pills**: placed as the floating
+bar is, but only a row of panels with the desktop between them. Outline, shadow,
+opacity and margins are the bar's, on each.
+
+**What stands with what** (barlayout.js, `bar.pills`): three regions, each a list
+of pills, each a list of items. Any item may be in any of them. Until something is
+moved nothing is kept, and a region is one pill in its old order. Hidden items keep
+their place. The arrangement holds in every shape; only pills draws the edges.
+*Layout* lays the pills by region, filling the bar (each grows by how much it
+holds), evenly, or to one side; *Between* is the space from one to the next.
+A **space** (`gap1`, `gap2`) is an item: a small gap, or in a filled bar all the room
+there is. Two in one pill hold its middle in the true middle, so one filled pill
+with two spaces is the floating bar. Arranged on the board in Settings › Bar
+(settings-io.js), by dragging along the bar itself (into another pill, or into the
+open between two, for one of its own), or from an item's right-click menu.
+
+**The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-four more
+things the bar can show, off until asked for: the day (next event, free until, tasks
+due, timer, countdown, your words, what is playing), time and sky, health, and this
+computer. `baritems.js` says what each reads, with nothing of the page in it. One
+with nothing to say is not there. `barinfo.py` reads only what an item on the bar
+needs: this computer every five seconds while the bar is out, the forecast each half
+hour, tasks when they change elsewhere or a popup closes and each ten minutes,
+playerctl following only while Now playing is on.
 
 **The live pill** (livepill.js, live.py, today.js; 2026-12-27, after Smooth, a
 shell for Windows). One thing happening is said where the date is; the time
