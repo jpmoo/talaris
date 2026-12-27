@@ -1,0 +1,55 @@
+/*
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (c) 2026 Jeff Moore
+
+Firefox's own window in Talaris's shape (docs/DESIGN.md, *The browser*): typeface, corners, and what is shown. The
+colors are not here: the add-on gives Firefox those as Talaris changes them. browser/install.py --style puts this in
+Firefox's profile and turns it on; it is Firefox's `userChrome.css`, which only Firefox's own window reads.
+
+What is shown is chosen by settings of its own, in about:config (each true or false; none set, Firefox is as it was):
+
+  talaris.hide.tabs      the row of tabs along the top gone — for tabs down the side, or the sidebar alone
+  talaris.hide.toolbar   the toolbar put away until the pointer is at the top, or a page address is being typed
+  talaris.hide.bookmarks the bookmarks bar gone, whatever Firefox's own setting says
+*/
+
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 400; src: url('talaris-fonts/barlow-semi-condensed-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 500; src: url('talaris-fonts/barlow-semi-condensed-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Exo 2'; font-weight: 400; src: url('talaris-fonts/exo-2-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Exo 2'; font-weight: 500; src: url('talaris-fonts/exo-2-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Rajdhani'; font-weight: 400; src: url('talaris-fonts/rajdhani-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Rajdhani'; font-weight: 500; src: url('talaris-fonts/rajdhani-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Saira Semi Condensed'; font-weight: 400; src: url('talaris-fonts/saira-semi-condensed-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Saira Semi Condensed'; font-weight: 500; src: url('talaris-fonts/saira-semi-condensed-latin-500-normal.woff2') format('woff2'); }
+
+:root {
+  --talaris-font: '@FONT@', system-ui, sans-serif;
+  /* Talaris's corners (surfaces/ui/tokens.css): a control's, a row's. */
+  --toolbarbutton-border-radius: 8px !important;
+  --tab-border-radius: 5px !important;
+  --urlbar-container-border-radius: 8px !important;
+  --arrowpanel-border-radius: 8px !important;
+  --arrowpanel-menuitem-border-radius: 5px !important;
+}
+#navigator-toolbox, #sidebar-main, #sidebar-box, menupopup, panel, #urlbar { font-family: var(--talaris-font) !important; }
+/* Flat, as Talaris's panels are: a line between, no shadow under. */
+#navigator-toolbox { border-bottom: 1px solid var(--chrome-content-separator-color) !important; }
+.tab-background { box-shadow: none !important; }
+#urlbar-background { box-shadow: none !important; }
+
+@media -moz-pref("talaris.hide.tabs") {
+  #TabsToolbar { visibility: collapse !important; }
+}
+@media -moz-pref("talaris.hide.bookmarks") {
+  #PersonalToolbar { visibility: collapse !important; }
+}
+@media -moz-pref("talaris.hide.toolbar") {
+  /* Drawn over the page as it comes, so the page does not move; a strip of it left to be reached for. */
+  :root:not([inFullscreen], [customizing]) #navigator-toolbox {
+    position: relative; z-index: 10;
+    margin-bottom: calc(-1 * var(--talaris-toolbox, 44px)) !important;
+    transform: translateY(calc(-100% + 4px));
+    transition: transform .12s cubic-bezier(.2, .8, .2, 1);
+  }
+  :root:not([inFullscreen], [customizing]) #navigator-toolbox:is(:hover, :focus-within, :has([open], [breakout-extend])) { transform: none; }
+}

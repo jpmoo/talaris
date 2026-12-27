@@ -91,6 +91,7 @@ from activity import Activity
 from pins import Pins
 from tip import Tip
 import desktop_api
+from followers import Followers
 from tray import Tray
 from winfx import WindowDraw
 import wallpaper
@@ -393,6 +394,7 @@ class Desktop(QObject):
         #: carousel's own, so one left by an earlier run is taken as following).
         self._follow_mouse = hypr.option("input:follow_mouse") or 1
         self.project = self._home()
+        self.followers = Followers(self)
         # Started before the core had opened its store (it waits for the keyring), Home was asked for
         # and not answered, and stayed a Home with no id: every drawer then said "Core not answering"
         # until another project was gone to. So it is asked again until it is known (`_learn_home`).
@@ -695,6 +697,7 @@ class Desktop(QObject):
         self.bar.changed()
         self.dock.refresh()
         self.desk.changed()
+        self.followers.tell()
         log(f"project: {home.get('name', 'Home')}, once the core could say")
 
     def try_cover(self, arg: str) -> None:
@@ -1267,6 +1270,7 @@ class Desktop(QObject):
                 self.settings.up = False
                 self.settings.open()
         self.style_compositor()
+        self.followers.tell()
         if after["windows"].get("solid", []) != before["windows"].get("solid", []):
             self.solid_windows(before["windows"].get("solid", []))
         if after["panels"] != before["panels"] or changed & {"interface", "writing", "canvas"}:
@@ -1394,6 +1398,7 @@ class Desktop(QObject):
         # Gone to by a key, with nothing on screen to say so: the bar's name of it flashes.
         if announce:
             self.say_where(found)
+        self.followers.tell()
         log(f"project: {found['name']}")
 
     #: How the carousel's change of desktop goes: a slide part of the way, faded as it moves — in that way,
@@ -1776,6 +1781,10 @@ class Desktop(QObject):
             if line.startswith("{"):
                 try:
                     req = json.loads(line)
+                    # Kept open and told as things change (followers.py): the browser's.
+                    if isinstance(req, dict) and req.get("do") == "follow":
+                        self.followers.add(conn)
+                        return
                     reply = desktop_api.answer(self, req) if isinstance(req, dict) else {"ok": False, "error": "a request is an object"}
                 except ValueError:
                     reply = {"ok": False, "error": "not JSON"}

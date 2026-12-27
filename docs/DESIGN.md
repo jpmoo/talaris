@@ -959,7 +959,7 @@ closed silently, and what *resume* means for it.
 
 Everything else opens floating and unbound until it earns an adapter.
 
-**Resume for the web is the open spike.** Resume needs the URL you ended on, and
+**Resume for the web is the open spike** (candidate 1 now exists: *The browser*, whose add-on knows each window's tabs). Resume needs the URL you ended on, and
 a browser tells the compositor only its title. Three candidates:
 
 1. **A small extension** reporting each window's tabs. Cleanest, and the only
@@ -2131,6 +2131,32 @@ shaded, ruled every fifteen degrees, under a tube's lines; the land is worked ou
 (`NewsMap.land`), so there is no second set of shapes. **Satellite**: NASA's Blue Marble, tiles fetched from NASA GIBS
 as they come into view and only while that look is on; with no network the outlines remain. The last two are dark in
 either theme.
+
+## The browser
+
+Built 2026-12-27. **Firefox stays Firefox**: an add-on, a helper and a style file, not a browser of our own. A fork is
+a security release to build every few weeks, for good, to gain what the add-on already has; and Qt's web engine takes
+no add-ons.
+
+- **The add-on** (`browser/addon`) keeps each tab and window with its project, and is the sidebar. What it decides is in
+  `plan.js`, apart from the browser, so it is tested alone.
+- **The helper** (`browser/host.py`), started by Firefox, speaks to the core's socket, the desktop's and Morgan's. The
+  add-on asks for things by name; it is never given a route to say. Only this add-on can start it.
+- **The desktop is followed, not asked** (`surfaces/followers.py`): `{"do": "follow"}` on the control socket is kept open
+  and told the project and the theme as they change.
+- **The style** (`browser/firefox.css`) is the window's shape; its colors come live, by the add-on, from `tokens.css`.
+
+**A bookmark is a link in a note.** No new type and no list apart (`packages/core/src/weblinks.ts`): a project's links are
+read from its notes, its tasks and its canvases when asked, and one saved is a line in its Links note, or in the note,
+task or canvas chosen. **Today's** are read from the day's events, the one that joins a meeting first, without the
+dial-in numbers and help pages an invitation carries.
+
+**Whose window.** On one desktop, a change of project turns the window that holds its tabs. On desktops of their own, a
+window is already on its project's, and turning it would change what another desktop shows; it stays.
+
+**Morgan reads a page when asked, once.** The press gives that page to that question. Some are never given (`plan.js`,
+`kept`; `read.js`), and one given is marked as the page's words, not the person's, since Morgan has tools and a page
+can say anything.
 
 ## Listening to a meeting
 

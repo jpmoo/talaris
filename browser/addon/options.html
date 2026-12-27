@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only / Copyright (c) 2026 Jeff Moore -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Talaris</title><link rel="stylesheet" href="sidebar.css"></head>
+<body>
+<form class="options">
+  <label><span>Tabs change with the project</span>
+    <select name="follow">
+      <option value="auto">When projects share one desktop</option>
+      <option value="always">Always</option>
+      <option value="never">Never</option>
+    </select></label>
+  <label><input type="checkbox" name="colors"> Firefox in Talaris's colors</label>
+  <label><span>Sites Morgan never reads</span>
+    <textarea name="never" rows="5" placeholder="example.com"></textarea>
+    <small>One to a line. Banks, health records, password managers and any page asking for a password or a card are never read.</small></label>
+</form>
+<script src="look.js"></script>
+<script src="page.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

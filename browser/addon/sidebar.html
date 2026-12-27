@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only / Copyright (c) 2026 Jeff Moore -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Talaris</title>
+<link rel="stylesheet" href="sidebar.css">
+</head>
+<body>
+<header>
+  <button id="project" class="name" aria-haspopup="listbox"><span></span><i class="caret"></i></button>
+  <div class="split">
+    <button id="save" class="main">Save page</button><button id="where" class="main" aria-label="Save to…" title="Save to…" aria-haspopup="listbox"><i class="caret"></i></button>
+  </div>
+  <nav role="tablist">
+    <button role="tab" id="tab-project" aria-controls="view-project" aria-selected="true">Project</button>
+    <button role="tab" id="tab-morgan" aria-controls="view-morgan" aria-selected="false" tabindex="-1">Morgan</button>
+  </nav>
+</header>
+<p id="note" role="status" hidden></p>
+<div id="pick" role="dialog" hidden>
+  <input id="pick-find" type="search" placeholder="Find" aria-label="Find">
+  <div id="pick-list" role="listbox"></div>
+</div>
+<main id="view-project" role="tabpanel" aria-labelledby="tab-project">
+  <section id="today" hidden><h2>Today</h2><div class="rows"></div></section>
+  <section id="sets" hidden><h2>Closed tabs</h2><div class="rows"></div></section>
+  <section id="links"><h2>Links <b></b></h2><input type="search" placeholder="Find a link" aria-label="Find a link" hidden><div class="rows"></div></section>
+  <section id="tasks"><h2>Tasks <b></b></h2><div class="rows"></div>
+    <form><input name="title" placeholder="New task" aria-label="New task" autocomplete="off"><button type="button" class="chip" id="with-page" aria-pressed="false" title="Put this page's link in its notes">+ page</button></form></section>
+  <section id="notes" hidden><h2>Notes and canvases</h2><div class="rows"></div></section>
+</main>
+<main id="view-morgan" role="tabpanel" aria-labelledby="tab-morgan" hidden>
+  <div id="talk" role="log" aria-live="polite"></div>
+  <form id="ask">
+    <div id="given" hidden><span></span><button type="button" aria-label="Leave the page out" title="Leave the page out">×</button></div>
+    <textarea name="text" rows="2" placeholder="Ask Morgan" aria-label="Ask Morgan"></textarea>
+    <div class="foot">
+      <button type="button" class="chip" id="read" aria-pressed="false">Read page</button>
+      <button type="button" class="chip" id="fresh">New</button>
+      <span></span>
+      <button class="main" id="send">Ask</button>
+    </div>
+  </form>
+</main>
+<script src="look.js"></script>
+<script src="plan.js"></script>
+<script src="markdown.js"></script>
+<script src="page.js"></script>
+<script src="sidebar.js"></script>
+</body>
+</html>

@@ -87,6 +87,7 @@ import * as suggest from "./suggest.js";
 import { aboutIsYours, keptAbout, saveFileText } from "./filetext.js";
 import { liveManifest, createObject, defineCollection, exportEnvelope, getInterchangeFile, patchObject, putInterchangeFile, readEnvelope, type WritePatch } from "./interchange.js";
 import { Gone } from "./feed.js";
+import { projectLinks, saveLink, todayLinks, unsaveLink } from "./weblinks.js";
 import { joinAccountTwins, ownCalendar, ownEvents, setOwnColor, takenElsewhere } from "./own-calendar.js";
 import * as plugins from "./plugins.js";
 import { DATA_DIR, Locked, recoveryKept, recoveryState, replaceRecovery, unlock } from "./vault.js";
@@ -553,6 +554,12 @@ route("DELETE", "/projects/:id/page", (_r, [id], q) => {
   deletePage(id!, need(q, "path"), { withChildren: q.get("all") === "1" });
   return { ok: true };
 });
+// The web pages a project points at, read from its words, and one saved into them (weblinks.ts): the browser's.
+route("GET", "/projects/:id/weblinks", (_r, [id]) => projectLinks(id!));
+route("POST", "/projects/:id/weblinks", async (req, [id]) => saveLink(id!, await json<Parameters<typeof saveLink>[1]>(req)));
+route("DELETE", "/projects/:id/weblinks", (_r, [id], q) => unsaveLink(id!, need(q, "url")));
+// The links in today's events, a meeting's own first.
+route("GET", "/calendar/today/links", () => todayLinks());
 route("GET", "/projects/:id/page/below", (_r, [id], q) => ({ pages: pagesBelow(id!, need(q, "path")) }));
 route("POST", "/projects/:id/page/move", async (req, [id]) => {
   const b = await json<{ path?: string; parent?: string | null; title?: string; index?: number }>(req);

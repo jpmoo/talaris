@@ -1,0 +1,53 @@
+# Talaris in Firefox
+
+Your own Firefox, with its add-ons, bookmarks and logins as they are, and Talaris in it:
+
+- **Project tabs.** A tab belongs to the project it was opened in. Where projects share one desktop, changing project
+  in Talaris changes the tabs in sight; where each has its own, a window is its project's. A tab is moved by its
+  right-click menu, *Move to project*. Tabs from before the add-on are in every project.
+- **Links.** The sidebar lists every web link in the project's notes, tasks and canvases, and in today's events.
+  *Save page* (`Alt+Shift+S`, or the toolbar button) puts the page in a note called Links; its arrow, in any note,
+  task or canvas.
+- **Tasks and notes** of the project, beside the page.
+- **Closed tabs** of a project, to open again.
+- **Logins of its own** for a project that needs them (the project's name in the sidebar): new tabs only.
+- **Morgan** (`Alt+Shift+M`). Morgan sees a page only when you press *Read page*, for that one question. Never a bank's, a
+  health record's, a password manager's, one asking for a password or a card, or a site you list in the settings.
+- **Talaris's colors**, dark or light, and accent, as they change.
+
+`Alt+Shift+T` shows and hides the sidebar. Private windows are left alone entirely.
+
+## Setting up
+
+```bash
+browser/install.py --style
+```
+
+Leave out `--style` to keep Firefox's own window as it is. Then the add-on, from `browser/dist/talaris-<version>.zip`:
+
+- **To try it:** in Firefox, `about:debugging#/runtime/this-firefox`, *Load Temporary Add-on*, and choose the zip. It
+  goes when Firefox closes.
+- **To keep it:** Firefox installs only add-ons Mozilla has signed. At <https://addons.mozilla.org/developers/>,
+  *Submit a New Add-on*, *On your own* (it is not listed publicly), and give it the zip. Open the signed `.xpi` it gives
+  back in Firefox. Each new version is signed again, with a higher `version` in `addon/manifest.json`.
+
+`browser/install.py --remove` takes the helper and the style out again.
+
+## The window's layout
+
+With `--style`, in `about:config` (each a boolean you add, `true` for on):
+
+| | |
+|---|---|
+| `talaris.hide.tabs` | no row of tabs along the top |
+| `talaris.hide.toolbar` | the toolbar only when the pointer is at the top, or typing an address |
+| `talaris.hide.bookmarks` | no bookmarks bar |
+
+The typeface is the one Talaris has when it is set up; run it again after changing it.
+
+**Where projects share one desktop**, also set `browser.tabs.closeWindowWithLastTab` to `false`: otherwise closing the
+last tab in sight closes the window, and the other projects' tabs with it (they can be opened again from the sidebar).
+
+## Checking it
+
+`pnpm test:browser` runs it in a real Firefox, on a home, a profile and a Talaris made for the test.
