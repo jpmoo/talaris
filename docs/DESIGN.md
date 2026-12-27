@@ -2146,7 +2146,8 @@ no add-ons.
   add-on asks for things by name; it is never given a route to say. Only this add-on can start it.
 - **The desktop is followed, not asked** (`surfaces/followers.py`): `{"do": "follow"}` on the control socket is kept open
   and told the project and the theme as they change.
-- **The style** (`browser/firefox.css`) is the window's shape; its colors come live, by the add-on, from `tokens.css`.
+- **The style** (`browser/firefox.css`) is the window's shape; its colors come live, by the add-on, from `tokens.css`,
+  the dark grays lifted (`host.py`, `SOFTER`): a whole window of the desk's near black was severe (2026-12-27).
 
 **A bookmark is a link in a note.** No new type and no list apart (`packages/core/src/weblinks.ts`): a project's links are
 read from its notes, its tasks and its canvases when asked, and one saved is a line in its Links note, or in the note,

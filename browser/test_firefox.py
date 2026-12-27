@@ -323,7 +323,7 @@ class InFirefox(unittest.TestCase):
     def test_all(self) -> None:
         with self.subTest("Firefox in Talaris's colors, and again as they change"):
             color = "const w = Services.wm.getMostRecentWindow('navigator:browser'); return [w.getComputedStyle(w.document.documentElement).getPropertyValue('--nothing') || w.getComputedStyle(w.document.getElementById('nav-bar')).backgroundColor, w.getComputedStyle(w.document.getElementById('navigator-toolbox')).fontFamily, w.matchMedia('(prefers-color-scheme: dark)').matches];"
-            wait(lambda: "34, 37, 40" in str(self.m.chrome(color)[0]) or "#222528" in str(self.m.chrome(color)[0]), why=f"dark {self.m.chrome(color)}")
+            wait(lambda: "52, 56, 61" in str(self.m.chrome(color)[0]) or "#34383d" in str(self.m.chrome(color)[0]), why=f"dark {self.m.chrome(color)}")
             self.assertIn("Barlow Semi Condensed", self.m.chrome(color)[1])
             self.now["theme"]["mode"] = "light"
             self.desk.tell(self.now)
@@ -365,7 +365,7 @@ class InFirefox(unittest.TestCase):
             self.assertIn("agenda", self.words("#today .s"))
             wait(lambda: self.words("#tasks .t") == "Order wood", why="the task")
             self.assertEqual(self.words("#project span"), "Boat")
-            self.assertEqual(self.side("return getComputedStyle(document.body).backgroundColor + getComputedStyle(document.body).fontFamily"), 'rgb(34, 37, 40)"Exo 2", system-ui, sans-serif')
+            self.assertEqual(self.side("return getComputedStyle(document.body).backgroundColor + getComputedStyle(document.body).fontFamily"), 'rgb(52, 56, 61)"Exo 2", system-ui, sans-serif')
             self.shot("sidebar")
 
         with self.subTest("a page saved: to Links, then to a note, a task and a canvas chosen"):
