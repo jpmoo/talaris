@@ -544,8 +544,10 @@ then, it stays off for that display or that sharing; the next snoozes again. Wha
 - **The on-screen display** for volume and brightness: the keys stay compositor
   binds calling `wpctl` and `brightnessctl`, and also tell the surface to show
   the level.
-- **The theme**: one palette every surface reads. Writing it out for Ghostty and
-  GTK is a later nicety.
+- **The theme**: one palette every surface reads. Written out for Ghostty too
+  (2026-12-27, `ghostty.py`): a theme called `talaris`, read again as the look
+  changes, used where the user's own config says `theme = talaris`. GTK is a
+  later nicety.
 
 ### Settings
 

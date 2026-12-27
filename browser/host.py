@@ -36,7 +36,8 @@ RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
 CORE = os.environ.get("TALARIS_SOCKET") or os.path.join(RUNTIME, "talaris.sock")
 DESKTOP = os.environ.get("TALARIS_SURFACES_SOCKET") or os.path.join(RUNTIME, "talaris-surfaces.sock")
 MORGAN = os.environ.get("HEYMORGAN_SOCKET") or os.path.join(RUNTIME, "heymorgan.sock")
-TOKENS = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "surfaces", "ui", "tokens.css")
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "surfaces"))
+from tokens import colors  # noqa: E402
 
 #: Firefox drops a host that says more than this at once.
 MOST_OUT = 1024 * 1024
@@ -129,21 +130,6 @@ def morgan(command: str) -> dict:
 
 
 # ---------------------------------------------------------------- what the desktop is on, and its look
-
-def colors(mode: str) -> dict:
-    """The theme's colors for a mode, from the one place they are kept (surfaces/ui/tokens.css)."""
-    try:
-        with open(TOKENS, encoding="utf-8") as f:
-            css = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
-    except OSError:
-        return {}
-    found: dict = {}
-    for which in ((":root",) if mode != "light" else (":root", ':root[data-mode="light"]')):
-        block = re.search(r"(?:^|\n)" + re.escape(which) + r"\s*\{(.*?)\n\}", css, re.S)
-        if block:
-            found.update(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;", block.group(1)))
-    return found
-
 
 def look(theme: dict) -> dict:
     """Both modes' colors and which is in use: "system" is the add-on's to settle, which can ask Firefox."""

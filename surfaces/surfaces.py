@@ -92,6 +92,7 @@ from pins import Pins
 from tip import Tip
 import desktop_api
 from followers import Followers
+import ghostty
 from tray import Tray
 from winfx import WindowDraw
 import wallpaper
@@ -395,6 +396,9 @@ class Desktop(QObject):
         self._follow_mouse = hypr.option("input:follow_mouse") or 1
         self.project = self._home()
         self.followers = Followers(self)
+        # The terminal in the same look, and again as the desktop turns light or dark, where the look goes by that.
+        ghostty.apply(self.config["theme"])
+        QApplication.styleHints().colorSchemeChanged.connect(lambda _s: ghostty.apply(self.config["theme"]))
         # Started before the core had opened its store (it waits for the keyring), Home was asked for
         # and not answered, and stayed a Home with no id: every drawer then said "Core not answering"
         # until another project was gone to. So it is asked again until it is known (`_learn_home`).
@@ -1288,6 +1292,8 @@ class Desktop(QObject):
         if after["theme"] != before["theme"]:
             # The on-screen keyboard dressed again in the new look (keyboard.py).
             self.keyboard.theme()
+            # And the terminal (ghostty.py).
+            ghostty.apply(after["theme"])
         if after["touch"] != before["touch"]:
             self.touch_targets()
         if after["launcher"]["keys"] != before["launcher"]["keys"]:
