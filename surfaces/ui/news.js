@@ -183,12 +183,14 @@
     view = NewsMap.kept(view || { x: .54, y: .4, scale: 1 }, w, h);
     marks = NewsMap.markers(showing(), view, w, h);
     drawLand();
+    // Lit as under the pointer: the marker of the story open; or with none, those holding what the pressed one held.
+    const lit = (x) => (chosen ? x.id === chosen : !!under && under.includes(x.id));
     $("marks").replaceChildren(...marks.map((m) => {
       const s = m.stories[0], many = m.stories.length;
       const seen = m.stories.every(isRead), now = m.stories.some((x) => isBreaking(x) && (seen || !isRead(x))), big = m.stories.some(isMajor);
       // Of more than one kind: a ring about it in their colors, each as long as its share, the most first.
       const kinds = Object.entries(m.stories.reduce((n, x) => ({ ...n, [x.kind]: (n[x.kind] || 0) + 1 }), {})).sort(([, a], [, b]) => b - a), mixed = kinds.length > 1;
-      const b = el("button", { class: `mk${mixed ? " mixed" : ""}${m.stories.some((x) => x.id === chosen) ? " on" : ""}${now && !seen ? " breaking" : ""}${seen ? " read" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}${mixed ? `\n${kinds.map(([k, n]) => `${n} ${KINDS[k]}`).join(", ")}` : ""}`, onclick: () => press(m) });
+      const b = el("button", { class: `mk${mixed ? " mixed" : ""}${m.stories.some(lit) ? " on" : ""}${now && !seen ? " breaking" : ""}${seen ? " read" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}${mixed ? `\n${kinds.map(([k, n]) => `${n} ${KINDS[k]}`).join(", ")}` : ""}`, onclick: () => press(m) });
       b.style.cssText = `left:${m.x}px;top:${m.y}px;--k:var(--k-${s.kind})`;
       if (mixed) {
         // A gap between each, the smallest still seen: no share is drawn under a twelfth.

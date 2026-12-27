@@ -96,6 +96,9 @@ main { flex: 1; min-height: 0; display: flex; }
 .tag { display: inline-flex; align-items: center; gap: 3px; margin-right: 5px; padding: 0 6px; border: 1px solid var(--k); border-radius: var(--radius-pill); color: var(--k); font-size: var(--t-xs); line-height: 15px; vertical-align: 1px; }
 .tag.breaking { background: #d92d20; border-color: #d92d20; color: #fff; padding-left: 1px; } /* look: breaking's red */
 .mk:hover, .mk.on { outline: 2px solid var(--text); outline-offset: 1px; z-index: 3; }
+/* Clear of the ring it has. */
+.mk.major:hover, .mk.major.on { outline-offset: 3px; }
+.mk.mixed:hover, .mk.mixed.on { outline-offset: 6px; }
 .mk.breaking::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #d92d20; animation: spread 1.8s ease-out infinite; pointer-events: none; } /* look: breaking's red */
 @keyframes spread { from { transform: scale(1); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mk::before { animation: none !important; transform: scale(1.35); } }
