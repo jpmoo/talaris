@@ -141,6 +141,8 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
 #open-apps .app-t { display: flex; flex-direction: column; min-width: 0; text-align: left; }
 #open-apps .app-t .nm, #open-apps .app-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #open-apps .app-t small { color: var(--muted); font-size: var(--t-xs); }
+#open-apps .app-t { flex: 1; }
+#open-apps .app-in { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--t-xs); }
 #open-apps .menu-item.front .nm { color: var(--accent-text); }
 #open-apps .none { padding: 4px 10px; color: var(--muted); font-size: var(--t-sm); }
 .list .menu-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

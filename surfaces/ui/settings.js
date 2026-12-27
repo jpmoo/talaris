@@ -124,11 +124,7 @@ function draw() {
   seg("motion", [["slide", "Slide"], ["chaos", "Draw"], ["none", "None"]], t.motion === "draw" ? "chaos" : t.motion || "slide", (motion) => save({ theme: { motion } }));
   const SPEEDS = [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"], ["fastest", "Very fast"]];
   seg("speed", SPEEDS, t.motionSpeed || "normal", (motionSpeed) => save({ theme: { motionSpeed } }));
-  const ov = shared.cfg.overlays || {};
-  // What the bar's items open are drawn with them (drawBarShown); these open another way.
-  for (const who of ["glance", "archive", "news"]) {
-    seg(`ov-${who}`, [["windows", "Like windows"], ["drawers", "Like panels"]], ov[who] || "windows", (v) => save({ overlays: { ...ov, [who]: v } }));
-  }
+  IO.drawPanelWays();
   const p = shared.cfg.panels;
   seg("outline", [["focus", "Accent in use"], ["line", "Line"], ["none", "None"]], p.outline, (outline) => save({ panels: { outline } }));
   $("shadow").classList.toggle("on", !!p.shadow);
@@ -147,7 +143,6 @@ function draw() {
   seg("bar-shape", [["strip", "Strip"], ["floating", "Floating"], ["pills", "Pills"]], shared.cfg.bar.shape, (shape) => save({ bar: { shape } }));
   seg("bar-spread", [["sides", "Left, middle, right"], ["fill", "Fill"], ["even", "Even"], ["left", "Left"], ["right", "Right"]], shared.cfg.bar.spread || "sides", (spread) => save({ bar: { spread } }));
   slider("bar-between", shared.cfg.bar.between ?? 8, (v) => `${v}px`, (between) => save({ bar: { between } }));
-  $("bar-between").disabled = shared.cfg.bar.shape !== "pills";
   const edgeMotion = [["slide", "Slide"], ["none", "None"]];
   const outlines = [["accent", "Accent"], ["line", "Line"], ["none", "None"]];
   for (const [part, c] of [["bar", shared.cfg.bar], ["dock", shared.cfg.dock]]) {
@@ -210,7 +205,7 @@ function draw() {
 
   // Settings that only matter when another is on, dimmed while it is off.
   needs(["bar-motion", "bar-speed"], !!shared.cfg.bar.autohide);
-  needs(["bar-spread"], shared.cfg.bar.shape === "pills");
+  needs(["bar-spread", "bar-presets", "bar-between"], shared.cfg.bar.shape === "pills");
   needs(["bar-m-top"], ["floating", "pills"].includes(shared.cfg.bar.shape));
   needs(["dock-hide", "dock-icon", "dock-mag", "dock-scope", "dock-groups", "dock-outline", "dock-shadow", "dock-op"], shared.cfg.dock.enabled !== false);
   needs(["dock-motion", "dock-speed"], shared.cfg.dock.enabled !== false && !!shared.cfg.dock.autohide);

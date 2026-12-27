@@ -68,7 +68,7 @@ function drawOpenApps() {
     box.replaceChildren(...(apps.length ? apps.map((a) => {
       const b = document.createElement("button");
       b.className = "menu-item" + (a.front ? " front" : "");
-      b.title = a.hidden ? `${a.title || a.app} (hidden)` : (a.title || a.app);
+      b.title = a.hidden ? `${a.title || a.app} (hidden)` : `${a.title || a.app}${a.project ? ` — ${a.project}` : ""}`;
       if (a.icon) {
         const img = Object.assign(document.createElement("img"), { className: "app-ic", src: `talaris-ui://icon/?n=${encodeURIComponent(a.icon)}`, alt: "" });
         b.append(img);
@@ -77,6 +77,8 @@ function drawOpenApps() {
       t.append(Object.assign(document.createElement("span"), { className: "nm", textContent: a.app }));
       if (a.title && a.title !== a.app) t.append(Object.assign(document.createElement("small"), { textContent: a.title }));
       b.append(t);
+      // Where it is, when each project has its own desktop.
+      if (a.project) b.append(Object.assign(document.createElement("span"), { className: "app-in", textContent: a.project }));
       b.addEventListener("click", () => bridge.focusApp(a.address));
       return b;
     }) : [Object.assign(document.createElement("div"), { className: "none", textContent: "None open" })]));

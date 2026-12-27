@@ -158,23 +158,17 @@ h3.with-btn .t-btn { text-transform: none; letter-spacing: normal; }
 .net-form .row .what input { width: 220px; }
 .net-form [hidden] { display: none !important; }
 .dim-row { opacity: var(--disabled); }
-/* Shown, then how what it opens comes and goes: greyed while it is off the bar. */
-#bar-shown .what { gap: 12px; }
-#bar-shown .seg.off { opacity: var(--disabled); }
-#bar-shown .seg.off button { cursor: default; }
-#bar-shown .switch.off, #bar-shown small.off { opacity: var(--disabled); cursor: default; }
-#bar-shown h3.bar-region { margin: 14px 0 4px; }
-#bar-shown h3.bar-region:first-child { margin-top: 2px; }
+#bar-shown .what, #bar-clock .what { gap: 12px; }
 #bar-shown .tray-items { margin-left: 26px; border-left: 1px solid var(--line); padding-left: 10px; }
 /* The bar, arranged: its regions, their pills, and what is in each (settings-io.js). */
-#bar-board { display: grid; gap: 6px; margin: 0 0 12px; }
+#bar-board { display: grid; gap: 14px; margin: 0 0 12px; }
 .bb-region { display: grid; grid-template-columns: 56px 1fr; align-items: center; min-height: 44px; }
 .bb-region > small { color: var(--muted); font-size: var(--t-sm); }
 .bb-pills { display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; }
 .bb-set { display: flex; max-width: 100%; }
 .bb-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 6px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--desk); }
 .bb-grip { color: var(--muted); cursor: grab; user-select: none; padding: 0 2px; }
-.bb-pill .chip, #bar-library .chip { cursor: grab; user-select: none; }
+.bb-pill .chip { cursor: grab; user-select: none; }
 .bb-pill .chip.space { border-style: dashed; color: var(--muted); }
 .bb-slot { align-self: stretch; min-height: 34px; width: 14px; flex: none; border-radius: var(--radius-row); }
 .bb-slot:last-child { flex: 1; min-width: 40px; }
@@ -182,11 +176,8 @@ h3.with-btn .t-btn { text-transform: none; letter-spacing: normal; }
 /* The drop line stands beside a chip, not over or under it. */
 .bb-pill .chip.drop-above, .bb-pill .chip.drop-below { box-shadow: -3px 0 0 -1px var(--accent) !important; }
 .bb-pill .chip.drop-below { box-shadow: 3px 0 0 -1px var(--accent) !important; }
-#bar-library { display: grid; gap: 8px; padding: 4px; margin: 0 0 14px; border-radius: var(--radius-panel); }
-#bar-library.kit-over { background: var(--accent-wash); }
-.bb-kind { display: grid; grid-template-columns: 110px 1fr; align-items: baseline; }
-.bb-kind > small { color: var(--muted); font-size: var(--t-sm); }
-.bb-kind > span { display: flex; flex-wrap: wrap; gap: 5px; }
+.bb-add { width: 24px; height: 24px; flex: none; border-color: var(--line); }
+.bb-new { margin-left: 14px; }
 .note { color: var(--muted); font-size: var(--t-sm); margin: 10px 0 0; }
 .recovery-key { font-family: ui-monospace, monospace; font-size: var(--t-lg); letter-spacing: 1px; padding: 10px 12px; margin: 8px 0; background: var(--desk); border: 1px solid var(--accent); border-radius: var(--radius-row); user-select: all; word-break: break-all; }
 .data-buttons { display: flex; gap: 8px; margin-top: 6px; }
@@ -391,41 +382,38 @@ footer #msg.err, .note.err { color: var(--danger); }
     </section>
     <section id="bar-page">
       <h2>Bar</h2>
+      <div class="row"><span class="name">Shape</span><span class="what"><span class="seg" id="bar-shape"></span></span></div>
+      <div class="row"><span class="name">Layout<small>How the pills lie along the bar</small></span><span class="what"><span class="seg" id="bar-spread"></span></span></div>
+      <div class="row"><span class="name">Group as<small>Then change it below</small></span><span class="what" id="bar-presets"></span></div>
+      <h3>Items</h3>
       <div id="bar-board"></div>
-      <div class="row"><span class="name">Start from</span><span class="what" id="bar-presets"></span></div>
-      <h3>Library</h3>
-      <div id="bar-library"></div>
-      <h3>On the bar</h3>
+      <h3>Item options</h3>
       <div id="bar-shown"></div>
       <!-- Under the tray's row in the list above (drawBarShown): each icon it holds now, shown or put away. -->
       <div id="tray-items"></div>
-      <div class="row"><span class="name">Spacing<small>Between the bar's items</small></span><span class="what"><input type="range" id="bar-spacing" min="0" max="24"><span class="n" id="bar-spacing-n"></span></span></div>
-      <h3>Opened another way</h3>
-      <div class="row"><span class="name">Archive<small>From the project's menu</small></span><span class="what"><span class="seg" id="ov-archive"></span></span></div>
-      <div class="row"><span class="name">News<small>Super+Shift+E</small></span><span class="what"><span class="seg" id="ov-news"></span></span></div>
-      <div class="row"><span class="name">Glance<small>Super+Shift+G</small></span><span class="what"><span class="seg" id="ov-glance"></span></span></div>
-      <h3>The bar</h3>
-      <div class="row"><span class="name">Hide<small>Out when the pointer touches its edge</small></span><span class="what"><button class="switch" id="bar-hide"></button></span></div>
-      <div class="row"><span class="name">Motion<small>Coming out from hiding</small></span><span class="what"><span class="seg" id="bar-motion"></span></span></div>
-      <div class="row"><span class="name">Speed</span><span class="what"><span class="seg" id="bar-speed"></span></span></div>
-      <h3>Appearance</h3>
-      <div class="row"><span class="name">Shape</span><span class="what"><span class="seg" id="bar-shape"></span></span></div>
-      <div class="row"><span class="name">Layout<small>How the pills lie along the bar</small></span><span class="what"><span class="seg" id="bar-spread"></span></span></div>
-      <div class="row"><span class="name">Margins<small>When floating or pills. The one away from the bar's edge is the space to the windows</small></span><span class="what">
+      <h3>Date and time</h3>
+      <div id="bar-clock"></div>
+      <div class="row"><span class="name">Hours</span><span class="what"><span class="seg" id="hours"></span></span></div>
+      <div class="row"><span class="name">Seconds</span><span class="what"><button class="switch" id="seconds"></button></span></div>
+      <div class="row"><span class="name">Date</span><span class="what"><span class="seg" id="datestyle"></span></span></div>
+      <h3>Space</h3>
+      <div class="row"><span class="name">Between items</span><span class="what"><input type="range" id="bar-spacing" min="0" max="24"><span class="n" id="bar-spacing-n"></span></span></div>
+      <div class="row"><span class="name">Between pills</span><span class="what"><input type="range" id="bar-between" min="0" max="60" step="2"><span class="n" id="bar-between-n"></span></span></div>
+      <div class="row"><span class="name">Around the bar<small>The side away from its edge is the space to the windows</small></span><span class="what">
         <span class="margins">
           <label>Top <input type="range" id="bar-m-top" min="0" max="40" step="2"><span class="n" id="bar-m-top-n"></span></label>
           <label>Right <input type="range" id="bar-m-right" min="0" max="40" step="2"><span class="n" id="bar-m-right-n"></span></label>
           <label>Bottom <input type="range" id="bar-m-bottom" min="0" max="40" step="2"><span class="n" id="bar-m-bottom-n"></span></label>
           <label>Left <input type="range" id="bar-m-left" min="0" max="40" step="2"><span class="n" id="bar-m-left-n"></span></label>
-          <label>Between <input type="range" id="bar-between" min="0" max="60" step="2"><span class="n" id="bar-between-n"></span></label>
         </span></span></div>
+      <h3>Appearance</h3>
       <div class="row"><span class="name">Outline</span><span class="what"><span class="seg" id="bar-outline"></span></span></div>
       <div class="row"><span class="name">Shadow</span><span class="what"><button class="switch" id="bar-shadow"></button></span></div>
       <div class="row"><span class="name">Opacity</span><span class="what"><input type="range" id="bar-op" min="30" max="100" step="5"><span class="n" id="bar-op-n"></span></span></div>
-      <h3>Words</h3>
-      <div class="row"><span class="name">Hours</span><span class="what"><span class="seg" id="hours"></span></span></div>
-      <div class="row"><span class="name">Seconds</span><span class="what"><button class="switch" id="seconds"></button></span></div>
-      <div class="row"><span class="name">Date</span><span class="what"><span class="seg" id="datestyle"></span></span></div>
+      <h3>Hiding</h3>
+      <div class="row"><span class="name">Hide<small>Out when the pointer touches its edge</small></span><span class="what"><button class="switch" id="bar-hide"></button></span></div>
+      <div class="row"><span class="name">Motion</span><span class="what"><span class="seg" id="bar-motion"></span></span></div>
+      <div class="row"><span class="name">Speed</span><span class="what"><span class="seg" id="bar-speed"></span></span></div>
     </section>
     <section id="dock-page">
       <h2>Dock</h2>
@@ -454,10 +442,12 @@ footer #msg.err, .note.err { color: var(--danger); }
     </section>
     <section id="drawers">
       <h2>Panels</h2>
-      <p class="note" style="margin:0 0 10px">Canvas and Notes — and the launcher, Morgan, Settings and the calendar where the Bar page says "Like panels" — come up centered over the dimmed screen, and go on a press off them or Escape. Each one's expand button makes it a window.</p>
+      <p class="note" style="margin:0 0 10px">Canvas and Notes — and the launcher, Morgan, Settings and the calendar where set to "Like panels" below — come up centered over the dimmed screen, and go on a press off them or Escape. Each one's expand button makes it a window.</p>
       <div class="row"><span class="name">Motion<small>How they come and go</small></span><span class="what"><span class="seg" id="motion"></span></span></div>
       <div class="row"><span class="name">Speed</span><span class="what"><span class="seg" id="speed"></span></span></div>
       <div class="row"><span class="name">Put away<small>Every panel, after this long untouched — never while you are typing in it</small></span><span class="what"><span class="seg" id="idle"></span></span></div>
+      <h3>Come and go</h3>
+      <div id="panel-ways"></div>
       <h3>Appearance</h3>
       <div class="row"><span class="name">Outline</span><span class="what"><span class="seg" id="outline"></span></span></div>
       <div class="row"><span class="name">Shadow</span><span class="what"><button class="switch" id="shadow"></button></span></div>

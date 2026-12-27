@@ -69,7 +69,7 @@ BAR = 34
 #: shadow every menu here wears (18 a side, 4 above, 26 below; popup.html).
 #: Each popup's surface: the panel, and room round it for its shadow (popup.html .panel's inset).
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
-          "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "talaris": (260, 240), "notifications": (388, 464),
+          "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "talaris": (300, 240), "notifications": (388, 464),
           "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200), "brightness": (272, 96),
           "listen": (332, 420), "today": (372, 420), "fitness": (332, 452), "trends": (720, 600)}
 
@@ -219,14 +219,24 @@ class BarBridge(Bridge):
         """
         The Talaris menu's open applications: every window, its application's name and icon, and its
         title, the one in front first and then most recent — as the launcher's Open windows has them (hypr.windows).
+        With each project on its own desktop, the project it is open in too; one the dock hid is "Hidden".
         """
         desktop = getattr(self.owner, "desktop", None)
         now = hypr.windows()
+        projects = [] if desktop is None or desktop.one_desktop() else core_projects()
+        named = {p["id"]: p["name"] for p in projects}
+        home = next((p["id"] for p in projects if p.get("home")), "")
+        spaces = {w["id"]: w["name"] for w in now["workspaces"]}
+
+        def project(w: dict) -> str:
+            if not projects:
+                return ""
+            return "Hidden" if w["hidden"] else named.get(hypr.project_of(spaces.get(w["workspace"]), home), "")
         out = []
         for w in sorted(now["windows"], key=lambda w: (w["address"] != now.get("focused"), w.get("recent", 0))):
             app = desktop.apps.lookup(w["class"]) if desktop else {"name": w["class"], "icon": ""}
             out.append({"address": w["address"], "app": app.get("name") or w["class"], "title": w["title"],
-                        "icon": app.get("icon", ""), "hidden": w["hidden"], "front": w["address"] == now.get("focused")})
+                        "icon": app.get("icon", ""), "hidden": w["hidden"], "front": w["address"] == now.get("focused"), "project": project(w)})
         return json.dumps(out)
 
     @Slot(str)

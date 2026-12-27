@@ -234,7 +234,8 @@ of the same Talaris, not a second one: nothing else is pruned.
   Library, the Canvas and Notes — off the bar now — and nothing of projects:
   each panel chooses its own, as it does anyway. Morgan and New stay on the bar.
   Under them, the open applications. On desktops of their own it is an item of
-  the bar's library, "Talaris menu", beside the project's name (2026-12-27).
+  the bar's library, "Talaris menu", beside the project's name (2026-12-27),
+  and each open application there says which project it is in.
 - **What only a desktop could do is gone:** the project switcher
   (Super+Tab), sending a window to a project (Super+G, the dock's Send to…),
   and each project's likeness, which shows its wallpaper instead.
@@ -433,7 +434,8 @@ holds), evenly, or to one side; *Between* is the space from one to the next.
 A **space** (`gap1`, `gap2`) is an item: a small gap, or in a filled bar all the room
 there is. Two in one pill hold its middle in the true middle, so one filled pill
 with two spaces is the floating bar. Arranged on the board in Settings › Bar
-(settings-io.js), by dragging along the bar itself (into another pill, or into the
+(settings-io.js) — dragged, taken off by its ×, added from the + of a pill or a
+region, a menu of all that is off the bar — by dragging along the bar itself (into another pill, or into the
 open between two, for one of its own), or from an item's right-click menu.
 
 **The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-six more
