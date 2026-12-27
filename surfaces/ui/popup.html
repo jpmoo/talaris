@@ -20,7 +20,7 @@ html, body { height: 100%; }
 .panel.menu { background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent) !important; }
 body[data-popup="power"] #power, body[data-popup="volume"] #volume, body[data-popup="brightness"] #brightness,
 body[data-popup="network"] #network, body[data-popup="bluetooth"] #bluetooth,
-body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[data-popup="battery"] #battery, body[data-popup="projects"] #projects, body[data-popup="notifications"] #notifications, body[data-popup="clipboard"] #clipboard, body[data-popup="weather"] #weather, body[data-popup="display"] #display, body[data-popup="listen"] #listen, body[data-popup="fitness"] #fitness, body[data-popup="trends"] #trends { display: flex; }
+body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup="trayicons"] #trayicons, body[data-popup="battery"] #battery, body[data-popup="projects"] #projects, body[data-popup="notifications"] #notifications, body[data-popup="clipboard"] #clipboard, body[data-popup="weather"] #weather, body[data-popup="display"] #display, body[data-popup="listen"] #listen, body[data-popup="fitness"] #fitness, body[data-popup="trends"] #trends { display: flex; }
 .menu .hint { align-items: center; }
 
 /* Wi-Fi and Bluetooth: a list that scrolls, things you can do under it. */
@@ -57,6 +57,35 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 #bat-rows .kv { display: flex; justify-content: space-between; gap: 12px; padding: 3px 10px; font-size: var(--t-md); }
 #bat-rows .kv span:first-child { color: var(--muted); }
 #bat-profiles { align-self: flex-start; margin: 6px 10px 2px; }
+/* Today, from the live pill (today.js): what is on, the day's events, what is due. */
+#today { gap: 2px; }
+#today .hint { flex: none; }
+#td-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#td-now { flex: none; }
+.td-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 10px; font-size: var(--t-md); border-radius: var(--radius-row); }
+.td-row.press { cursor: pointer; }
+.td-row.press:hover { background: var(--accent-wash); }
+.td-row > * { flex: none; }
+.td-row .td-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-at, .td-n { color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.td-at { width: 62px; }
+.td-row.on .td-at { color: var(--accent-text); }
+.td-n.late { color: var(--warn); }
+.td-row .dim { color: var(--muted); }
+.td-code { font-weight: 500; letter-spacing: 1px; font-variant-numeric: tabular-nums; user-select: text; }
+.td-ic { color: var(--accent-text); }
+.td-ic .ic { width: 15px; height: 15px; display: block; }
+.td-hear { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--accent); }
+.td-hear.on { background: var(--danger); }
+.td-check { width: 16px; height: 16px; padding: 0 !important; border: 1.5px solid var(--muted) !important; border-radius: 50% !important; background: none;
+  color: transparent; font-size: var(--t-xs); line-height: 1; display: grid; place-items: center; cursor: pointer; }
+.td-check:hover { border-color: var(--accent) !important; }
+.td-check.on { background: var(--accent) !important; color: var(--on-accent); }
+#td-more[hidden] { display: none; }
+#td-more { color: var(--muted); }
+#td-add { margin: 6px 10px 4px; flex: none; }
+#td-msg { flex: none; padding: 0 10px; font-size: var(--t-sm); }
+#td-msg:empty { display: none; }
 /* The weather: now, large; then the hours or the days, a row each, scrolling. */
 #weather .hint { gap: 10px; }
 #wx-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -329,6 +358,19 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
   <div class="tr-read" id="tr-read"></div>
   <div class="tr-plot" id="tr-plot"></div>
 </div>
+<div class="panel menu" id="today">
+  <div class="hint"><span id="td-day"></span><button class="t-btn small" id="td-cal" title="Super+Shift+K">Calendar</button></div>
+  <div id="td-now"></div>
+  <div id="td-scroll">
+    <div id="td-events"></div>
+    <div class="menu-sep"></div>
+    <div class="hint"><span>Due</span><span id="td-due"></span></div>
+    <div id="td-tasks"></div>
+    <button class="menu-item" id="td-more" hidden></button>
+  </div>
+  <input type="text" id="td-add" placeholder="Add a task for today" title="!fri sets the day, #word a tag" autocomplete="off">
+  <div id="td-msg"></div>
+</div>
 <div class="panel menu" id="trayicons">
   <div class="hint"><span>Tray</span></div>
   <div id="tray-icons"></div>
@@ -366,6 +408,8 @@ body[data-popup="tray"] #tray, body[data-popup="trayicons"] #trayicons, body[dat
 <script src="surface.js"></script>
 <script src="kit.js"></script>
 <script src="popup.js"></script>
+<script src="livepill.js"></script>
+<script src="today.js"></script>
 <script src="health-view.js"></script>
 <script src="clipboard.js"></script>
 </body>

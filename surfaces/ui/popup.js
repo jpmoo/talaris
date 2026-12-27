@@ -265,7 +265,7 @@ function watchSys(on) {
   if (!on && sysTimer) { clearInterval(sysTimer); sysTimer = 0; }
 }
 
-let clipsShown = null;
+let clipsShown = null, todayShown = null;
 function onState(s) {
   const opening = s.popup && s.popup !== document.body.dataset.popup;
   watchSys(s.popup === "power");
@@ -282,6 +282,10 @@ function onState(s) {
   if (s.popup === "projects" && s.oneDesktop && bridge && bridge.openApps) drawOpenApps();
   if (s.popup === "projects" && !s.oneDesktop && bridge && s.shown !== projectsShown) { projectsShown = s.shown; drawProjects(); }
   if (s.popup === "clipboard" && bridge && s.shown !== clipsShown) { clipsShown = s.shown; document.body.dataset.popup = s.popup; Clips.open(); }
+  if (s.popup === "today" && s.live) {
+    document.body.dataset.popup = "today";
+    if (s.shown !== todayShown) { todayShown = s.shown; Today.open(s.live); } else Today.told(s.live);
+  }
   if (s.popup === "notifications") drawSnooze(s.snoozed);
   if (s.popup === "notifications" && bridge && s.shown !== noticesShown) { noticesShown = s.shown; drawNotices(); bridge.remindersRead(); }
   document.body.dataset.popup = s.popup || "";
@@ -700,6 +704,7 @@ $("bt-more").addEventListener("click", () => bridge.openTool("bluetooth"));
 
 Surface.connect({ onState, onMachine }).then((b) => {
   bridge = b;
+  b.coreReply.connect((text) => Today.reply(text));
   b.panel.connect((text) => onPanel(JSON.parse(text)));
   b.trayMenu.connect((text) => drawTrayMenu(JSON.parse(text)));
   b.tray.connect((text) => drawTrayIcons(JSON.parse(text)));

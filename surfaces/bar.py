@@ -22,6 +22,7 @@ import json
 import sys
 import math
 import os
+import re
 import threading
 import time
 from urllib.parse import quote
@@ -31,6 +32,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWidgets import QApplication
 
 import hypr
+from live import Live
 from core import Bridge, call, get_json, projects as core_projects
 from evenly import Evenly
 from layershell import (
@@ -67,7 +69,7 @@ BAR = 34
 POPUPS = {"power": (242, 224), "volume": (272, 126), "network": (332, 442), "bluetooth": (332, 422), "tray": (292, 222),
           "trayicons": (252, 102), "battery": (312, 304), "projects": (308, 164), "notifications": (388, 464),
           "clipboard": (468, 564), "weather": (376, 484), "display": (292, 200), "brightness": (272, 96),
-          "listen": (332, 420), "fitness": (332, 452), "trends": (720, 600)}
+          "listen": (332, 420), "today": (372, 420), "fitness": (332, 452), "trends": (720, 600)}
 
 #: A popup nobody touches puts itself away — later for the ones where a
 #: password is typed or a scan is waited on.
@@ -90,8 +92,49 @@ def _keyboard_state() -> dict:
     k = osk.current
     return {"on": bool(k is not None and osk.available()), "up": bool(k is not None and k.up)}
 
+#: What the live pill's panel (today.js) may ask of the core: the day's events and tasks, one done, one made.
+TODAY_ROUTES = re.compile(r"^/calendar/view\?from=\d+&to=\d+$|^/tasks/days\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d&overdue=1$|"
+                          r"^/tasks/[A-Za-z0-9_.:-]+/done$|^/tasks$")
+
+
 class BarBridge(Bridge):
     """The drawer's bridge, plus what the bar and its popup may ask."""
+
+    @Slot(str, str, str, str)
+    def core(self, ident: str, method: str, path: str, body: str) -> None:
+        """The live pill's panel asking the core: answered later, on `coreReply` (core.Bridge.answer_core)."""
+        self.answer_core(ident, method, path, body, TODAY_ROUTES, writes=lambda m, _p: m == "POST", who="the live pill's panel")
+
+    @Slot(str)
+    def todayDo(self, request: str) -> None:  # noqa: N802 — called from the page by this name
+        """A press in the live pill's panel: an event or a task opened, the calendar, or the sign-in code copied again or put away."""
+        try:
+            r = json.loads(request)
+        except ValueError:
+            return
+        d, what = self.owner.desktop, r.get("do")
+        live = d.bar.live
+        if what == "copy":
+            if live.code:
+                d.clipboard.copy_secret(live.code["code"])
+            return
+        if what == "forget-code":
+            live.forget_code()
+            return
+        if what == "listen-menu":
+            # In the same place, under the pill.
+            d.bar.popup.show("listen")
+            d.bar.changed()
+            return
+        d.bar.close_popup()
+        if what == "event":
+            d.show_event(str(r.get("calendar", "")), str(r.get("uid", "")), str(r.get("start", "")))
+        elif what == "task":
+            d.show_task(str(r.get("id", "")))
+        elif what == "calendar":
+            d.calendar.toggle()
+        elif what == "listen" and not d.listener.up:
+            d.listener.start()
 
     @Slot()
     def tuck(self) -> None:
@@ -590,7 +633,9 @@ class Popup(QObject):
                 # The bell's list: snoozed, by "you", "display" or "sharing" (snooze.py).
                 "snoozed": self.desktop.notifications.snooze.by,
                 # Listening's menu: which earlier meeting this continues, and the recent ones it could (listen.py).
-                "listening": self.desktop.listener.menu() if self.kind == "listen" else None}
+                "listening": self.desktop.listener.menu() if self.kind == "listen" else None,
+                # The live pill's panel: all of what is on, the pill showing one of them.
+                "live": self.bar.live_now() if self.kind == "today" else None}
 
     def show(self, kind: str) -> None:
         self.kind = kind
@@ -659,7 +704,7 @@ class Popup(QObject):
 
     #: Popups sized by what is in them, so no text size or typeface cuts them
     #: off or leaves them half empty; the lists scroll, and keep their size.
-    FITTED = ("power", "volume", "brightness", "tray", "trayicons", "battery", "projects", "display", "fitness", "weather")
+    FITTED = ("power", "volume", "brightness", "tray", "trayicons", "battery", "projects", "display", "fitness", "weather", "today")
 
     def fit(self, height: int) -> None:
         if self.kind not in self.FITTED or height <= 0:
@@ -723,7 +768,7 @@ class Popup(QObject):
 
     def touched(self) -> None:
         if self.kind:
-            self.idle.start(POPUP_IDLE_LONG_MS if self.kind in ("network", "bluetooth", "clipboard") else POPUP_IDLE_MS)
+            self.idle.start(POPUP_IDLE_LONG_MS if self.kind in ("network", "bluetooth", "clipboard", "today") else POPUP_IDLE_MS)
 
 
 class Bar(QObject):
@@ -741,6 +786,8 @@ class Bar(QObject):
         self.view = make_view(profile, "bar", "talaris-ui://ui/bar.html", self.bridge, self, area="bar")
         self.surface = LayerSurface(self.view, "talaris-bar")
         self.popup = Popup(profile, self)
+        #: The live pill (live.py): what it can say that the bar does not know already.
+        self.live = Live(self)
         #: A fullscreen window covers the top layer: the bar hides, and comes out over it from the edge (fullscreen.py).
         self.covered = False
         #: The clear room it holds below (or above) itself, as last placed (`place`).
@@ -916,6 +963,7 @@ class Bar(QObject):
             "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.is_open),
             # A weekly review open and not done: its button's dot (review_panel.py).
             "reviewWaiting": bool(getattr(getattr(self.desktop, "review", None), "waiting", False)),
+            "live": self.live.describe(),
             # Listening (listen.py): on, since when, being distilled; and drafts waiting for review.
             "listening": {"up": bool(getattr(getattr(self.desktop, "listener", None), "up", False)),
                           "since": int(getattr(getattr(self.desktop, "listener", None), "began", 0) * 1000),
@@ -1033,7 +1081,7 @@ class Bar(QObject):
             timers = [{k: r.get(k) for k in ("id", "at", "made", "text")} for r in answer.get("reminders", [])]
             if timers != self.timers:
                 self.timers = timers
-                self.bridge.state.emit(json.dumps(self.describe()))
+                self.changed()
         self.popup.bridge.reminders.emit(text)
 
     def _morgan_event(self, text: str) -> None:
@@ -1051,6 +1099,13 @@ class Bar(QObject):
     def changed(self) -> None:
         """Something the bar lights for opened or closed: said again."""
         self.bridge.state.emit(json.dumps(self.describe()))
+        if self.popup.kind == "today":
+            self.popup.bridge.state.emit(json.dumps(self.popup.describe()))
+
+    def live_now(self) -> dict:
+        """What the live pill's panel lists: all that is on, of which the pill shows one."""
+        said = self.describe()
+        return {**said["live"], "listening": said["listening"], "timers": said["timers"]}
 
     def _reading(self, text: str) -> None:
         self.bridge.machine.emit(text)
@@ -1292,6 +1347,8 @@ class Bar(QObject):
         # Under its button when the page says where that is; else at the bar's end.
         self.popup.at = int(x * zoom_of("bar")) if x is not None else -1
         self.popup.show(kind)
+        if kind == "today":
+            self.live.read_events()
         # Fresh as it opens, not as of the last idle reading.
         self.desktop.machine.refresh()
         self.bridge.state.emit(json.dumps(self.describe()))

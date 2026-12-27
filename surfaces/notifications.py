@@ -245,7 +245,7 @@ class Notifications(QObject):
         except OSError:
             pass
 
-    def _came(self, n: dict, through: bool = False) -> None:
+    def _came(self, n: dict, through: bool = False, quiet: bool = False) -> None:
         n = {**n, "at": int(time.time() * 1000), "read": False}
         # A replacement takes the place of the one it replaces.
         self.items = [n] + [x for x in self.items if x.get("id") != n["id"]]
@@ -255,18 +255,18 @@ class Notifications(QObject):
         self._saw(key)
         # `through`: one of Talaris's that is a control, not news (listening's start, stop and offers), shown whatever
         # silences the rest: a snooze for a shared screen hid "Zoom meeting started — Listen?" in every meeting.
-        if through or self.shown(n):
+        if not quiet and (through or self.shown(n)):
             self.toasts.show(n)
         self._keep()
         self.changed.emit()
 
     def own(self, summary: str, body: str, actions: list[tuple[str, str]], answer, prominent: bool = False,
-            through: bool = False, app: str = "Talaris", icon: str = "") -> int:
+            through: bool = False, app: str = "Talaris", icon: str = "", quiet: bool = False) -> int:
         """
         One of Talaris's own, shown and listed as any other: its buttons
         answered here (`answer(key)`), not over the bus — negative ids, which
         no application's can be. `app`: whose it is, as the muting knows them
-        (Morgan's reminders are Morgan's). `icon`: a theme icon's name, drawn as an application's would be.
+        (Morgan's reminders are Morgan's). `icon`: a theme icon's name, drawn as an application's would be. `quiet`: listed only — it is shown some other way (the live pill).
         """
         self._own_id = getattr(self, "_own_id", 0) - 1
         self._answers = getattr(self, "_answers", {})
@@ -275,7 +275,7 @@ class Notifications(QObject):
                     "actions": [[k, label] for k, label in actions], "icon": named_icon(icon) if icon else "",
                     # One not to be missed (the weekly review opening): urgent, so it stays until answered, and drawn
                     # in the accent (notify.html, `prominent`).
-                    **({"urgency": 2, "prominent": True} if prominent else {})}, through)
+                    **({"urgency": 2, "prominent": True} if prominent else {})}, through, quiet)
         return self._own_id
 
     def _gone(self, nid: int, told: bool = True, reason: int = 2) -> None:

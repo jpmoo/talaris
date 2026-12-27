@@ -9,7 +9,7 @@ were in `hyprland.conf`; Talaris binds them again at runtime, each followed by
 binds are put back as they were when Talaris quits, so the keys never go dead.
 `hyprland.conf` itself is not touched.
 
-A small panel just above the dock, centered, on the `overlay` layer, never
+**On the bar's live pill** (live.py) when it can be seen; else a small panel just above the dock, centered, on the `overlay` layer, never
 taking the keyboard, gone a moment after the last press.
 """
 
@@ -90,7 +90,11 @@ class Osd(QObject):
         if kind not in ("volume", "mic", "brightness"):
             return
         self.shown = level(kind)
-        self._show()
+        # On the bar's live pill when that is out and nothing is over it (live.py); here otherwise.
+        if self.desktop.bar.live.show_level(self.shown):
+            self.file_away()
+        else:
+            self._show()
         # The bar's reading of the volume catches up at once, not at its next poll.
         self.desktop.machine.refresh()
 

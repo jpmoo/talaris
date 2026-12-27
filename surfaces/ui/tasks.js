@@ -656,23 +656,7 @@
   //
   // "Call the bank !tomorrow #phone": a due date and a tag by a word each.
 
-  function parseQuick(text) {
-    const words = [], tags = [];
-    let due = null;
-    for (const w of text.split(/\s+/)) {
-      const bang = w.match(/^!(\S+)$/);
-      if (bang) {
-        const k = bang[1].toLowerCase();
-        // Read as every page reads a day (kit.js): "!fri", "!tomorrow", "!+3", "!oct 30".
-        const day = Kit.parseDay(k);
-        if (day) { due = isoDay(day); continue; }
-      }
-      const tag = w.match(/^#([\p{L}\p{N}_/-]+)$/u);
-      if (tag) { if (!tags.includes(tag[1])) tags.push(tag[1]); continue; }
-      words.push(w);
-    }
-    return { title: words.join(" ").trim(), due, tags };
-  }
+  // Read by the kit (Kit.quickTask), as the live pill's panel reads it.
   // An editor line, so @ links as it does in a task's title (made with the
   // sheet's editors, below); Enter adds, Escape clears what was typed.
   let quickEd = null;
@@ -681,7 +665,7 @@
   });
   async function addQuick() {
     if (!quickEd) return;
-    const q = parseQuick(quickEd.text.trim());
+    const q = Kit.quickTask(quickEd.text.trim());
     if (!q.title) return;
     const t = { title: q.title };
     if (q.due) t.due = q.due;

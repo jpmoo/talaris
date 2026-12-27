@@ -18,6 +18,9 @@ document.addEventListener("click", (e) => {
 }, true);
 let barLeaving = null; // the slide back into hiding, held until the bar is taken away
 let state = { popup: "" };
+// The live pill (drawLive, below), named here as the clock's first tick asks for its tip.
+let liveWait = null, liveKey = "", liveScroll = null, liveTip = "";
+const calendarTip = () => ((state.live || {}).on ? `${Kit.fullDay(new Date())}: today at a glance` : `${Kit.fullDay(new Date())} — calendar (Super+Shift+K)`);
 
 // What a button shows, written only when it changes: the bar's state and the machine's readings come often, and a
 // button's insides replaced between a press and its release lose that click.
@@ -58,7 +61,7 @@ function onState(s) {
   // A button whose popup is out shows it, as a pressed button would.
   const out = { network: "net", bluetooth: "bt", volume: "vol", brightness: "bright", power: "power", battery: "bat", projects: "where", notifications: "bell", clipboard: "clipboard", weather: "weather", display: "display", fitness: "fitness" };
   for (const [kind, id] of Object.entries(out)) $(id).classList.toggle("on", s.popup === kind);
-  $("clock").classList.toggle("on", !!s.calendarOpen);
+  $("clock").classList.toggle("on", !!s.calendarOpen || s.popup === "today");
   $("ask").classList.toggle("on", !!s.launcherOpen);
   $("settings").classList.toggle("on", !!s.settingsOpen);
   for (const name of ["canvas", "writing", "tasks", "new", "people", "files", "shot", "review"]) $(name).classList.toggle("on", !!(s.panelsOpen || {})[name]);
@@ -66,6 +69,7 @@ function onState(s) {
   $("review").classList.toggle("due", !!s.reviewWaiting);
   $("review").title = s.reviewWaiting ? "Weekly review — open now (Super+Shift+R)" : "Weekly review (Super+Shift+R)";
   drawListening();
+  drawLive();
   markTray();
   // A display plugged in (displays.py): its button, while there is one; what it shows, in its tip.
   const shown = (s.displays || {}).external || [];
@@ -247,7 +251,7 @@ function tick() {
       hour: clock.hours === "24" ? "2-digit" : "numeric", minute: "2-digit",
       ...(clock.seconds ? { second: "2-digit" } : {}), hour12: clock.hours !== "24",
     });
-  $("clock").title = `${Kit.fullDay(now)} — calendar (Super+Shift+K)`;
+  if (!liveTip) $("clock").title = calendarTip();
   const wait = clock.seconds && !portrait ? 1000 - now.getMilliseconds() : 60000 - (now.getSeconds() * 1000 + now.getMilliseconds());
   ticking = setTimeout(tick, wait + 20);
 }
@@ -337,7 +341,9 @@ function drawListening() {
   const l = (state && state.listening) || {};
   const b = $("listening");
   b.classList.toggle("on", !!l.up && !l.paused);
-  b.hidden = !l.up && !l.busy && !l.waiting;
+  // The live pill says it instead (drawLive), where there is one; what waits for review stays here.
+  const onPill = !!(state.live || {}).on;
+  b.hidden = !l.waiting && !l.up && !l.busy || (onPill && (l.up || l.busy));
   const show = () => {
     const secs = Math.max(0, Math.floor((Date.now() - (l.since || Date.now())) / 1000));
     const two = (n) => String(n).padStart(2, "0");
@@ -345,6 +351,7 @@ function drawListening() {
   };
   clearInterval(listenTick);
   listenTick = null;
+  if (b.hidden) return;
   b.classList.toggle("continues", !!(l.up && l.continues));
   b.classList.toggle("held", !!l.held);
   const held = l.held ? ` · holding ${Math.max(1, Math.round(l.held / 60))} min` : "";
@@ -355,6 +362,64 @@ function drawListening() {
   else if (l.busy) { b.textContent = "Distilling…"; b.title = "What was heard is being distilled into a draft for your review"; }
   else if (l.waiting) { b.textContent = `${l.waiting} meeting${l.waiting === 1 ? "" : "s"} to review`; b.title = "Meetings from listening, unreviewed — press to review"; }
 }
+/**
+ * The live pill (livepill.js): one thing happening, said where the date is. Drawn as the state comes, and again by
+ * itself only when what it says would change.
+ */
+let liveSaid = "";
+function drawLive() {
+  clearTimeout(liveWait);
+  liveWait = null;
+  const live = state.live || {};
+  const p = live.on ? LivePill.pick({ live, listening: state.listening, timers: state.timers || [] }) : { kind: "", next: 0 };
+  if (p.next > 0) liveWait = setTimeout(drawLive, Math.min(p.next + 20, 6 * 3600000));
+  const box = $("live"), was = liveKey;
+  liveKey = p.key || "";
+  $("slot").classList.toggle("live", !!p.kind);
+  $("slot").classList.toggle("room", !!live.on && !!$("day").textContent && !$("day").classList.contains("bar-hidden"));
+  box.hidden = !p.kind;
+  liveTip = p.title || "";
+  const tip = liveTip ? `${liveTip} (press for today)` : calendarTip();
+  if (($("clock").dataset.tip || $("clock").title) !== tip) $("clock").title = tip;
+  if (!p.kind) { stopLiveScroll(); return; }
+  const muted = p.kind === "level" && p.level.muted;
+  box.className = [p.kind, p.hearing ? "hearing" : "", muted ? "muted" : "", (state.listening || {}).held ? "held" : ""].filter(Boolean).join(" ");
+  if (p.kind === "level") {
+    const v = p.level, icon = v.kind === "volume" ? Icons.volume(v.level, v.muted) : v.kind === "mic" ? Icons.mic(v.muted) : Icons.brightness(v.level);
+    drawn($("live-ic"), icon);
+    // Kept while the key is held, so the level slides from one press to the next.
+    if (!$("live-t").querySelector(".lv")) $("live-t").innerHTML = '<span class="lv track"><i></i></span><span class="lvn"></span>';
+    $("live-t").querySelector("i").style.width = `${Math.min(100, v.level)}%`;
+    $("live-t").querySelector(".lvn").textContent = String(v.level);
+  } else {
+    drawn($("live-ic"), { code: Icons.lock, event: Icons.event, timer: Icons.timer }[p.kind]?.() || "");
+    if ($("live-t").textContent !== p.text || $("live-t").firstElementChild) $("live-t").textContent = p.text;
+  }
+  // As wide as the date, or as the least a word needs: told by the page's own layout, once it is laid out.
+  const wide = p.kind !== "level" && $("live-t").getBoundingClientRect().width > $("live-w").clientWidth + 1;
+  $("live-w").classList.toggle("long", wide);
+  if (liveKey !== was) stopLiveScroll();
+  // Once for each thing: not again when a level or a code has come and gone over it.
+  if (wide && liveSaid !== liveKey) { liveSaid = liveKey; scrollLive(); }
+}
+function stopLiveScroll() {
+  if (liveScroll) liveScroll.cancel();
+  liveScroll = null;
+  $("live-w").classList.remove("by");
+}
+/** The words past, once, at a reading pace, and back to their start. */
+function scrollLive() {
+  const over = $("live-t").getBoundingClientRect().width - $("live-w").clientWidth;
+  if (liveScroll || over < 2 || document.documentElement.dataset.motion === "none" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // A moment to read its start, along at 45 pixels a second, a moment at its end, and quickly back.
+  const far = over + 12, hold = 1200, along = far / 45 * 1000, back = 350, all = hold + along + hold + back;
+  const there = `translateX(${-far}px)`;
+  liveScroll = $("live-t").animate([{ transform: "none", offset: 0 }, { transform: "none", offset: hold / all },
+    { transform: there, offset: (hold + along) / all }, { transform: there, offset: (all - back) / all }, { transform: "none", offset: 1 }], { duration: all });
+  $("live-w").classList.add("by");
+  liveScroll.onfinish = stopLiveScroll;
+}
+$("clock").addEventListener("pointerenter", () => { if ($("live-w").classList.contains("long") && !$("live").hidden) scrollLive(); });
 $("listening").addEventListener("click", (e) => {
   if (!bridge) return;
   const r = e.currentTarget.getBoundingClientRect();
@@ -366,7 +431,8 @@ $("canvas").addEventListener("click", () => bridge && bridge.openPanel("canvas")
 $("tasks").addEventListener("click", () => bridge && bridge.openPanel("tasks"));
 $("writing").addEventListener("click", () => bridge && bridge.openPanel("writing"));
 // The date and time open the calendar, and it lights them while it is out.
-$("clock").addEventListener("click", () => bridge && bridge.calendar());
+// With the live pill, today (today.js), the calendar a press further.
+$("clock").addEventListener("click", () => bridge && ((state.live || {}).on ? bridge.popupAt("today", under("clock")) : bridge.calendar()));
 // The weather, in the clock: its own popup (the hours, and the days), not the calendar.
 $("weather").addEventListener("click", (e) => { e.stopPropagation(); if (bridge) bridge.popupAt("weather", under("weather")); });
 // Health (the core's fitness.ts): its own popup, the rest of the day's health.
@@ -532,7 +598,7 @@ addEventListener("contextmenu", (e) => {
   const hit = e.target.closest("[id]");
   // A percentage is its item's: the menu is the item's, with the percentage in it.
   const part = { "net-n": "net", "vol-n": "vol", "bat-n": "bat", "bright-n": "bright" };
-  const item = hit && [hit.id, hit.parentElement && hit.parentElement.id].map((id) => part[id] || id).find((id) => BAR_ITEMS.includes(id));
+  const item = e.target.closest("#slot") ? "day" : hit && [hit.id, hit.parentElement && hit.parentElement.id].map((id) => part[id] || id).find((id) => BAR_ITEMS.includes(id));
   // Nowhere in particular (between the items): the bar's own menu — hide it for now, autohide, its settings.
   if (!item) {
     if (e.target.closest("button, .bar-item, #where, #clock, #weather")) return;
@@ -548,7 +614,7 @@ addEventListener("contextmenu", (e) => {
 // A press anywhere else on the bar puts an open popup away.
 addEventListener("pointerdown", (e) => {
   if (!bridge || !state.popup) return;
-  if (e.target.closest("#where, #vol, #power, #bell, #clipboard, #shot, #bat, #net, #bt, #ask, #new, #morgan, #people, #files, #tasks, #theme, #canvas, #writing, #settings, .tray-item")) return;
+  if (e.target.closest("#where, #clock, #vol, #power, #bell, #clipboard, #shot, #bat, #net, #bt, #ask, #new, #morgan, #people, #files, #tasks, #theme, #canvas, #writing, #settings, .tray-item")) return;
   bridge.file();
 }, true);
 

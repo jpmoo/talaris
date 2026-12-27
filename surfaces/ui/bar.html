@@ -119,6 +119,30 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 #clock { display: flex; align-items: center; height: var(--control); }
 #clock { font-size: var(--t-md); letter-spacing: 1px; color: var(--text); padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #clock .day { color: var(--muted); margin-right: 8px; }
+/* The live pill (livepill.js): what is happening, over the date's own place and as wide as the date, so nothing on the
+   bar moves for it. Words too long for it scroll by once, and again under the pointer. */
+#slot { position: relative; display: flex; align-items: center; }
+/* The same width with something said and without, so the time beside it stays put. */
+#slot.room, #slot.live { min-width: 92px; min-height: 20px; }
+#slot.live .day { visibility: hidden; }
+#live { position: absolute; inset: 0 8px 0 0; display: flex !important; align-items: center; gap: 6px; color: var(--accent-text); }
+#live[hidden] { display: none !important; }
+#live .ic { width: 14px; height: 14px; }
+#live-ic:empty, #live .hear { display: none; }
+#live-w { flex: 1; min-width: 0; overflow: hidden; }
+#live-w.long { mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent); } /* look: a mask, how much shows, not a color */
+#live-w.long.by { mask-image: linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 12px), transparent); } /* look: a mask, how much shows, not a color */
+#live-t { display: inline-block !important; white-space: nowrap; }
+/* Being listened to is always said, whatever else the pill is saying. */
+#live.hearing .hear, #live.listening .hear { display: block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--accent); }
+#live.held .hear { background: var(--warn) !important; }
+#live.hearing .hear { background: var(--danger); animation: listen-pulse 1.6s ease-in-out infinite; }
+#live.level #live-t { display: flex !important; align-items: center; gap: 6px; }
+#live .lv { flex: 1; }
+#live .lv > i { transition: width var(--dur); }
+#live.muted { color: var(--muted); }
+#live.muted .lv > i { background: var(--muted); }
+@media (prefers-reduced-motion: reduce) { #live .hear { animation: none !important; } }
 /* The weather beside the clock: the sky's icon and the temperature, muted as the day is — its own button,
    lit by its own hover and while its popup is out, never the clock's. */
 #middle { display: flex; align-items: center; gap: 2px; }
@@ -204,7 +228,7 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
     <button id="review" class="bar-item" title="Weekly review (Super+Shift+R)"></button>
   </div>
   <!-- The middle: the clock (the calendar), and beside it the weather (its own popup) — each its own button. -->
-  <span id="middle" data-region="middle"><button id="listening" class="bar-item" hidden></button><span id="clock"><span class="day" id="day"></span><span id="time"></span></span><span id="weather"></span><span id="fitness"></span></span>
+  <span id="middle" data-region="middle"><button id="listening" class="bar-item" hidden></button><span id="clock"><span id="slot"><span class="day" id="day"></span><span id="live" hidden><i class="hear"></i><span id="live-ic"></span><span id="live-w"><span id="live-t"></span></span></span></span><span id="time"></span></span><span id="weather"></span><span id="fitness"></span></span>
   <div class="side end" data-region="end">
     <span id="loc" hidden></span>
     <span id="tray"></span>
@@ -230,6 +254,7 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 <script src="kit.js"></script>
 <script src="barlist.js"></script>
 <script src="barlayout.js"></script>
+<script src="livepill.js"></script>
 <script src="bar.js"></script>
 <script src="tips.js"></script>
 </body>

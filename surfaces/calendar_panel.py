@@ -126,6 +126,8 @@ class CalendarService(QObject):
     done = Signal(str)
     people = Signal(str)
     changed = Signal()
+    #: The view every machine reads was shared again, and differs: what shows events reads them again (live.py).
+    shared_out = Signal()
     #: `{ready, error, needs}`: whether there is a calendar to show at all.
     status = Signal(str)
     #: A message for calendard from another thread, sent from this one.
@@ -440,6 +442,7 @@ class CalendarService(QObject):
             if status == 200:
                 said = json.loads(text)
                 if said.get("changed"):
+                    self.shared_out.emit()
                     log(f"calendar: shared, {said.get('events', 0)} occurrences")
             elif shares:
                 log(f"calendar: not shared ({status}): {text[:200]}")

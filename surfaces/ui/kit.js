@@ -227,6 +227,26 @@ const Kit = (() => {
       return x && x < today ? valid(today.getFullYear() + 1, mo, d) : x;
     }
   }
+
+  /** A task in a line: "Call the bank !tomorrow #phone" — a due date and tags by a word each. */
+  function quickTask(text) {
+    const words = [], tags = [];
+    let due = null;
+    for (const w of text.split(/\s+/)) {
+      const bang = w.match(/^!(\S+)$/);
+      if (bang) {
+        const k = bang[1].toLowerCase();
+        // Read as every page reads a day (kit.js): "!fri", "!tomorrow", "!+3", "!oct 30".
+        const day = parseDay(k);
+        if (day) { due = isoDay(day); continue; }
+      }
+      const tag = w.match(/^#([\p{L}\p{N}_/-]+)$/u);
+      if (tag) { if (!tags.includes(tag[1])) tags.push(tag[1]); continue; }
+      words.push(w);
+    }
+    return { title: words.join(" ").trim(), due, tags };
+  }
+
   /** "9", "9:30", "930", "9:30 pm", "21:30", "noon", "midnight" — minutes after midnight, or null. A bare 1–6 is the afternoon. */
   function parseTime(text) {
     const t = String(text || "").trim().toLowerCase().replace(/\s+/g, "").replace(/\.m\.?$/, "m").replace(/\./g, "");
@@ -1012,7 +1032,7 @@ const Kit = (() => {
     undoable, UNDO_MS,
     links, linked, linkName,
     place, el, seg, store, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay, weekDay, weekLetters, startOfWeek,
-    parseDay, parseTime, pop, popAway, isOpen, openedBy, menu, choice, monthPicker, timeList, DAY_CHIPS,
+    parseDay, parseTime, quickTask, pop, popAway, isOpen, openedBy, menu, choice, monthPicker, timeList, DAY_CHIPS,
     onClock, fromClock, core, draggable, dropZone, halves, carried, twice, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
   };
 })();

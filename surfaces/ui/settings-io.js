@@ -95,7 +95,7 @@ const IO = (() => {
   // What a bar item opens, and so whose coming and going sits beside its switch. The clock opens the calendar
   // from either half: its motion is on Time's row, and greyed only when neither half is shown.
   const BAR_OPENS = { where: ["jump", "The projects"], ask: ["launcher"], morgan: ["morgan"], new: ["new"], tasks: ["tasks"], people: ["people"],
-    files: ["files"], canvas: ["canvas"], writing: ["writing"], review: ["review"], time: ["calendar", "Opens the calendar"],
+    files: ["files"], canvas: ["canvas"], writing: ["writing"], review: ["review"], time: ["calendar", "Opens the calendar, or today while Live"],
     shot: ["shot", "Print Screen too"], settings: ["settings"] };
   /** What each of the bar's items is called here, and what shows or hides it (its switches): an item may have two, or none. */
   const BAR_UNITS = {
@@ -152,6 +152,12 @@ const IO = (() => {
       // The bell's badge while anything is unread: a dot, the dot with how many, or none.
       // The weekly review's button: always, or only while a review is open and not done (bar.js).
       if (unit === "review") parts.unshift(segOf([["always", "Always"], ["open", "While one is open"]], shared.cfg.bar.reviewShows || "always", (reviewShows) => save({ bar: { reviewShows } })));
+      if (unit === "clock") {
+        const on = shared.cfg.bar.live !== false;
+        const live = el("button", { class: "switch" + (on ? " on" : ""), title: "Meetings, timers, listening, codes and volume, where the date is" });
+        live.addEventListener("click", () => save({ bar: { live: !on } }));
+        parts.unshift(el("small", { class: "note", style: "margin:0" }, "Live"), live);
+      }
       if (unit === "weather") parts.unshift(segOf([["sky", "Conditions"], ["temp", "Temperature"], ["both", "Both"]], shared.cfg.bar.weatherShows || "both", (weatherShows) => save({ bar: { weatherShows } })));
       if (unit === "bell") parts.unshift(segOf([["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], shared.cfg.bar.badge || "dot", (badge) => save({ bar: { badge } })));
       if (opens) {

@@ -461,6 +461,8 @@ class Desktop(QObject):
         core.answer_from_calendar(self.calendar_service.today_text, self.calendar_service.find_people,
                                   self.calendar_service.find_cards)
         self.calendar = Calendar(profile, self, self.calendar_service)
+        # The live pill says what is coming up (live.py): read again as the calendar is shared.
+        self.calendar_service.shared_out.connect(self.bar.live.events_changed)
         # Tasks: projects and lists, up from the bar's Tasks button.
         self.tasks = Tasks(profile, self)
         # People: everyone, grouped by organization, up from the bar's People button.
@@ -663,7 +665,9 @@ class Desktop(QObject):
         """A sign-in code texted: on the clipboard, kept out of its history, and said."""
         self.clipboard.copy_secret(code)
         log("codes: a texted code put on the clipboard, not its history")
-        self.notifications.own(f"Code copied: {code}", f"From {sender}." if sender else "From a text.", [], lambda _key: None)
+        # On the bar's live pill where that can be seen, and then only listed under the bell, not popped up as well.
+        on_pill = self.bar.live.show_code(code, sender)
+        self.notifications.own(f"Code copied: {code}", f"From {sender}." if sender else "From a text.", [], lambda _key: None, quiet=on_pill)
 
     def _home(self) -> dict:
         home = next((p for p in core.projects() if p.get("home")), None)
@@ -706,6 +710,7 @@ class Desktop(QObject):
         """Changes came from another machine: each panel and drawer, as a panel or a window, told (`talarisSynced`), with
         what they were (the core's sync-folder.ts: `canvas:<id>`, or a kind such as `e:`), so a page reads again only
         what it shows."""
+        self.bar.live.events_changed()
         for p in self.overlays():
             for view in (getattr(p, "_view", None), getattr(p, "view", None), getattr(p, "window", None)):
                 page = getattr(view, "page", None) if view is not None else None

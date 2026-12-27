@@ -417,6 +417,29 @@ Morgan, the daily review, meetings to listen to and effort see none; the
 calendar page asks for them and keeps them out itself, or shows them faded,
 dashed, under Show, "Hidden events", where their menu shows them again.
 
+**The live pill** (livepill.js, live.py, today.js; 2026-12-27, after Smooth, a
+shell for Windows). One thing happening is said where the date is; the time
+beside it always stays. The most pressing first: a level a key just changed, a
+sign-in code (a minute), a timer in its last minute, a meeting within five
+minutes, listening, a timer within the hour or a reminder within ten minutes, a
+meeting within fifteen. Whatever it says, being listened to keeps its red dot.
+**It does not grow**: it is as wide as the date, and longer words scroll by once
+for each thing and again under the pointer (never with motion off), so nothing on
+the bar moves and nothing loops. The levels and codes go to their old places (the
+display above the dock, a pop-up) when the bar is hidden or a panel is over it. A
+code is still listed under the bell. While the screen is shared no code shows,
+and a meeting is only "Meeting". Nothing is asked for by the minute: the events
+are read when the calendar is shared again, a sync comes in or the panel opens,
+else every six hours, and the page wakes when the next one is near.
+
+Pressed, **Today** opens under it: all that is on, with what can be done about it;
+the rest of the day's events (Join, where the event has a Zoom, Meet, Teams or
+Webex address, and Listen, near their start); what is due, today's before what is
+late; a line to add a task, read as Tasks' own line is (`!fri`, `#tag`), due today
+unless it says. The calendar is a press further, or Super+Shift+K. *Live*, on the
+clock's row in Settings › Bar, turns it off: the date alone, and a press for the
+calendar, as before.
+
 ### The dock
 
 Along the bottom: open applications, grouped by the project whose workspace
