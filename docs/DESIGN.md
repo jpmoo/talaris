@@ -2095,13 +2095,21 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
 - **What kind.** Conflict, politics, economy, disaster, crime and courts, health, science and tech, culture, sport, or
   other, by a story's words, and its section when they are doubtful. A guess from words, not a reading of the story. Each
   has its color and its icon, so neither carries it alone; All, or those picked, as in a glance.
-- **How pressing.** *Breaking*: said to be by its outlet, or two or more outlets with it, begun within two hours, or a
-  grave disaster within six; its marker is large and a ring spreads from it. *Major*: four or more outlets, or three
-  lately, or a grave disaster; large. *New*, within six hours, is filled; what is earlier is an outline.
+- **How pressing.** Two things apart, so a story can be both. *Breaking* is how fresh: said to be by its outlet, or two
+  or more outlets with it, begun within two hours, or a grave disaster within six; and heard of in the last three. A red
+  bolt on its marker and in the list, and a red ring that spreads. *Major* is how big: four or more outlets, or three in
+  the last twelve hours, or a grave disaster; a large marker with a ring about it. Otherwise *new*, within six hours, is
+  filled; what is earlier is an outline. All, Major and Breaking each show only what is so.
 - **One story, once.** Tellings alike in their words, near in time and place, are one, with each outlet's link under it.
-- **The map** is drawn from the outlines the Location page has (`map-lines.js`), so no map service is asked. Wheel, pinch,
+- **The map** is drawn from the outlines the Location page has (`map-lines.js`), so no map service is asked (but for the satellite look). Wheel, pinch,
   drag, double-press, arrows, + − 0; stories close together share a marker, the most pressing on top, and part as it
   zooms. The list beside it is what the map shows, or what is under the marker pressed.
+
+The map has three looks, chosen at its corner and kept. **Lines**: the outlines, in the theme. **CRT**: land and sea
+shaded, ruled every fifteen degrees, under a tube's lines; the land is worked out from the same outlines
+(`NewsMap.land`), so there is no second set of shapes. **Satellite**: NASA's Blue Marble, tiles fetched from NASA GIBS
+as they come into view and only while that look is on; with no network the outlines remain. The last two are dark in
+either theme.
 
 ## Listening to a meeting
 

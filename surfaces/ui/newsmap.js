@@ -49,5 +49,81 @@ const NewsMap = (() => {
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     return kept({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale: Math.min(most, .6 * w / Math.max(x1 - x0, 1e-6), .6 * h / Math.max(y1 - y0, 1e-6)) }, w, h);
   }
-  return { across, down, kept, zoomed, place, markers, holding };
+
+  /**
+   * The land, from the outlines (map-lines.js): the ground the coasts and borders close off, as rings of `[lon, lat, …]`
+   * in degrees, to be filled together. The lines meet only at their ends, so each side of each is followed round,
+   * turning as sharply as it can at every meeting; what is gone round one way is land, the other way the sea about it.
+   * One over the edge of the world goes on past it (lon beyond 180).
+   */
+  function land(lines) {
+    const AROUND = 36000, wrap = (x) => ((x % AROUND) + AROUND) % AROUND;
+    const at = new Map(), sides = [], twice = new Set();
+    for (const f of lines) {
+      const pts = [[f[0], f[1]]];
+      for (let i = 2; i < f.length; i += 2) {
+        const [x, y] = pts.at(-1);
+        // A step across the edge is the short way round.
+        const dx = f[i] > 18000 ? f[i] - AROUND : f[i] < -18000 ? f[i] + AROUND : f[i];
+        pts.push([x + dx, y + f[i + 1]]);
+      }
+      // What was simplified away to nothing — an islet gone out and back, a border drawn twice — would lead round it wrong.
+      const ends = [pts[0], pts.at(-1)], same = Math.abs(ends[0][0] - ends[1][0]) < 1 && ends[0][1] === ends[1][1];
+      if (pts.length < (same ? 4 : 2)) continue;
+      if (pts.length === 2) {
+        const key = ends.map(([x, y]) => `${wrap(x)},${y}`).sort().join();
+        if (twice.has(key)) continue;
+        twice.add(key);
+      }
+      for (const p of [pts, [...pts].reverse()]) {
+        const from = `${wrap(p[0][0])},${p[0][1]}`, side = { p, to: `${wrap(p.at(-1)[0])},${p.at(-1)[1]}`, angle: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]), done: false };
+        sides.push(side);
+        if (!at.has(from)) at.set(from, []);
+        at.get(from).push(side);
+      }
+      sides.at(-1).back = sides.at(-2);
+      sides.at(-2).back = sides.at(-1);
+    }
+    for (const out of at.values()) out.sort((a, b) => a.angle - b.angle);
+    const rings = [];
+    for (const start of sides) {
+      if (start.done) continue;
+      const ring = [];
+      let side = start, x = start.p[0][0];
+      while (side && !side.done) {
+        side.done = true;
+        const off = x - side.p[0][0];
+        for (const [px, py] of side.p.slice(0, -1)) ring.push([px + off, py]);
+        x = side.p.at(-1)[0] + off;
+        // The next at this meeting, clockwise from the way back.
+        const out = at.get(side.to), i = out.indexOf(side.back);
+        side = out[(i - 1 + out.length) % out.length];
+      }
+      let area = 0;
+      for (let i = 0; i < ring.length; i++) { const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length]; area += ax * by - bx * ay; }
+      // Not closed: gone round the pole (Antarctica, below the map). And the Caspian, closed off by its shores, is no land.
+      if (area > 0 && ring.length > 2 && Math.abs(x - start.p[0][0]) < 1 && !holds(ring, 5050, 4200)) rings.push(ring.flatMap(([a, b]) => [a / 100, b / 100]));
+    }
+    return rings;
+  }
+  /** Whether a ring has a place in it. */
+  function holds(ring, x, y) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [ax, ay] = ring[i], [bx, by] = ring[j];
+      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    }
+    return inside;
+  }
+
+  /** The picture's tiles in view, as web maps cut the world: `{z, x, y, left, top, size}`, `z` the level as sharp as the screen, to `most`. */
+  function tiles(v, w, h, dpr = 1, most = 8) {
+    const z = Math.max(1, Math.min(most, Math.ceil(Math.log2(v.scale * dpr / 256) - .3))), n = 2 ** z, size = v.scale / n, out = [];
+    const x0 = v.x - w / 2 / v.scale, y0 = v.y - h / 2 / v.scale;
+    for (let y = Math.max(0, Math.floor(y0 * n)); y < Math.min(n, (y0 + h / v.scale) * n); y++) {
+      for (let x = Math.max(0, Math.floor(x0 * n)); x < Math.min(n, (x0 + w / v.scale) * n); x++) out.push({ z, x, y, left: (x / n - x0) * v.scale, top: (y / n - y0) * v.scale, size });
+    }
+    return out;
+  }
+  return { across, down, kept, zoomed, place, markers, holding, land, holds, tiles };
 })();

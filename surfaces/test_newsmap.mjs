@@ -32,3 +32,21 @@ test("stories close together share a marker, and part as it zooms", () => {
   const near = M.holding(stories.slice(0, 2), W, H, 48000);
   assert.deepEqual(Array.from(M.markers(stories, near, W, H), (m) => m.stories.length), [1, 1]);
 });
+
+test("land is told from sea by the outlines alone", () => {
+  const w = {};
+  vm.runInNewContext(readFileSync(new URL("./ui/map-lines.js", import.meta.url), "utf8"), { window: w });
+  const rings = M.land(w.MAP_LINES).map((r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push([r[i], r[i + 1]]); return p; });
+  const isLand = (lon, lat) => rings.some((r) => [0, 360, -360].some((o) => M.holds(r, lon + o, lat)));
+  for (const [name, lon, lat] of [["Kansas", -98, 38.5], ["Brazil", -55, -10], ["Niger", 9, 17], ["France", 2.5, 47], ["Siberia", 100, 62], ["Chukotka", -172, 66.5], ["Australia", 134, -25],
+    ["Lesotho", 28.2, -29.5], ["Greenland", -42, 72], ["Britain", -1.5, 52.5], ["Japan", 138, 36.3], ["Iran", 54, 33], ["Madagascar", 47, -19], ["Alaska", -152, 65], ["New Zealand", 171, -43.5]]) assert.ok(isLand(lon, lat), `${name} is land`);
+  for (const [name, lon, lat] of [["Atlantic", -40, 30], ["Pacific", -150, 10], ["Pacific west", 175, 30], ["Mediterranean", 18, 35], ["Caspian", 50.5, 42], ["Black Sea", 34, 43.3], ["Hudson Bay", -85, 60],
+    ["Gulf of Mexico", -90, 25], ["Red Sea", 38, 20.5], ["Baltic", 19.5, 56.5], ["Indian Ocean", 75, -20], ["Persian Gulf", 51.5, 27]]) assert.ok(!isLand(lon, lat), `${name} is sea`);
+});
+
+test("the tiles in view, no more than are needed", () => {
+  const t = M.tiles(world, W, H);
+  assert.ok(t.length > 0 && t.length < 40);
+  assert.ok(Math.min(...t.map((x) => x.left)) <= 0 && Math.max(...t.map((x) => x.left + x.size)) >= W);
+  assert.equal(M.tiles({ x: .5, y: .4, scale: 48000 }, W, H, 2)[0].z, 8);
+});

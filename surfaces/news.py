@@ -203,14 +203,19 @@ def together(stories: list[dict]) -> list[dict]:
     return groups
 
 
+def major(told: list[dict], outlets: int, now: float) -> bool:
+    """How big, whatever its age: told widely, or a grave disaster. A story can be this and breaking both."""
+    return outlets >= 4 or max(s.get("level", 0) for s in told) == 2 or (outlets >= 3 and now - max(s["at"] for s in told) < 12 * 3600)
+
+
 def urgency(told: list[dict], outlets: int, now: float) -> str:
-    """"breaking": said to be, or several outlets with it within two hours; "major": told widely, or a grave disaster;
+    """"breaking": said to be, or several outlets with it within two hours; or "major" (above);
     "new": the last six hours; "earlier"."""
     first, last = min(s["at"] for s in told), max(s["at"] for s in told)
     level = max(s.get("level", 0) for s in told)
     if now - last < 3 * 3600 and (any(s["breaking"] for s in told) or (outlets >= 2 and now - first < 2 * 3600) or (level == 2 and now - first < 6 * 3600)):
         return "breaking"
-    if outlets >= 4 or level == 2 or (outlets >= 3 and now - last < 12 * 3600):
+    if major(told, outlets, now):
         return "major"
     return "new" if now - last < 6 * 3600 else "earlier"
 
@@ -229,11 +234,11 @@ def told(stories: list[dict], now: float | None = None) -> list[dict]:
         # One link an outlet: its newest.
         links = sorted({s["outlet"]: s for s in reversed(every)}.values(), key=lambda s: -s["at"])
         out.append({"id": lead["link"].partition("?")[0], "title": lead["title"], "summary": lead["summary"], "at": max(s["at"] for s in every),
-                    "kind": max(kinds, key=kinds.count), "urgency": urgency(every, len(g["outlets"]), now), "outlets": len(g["outlets"]),
+                    "kind": max(kinds, key=kinds.count), "urgency": urgency(every, len(g["outlets"]), now), "major": major(every, len(g["outlets"]), now), "outlets": len(g["outlets"]),
                     "place": {k: place[k] for k in ("name", "lat", "lon")} if place else None,
                     "told": [{"outlet": s["outlet"], "title": s["title"], "link": s["link"], "at": s["at"]} for s in links]})
     rank = {"breaking": 0, "major": 1, "new": 2, "earlier": 3}
-    return sorted(out, key=lambda s: (rank[s["urgency"]], -s["at"]))
+    return sorted(out, key=lambda s: (rank[s["urgency"]], not s["major"], -s["at"]))
 
 
 def _get(url: str) -> bytes:

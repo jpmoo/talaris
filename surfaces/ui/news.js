@@ -13,19 +13,22 @@
   if (WINDOW) document.documentElement.dataset.window = "1";
   const KINDS = { conflict: "Conflict", politics: "Politics", economy: "Economy", disaster: "Disaster", justice: "Crime and courts", health: "Health", science: "Science and tech", culture: "Culture", sport: "Sport", other: "Other" };
   const ICONS = { conflict: Icons.conflict, politics: Icons.organization, economy: Icons.economy, disaster: Icons.warn, justice: Icons.justice, health: Icons.heart, science: Icons.science, culture: Icons.culture, sport: Icons.trophy, other: Icons.news };
-  const URGENT = { breaking: "Breaking", major: "Major" };
+  // Two things apart: breaking is how fresh, major how widely told; a story can be both.
+  const isBreaking = (s) => s.urgency === "breaking", isMajor = (s) => s.major ?? s.urgency === "major";
+  const BOLT = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.5h6L9.5 22l10-12.5h-6.5z"/></svg>';
+  const bolt = () => { const b = el("span", { class: "bolt" }); b.innerHTML = BOLT; return b; };
 
   let bridge = null, surface = { up: false };
   let stories = [], read = 0, names = [];
   let view = null, chosen = null, under = null; // the story open in the list; the stories of a marker pressed
   // What is shown is kept from one opening to the next.
-  const shows = { kinds: [], urgent: "all", hours: 48, ...JSON.parse(localStorage.getItem("news") || "{}") };
+  const shows = { kinds: [], urgent: "all", hours: 48, look: "line", ...JSON.parse(localStorage.getItem("news") || "{}") };
   const keep = () => localStorage.setItem("news", JSON.stringify(shows));
 
   const map = $("map"), size = () => [map.clientWidth, map.clientHeight];
   const wanted = () => {
     const since = Date.now() / 1000 - shows.hours * 3600;
-    return stories.filter((s) => s.at >= since && (shows.urgent === "all" || s.urgency === "breaking" || (shows.urgent === "major" && s.urgency === "major")));
+    return stories.filter((s) => s.at >= since && ({ breaking: isBreaking, major: isMajor }[shows.urgent] || (() => true))(s));
   };
   const showing = () => wanted().filter((s) => !shows.kinds.length || shows.kinds.includes(s.kind));
 
@@ -47,22 +50,90 @@
     }
     return lines;
   }
+  let ground = null;
+  /** The land, once, as one path to fill; and again a world to each side, for what goes on past the edge. */
+  function landPath() {
+    if (ground || !window.MAP_LINES) return ground;
+    ground = new Path2D();
+    for (const r of NewsMap.land(window.MAP_LINES)) {
+      const over = r.some((v, i) => i % 2 === 0 && Math.abs(v) > 180);
+      for (const o of over ? [0, -1, 1] : [0]) {
+        for (let i = 0; i < r.length; i += 2) ground[i ? "lineTo" : "moveTo"](NewsMap.across(r[i]) + o, NewsMap.down(r[i + 1]));
+        ground.closePath();
+      }
+    }
+    return ground;
+  }
+  // The satellite's picture: NASA's Blue Marble, a tile at a time as it comes into view, the most lately seen kept.
+  const TILES = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8";
+  const seen = new Map();
+  function tile(z, x, y, ask = true) {
+    const key = `${z}/${y}/${x}`;
+    let t = seen.get(key);
+    if (!t) {
+      if (!ask) return null;
+      t = new Image();
+      t.onload = () => { t.ready = true; moved(); };
+      t.onerror = () => { t.failed = true; setTimeout(() => seen.delete(key), 30000); }; // Asked for again in a while.
+      t.referrerPolicy = "no-referrer";
+      t.src = `${TILES}/${key}.jpeg`;
+    } else seen.delete(key);
+    seen.set(key, t);
+    if (seen.size > 260) seen.delete(seen.keys().next().value);
+    return t;
+  }
+  function drawTiles(g, w, h, dpr) {
+    let missing = false;
+    for (const t of NewsMap.tiles(view, w, h, dpr)) {
+      const img = tile(t.z, t.x, t.y);
+      // Until it comes, the part of a wider one that is here.
+      let from = img.ready ? img : null, up = 0;
+      while (!from && t.z - up > 1) { up++; const p = tile(t.z - up, t.x >> up, t.y >> up, false); if (p && p.ready) from = p; }
+      if (!from) { missing = missing || img.failed; continue; }
+      const s = 256 / 2 ** up;
+      // A hair over, so no seam shows between them.
+      g.drawImage(from, (t.x % 2 ** up) * s, (t.y % 2 ** up) * s, s, s, t.left, t.top, t.size + .6, t.size + .6);
+    }
+    $("credit").textContent = missing ? "No satellite picture just now" : "NASA Blue Marble";
+  }
   function drawLand() {
-    const [w, h] = size(), dpr = devicePixelRatio || 1, c = $("land"), g = c.getContext("2d"), css = getComputedStyle(document.documentElement);
+    const [w, h] = size(), dpr = devicePixelRatio || 1, c = $("land"), g = c.getContext("2d"), css = getComputedStyle(map);
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, c.width, c.height);
+    const look = shows.look, color = (name) => css.getPropertyValue(name).trim();
+    g.globalAlpha = 1;
+    if (look === "satellite") { g.setTransform(dpr, 0, 0, dpr, 0, 0); drawTiles(g, w, h, dpr); }
     const k = view.scale * dpr;
     g.setTransform(k, 0, 0, k, (w / 2 - view.x * view.scale) * dpr, (h / 2 - view.y * view.scale) * dpr);
-    g.strokeStyle = css.getPropertyValue("--muted");
-    g.globalAlpha = .6;
-    g.lineWidth = 1 / view.scale;
-    if (outlines()) g.stroke(lines);
+    if (look === "crt" && landPath()) {
+      // Every fifteen degrees (every five, closer), as a radar's screen is ruled; the land lit, its edges glowing.
+      const step = view.scale > 5200 ? 5 : 15, [e, n] = [NewsMap.across, NewsMap.down];
+      g.beginPath();
+      for (let lon = -180; lon <= 180; lon += step) { g.moveTo(e(lon), n(83)); g.lineTo(e(lon), n(-60)); }
+      for (let lat = -60; lat <= 80; lat += step) { g.moveTo(0, n(lat)); g.lineTo(1, n(lat)); }
+      g.strokeStyle = color("--map-line");
+      g.globalAlpha = .16;
+      g.lineWidth = 1 / view.scale;
+      g.stroke();
+      g.globalAlpha = 1;
+      g.fillStyle = color("--map-land");
+      g.fill(ground);
+    }
+    if (outlines()) {
+      g.lineJoin = "round";
+      g.strokeStyle = color("--map-line");
+      // look: how strong the lines are over each ground
+      if (look === "crt") { g.globalAlpha = .16; g.lineWidth = 5 / view.scale; g.stroke(lines); }
+      g.globalAlpha = { crt: .85, satellite: .35 }[look] || .6;
+      g.lineWidth = 1 / view.scale;
+      g.stroke(lines);
+    }
     // Names, once there is room: countries, then cities, none over another nor over a marker.
     if (view.scale < 1900) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.globalAlpha = .75;
-    g.fillStyle = css.getPropertyValue("--muted");
+    g.globalAlpha = look === "line" ? .75 : .95;
+    g.fillStyle = color("--map-word");
     g.font = `11px ${getComputedStyle(document.body).fontFamily}`; // look: a canvas takes no variable
     g.textAlign = "center";
     const taken = marks.map((m) => [m.x - 20, m.y - 20, m.x + 20, m.y + 20]);
@@ -75,6 +146,7 @@
       const box = [x - half, at - 11, x + half, at + 3];
       if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
       taken.push(box);
+      if (look === "satellite") { g.strokeStyle = color("--map-halo"); g.lineWidth = 3; g.strokeText(name, x, at); }
       g.fillText(name, x, at);
     }
   }
@@ -87,9 +159,11 @@
     drawLand();
     $("marks").replaceChildren(...marks.map((m) => {
       const s = m.stories[0], many = m.stories.length;
-      const b = el("button", { class: `mk${m.stories.some((x) => x.id === chosen) ? " on" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${s.title}${many > 1 ? ` and ${many - 1} more` : ""}`, onclick: () => press(m) });
+      const now = m.stories.some(isBreaking), big = m.stories.some(isMajor);
+      const b = el("button", { class: `mk${m.stories.some((x) => x.id === chosen) ? " on" : ""}${now ? " breaking" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}`, onclick: () => press(m) });
       b.style.cssText = `left:${m.x}px;top:${m.y}px;--k:var(--k-${s.kind})`;
       b.innerHTML = ICONS[s.kind]();
+      if (now) b.append(bolt());
       if (many > 1) b.append(el("span", { class: "n" }, many > 99 ? "99" : String(many)));
       return b;
     }));
@@ -118,7 +192,7 @@
   }, { passive: false });
   map.addEventListener("dblclick", (e) => { if (e.target.closest("button")) return; const r = map.getBoundingClientRect(); closer(2, e.clientX - r.left, e.clientY - r.top); });
   map.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target.closest("button")) return;
+    if (e.button !== 0 || e.target.closest("button, #look")) return;
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     map.setPointerCapture(e.pointerId);
     map.classList.add("moving");
@@ -162,7 +236,7 @@
     i.innerHTML = ICONS[s.kind]();
     const facts = [s.place ? s.place.name : "", Kit.ago(s.at * 1000), s.outlets > 1 ? `${s.outlets} outlets` : s.told[0].outlet].filter(Boolean).join(" · ");
     const r = el("div", { class: `st${open ? " on" : ""}`, onclick: (e) => { if (!e.target.closest("button")) choose(s); } }, i,
-      el("div", {}, el("b", {}, s.title), el("small", {}, ...(URGENT[s.urgency] ? [el("span", { class: "u" }, URGENT[s.urgency]), " · "] : []), facts),
+      el("div", {}, el("b", {}, s.title), el("small", {}, ...(isBreaking(s) ? [el("span", { class: "tag breaking" }, bolt(), "Breaking")] : []), ...(isMajor(s) ? [el("span", { class: "tag" }, "Major")] : []), facts),
         ...(open ? [...(s.summary && s.summary !== s.title ? [el("p", {}, s.summary)] : []),
           el("div", { class: "told" }, ...s.told.map((t) => el("button", { title: t.title, onclick: () => bridge && bridge.openUrl(t.link) }, `Read at ${t.outlet} `, el("span", {}, Kit.ago(t.at * 1000)))))] : [])));
     r.style.setProperty("--k", `var(--k-${s.kind})`);
@@ -198,9 +272,18 @@
 
   // ---------------------------------------------------------------- what is shown
 
+  function drawLook() {
+    map.dataset.look = shows.look;
+    $("credit").textContent = "";
+    Kit.seg($("look"), [["line", "Lines"], ["crt", "CRT"], ["satellite", "Satellite"]], shows.look, (look) => { shows.look = look; keep(); drawLook(); if (view) moved(); });
+  }
   function drawControls() {
     const set = (key) => (v) => { shows[key] = v; under = null; keep(); drawAll(); };
     Kit.seg($("urgent"), [["all", "All"], ["major", "Major"], ["breaking", "Breaking"]], shows.urgent, set("urgent"));
+    // Each with the sign it has on the map.
+    const [, big, now] = $("urgent").children;
+    big.prepend(el("i", { class: "ring" }));
+    now.prepend(bolt());
     Kit.seg($("hours"), [[6, "6 hours"], [24, "Day"], [48, "2 days"]], shows.hours, set("hours"));
     // The kinds, as the Library's glance has them: All, or those picked, each pressed again to leave out; none picked is All.
     const count = {}, all = wanted();
@@ -272,6 +355,7 @@
     if (WINDOW) return;
     if (s.up && !was.up) { Motion.arrive(document.body, how()); load(); }
   }
+  drawLook();
   drawControls();
   Surface.connect({ onState }).then((b) => {
     bridge = b;

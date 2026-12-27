@@ -75,6 +75,9 @@ class Stories(unittest.TestCase):
         self.assertEqual(news.urgency([s(5 * 3600, breaking=True)], 1, NOW), "new")
         self.assertEqual(news.urgency([s(30 * 3600)], 4, NOW), "major")
         self.assertEqual(news.urgency([s(30 * 3600)], 1, NOW), "earlier")
+        # Fresh and told by many: breaking, and major too.
+        self.assertEqual((news.urgency([s(3600)], 4, NOW), news.major([s(3600)], 4, NOW)), ("breaking", True))
+        self.assertFalse(news.major([s(3600, breaking=True)], 1, NOW))
 
     def test_old_stories_are_left_out(self) -> None:
         self.assertEqual(news.told(news.read_feed("BBC", feed(("Old news in Paris", "", "https://a.test/1", 3 * 86400)), ""), NOW), [])
