@@ -91,7 +91,7 @@ listed, named and removable in Settings.
 
 ## What it shows
 
-**Seven modules, and the Library as the hub.** On the web, and above all on the
+**Nine modules, and the Library as the hub.** On the web, and above all on the
 phone, Talaris is what you do away from the desk:
 
 | | |
@@ -103,12 +103,14 @@ phone, Talaris is what you do away from the desk:
 | **People** | A person's or an organization's card. |
 | **Canvas** | Seen whole and moved around; a note added or edited. Drawing and laying out are for a bigger screen and a pen. |
 | **Morgan** | The conversation, typed or spoken (*Morgan on the web*, below); a project's chat on its card. |
+| **Health** | Today's figures and the graphs, as the laptop last read them. |
+| **News** | The world's stories, as a list and on the map (*News*, below). |
 
 **One card per thing**, the same cards as the desktop (`thingcard.js`,
 `taskcard.js`, `eventcard.js`): not a second set for the web.
 
 **The phone** has a bar along the bottom — Library, Tasks, Calendar, Notes,
-People, Canvas, Morgan — kept clear of the screen's rounded corners and home bar
+People, Canvas, Morgan, Health, News — kept clear of the screen's rounded corners and home bar
 (`viewport-fit=cover`, the safe areas), and **New** (the +) in the corner over
 each list, pressing the page's own New (`PAGES[…].panes.create`). Some open on
 their detail rather than their list (`panes.start: "detail"`): Tasks on Today,
@@ -180,6 +182,19 @@ when.
   invitees — by its UID and start, in the view and on the desktop's Calendar.
 - **Later, if wanted:** a calendar's private subscription link read by
   home-server itself, current while the laptop sleeps, read-only.
+
+## News
+
+Built 2026-12-28. The desktop's page (DESIGN, *News*), with its stories gathered on this machine: `news.mjs` keeps
+`surfaces/news_web.py` running while a page is open and fifteen minutes after, which reads the feeds every ten minutes by
+the desktop's own rules, measures by the core's meaning model and has Morgan sort the headlines. Nothing is asked of anyone
+with no page open. What it comes to is sent on each News page's live connection, and again to one that comes back.
+What is read, muted and tracked is the core's, so it is the laptop's too (DESIGN, *The same on every machine*).
+
+**On a phone** the stories come first: under the bar one line — All, Regular, Major, Breaking; *Filters*, which unfolds
+the time, read and unread, the kinds, find, order and grouping; and *Map*. The map is a sheet over the list, opened at the
+story open if one is; its foot says what it shows or what was pressed, and pressing that, or Back, is the list of those.
+*The whole world* there undoes it. On a wider screen the page is the desktop's.
 
 ## How the pages talk to it
 

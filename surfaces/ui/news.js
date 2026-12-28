@@ -52,7 +52,9 @@
   const WHOLE = { x: .54, y: .4, scale: 1 };
   /** Whether all of it is in sight. */
   const isWhole = () => !!view && view.scale <= world().kept(WHOLE, ...size()).scale * 1.05;
-  const map = $("map"), size = () => [map.clientWidth, map.clientHeight];
+  /** A phone's page on the web (modules.js): the list, and the map over it when asked for; until then, as if it had the screen. */
+  const phone = () => document.documentElement.classList.contains("sh-phone");
+  const map = $("map"), size = () => (map.clientWidth || !phone() ? [map.clientWidth, map.clientHeight] : [innerWidth, innerHeight]);
   let find = [];
   const said = (s) => [s.title, s.summary, s.place && `${s.place.name} ${s.place.country || ""}`, ...s.told.map((t) => t.outlet)].join(" ").toLowerCase();
   const wanted = (but) => {
@@ -333,6 +335,7 @@
     marks = world().markers(all, view, w, h);
     // Clear of the buttons in the corners.
     edges = world().beyond(all, marks, view, w, h, { room: [24, 62, 62, 24] });
+    if (!map.clientWidth) return;
     drawLand();
     // Lit as under the pointer: the marker of the story open; or with none, those holding what the pressed one held.
     const lit = (x) => (chosen ? x.id === chosen : !!under && under.includes(x.id));
@@ -473,7 +476,7 @@
     chosen = chosen === s.id ? null : s.id;
     if (chosen) reading(s);
     // (Or round the back of the globe.)
-    if (chosen && s.place && (view.scale < world().one || !world().place(view, ...size(), s.place.lat, s.place.lon))) {
+    if (chosen && s.place && map.clientWidth && (view.scale < world().one || !world().place(view, ...size(), s.place.lat, s.place.lon))) {
       glide({ x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: Math.max(view.scale, world().one) });
     }
     drawMap();
@@ -564,9 +567,11 @@
         el("button", { class: "gh", "aria-expanded": String(open), title: tracked ? title || name : name, onclick: () => turn(shut, open) },
           el("span", {}, tracked ? "Tracking" : "Headline Story", el("b", {}, name)), el("small", {}, fresh && fresh < some.length ? `${fresh} unread of ${some.length}` : String(some.length))),
         tracked ? el("button", { class: "x-btn", title: "Stop tracking", "aria-label": `Stop tracking ${name}`, onclick: () => bridge && bridge.untrack(key) }, "×") : null),
-      ...(!open ? [] : some.length ? (few ? some.slice(0, FEW) : some).map(row) : [Kit.empty("Nothing in the last two days")]),
+      ...(!open ? [] : some.length ? (few ? some.slice(0, FEW) : some).map(row) : [Kit.empty(above(key) ? "In the Headline Story" : "Nothing in the last two days")]),
       ...(open && long && (few || wide.has(key)) ? [el("button", { class: "t-btn small", onclick: () => turn(wide, few) }, few ? `${some.length - FEW} more` : "Fewer")] : []));
   }
+  /** Whether the story one is tracked by is in the headline story, with all that was like it: those are said there. */
+  const above = (key) => { const of = key.slice("track:".length), e = events.find((x) => !x.tracked); return !!e && stories.some((s) => e.ids.includes(s.id) && links(s).includes(of)); };
   /** The one tracked by this very story, if it is. */
   const trackedBy = (s) => events.find((e) => e.tracked && links(s).includes(e.key.slice("track:".length)));
   function drawStack() {
@@ -628,14 +633,19 @@
     $("sname").textContent = name;
     $("sread").textContent = undo ? "Undo" : "Mark all read";
     $("sread").hidden = !undo && list.every(isRead);
-    $("sback").hidden = !under;
+    // With the map out of sight, the way back out of what it was left at is here too.
+    const far = !under && !isWhole() && phone();
+    $("sback").hidden = !under && !far;
+    $("sback").textContent = far ? "The whole world" : "All in view";
+    const one = chosen && list.find((s) => s.id === chosen);
+    $("tolist").firstChild.textContent = one ? one.title : under ? `${list.length} stories: ${name}` : name;
     const was = $("list").scrollTop;
     $("list").style.setProperty("--deep", shows.stack.length);
     const top = heading(), said = new Set(top.flatMap((e) => e.some)), rest = list.filter((s) => !said.has(s));
     $("list").replaceChildren(...top.map(headlined), ...(rest.length ? rows(rest) : list.length ? [] : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
     $("list").scrollTop = was;
   }
-  $("sback").addEventListener("click", () => { under = null; chosen = null; $("list").scrollTop = 0; drawMap(); drawList(); });
+  $("sback").addEventListener("click", () => { if (!under) view = WHOLE; under = null; chosen = null; $("list").scrollTop = 0; drawMap(); drawList(); });
 
   // ---------------------------------------------------------------- what is shown
 
@@ -659,6 +669,7 @@
     const levels = [["all", "All"], ["regular", "Regular"], ["major", "Major"], ["breaking", "Breaking"]];
     Kit.seg($("urgent"), levels, null, (u) => set("urgent")(u === "all" ? [] : picked(u) ? shows.urgent.filter((x) => x !== u) : [...shows.urgent, u]));
     [...$("urgent").children].forEach((b, i) => { const on = picked(levels[i][0]); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    $("filters").classList.toggle("on", shows.state !== "any" || shows.kinds.length > 0 || shows.stack.some((l) => l.only.length));
     // Each with the sign it has on the map.
     const [, , big, now] = $("urgent").children;
     big.prepend(el("i", { class: "ring" }));
@@ -720,6 +731,20 @@
     bridge.read(afresh);
     if (!names.length) bridge.places((text) => { names = JSON.parse(text); if (view) drawLand(); });
   }
+  // The phone's: what is folded away, and the map. The sheet it is there is the shell's to follow (server.mjs, `panes`).
+  $("filters").innerHTML = Icons.sliders();
+  $("filters").addEventListener("click", () => { const on = document.body.classList.toggle("filtering"); $("filters").setAttribute("aria-expanded", String(on)); });
+  $("tomap").innerHTML = Icons.map();
+  $("tomap").addEventListener("click", () => {
+    const whole = isWhole(), s = stories.find((x) => x.id === chosen);
+    map.classList.add("out");
+    // From the story open, to its place.
+    go(s && s.place ? { x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: Math.max(view.scale, world().one) } : whole || !view ? WHOLE : view);
+  });
+  $("tolist").addEventListener("click", () => { map.classList.remove("out"); $("list").scrollTop = 0; const on = document.querySelector(".st.on"); if (on) on.scrollIntoView({ block: "nearest" }); });
+  const who = (on) => { $("againbox").classList.toggle("open", on); $("who").setAttribute("aria-expanded", String(on)); };
+  $("who").addEventListener("click", () => who(!$("againbox").classList.contains("open")));
+  addEventListener("pointerdown", (e) => { if (!e.target.closest("#againbox, #who")) who(false); });
   $("again").innerHTML = Icons.refresh();
   $("again").addEventListener("click", () => load(true));
 

@@ -27,6 +27,7 @@ import * as auth from "./auth.mjs";
 import * as oauth from "./oauth.mjs";
 import * as mcp from "./mcp.mjs";
 import * as morgan from "./morgan.mjs";
+import { newsFor } from "./news.mjs";
 import * as voice from "./voice.mjs";
 import { missing } from "./config.mjs";
 
@@ -91,6 +92,8 @@ const PAGES = {
   // them — the laptop's readings and days, carried here by sync (fitness.ts). It asks the core nothing itself: its
   // three verbs are CALLS below.
   health: { file: "health.html", title: "Health" },
+  // The world's news (news.mjs). On a phone the stories, and the map over them when asked for (web.css; news.js, `#tomap`).
+  news: { file: "news.html", title: "News", panes: { sheets: [{ el: "#map", close: "#tolist" }], hide: "header h1" } },
 };
 /** The page a request for a file is, by its file and its query (the two drawers are one file). */
 const pageFor = (rel, search) => Object.entries(PAGES).find(([, p]) => p.file === rel && (!p.query || search.includes(p.query)))?.[0];
@@ -187,6 +190,13 @@ const CALLS = {
   // turn briefed from the core — the project's brief, and today's calendar as the desktop machine shared it — then
   // Morgan's `project`, on its brain. Answered on `projectReply`.
   projectChat: async (_page, ident, ask) => ({ later: projectChat(ask).then((answer) => [["projectReply", JSON.stringify({ id: ident, answer })]]) }),
+  // The news (news.mjs), as the desktop's news_panel.py answers its page; the time shown is each browser's own.
+  read: async (page, afresh) => (page === "news" ? news.read(afresh) : null),
+  mark: async (page, links, read) => (page === "news" ? news.mark(links, read) : null),
+  mute: async (page, outlet, on) => (page === "news" ? news.mute(outlet, on) : null),
+  track: async (page, id) => (page === "news" ? news.track(id) : null),
+  untrack: async (page, key) => (page === "news" ? news.untrack(key) : null),
+  places: async (page) => (page === "news" ? news.places() : null),
   // Files from this device's disk, Morgan's settings, a window's title: the desktop's, not the web's.
   pick: async () => "[]",
   calendarList: async () => JSON.stringify(replyData((await core("GET", "/calendar/view?from=0&to=0")).text)?.calendars ?? []),
@@ -391,22 +401,29 @@ const waitingFor = new Map(); // tab → [{name, args}], with when to give up
 function later(tab, signals) {
   if (!tab) return;
   const res = tabs.get(tab);
-  if (res) { for (const [name, ...args] of signals) res.write(`event: signal\ndata: ${JSON.stringify({ name, args })}\n\n`); return; }
+  if (res) return signalTo(res)(signals);
   const kept = waitingFor.get(tab) ?? { signals: [], until: 0 };
   kept.signals.push(...signals);
   kept.until = Date.now() + 10 * 60_000;
   waitingFor.set(tab, kept);
 }
 setInterval(() => { for (const [tab, k] of waitingFor) if (k.until < Date.now()) waitingFor.delete(tab); }, 60_000).unref();
-let lastCame = null;
+/** The News pages open, and what gathers for them. */
+const newsPages = new Set();
+const signalTo = (res) => (signals) => { for (const [name, ...args] of signals) res.write(`event: signal\ndata: ${JSON.stringify({ name, args })}\n\n`); };
+const news = newsFor({ root: ROOT, sockets: { core: SOCKET, morgan: morgan.SOCKET }, core, open: () => newsPages.size > 0,
+  tell: (signals) => { for (const res of newsPages) signalTo(res)(signals); } });
+/** When the last change came in, as last asked; undefined until asked once (null: none has yet). */
+let lastCame;
 setInterval(async () => {
   if (!listeners.size) return;
   const r = await core("GET", "/sync");
   const came = replyData(r.text)?.came ?? null;
   if (came && came !== lastCame) {
-    if (lastCame !== null) for (const res of listeners) res.write(`event: synced\ndata: ${JSON.stringify({ came })}\n\n`);
-    lastCame = came;
+    if (lastCame !== undefined) for (const res of listeners) res.write(`event: synced\ndata: ${JSON.stringify({ came })}\n\n`);
+    if (lastCame !== undefined) news.changed().catch(() => { /* the core is away: the next */ });
   }
+  if (r.status === 200) lastCame = came;
 }, 5000).unref();
 
 async function handle(req, res) {
@@ -569,7 +586,8 @@ async function handle(req, res) {
       const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
       // Morgan's page also hears what Morgan is doing (morgan.mjs, `watch`), as the desktop's hears its Link.
       const unhear = url.searchParams.get("page") === "morgan" ? morgan.hear((line) => res.write(`event: morgan\ndata: ${line}\n\n`)) : null;
-      req.on("close", () => { clearInterval(ping); listeners.delete(res); if (tab && tabs.get(tab) === res) tabs.delete(tab); if (unhear) unhear(); });
+      if (url.searchParams.get("page") === "news") { newsPages.add(res); news.met(signalTo(res)); }
+      req.on("close", () => { clearInterval(ping); newsPages.delete(res); listeners.delete(res); if (tab && tabs.get(tab) === res) tabs.delete(tab); if (unhear) unhear(); });
       return;
     }
     if (req.method !== "POST" || req.headers["x-talaris"] !== "1") return send(res, 400, { error: "not like that" });

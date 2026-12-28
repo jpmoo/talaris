@@ -31,6 +31,7 @@ import { applyView } from "./calendar-view.js";
 import { applyClock } from "./clock.js";
 import { applyHealth, applyHealthDay, applyHealthProfile } from "./fitness.js";
 import { applyGut } from "./gut.js";
+import { applyNews } from "./newsstate.js";
 import { applyHiddenEvent } from "./hidden-events.js";
 import { applyFeed } from "./calendar-feeds.js";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -129,7 +130,7 @@ export function replacedFor(of?: string): Replaced[] {
 // ------------------------------------------------------------ applying
 
 /** Whether this Talaris knows what a record is about: one from a newer Talaris may not be, yet (sync-folder.ts keeps it). */
-const KINDS = ["runner:", "pstate:", "plugin:", "e:", "page:", "canvas:", "item:", "clink:", "region:", "project:", "pfile:", "sealed:", "file:", "once:", "wallpaper:", "calview:", "clock:", "feed:", "health:", "hday:", "gut:", "hidev:", "hprof:"];
+const KINDS = ["runner:", "pstate:", "plugin:", "e:", "page:", "canvas:", "item:", "clink:", "region:", "project:", "pfile:", "sealed:", "file:", "once:", "wallpaper:", "calview:", "clock:", "feed:", "health:", "hday:", "gut:", "news:", "hidev:", "hprof:"];
 export function known(r: Rec): boolean {
   return KINDS.some((k) => r.of.startsWith(k)) || ["merged", "suggest", "prefs"].includes(r.of);
 }
@@ -548,6 +549,8 @@ export function apply(r: Rec): boolean {
         if (r.of.startsWith("hday:")) return applyHealthDay(r);
         if (r.of === "hprof:") return applyHealthProfile(r);
         if (r.of.startsWith("gut:")) return applyGut(r);
+        // The news read, muted and tracked on another machine (newsstate.ts).
+        if (r.of.startsWith("news:")) return applyNews(r);
         // An event hidden or shown again on another machine (hidden-events.ts).
         if (r.of.startsWith("hidev:")) return applyHiddenEvent(r);
         // A calendar feed brought in or put away on another machine (calendar-feeds.ts).

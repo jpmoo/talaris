@@ -17,6 +17,7 @@ import re
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -489,3 +490,36 @@ def gather(muted: frozenset | set = frozenset()) -> dict:
                 continue
     return {"stories": told(got), "at": int(time.time()), "missing": sorted({o for o, _, _ in jobs} - set(answered)),
             "sources": {o: [answered.count(o), sum(o == x for x, _, _ in jobs)] for o, _, _ in jobs}}
+
+
+def alike(stories: list[dict], tracked: list[dict], ask: Callable[..., tuple[int, str]]) -> dict | None:
+    """
+    How near in meaning stories are, each to each, and the tracked, by the meaning model Settings has: the core's, asked
+    by `ask` (core.py's `call`). None with none in reach, or with nothing tracked and too little pressing to make a
+    headline of. Not on the screen's thread.
+    """
+    if not tracked and len(pressing(stories)) < HEADLINE_LEAST:
+        return None
+    some = [*tracked, *stories][:400]
+    status, text = ask("POST", "/meaning/likeness", json.dumps({"texts": [gist(s) for s in some]}), timeout=20)
+    try:
+        rows = json.loads(text).get("rows") if status == 200 else None
+    except (ValueError, AttributeError):
+        rows = None
+    return {"ids": [s["id"] for s in some], "rows": rows} if rows else None
+
+
+def sort_out(asks: list[dict], command: Callable[[str, float], str]) -> dict:
+    """What Morgan makes of each (`to_sort`), by key: its local model's work, a few seconds each, asked by `command`
+    (morgan.py's). None where it could not say. Not on the screen's thread."""
+    out = {}
+    for ask in asks:
+        try:
+            answer = json.loads(command(f"group {json.dumps({'stories': ask['stories']})}", 60))
+        except ValueError:
+            answer = {}
+        answer = answer if isinstance(answer, dict) else {}
+        out[ask["key"]] = sorting(ask, answer)
+        if not answer.get("ok"):
+            break  # not running, or too old to know how: nor will it for the next
+    return out

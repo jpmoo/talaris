@@ -78,10 +78,10 @@ html.sh-phone .sh-new:not([hidden]) { display: grid; place-items: center; positi
   box-shadow: var(--menu-shadow); z-index: var(--z-sheet); cursor: pointer; }
 .sh-new svg { width: 24px; height: 24px; display: block; }
 .sh-new:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-/* Clear of the screen's rounded corners and its home bar (viewport-fit=cover makes the insets real): seven modules
-   across, each a narrow column, their names a size down so "Calendar" fits. */
-html.sh-phone .web-modules { gap: 0; padding: 4px max(14px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-html.sh-phone .web-modules a { flex: 1 1 0; min-width: 0; font-size: var(--t-xs); gap: 3px; letter-spacing: -.2px; }
+/* Clear of the screen's rounded corners and its home bar (viewport-fit=cover makes the insets real): nine modules
+   across, each a narrow column, their names small enough that "Calendar" fits on the narrowest. */
+html.sh-phone .web-modules { gap: 0; padding: 4px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
+html.sh-phone .web-modules a { flex: 1 1 0; min-width: 0; font-size: 11px; /* look: a tab bar's, under the type scale: nine across */ gap: 3px; letter-spacing: -.2px; }
 html.sh-phone .web-modules a .ic, html.sh-phone .web-modules a svg { width: 26px; height: 26px; }
 
 /* What each page needs besides its panes, on a phone. */
@@ -170,6 +170,35 @@ html.sh-phone .web-modules a .ic, html.sh-phone .web-modules a svg { width: 26px
   html.page-tasks .tv-row .tv-pen { display: none !important; }
 }
 
+
+/* News on a phone: the stories, under one line — how pressing, the filters, the map. The filters unfold under it, each
+   kind of them a line pushed along; the map is a sheet (server.mjs, `panes`), with what it shows at its foot, which is
+   the way back to the list. */
+html.sh-phone.page-news header { flex-wrap: wrap !important; gap: 6px; padding: 6px 10px; }
+html.sh-phone.page-news :is(#urgent, #kinds, #stack) { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+html.sh-phone.page-news :is(#urgent, #kinds, #stack) > * { flex: none; }
+html.sh-phone.page-news #urgent { flex: 1 0 calc(100% - 2 * var(--control) - 12px); min-width: 0; box-sizing: border-box; }
+html.sh-phone.page-news #urgent button { flex: 1 0 auto; justify-content: center; padding: 0 5px !important; letter-spacing: 0; gap: 3px; }
+html.sh-phone.page-news :is(#filters, #tomap) { display: inline-grid; place-items: center; flex: none; }
+html.sh-phone.page-news #filters.on { color: var(--accent-text); }
+html.sh-phone.page-news body.filtering #filters { background: var(--accent-wash); }
+html.sh-phone.page-news header .spacer { display: none; }
+html.sh-phone.page-news body:not(.filtering) :is(#hours, #state, #againbox, #who, #kinds, #how, #stack, #msg:not(.err)) { display: none !important; }
+html.sh-phone.page-news #msg { order: 1; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html.sh-phone.page-news #who { order: 2; }
+html.sh-phone.page-news #againbox { order: 3; }
+html.sh-phone.page-news #sources { position: fixed; left: 10px; right: 10px; top: auto; bottom: calc(var(--sh-bottom) + 10px); max-height: 60dvh; }
+html.sh-phone.page-news #how { padding-top: 8px; }
+html.sh-phone.page-news #how input { flex: 1; }
+html.sh-phone.page-news #side { flex: 1; height: auto; width: auto; border: 0; min-width: 0; }
+html.sh-phone.page-news .st .told button { padding: 9px 0; }
+html.sh-phone.page-news #map:not(.out) { display: none; }
+html.sh-phone.page-news #views { top: 10px; bottom: auto; }
+html.sh-phone.page-news #zoom { bottom: 74px; }
+html.sh-phone.page-news #credit { bottom: 66px; right: 10px; }
+html.sh-phone.page-news #tolist { display: flex; align-items: center; justify-content: center; position: absolute; z-index: 4; left: 10px; right: 10px; bottom: 10px; min-height: 48px; box-sizing: border-box; padding: 6px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; font-size: var(--t-md); cursor: pointer; }
+html.sh-phone.page-news #tolist span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Calendar on the web: the accounts' calendars are a desktop machine's reading, not this page's to sync (WEB.md). */
 html.page-calendar #resync { display: none !important; }

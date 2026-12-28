@@ -2119,8 +2119,12 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
 - **Read and unread** (2026-12-27). Opening a story reads it; its row and marker are shaded (a shared marker once all
   under it are read). All, Unread or Read, within the time chosen; in Unread, what was just read stays until something else
   is chosen. *Mark all read* marks what is listed, and can be undone; an open story can be marked unread. Kept by its
-  tellings' links, so another outlet joining does not make it unread; on this machine alone, for four days
-  (`newsread.py`).
+  tellings' links, so another outlet joining does not make it unread, for five days.
+- **The same on every machine** (2026-12-28). What is read, the outlets muted and the stories tracked are kept by the core
+  (`newsstate.ts`, sealed) and carried by sync, link by link, the latest said winning; so a story read on the phone is read
+  on the laptop. Done here it is so at once, and told to the core after (`newsread.py`); with the core away it waits. The
+  time shown, the filters, the grouping and the map's look are each machine's own, and so is the news: each reads the feeds
+  for itself, and one a little behind may not have a story yet.
 - **The bar's badge**, as the bell's: a dot, a dot and a number, or none; for all, major or breaking stories unread, within
   the time the panel shows. By its right-click, with *Mark all read*, or Settings, Bar. While it is worn the feeds are read
   every fifteen minutes with the panel closed, and a minute later when none answered (just woken, the Wi-Fi not yet up).
@@ -2140,7 +2144,7 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   as one. One headline story at most, the most told.
   *Tracking*: any story open can be made a headline (*Track as headline*), and what is like it, however pressing, gathers
   under it until it is let go of (×), so long as it is of the country the story is in; what is kept of the story
-  (`news.tracks`, in `newsread.py`'s file, this machine's) finds them after it has left the feeds itself. A headline story
+  (`news.tracks`, kept by the core) finds them after it has left the feeds itself. A headline story
   that is one tracked is shown once, as tracked.
   *Put right by Morgan* (its `group`, protocol 1.26): likeness cannot tell two events of one country apart (Israel's strikes
   and its protests), so Morgan's own local model is given what was gathered, and says which events are in it, what each is
@@ -2148,7 +2152,7 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   two headlines, and what it leaves out is in the list below. Asked with the panel out, when the stories have changed, always in
   one order; never waited for, and without it (too old, not running, an answer with no sense in it) they stand as gathered.
 - **Who answered.** The read-again button is its own color when every feed did, yellow when some did not, red when none
-  did; so is the bar's icon, as of the last reading. Pointed at, the button lists the outlets, unavailable first, each to
+  did; so is the bar's icon, as of the last reading. Pointed at, or by *Sources* where there is only a finger, the button lists the outlets, unavailable first, each to
   mute or unmute there. One muted is not asked, colors nothing, and what it alone tells goes.
 - **One story, once.** Tellings alike in their words, near in time and place, are one, with each outlet's link under it.
 - **The map** is drawn from the outlines the Location page has (`map-lines.js`), so no map service is asked (but for the satellite look). Wheel, pinch,

@@ -725,6 +725,8 @@ class Desktop(QObject):
         what it shows."""
         self.bar.live.events_changed()
         self.bar.info.tasks_changed()
+        if "news:" in what:
+            self.news.share()
         for p in self.overlays():
             for view in (getattr(p, "_view", None), getattr(p, "view", None), getattr(p, "window", None)):
                 page = getattr(view, "page", None) if view is not None else None

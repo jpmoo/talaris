@@ -123,6 +123,50 @@ class Stories(unittest.TestCase):
             self.assertEqual([[t["outlet"] for t in s["told"]] for s in newsread.Read(r.path).heard([two, one])], [["B"]])
             self.assertEqual(count(), [2, 1, 2])
 
+    def test_what_is_done_is_told_to_the_core_and_its_word_taken(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            # Kept from before the core had any of it: all of it is told.
+            old = f"{d}/old.json"
+            Path(old).write_text(json.dumps({"links": {"a": NOW}, "hours": 24, "muted": ["BBC"], "tracked": []}))
+            r, asked = newsread.Read(old), []
+            state = {"links": {"a": NOW, "elsewhere": NOW}, "muted": [], "tracked": []}
+            ask = lambda method, path, body: (asked.append((method, json.loads(body) if body else None)), (200, json.dumps(state)))[1]  # noqa: E731
+            told = r.tell(ask)
+            self.assertEqual(asked, [("POST", {"read": {"a": NOW}}), ("POST", {"mute": ["BBC"]})])
+            # Done while it was asked: over its word, and still to tell.
+            r.mark(["b"], True, NOW)
+            self.assertEqual(r.taken(told), {"links", "muted"})
+            self.assertEqual((set(r.links), r.muted, r.unsent), ({"a", "b", "elsewhere"}, set(), [{"read": {"b": NOW}}]))
+            self.assertEqual(newsread.Read(old).unsent, r.unsent)
+            # The core away, or too old to know of it: nothing lost. What it refuses is not asked for ever.
+            for status in (503, 404):
+                self.assertIsNone(r.tell(lambda *_, s=status: (s, "")))
+            self.assertEqual(len(r.unsent), 1)
+            state["links"]["b"] = NOW
+            self.assertEqual(r.taken(r.tell(lambda m, p, b: (400, "") if b else (200, json.dumps(state)))), set())
+            self.assertEqual(r.unsent, [])
+
+    def test_the_webs_helper(self) -> None:
+        import news_web
+        said: list[dict] = []
+        stories = [self.big(n, f"US strikes Cuba {n}", "Cuba", ago=60) for n in range(3)]
+        was, news.gather = news.gather, lambda muted: {"stories": stories, "at": time.time(), "missing": [], "sources": {"A": [1, 1]}}
+        try:
+            room = news_web.Room(said.append)
+            room.heard({"muted": [], "tracked": [], "read": ""})
+            room.once()
+            self.assertEqual([len(s["stories"]["stories"]) for s in said], [3])
+            room.heard({"track": stories[1]["id"]})
+            self.assertEqual(said[-1], {"track": news.tracks(stories[1])})
+            # Tracked, and muted: shown so without the feeds asked again.
+            room.heard({"muted": ["A"], "tracked": [said[-1]["track"]]})
+            self.assertEqual((said[-1]["stories"]["stories"], said[-1]["stories"]["muted"], len(said[-1]["stories"]["headlines"])), ([], ["A"], 1))
+            self.assertFalse(room._due)
+            room.heard({"muted": [], "tracked": []})
+            self.assertTrue(room._due, "heard again: asked")
+        finally:
+            news.gather = was
+
     def big(self, n: int, title: str, country: str, ago: int = 3600, **k) -> dict:
         p = where(country)
         return {"id": f"https://a.test/{n}", "title": title, "summary": "", "at": NOW - ago, "urgency": "earlier", "major": True, "outlets": 3, "place": p and {"name": country, "country": p["country"]},

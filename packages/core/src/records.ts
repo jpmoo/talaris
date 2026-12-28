@@ -107,6 +107,14 @@ export interface Change {
 }
 export interface Rec extends Change { at: Stamp; batch: string }
 
+/** How long what is read of the news is kept (newsstate.ts), a little longer than a story is shown. */
+export const NEWS_KEEP_MS = 5 * 86_400_000;
+/** A day's news links whose stories are long gone: nothing to apply, nor to keep in a log. */
+export function spent(of: string, now = Date.now()): boolean {
+  const day = /^news:(\d{4}-\d\d-\d\d)$/.exec(of);
+  return !!day && Date.parse(`${day[1]}T00:00:00Z`) + 86_400_000 + NEWS_KEEP_MS < now;
+}
+
 const SYNC_DIR = () => join(DATA_DIR, "sync");
 /** This machine's log: lines of sealed records, a new file every LOG_LINES. */
 const LOG_DIR = () => join(SYNC_DIR(), "log", machine().id);
@@ -198,7 +206,7 @@ function append(rec: Rec): void {
  * Records compacted (docs/SYNC.md, *Trimming*): what applying them comes to, with nothing else. Per thing and field,
  * the latest set or unset; per member of a set, the latest add or remove; every delete. Each keeps its own moment,
  * so the result, applied anywhere, is what applying them all was — later records from other machines still win or
- * lose against them as before. In the order of their moments.
+ * lose against them as before. In the order of their moments. What is spent (the news read, days ago) goes.
  */
 export function compact(recs: Rec[]): Rec[] {
   type Slot = { at: Stamp; batch: string; kind: "set" | "unset" | "add" | "remove" | "gone"; field?: string; value?: unknown };
@@ -209,6 +217,7 @@ export function compact(recs: Rec[]): Rec[] {
   };
   const gones: { of: string; at: Stamp; batch: string }[] = [];
   for (const r of recs) {
+    if (spent(r.of)) continue;
     const base = { at: r.at, batch: r.batch };
     for (const [f, v] of Object.entries(r.set ?? {})) take(`${r.of}\0f\0${f}`, { ...base, kind: "set", field: f, value: v });
     for (const f of r.unset ?? []) take(`${r.of}\0f\0${f}`, { ...base, kind: "unset", field: f });

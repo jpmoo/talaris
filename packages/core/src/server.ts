@@ -8,6 +8,7 @@ import * as clock from "./clock.js";
 import * as review from "./review.js";
 import * as fitness from "./fitness.js";
 import * as gut from "./gut.js";
+import * as newsState from "./newsstate.js";
 import * as scores from "./scores.js";
 import * as hiddenEvents from "./hidden-events.js";
 import { publish as publishView, viewRange } from "./calendar-view.js";
@@ -866,6 +867,9 @@ route("GET", "/health/raw", (_r, _p, q) => fitness.healthRaw(q.get("path") ?? ""
 route("GET", "/health/days", (_r, _p, q) => scores.scoredDays(q.get("from") ?? "", q.get("to") ?? ""));
 route("GET", "/gut", (_r, _p, q) => gut.gutDays(q.get("from") ?? "", q.get("to") ?? ""));
 route("PUT", "/gut/:day", async (req, [day]) => gut.setGut(day!, await json<Record<string, number | null>>(req) as never));
+// What of the news is read, muted and tracked (newsstate.ts): as it stands; and something done with it.
+route("GET", "/news/state", () => newsState.newsState());
+route("POST", "/news/state", async (req) => newsState.sayNews(await json(req)));
 // Events hidden by hand (hidden-events.ts): each occurrence by its key, hidden or shown again.
 route("GET", "/calendar/hidden", () => hiddenEvents.hiddenEvents());
 route("PUT", "/calendar/hidden", async (req) => hiddenEvents.hideEvent(await json<{ key?: string; hidden?: boolean }>(req)));
