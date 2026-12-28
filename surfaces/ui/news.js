@@ -24,7 +24,7 @@
   let stories = [], read = 0, names = [];
   let view = null, chosen = null, under = null; // the story open in the list; the stories of a marker pressed
   // What is shown is kept from one opening to the next.
-  const shows = { kinds: [], urgent: [], hours: 48, look: "line", shape: "map", state: "any", ...JSON.parse(localStorage.getItem("news") || "{}") };
+  const shows = { kinds: [], urgent: [], hours: 48, look: "line", shape: "map", state: "any", headline: true, ...JSON.parse(localStorage.getItem("news") || "{}") };
   if (!Array.isArray(shows.urgent)) shows.urgent = PRESSING[shows.urgent] ? [shows.urgent] : []; // was one word before 2026-12-27
   const keep = () => localStorage.setItem("news", JSON.stringify(shows));
 
@@ -58,9 +58,11 @@
   const wanted = (but) => {
     const since = Date.now() / 1000 - shows.hours * 3600;
     return stories.filter((s) => s.at >= since && (!shows.urgent.length || shows.urgent.some((u) => PRESSING[u](s)))
-      && (shows.state === "any" || (shows.state === "read") === isRead(s) || (shows.state === "unread" && lately.has(s.id)))
-      && allowed(s, but) && (!find.length || find.every((w) => said(s).includes(w))));
+      && asked(s) && allowed(s, but));
   };
+  /** Read or not, as chosen, and with the words being looked for. */
+  const asked = (s) => (shows.state === "any" || (shows.state === "read") === isRead(s) || (shows.state === "unread" && lately.has(s.id)))
+    && (!find.length || find.every((w) => said(s).includes(w)));
   const showing = () => wanted().filter((s) => !shows.kinds.length || shows.kinds.includes(s.kind));
 
   // ---------------------------------------------------------------- the map
@@ -530,7 +532,7 @@
     const { of, order } = BY[level.by], count = {}, i = shows.stack.indexOf(level);
     for (const s of wanted(level)) if (!shows.kinds.length || shows.kinds.includes(s.kind)) for (const x of of(s)) count[x] = (count[x] || 0) + 1;
     const names = [...new Set([...Object.keys(count), ...level.only])].sort(alpha(order));
-    const pick = (only) => () => { level.only = only; stacked(); levelMenu($("stack").children[i].firstChild, level); };
+    const pick = (only) => () => { level.only = only; stacked(); levelMenu($("stack").querySelectorAll(".what")[i], level); };
     const move = (to) => () => { shows.stack.splice(i, 1); shows.stack.splice(to, 0, level); stacked(); };
     Kit.menu(at, [
       { label: "All", on: !level.only.length, act: pick([]) },
@@ -539,6 +541,22 @@
       ...(i > 0 ? [{ label: "Move earlier", act: move(i - 1) }] : []),
       ...(i < shows.stack.length - 1 ? [{ label: "Move later", act: move(i + 1) }] : []),
     ], { dots: true });
+  }
+  /**
+   * The headline story (news.py, `headline`): the breaking and major stories of one event, together at the top of the
+   * list whatever is listed under it (another kind, another place), but for what is read or looked for. They are not
+   * said again below.
+   */
+  let event = null, wide = false; // {name, ids}; whether all of it is shown, past the first few
+  const FEW = 3;
+  const heading = () => (event && shows.headline ? stories.filter((s) => event.ids.includes(s.id) && asked(s)) : []);
+  function headlined(some) {
+    const open = !shut.has("headline"), long = some.length > FEW + 1, few = long && !wide && !some.slice(FEW).some((s) => s.id === chosen);
+    return el("section", { id: "headline", "aria-label": "Headline Story" },
+      el("button", { class: "gh", "aria-expanded": String(open), title: `${some.filter((s) => !isRead(s)).length} unread`, onclick: () => { if (open) shut.add("headline"); else shut.delete("headline"); drawList(); } },
+        el("span", {}, "Headline Story", el("b", {}, event.name)), el("small", {}, String(some.length))),
+      ...(open ? (few ? some.slice(0, FEW) : some).map(row) : []),
+      ...(open && (few || (long && wide)) ? [el("button", { class: "t-btn small", onclick: () => { wide = few; drawList(); } }, few ? `${some.length - FEW} more` : "Fewer")] : []));
   }
   function drawStack() {
     const pills = shows.stack.map((level) => {
@@ -559,7 +577,8 @@
     });
     const left = Object.entries(BY).filter(([k]) => !STACKED(k)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
     const add = el("button", { class: "t-btn small", "aria-haspopup": "menu", onclick: () => (Kit.openedBy() === add ? Kit.popAway() : Kit.menu(add, left.map(([by, { name }]) => ({ label: name, act: () => { shows.stack.push({ by, only: [] }); stacked(); } })))) }, pills.length ? "+ Then by" : "+ Group by");
-    $("stack").replaceChildren(...pills, ...(left.length ? [add] : []));
+    const top = el("button", { class: `chip${shows.headline ? " on" : ""}`, "aria-pressed": String(shows.headline), title: event ? null : "No headline story just now", onclick: () => { shows.headline = !shows.headline; keep(); drawStack(); $("list").scrollTop = 0; drawList(); } }, "Headline Story");
+    $("stack").replaceChildren(top, ...pills, ...(left.length ? [add] : []));
     $("order").textContent = (ORDERS[shows.order] || ORDERS.pressing).name;
   }
   $("order").addEventListener("click", () => (Kit.openedBy() === $("order") ? Kit.popAway() : Kit.menu($("order"), Object.entries(ORDERS).map(([k, o]) => ({ label: o.name, on: shows.order === k, act: () => { shows.order = k; keep(); drawStack(); $("list").scrollTop = 0; drawList(); } })), { dots: true })));
@@ -601,7 +620,8 @@
     $("sback").hidden = !under;
     const was = $("list").scrollTop;
     $("list").style.setProperty("--deep", shows.stack.length);
-    $("list").replaceChildren(...(list.length ? rows(list) : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
+    const top = heading(), rest = list.filter((s) => !top.includes(s));
+    $("list").replaceChildren(...(top.length ? [headlined(top)] : []), ...(rest.length ? rows(rest) : list.length ? [] : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
     $("list").scrollTop = was;
   }
   $("sback").addEventListener("click", () => { under = null; chosen = null; $("list").scrollTop = 0; drawMap(); drawList(); });
@@ -675,6 +695,9 @@
     answered(got.sources || {}, got.muted || []);
     if (got.error) { Kit.say($("msg"), got.error, true, 0); if (!stories.length) $("list").replaceChildren(Kit.empty(got.error)); return; }
     stories = got.stories;
+    if ((got.headline || {}).name !== (event || {}).name) wide = false;
+    event = got.headline || null;
+    drawStack();
     read = got.at;
     if (read) Kit.say($("msg"), `Read ${Kit.ago(read * 1000)}`, false, 0);
     drawAll();

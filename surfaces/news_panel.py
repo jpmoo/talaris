@@ -18,7 +18,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 
 import news
 import newsread
-from core import Bridge
+from core import Bridge, ask_json
 from newsplaces import PLACES
 from overlay import Overlay
 from views import log
@@ -30,8 +30,17 @@ BADGE_S = 15 * 60
 RETRY_S = 60
 
 
+def alike(stories: list[dict]) -> dict | None:
+    """How near in meaning the stories are, each to each, by the meaning model Settings has; None with none in reach. Not on the screen's thread."""
+    if len(stories) < news.HEADLINE_LEAST:
+        return None
+    some = stories[:200]
+    got, _ = ask_json("POST", "/meaning/likeness", json.dumps({"texts": [news.gist(s) for s in some]}), timeout=20)
+    return {"ids": [s["id"] for s in some], "rows": got["rows"]} if got and got.get("rows") else None
+
+
 class NewsBridge(Bridge):
-    #: The stories, as they are read: {stories, at, missing, sources, muted}, or {error, sources, muted} with none to show.
+    #: The stories, as they are read: {stories, headline, at, missing, sources, muted}, or {error, sources, muted} with none to show.
     stories = Signal(str)
     #: What has been read, by link (newsread.py).
     marks = Signal(str)
@@ -138,10 +147,12 @@ class News(Overlay):
     def _hear(self) -> None:
         muted = self.read_state.muted
         self.kept["stories"] = self.read_state.heard(self.kept.get("stories", []))
+        # Of what is heard: an event only the muted made much of is no headline.
+        self.kept["headline"] = news.headline(self.kept["stories"], self.kept.get("like"))
         self.kept["sources"] = {k: v for k, v in self.kept.get("sources", {}).items() if k not in muted}
 
     def _tell(self, **more) -> None:
-        self.bridge.stories.emit(json.dumps({**(more or self.kept or {"stories": [], "at": 0}), "muted": sorted(self.read_state.muted)}))
+        self.bridge.stories.emit(json.dumps({**{k: v for k, v in (more or self.kept or {"stories": [], "at": 0}).items() if k != "like"}, "muted": sorted(self.read_state.muted)}))
 
     def marked(self) -> None:
         self.bridge.marks.emit(json.dumps(self.read_state.links))
@@ -159,6 +170,7 @@ class News(Overlay):
         def run() -> None:
             try:
                 got = news.gather(muted)
+                got["like"] = alike(news.pressing(got["stories"]))
             except Exception as e:  # noqa: BLE001 — said on the page, and the next reading is another chance
                 got = {"error": str(e)}
             self._got.emit(json.dumps(got))

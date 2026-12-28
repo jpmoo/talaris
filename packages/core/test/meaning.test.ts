@@ -217,3 +217,13 @@ test("a project comes to be known by what is in it, and says what might belong a
   assert.deepEqual(profile.projectsNear(`page:${home.id}/Allotment`).map((p) => p.project), [garden.id], "where a thing might go");
   assert.equal(profile.profileOf(home.id), null, "Home has none");
 });
+
+test("how alike some texts are, each to each, each embedded once; null when it is off", async () => {
+  settings({ on: true, url: "http://model.test", model: "nomic-embed-text" });
+  const before = calls, texts = ["harbor strike missiles", "missiles strike harbor", "cigar prices"];
+  const rows = await meaning.likeness(texts, texts);
+  assert.equal(calls - before, 3);
+  assert.ok(rows![0]![1]! > .95 && rows![0]![2]! < rows![0]![1]!);
+  settings({ on: false });
+  assert.equal(await meaning.likeness(texts, texts), null);
+});

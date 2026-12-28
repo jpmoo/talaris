@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import re
 import time
 import urllib.request
@@ -20,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-from newsplaces import PLACES, WORDS, region, where
+from newsplaces import PLACES, WORDS, named, region, where
 
 BBC, NYT = "https://feeds.bbci.co.uk/news", "https://rss.nytimes.com/services/xml/rss/nyt"
 #: outlet, its feed, and the kind its section says when a story's words do not.
@@ -255,6 +256,81 @@ def told(stories: list[dict], now: float | None = None) -> list[dict]:
                     "told": [{"outlet": s["outlet"], "title": s["title"], "link": s["link"], "at": s["at"]} for s in links]})
     rank = {"breaking": 0, "major": 1, "new": 2, "earlier": 3}
     return sorted(out, key=lambda s: (rank[s["urgency"]], not s["major"], -s["at"]))
+
+
+#: The headline story: how few stories make one, how lately the newest was told, and how alike two must be.
+HEADLINE_LEAST = 3
+HEADLINE_FRESH_S = 12 * 3600
+HEADLINE_LIKE = 4.5
+#: And by the meaning model, where it can be asked: on real ones (2026-12-28), stories of one attack came to 0.73–0.88
+#: of each other, and to 0.74 at most of any other story but the same kind of thing elsewhere (hence one country).
+HEADLINE_MEANT = 0.75
+_PLACE_WORDS = set().union(*(_words(w) for w in WORDS))
+
+
+def pressing(stories: list[dict]) -> list[dict]:
+    """Those a headline story is made of."""
+    return [s for s in stories if s["major"] or s["urgency"] == "breaking"]
+
+
+def gist(story: dict) -> str:
+    """What the meaning model is given of a story."""
+    return f"{story['title']}. {story['summary'][:200]}"
+
+
+def headline(stories: list[dict], like: dict | None = None, now: float | None = None) -> dict | None:
+    """
+    The one event several breaking or major stories are about — an attack, what was said of it, how it looked there —
+    as `{name, ids}`: the country it is in, and its stories, in the order given. It has both kinds in it, breaking news and
+    major; None if there is no such thing today.
+
+    Stories of one country are of one event if they mean much the same (`like`, from the meaning model: `{ids, rows}`,
+    each one's likeness to each) or, that not known, share words few other stories have; one that is so with less than
+    half of the rest is another matter that happened there. Of several events, the most told.
+    """
+    now = now or time.time()
+    words = [_words(" ".join([s["title"], s["summary"][:200], *(t["title"] for t in s["told"])])) - _PLACE_WORDS for s in stories]
+    common: dict[str, int] = {}
+    for some in words:
+        for w in some:
+            common[w] = common.get(w, 0) + 1
+    # What a word shared is worth: more, the fewer stories have it.
+    worth = {w: math.log(max(len(stories), 100) / n) for w, n in common.items()}
+    row = {k: n for n, k in enumerate((like or {}).get("ids", []))}
+    by_country: dict[str, list[int]] = {}
+    for i, s in enumerate(stories):
+        if s["major"] or s["urgency"] == "breaking":
+            said = {PLACES[name]["country"] for title in (s["title"], *(t["title"] for t in s["told"])) for name, plain, _ in named(title) if plain > 1}
+            for c in said | ({s["place"]["country"]} if s["place"] else set()):
+                by_country.setdefault(c, []).append(i)
+
+    def alike(a: int, b: int) -> bool:
+        x, y = row.get(stories[a]["id"]), row.get(stories[b]["id"])
+        if x is not None and y is not None:
+            return like["rows"][x][y] >= HEADLINE_MEANT
+        shared = words[a] & words[b]
+        return len(shared) >= 2 and sum(worth[w] for w in shared) >= HEADLINE_LIKE
+
+    best, most = None, 0
+    for name, those in by_country.items():
+        # The least like the rest left out, one at a time, until all that stay belong.
+        while len(those) >= HEADLINE_LEAST:
+            ties = {a: sum(alike(a, b) for b in those if b != a) for a in those}
+            least = min(reversed(those), key=lambda a: ties[a])
+            if ties[least] * 2 >= len(those) - 1:
+                break
+            those = [a for a in those if a != least]
+        some = [stories[i] for i in those]
+        # It is where it happened, not who did it: most of its stories are there.
+        there = sum(bool(s["place"]) and s["place"]["country"] == name for s in some)
+        if len(some) < HEADLINE_LEAST or there * 2 <= len(some) or now - max(s["at"] for s in some) > HEADLINE_FRESH_S:
+            continue
+        if not any(s["major"] for s in some) or not any(s["urgency"] == "breaking" for s in some):
+            continue
+        size = sum(s["outlets"] for s in some)
+        if size > most:
+            best, most = {"name": name, "ids": [s["id"] for s in some]}, size
+    return best
 
 
 def _get(url: str) -> bytes:

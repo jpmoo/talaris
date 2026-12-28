@@ -118,6 +118,37 @@ class Stories(unittest.TestCase):
             self.assertEqual([[t["outlet"] for t in s["told"]] for s in newsread.Read(r.path).heard([two, one])], [["B"]])
             self.assertEqual(count(), [2, 1, 2])
 
+    def big(self, n: int, title: str, country: str, ago: int = 3600, **k) -> dict:
+        p = where(country)
+        return {"id": f"https://a.test/{n}", "title": title, "summary": "", "at": NOW - ago, "urgency": "earlier", "major": True, "outlets": 3, "place": p and {"name": country, "country": p["country"]},
+                "told": [{"outlet": "A", "title": title, "link": f"https://a.test/{n}", "at": NOW - ago}], **k}
+
+    def test_the_headline_story_is_one_event(self) -> None:
+        some = [self.big(1, "Navy missiles strike Havana harbor", "Cuba", urgency="breaking"), self.big(2, "Havana harbor strike: what missiles hit", "Cuba"),
+                self.big(3, "Cuba vows answer to missiles after harbor strike", "Cuba"), self.big(4, "Cuba cigar prices soar on frost", "Cuba"), self.big(5, "Missiles strike harbor in Odesa", "Ukraine"),
+                self.big(6, "Havana harbor strike in pictures from missiles", "Cuba", major=False)]
+        ids = lambda h: h and (h["name"], [i[-1] for i in h["ids"]])  # noqa: E731
+        # Not the cigars, though in Cuba; nor Odesa, though the same words; nor what is neither major nor breaking.
+        self.assertEqual(ids(news.headline(some, now=NOW)), ("Cuba", ["1", "2", "3"]))
+        # Two are no headline story; nor are three gone quiet.
+        self.assertIsNone(news.headline(some[1:], now=NOW))
+        self.assertIsNone(news.headline([{**s, "at": NOW - 20 * 3600} for s in some], now=NOW))
+        # Breaking news and major both, or it is none: not all major, nor all breaking.
+        self.assertIsNone(news.headline([{**s, "urgency": "earlier"} for s in some], now=NOW))
+        self.assertIsNone(news.headline([{**s, "urgency": "breaking", "major": False} for s in some[:3]], now=NOW))
+        # Of two, the most told; but with nothing breaking, however much told, it is not one.
+        more = [self.big(n, f"Voters queue at polling stations across Serbia, part {w}", "Serbia", outlets=9) for n, w in ((7, "one"), (8, "two"), (9, "three"))]
+        self.assertEqual(ids(news.headline([*more, *some], now=NOW))[0], "Cuba")
+        self.assertEqual(ids(news.headline([{**more[0], "urgency": "breaking"}, *more[1:], *some], now=NOW)), ("Serbia", ["7", "8", "9"]))
+
+    def test_the_headline_story_by_meaning(self) -> None:
+        some = [self.big(1, "Navy missiles strike Havana harbor", "Cuba", urgency="breaking"), self.big(2, "Everyone woke up, say witnesses", "Cuba"), self.big(3, "Kremlin condemns attack", "Cuba"), self.big(4, "Navy missiles strike Havana harbor museum piece", "Cuba")]
+        like = {"ids": [s["id"] for s in some], "rows": [[1, .8, .8, .5], [.8, 1, .76, .5], [.8, .76, 1, .5], [.5, .5, .5, 1]]}
+        # No words shared, and one: by meaning alone. By words alone, there is none.
+        self.assertEqual([i[-1] for i in news.headline(some, like, NOW)["ids"]], ["1", "2", "3"])
+        self.assertIsNone(news.headline(some, None, NOW))
+        self.assertIn("missiles", news.gist(some[0]))
+
     def test_old_stories_are_left_out(self) -> None:
         self.assertEqual(news.told(news.read_feed("BBC", feed(("Old news in Paris", "", "https://a.test/1", 3 * 86400)), ""), NOW), [])
 
