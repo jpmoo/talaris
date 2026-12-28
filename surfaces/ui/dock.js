@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 //
-// The dock's page: draws the items the process sends — pinned, a rule, then
-// open — and says what was pressed, dragged or asked for. It decides nothing.
+// The dock's page: draws the items the process sends — section by section, a
+// rule between — and says what was pressed, dragged or asked for. It decides nothing.
 
 "use strict";
 
@@ -17,7 +17,7 @@ document.addEventListener("click", (e) => {
 }, true);
 
 let leaving = null; // the slide back into hiding, held until the dock is taken away
-let listing = { pinned: [], open: [] };
+let listing = [];
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -26,25 +26,12 @@ function el(tag, cls, text) {
   return e;
 }
 
-function item(app, pinned) {
-  const b = el("button", "bar-item app");
+function item(app) {
+  const b = el("button", "bar-item app"), tip = AppItem.tip(app);
   b.dataset.key = app.key;
-  b.dataset.pinned = pinned ? "1" : "";
-  // A window elsewhere, where: "Mail (Home)" — only when some are here, else the project leads the tip.
-  const titles = app.windows.filter((w) => w.title).map((w) => (w.project && !app.away ? `${w.title.length > 26 ? `${w.title.slice(0, 25)}…` : w.title} (${w.project})` : w.title));
-  // A document says what it is and what it opens in; an application, its windows.
-  if (app.doc) b.title = AppItem.docTip(app);
-  else {
-    // Its project first (another's), then its windows' titles, each cut short, three at most: long titles hid the project.
-    const cut = (t) => (t.length > 32 ? `${t.slice(0, 31)}…` : t);
-    const shown = titles.slice(0, 3).map(cut).join(" · ") + (titles.length > 3 ? ` · and ${titles.length - 3} more` : "");
-    b.title = [app.name, app.away && app.awayIn && app.awayIn.length ? `in ${app.awayIn.join(", ")}` : "", shown].filter(Boolean).join(" — ");
-  }
-  // Another project's, said by name: where it is kept, or the desktops its windows are on.
-  if (app.doc && app.away && app.awayIn && app.awayIn.length) b.title += ` — in ${app.awayIn.join(", ")}`;
-  else if (app.keptIn && !app.keptHere && !app.away) b.title += " — kept in another project";
-  // Its windows have their own pictures, with their names (DockPreview): no tip over them.
-  if (!app.doc && app.windows.length) b.removeAttribute("title");
+  // What it trades places with when dragged: the pinned among the pinned of its section, the rest among the rest.
+  b.dataset.kin = `${app.place} ${app.pinned || app.pinnedIn ? "pinned" : "open"}`;
+  if (tip) b.title = tip;
   // The focused window is shown by its mark alone, not a box round the icon.
   AppItem.face(b, app);
   AppItem.marks(b, app);
@@ -87,30 +74,20 @@ let previewSoon = 0, previewing = false;
 let pills = false;
 function draw(next) {
   listing = next;
-  // Pinned in every project, pinned in this one only, then what is open: as one dock
-  // with rules between (dotted, then solid), or as a pill each (Settings, Dock, Groups).
-  const everywhere = listing.pinned.filter((a) => a.pinnedWhere !== "here");
-  const here = listing.pinned.filter((a) => a.pinnedWhere === "here");
-  const groups = [everywhere.map((a) => item(a, true)), here.map((a) => item(a, true)), listing.open.map((a) => item(a, false))];
-  if (pills) {
-    const made = groups.filter((g) => g.length).map((g) => { const p = el("div", "pill"); p.append(...g); return p; });
-    document.getElementById("dock").replaceChildren(...made);
-    return;
-  }
-  const parts = [...groups[0]];
-  if (groups[0].length && groups[1].length) parts.push(el("span", "rule here"));
-  parts.push(...groups[1]);
-  if (listing.pinned.length && listing.open.length) parts.push(el("span", "rule"));
-  parts.push(...groups[2]);
-  document.getElementById("dock").replaceChildren(...parts);
+  // Pinned everywhere; this project's; other projects': as one dock with rules between, or as a pill each (Settings, Dock, Groups).
+  const groups = AppItem.sections(listing).map((g) => g.map(item));
+  document.getElementById("dock").replaceChildren(...groups.flatMap((g, i) => {
+    if (pills) { const p = el("div", "pill"); p.append(...g); return [p]; }
+    return i ? [el("span", "rule"), ...g] : g;
+  }));
 }
 
 // ---------------------------------------------------------------- dragging
 //
 // An item held and moved along the dock trades places with the neighbor it
-// passes the middle of; let go, the order is sent to be kept. Pinned items
-// stay among the pinned and open ones among the open — moving one across is
-// what Pin and Unpin are for.
+// passes the middle of; let go, the order is sent to be kept. Each stays in
+// its section, the pinned among the pinned and the rest among the rest —
+// moving one across is what Pin and Unpin are for.
 
 let dragged = false;
 function startDrag(e, button) {
@@ -122,7 +99,7 @@ function startDrag(e, button) {
     if (!moving && Math.abs(ev.clientX - e.clientX) < 6) return;
     moving = dragged = true;
     button.classList.add("dragging");
-    const kin = [...document.querySelectorAll("#dock .app")].filter((b) => b.dataset.pinned === button.dataset.pinned);
+    const kin = [...document.querySelectorAll("#dock .app")].filter((b) => b.dataset.kin === button.dataset.kin);
     for (const other of kin) {
       if (other === button) continue;
       const r = other.getBoundingClientRect();

@@ -450,12 +450,12 @@ needs: this computer every five seconds while the bar is out, the forecast each 
 hour, tasks when they change elsewhere or a popup closes and each ten minutes,
 playerctl following only while Now playing is on.
 
-**Open apps** (in the library; 2026-12-28) is the dock's applications on the bar: the pinned, and every one open,
-whatever project it is open in. Those open in this project come first, lit; then what is hidden and the pins with
-nothing open, a press from being here; then, past a line, other projects', quieter (projects on one desktop: the pins,
-then the rest, all alike). The pins, their order and what a press does are the dock's: set from either, it is so on both. `dock.py` gathers them
-(`_tell_bar`) and answers for them, so a press, Shift and Ctrl, the windows' pictures and the right-click menu are the
-dock's own, hung from the bar, and work with the dock turned off. A drag moves the item, not an application in it.
+**Open apps** (in the library; 2026-12-28) is the dock's applications on the bar, with every one open in any project:
+the dock's sections and order (below, "The dock"), a line between, and a wash behind each open in this project
+(projects on one desktop: none, all being here). The pins and what a press does are the dock's: set from either, it is
+so on both. `dock.py` gathers them (`_tell_bar`) and answers for them, so a press, Shift and Ctrl, the windows' pictures
+and the right-click menu are the dock's own, hung from the bar, and work with the dock turned off. A drag moves the
+item, not an application in it.
 Nothing swells. With more than there is room for they scroll in their place (two fingers, the wheel, a drag), the
 end they go on past fading, and nothing else on the bar gives way before they do.
 
@@ -2556,8 +2556,14 @@ of it and comes out at the end.
    (slide or none), an outline, a shadow and opacity; a floating bar sets the
    gap below it to its own inset, so it and the windows line up. Draw
    plays on a drawer's way out as on its way in.
-   **The dock** (`dock.py`) is one row: pinned applications in your order, a
-   rule, then what else is open — on this desktop, or all (the setting
+   **The dock** (`dock.py`) is one row in three sections, a rule (or a pill
+   each) between them (`SECTIONS`, 2026-12-28): pinned everywhere; pinned in
+   this project, then what else is open in it; and, dimmed, pinned only in
+   other projects (not archived ones), open or not, then what else is open
+   only there. The pin says the section, wherever the application is open:
+   one pinned only in Home and open here stays among the others. Under the
+   pointer each says where it is pinned, by the projects' names. What is
+   open is this desktop's, or all (the setting
    becomes "this project" with projects). Items drag to reorder; right-click
    opens a menu just above the item (a surface placed by layer-shell margins)
    with show, hide, new window, pin, unpin and close — and, for one not pinned

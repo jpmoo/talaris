@@ -674,8 +674,7 @@ function appNode(app) {
     b.setAttribute("aria-label", app.name);
     appNodes.set(app.key, { b, face });
   }
-  // One with pictures of its windows needs no tip; a document says what it opens in, and a pin with nothing open its name.
-  const tip = app.doc ? AppItem.docTip(app) : app.windows.length ? "" : app.name;
+  const tip = AppItem.tip(app);
   if (b.dataset.said !== tip) { b.dataset.said = tip; if (tip) b.title = tip; else b.removeAttribute("title"); }
   AppItem.marks(b, app);
   b.classList.toggle("lit", !!app.lit);
@@ -705,12 +704,13 @@ function appButton(key) {
   });
   return b;
 }
-/** Between this project's and the others'. */
-const appLine = Object.assign(document.createElement("i"), { className: "line" });
+/** Between one section and the next (dock.py, SECTIONS), which are three. */
+const appLines = [0, 1].map(() => Object.assign(document.createElement("i"), { className: "line" }));
 let appFocused = "";
 function drawApps(apps) {
-  const host = nodeFor("apps"), was = host.childElementCount, want = apps.map(appNode), away = apps.findIndex((a) => a.away);
-  if (away > 0) want.splice(away, 0, appLine); else appLine.remove();
+  const host = nodeFor("apps"), was = host.childElementCount, groups = AppItem.sections(apps);
+  const want = groups.flatMap((g, i) => (i ? [appLines[i - 1], ...g.map(appNode)] : g.map(appNode)));
+  for (const line of appLines.slice(Math.max(0, groups.length - 1))) line.remove();
   for (const [key, { b }] of appNodes) if (!want.includes(b)) { appNodes.delete(key); b.remove(); }
   // Put in place only where it is not: one taken out and put back would lose the pointer.
   want.forEach((b, i) => { if (host.children[i] !== b) host.insertBefore(b, host.children[i] || null); });

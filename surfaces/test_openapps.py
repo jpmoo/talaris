@@ -29,6 +29,7 @@ class Fake:
     """A dock with nothing of the screen in it."""
 
     _gather, _tell_bar, item, press = dock.Dock._gather, dock.Dock._tell_bar, dock.Dock.item, dock.Dock.press
+    _doc_item, _pinned_said, _in_sections = dock.Dock._doc_item, dock.Dock._pinned_said, staticmethod(dock.Dock._in_sections)
 
     def __init__(self, shown=("apps",), one=False):
         self.said = []
@@ -39,6 +40,9 @@ class Fake:
 
     def _project_name(self, key):
         return key.title()
+
+    def _other_projects(self, here):
+        return {k: v for k, v in {"boat": "Boat", "shed": "Shed", "home": "Home"}.items() if k != here}
 
     def clicks(self, _key):
         return {}
@@ -55,25 +59,52 @@ class OpenApps(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def test_this_projects_first_then_the_pins_then_the_others(self):
-        told = Fake().tell()
-        got = {a["key"]: a for a in told}
-        # web is open here; files pinned and not open, note hidden: both a press from being here; mail is another project's.
-        self.assertEqual([a["key"] for a in told], ["web", "files", "note", "mail"])
-        self.assertEqual({k: (a["lit"], a["away"]) for k, a in got.items()},
-                         {"web": (True, False), "files": (False, False), "note": (False, False), "mail": (False, True)})
-        self.assertEqual(got["web"]["windows"], [{"focused": True, "hidden": False}, {"focused": False, "hidden": False}])
-        self.assertEqual(got["files"]["windows"], [])
+    def places(self, fake):
+        return [(a["key"], a["place"], a["said"]) for a in fake.tell()]
 
-    def test_one_kept_in_another_project_is_with_the_others(self):
+    def test_three_sections(self):
         fake = Fake()
-        fake.desktop.config["dock"]["stays"] = {"files": "shed"}
-        self.assertEqual([a["key"] for a in fake.tell()], ["web", "note", "files", "mail"])
+        fake.desktop.config["dock"]["pinnedIn"] = {"boat": ["ink"], "shed": ["saw"], "home": ["saw"], "gone": ["old"]}
+        self.assertEqual(self.places(fake), [
+            ("files", "all", "Pinned everywhere"),
+            ("ink", "here", "Pinned here"), ("note", "here", "Not pinned"), ("web", "here", "Not pinned"),
+            ("saw", "elsewhere", "Pinned in Shed, Home"), ("mail", "elsewhere", "Not pinned")])
+        got = {a["key"]: a for a in fake.tell()}
+        self.assertEqual([k for k, a in got.items() if a["lit"]], ["web"])
+        self.assertEqual(got["web"]["windows"], [{"focused": True, "hidden": False}, {"focused": False, "hidden": False}])
 
-    def test_on_one_desktop_none_is_lit_over_the_rest(self):
+    def test_the_pin_says_the_section_wherever_it_is_open(self):
+        fake = Fake()
+        fake.desktop.config["dock"].update(pinned=["mail"], pinnedIn={"shed": ["web"]})  # mail is open in the shed, web here
+        self.assertEqual(self.places(fake), [("mail", "all", "Pinned everywhere"), ("note", "here", "Not pinned"), ("web", "elsewhere", "Pinned in Shed")])
+
+    def test_pinned_here_and_elsewhere_is_here(self):
+        fake = Fake()
+        fake.desktop.config["dock"].update(pinned=[], pinnedIn={"boat": ["web"], "shed": ["web"]})
+        self.assertIn(("web", "here", "Pinned here and in Shed"), self.places(fake))
+
+    def test_kept_is_said_and_one_pinned_and_kept_elsewhere_starts_there(self):
+        fake, went = Fake(), []
+        fake.desktop.config["dock"].update(pinnedIn={"shed": ["saw"]}, stays={"files": "shed", "saw": "shed"})
+        said = {k: (place, text) for k, place, text in self.places(fake)}
+        self.assertEqual((said["files"], said["saw"]), (("all", "Pinned everywhere, kept in Shed"), ("elsewhere", "Pinned in Shed")))
+        fake.go_kept = lambda item: went.append(item["key"])
+        fake.press("saw", bar=True)
+        self.assertEqual(went, ["saw"])
+
+    def test_a_document_pinned_elsewhere(self):
+        fake = Fake()
+        fake.desktop.config["dock"]["docs"] = [{"id": "d", "name": "Plan", "kind": "url", "target": "http://x", "app": "web", "where": "shed"}]
+        with mock.patch.object(dock.docs, "shows", lambda _d, w, _a: w["class"] == "web"), mock.patch.object(dock.docs, "is_browser", lambda *_a: True):
+            got = {a["key"]: a for a in fake.tell()}
+        self.assertEqual((got["doc:d"]["place"], got["doc:d"]["said"]), ("elsewhere", "Pinned in Shed"))
+        # Its window there is its own; the one here stays the browser's.
+        self.assertEqual((len(got["doc:d"]["windows"]), len(got["web"]["windows"]), got["web"]["lit"]), (1, 1, True))
+
+    def test_on_one_desktop_what_is_open_is_all_here(self):
         told = Fake(one=True).tell()
-        self.assertFalse(any(a["lit"] or a["away"] for a in told))
-        self.assertEqual([a["key"] for a in told], ["files", "mail", "note", "web"])  # the pin first
+        self.assertFalse(any(a["lit"] for a in told))
+        self.assertEqual([(a["key"], a["place"]) for a in told], [("files", "all"), ("mail", "here"), ("note", "here"), ("web", "here")])
 
     def test_off_the_bar_nothing_is_kept_and_nothing_said(self):
         fake = Fake(shown=())

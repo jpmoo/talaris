@@ -110,7 +110,7 @@ function onState(s) {
   key = it.key || "";
   const doc = !!it.doc;
   // Its name, and how it stands: pinned where, and its exception to the general rule.
-  const where = it.pinned ? (it.pinnedWhere === "all" ? "pinned to all projects" : "pinned to this project") : "not pinned";
+  const where = it.pinned ? (it.pinnedWhere === "all" ? "pinned to all projects" : "pinned to this project") : it.pinnedIn ? `pinned in ${it.pinnedIn.join(", ")}` : "not pinned";
   const rule = it.keptHere ? ", kept here" : it.keptIn ? ", kept in another project" : it.brought ? ", always brought here" : "";
   document.getElementById("name").textContent = `${doc ? `${it.name} · ${it.appName || "opens by default"}` : it.name || ""} — ${where}${rule}`;
   const wins = it.windows || [];
@@ -138,7 +138,7 @@ function onState(s) {
     document.querySelector('[data-verb="doc-here"]').textContent = "Pin it to this project";
     document.querySelector('[data-verb="doc-all"]').textContent = "Pin it to all projects";
   }
-  show("unpin", !!it.pinned);
+  show("unpin", !!it.pinned || !!it.pinnedIn);
   // Kept in a project: gone to there when called, not brought — under either rule (dock.py, how). Always brought
   // here: worth offering only where the rule goes (where it brings, it is brought already). Either one set is
   // always offered back, whatever the rule now says.

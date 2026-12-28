@@ -12,8 +12,12 @@ on one goes to it or brings it, as that application's setting says.
 <link rel="stylesheet" href="theme.css">
 <style>
 html, body { margin: 0; height: 100%; background: transparent !important; overflow: hidden; }
-#row { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 8px; justify-content: center; }
-body[data-edge="top"] #row { bottom: auto; top: 8px; }
+#all { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+body[data-edge="top"] #all { bottom: auto; top: 8px; flex-direction: column-reverse; }
+#row { display: flex; gap: 8px; justify-content: center; }
+/* Its name and where it is pinned, next to the item. */
+#said { max-width: 100%; box-sizing: border-box; height: 22px; line-height: 20px; padding: 0 8px; border: 1px solid var(--frame); border-radius: var(--radius-row);
+  background: var(--surface); color: var(--text); font-size: var(--t-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .win { width: 180px; flex: none; padding: 6px; border: 1px solid var(--frame); border-radius: var(--radius-panel); cursor: pointer; text-align: left;
   background: color-mix(in srgb, var(--surface) var(--alpha, 100%), transparent); color: var(--text); font: inherit; }
 .win:hover { border-color: var(--accent); }
@@ -24,7 +28,7 @@ body[data-edge="top"] #row { bottom: auto; top: 8px; }
 </style>
 </head>
 <body>
-<div id="row"></div>
+<div id="all"><div id="row"></div><div id="said"></div></div>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <script src="icons.js"></script>
 <script src="surface.js"></script>
@@ -35,6 +39,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 function onState(s) {
   document.body.dataset.edge = s.edge || "bottom";
   document.body.style.setProperty("--alpha", `${s.opacity ?? 100}%`);
+  document.getElementById("said").textContent = s.said || "";
   document.getElementById("row").replaceChildren(...(s.windows || []).map((w) => {
     const b = el("button", "win");
     b.title = w.title || "";

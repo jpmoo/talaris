@@ -3,10 +3,11 @@
 """
 The dock: the applications you keep, and what is open.
 
-Along the bottom with its height reserved, like the bar along the top. One row:
-the **pinned** applications first, in the order you put them — those pinned
-in every project and those pinned in the current one only — then a rule, then
-whatever else is open. An item is one application — a dot under it for
+Along the bottom with its height reserved, like the bar along the top. One row,
+in three sections with a rule between (`SECTIONS`): what is **pinned
+everywhere**; what is pinned in this project, then what else is open in it;
+and, dimmed, what is pinned only in other projects, then what else is open only
+there. An item is one application — a dot under it for
 each of its windows, a longer bar for the focused one — and a press goes to
 the window you were last in, or, for a pin with nothing open, starts it.
 
@@ -101,6 +102,10 @@ DOCK_PART = 112
 MENU_IDLE_MS = 10000
 #: The windows' pictures: each one's room, how many at most, how often the pointer is looked for, how long it may be off them.
 PREVIEW_CARD = (188, 164)
+#: The line with them: its name, and where it is pinned.
+PREVIEW_SAID = 28
+#: Where an item stands on the dock and in the bar's applications, in this order.
+SECTIONS = ("all", "here", "elsewhere")
 PREVIEW_MOST = 6
 PREVIEW_LOOK_MS = 120
 PREVIEW_GRACE_S = 0.6
@@ -463,6 +468,7 @@ class DockPreview(QObject):
         self.bar = False
         self.across = (0.0, 1.0)
         self.windows: list = []
+        self.said = ""
         self.bridge = PreviewBridge(self, self)
         self.view = make_view(profile, "dock-preview", "talaris-ui://ui/dockpreview.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-dock-preview")
@@ -472,7 +478,7 @@ class DockPreview(QObject):
         self.watch.timeout.connect(self._look)
 
     def describe(self) -> dict:
-        return {"up": bool(self.key), "windows": self.windows, "edge": self.dock.edge_of(self.bar), "theme": self.desktop.config["theme"],
+        return {"up": bool(self.key), "windows": self.windows, "said": self.said, "edge": self.dock.edge_of(self.bar), "theme": self.desktop.config["theme"],
                 "opacity": self.desktop.config["panels"].get("opacity", 100)}
 
     def show(self, key: str, x: float, bar: bool = False, across: tuple[float, float] = (0.0, 1.0)) -> None:
@@ -488,9 +494,11 @@ class DockPreview(QObject):
             return
         self.key = key
         self._off = time.monotonic() + PREVIEW_GRACE_S
+        item = self.dock.item(key, bar)
+        self.said = f"{item['name']} — {item['said']}"
         self.windows = [{**w, "image": window_picture(w["address"])} for w in listed[:PREVIEW_MOST]]
         screen = QApplication.primaryScreen().geometry()
-        w, h = zoom(PREVIEW_CARD[0] * len(self.windows) + 16), zoom(PREVIEW_CARD[1] + 16)
+        w, h = zoom(PREVIEW_CARD[0] * len(self.windows) + 16), zoom(PREVIEW_CARD[1] + PREVIEW_SAID + 16)
         left = max(4, min(int(x * (zoom_of("bar") if bar else self.dock.view.zoomFactor())) - w // 2, screen.width() - w - 4))
         look = self.desktop.config["dock"]
         swell = round((int(look.get("iconSize", 24)) + 12) * max(0, int(look.get("magnify", 100)) - 100) / 100)
@@ -544,7 +552,7 @@ class Dock(QObject):
         self.apps = apps
         # The bar's edge is the other one; side edges wait, as the bar's do.
         self.edge = config.get("edge", "bottom") if config.get("edge") in ("top", "bottom") else "bottom"
-        self.last = "{}"
+        self.last = "[]"
         self.items: dict[str, dict] = {}
         #: The bar's open applications, by key, while they are on it; and what its page was last told of them.
         self.bar_items: dict[str, dict] = {}
@@ -695,7 +703,10 @@ class Dock(QObject):
     # ------------------------------------------------------------ what is shown
 
     def _gather(self, now: dict, everywhere: bool) -> dict[str, dict]:
-        """What is pinned and what is open, by key: `now`'s windows on this desktop, or `everywhere`."""
+        """
+        What is pinned — here, or in other projects (`pinnedIn`, their names) — and what is open, by key: `now`'s windows
+        on this desktop, or `everywhere`. Each with its section (`place`) and where it is pinned, in words (`said`).
+        """
         cfg = self.desktop.config["dock"]
         # Pinned in every project, then in this one only.
         everywhere_pins = list(cfg.get("pinned", []))
@@ -706,17 +717,27 @@ class Dock(QObject):
         pinned_docs = [d for d in cfg.get("docs", []) if d.get("where") in ("all", here)]
         pinned_docs.sort(key=lambda d: d.get("where") != "all")
         for d in pinned_docs:
-            app = self.apps.by_id(d.get("app", "")) or {"name": d.get("app") or "", "icon": ""}
-            key = f"doc:{d['id']}"
-            items[key] = {"key": key, "id": d.get("app", ""), "name": d["name"], "appName": app["name"], "icon": app["icon"],
-                          "doc": {"kind": d["kind"], "target": d["target"], "badge": d.get("icon", ""),
-                                  "missing": d["kind"] == "file" and not os.path.exists(d["target"])},
-                          "pinned": True, "pinnedWhere": "all" if d.get("where") == "all" else "here", "windows": []}
+            items[f"doc:{d['id']}"] = {**self._doc_item(d), "pinned": True, "pinnedWhere": "all" if d.get("where") == "all" else "here"}
         for key in pinned:
             app = self.apps.by_id(key)
             if app:
                 items[key] = {"key": key, "id": key, "name": app["name"], "icon": app["icon"], "pinned": True,
                               "pinnedWhere": "all" if key in everywhere_pins else "here", "windows": []}
+        # Pinned in other projects, by their names; not one archived, or since deleted.
+        projects = self._other_projects(here)
+        others: dict[str, list] = {}
+        for pid, name in projects.items():
+            for key in cfg.get("pinnedIn", {}).get(pid, []):
+                others.setdefault(key, []).append(name)
+        for key, names in others.items():
+            app = None if key in items else self.apps.by_id(key)
+            if app:
+                items[key] = {"key": key, "id": key, "name": app["name"], "icon": app["icon"], "pinned": False, "windows": []}
+            if key in items:
+                items[key]["pinnedIn"] = names
+        docs_elsewhere = [d for d in cfg.get("docs", []) if d.get("where") in projects]
+        for d in docs_elsewhere:
+            items[f"doc:{d['id']}"] = {**self._doc_item(d), "pinned": False, "pinnedIn": [projects[d["where"]]]}
         for w in sorted(now["windows"], key=lambda w: w["recent"]):
             # Hidden windows count wherever they were; the others only on this
             # desktop, unless the dock is set to show every desktop's.
@@ -724,8 +745,9 @@ class Dock(QObject):
                 continue
             app = self.apps.lookup(w["class"])
             key = _key(app, w["class"])
-            # A window showing a pinned document is that document's.
-            for d in pinned_docs:
+            # A window showing a pinned document is that document's; one pinned in another project, only a window there
+            # (here, it is its application's, as it would be were the document not pinned at all).
+            for d in pinned_docs + ([] if w["hidden"] or w["workspace"] == now["active"] else docs_elsewhere):
                 if (d.get("app") == app.get("id") or (d["kind"] == "url" and docs.is_browser(app, w["class"]))) and docs.shows(d, w, app):
                     key = f"doc:{d['id']}"
                     break
@@ -739,7 +761,7 @@ class Dock(QObject):
         rule = single_window(self.desktop.config)
         stays, brings = cfg.get("stays", {}), cfg.get("brings", [])
         for item in items.values():
-            if not item["pinned"]:
+            if not item["pinned"] and not item.get("pinnedIn"):
                 continue
             item["rule"] = rule
             if stays.get(item["key"]):
@@ -762,7 +784,38 @@ class Dock(QObject):
                 where = [item["keptIn"]] if item.get("keptIn") and not item.get("keptHere") else []
                 where += [desks.get(w["workspace"], "") for w in shown]
                 item["awayIn"] = list(dict.fromkeys(self._project_name(x) for x in where if x))
+            # Its section goes by its pin, wherever it is open; with none, by where it is open.
+            if item["pinned"]:
+                item["place"] = item["pinnedWhere"]
+            else:
+                item["place"] = "elsewhere" if item.get("pinnedIn") or (item["away"] and not self.desktop.one_desktop()) else "here"
+            item["said"] = self._pinned_said(item)
         return items
+
+    def _doc_item(self, d: dict) -> dict:
+        """A pinned document as an item, with none of its windows yet."""
+        app = self.apps.by_id(d.get("app", "")) or {"name": d.get("app") or "", "icon": ""}
+        return {"key": f"doc:{d['id']}", "id": d.get("app", ""), "name": d["name"], "appName": app["name"], "icon": app["icon"],
+                "doc": {"kind": d["kind"], "target": d["target"], "badge": d.get("icon", ""),
+                        "missing": d["kind"] == "file" and not os.path.exists(d["target"])}, "windows": []}
+
+    def _pinned_said(self, item: dict) -> str:
+        """Where an item is pinned, for its tip and its pictures: "Pinned in Home". And where it is kept, if that is not the same."""
+        names = item.get("pinnedIn", [])
+        if item["pinned"]:
+            said = "Pinned everywhere" if item["pinnedWhere"] == "all" else "Pinned here" + (f" and in {', '.join(names)}" if names else "")
+        else:
+            said = f"Pinned in {', '.join(names)}" if names else "Not pinned"
+        if item.get("keptIn") and not item.get("keptHere"):
+            kept = self._project_name(item["keptIn"])
+            if kept != item["keptIn"] and names != [kept]:
+                said += f", kept in {kept}"
+        return said
+
+    @staticmethod
+    def _in_sections(items: dict, place) -> list:
+        """The items section by section; in each the pinned first, then the rest, both in the order you put them."""
+        return sorted(items.values(), key=lambda i: (SECTIONS.index(i["place"]), not (i["pinned"] or i.get("pinnedIn")), place(i)))
 
     def refresh(self) -> None:
         cfg = self.desktop.config["dock"]
@@ -775,11 +828,7 @@ class Dock(QObject):
         def place(item):
             return (rank.get(item["key"], len(rank)), item["name"].lower())
         self.items = items
-        listing = {
-            "pinned": sorted((i for i in items.values() if i["pinned"]), key=place),
-            "open": sorted((i for i in items.values() if not i["pinned"]), key=place),
-        }
-        text = json.dumps(listing)
+        text = json.dumps(self._in_sections(items, place))
         if text != self.last:
             self.last = text
             self.bridge.windows.emit(text)
@@ -793,10 +842,9 @@ class Dock(QObject):
 
     def _tell_bar(self, now: dict, place) -> None:
         """
-        The bar's applications (Settings, Bar), told to its page where they are on it: what is pinned, as on the dock,
-        and all that is open, each with whether it is open in this project (`lit`) and its windows' marks. Those open
-        here come first, then what is hidden and the pins with nothing open, which a press would show or start here;
-        then other projects' (`away`), past a line (bar.js). Within each, the dock's order. Their titles are not sent — a title
+        The bar's applications (Settings, Bar), told to its page where they are on it: the dock's own, in its
+        sections and its order, with all that is open in any project, each with whether it is open in this one (`lit`)
+        and its windows' marks. Their titles are not sent — a title
         may change every second, and the page has no use for it (the pictures say them).
         """
         on = "apps" in self.desktop.config["bar"].get("shown", [])
@@ -805,15 +853,17 @@ class Dock(QObject):
         apart = not self.desktop.one_desktop()
         told = [{"key": i["key"], "name": i["name"], "appName": i.get("appName", ""), "icon": i["icon"], "doc": i.get("doc"),
                  "lit": apart and any(w["here"] and not w["hidden"] for w in i["windows"]),
-                 "away": apart and i["away"],
+                 "place": i["place"], "said": i["said"],
                  "windows": [{"focused": w["focused"], "hidden": w["hidden"]} for w in i["windows"]]}
-                for i in sorted(self.bar_items.values(), key=place)]
-        # One desktop: the pins first, as the dock has them.
-        told.sort(key=(lambda i: (i["away"], not i["lit"])) if apart else (lambda i: not self.bar_items[i["key"]]["pinned"]))
+                for i in self._in_sections(self.bar_items, place)]
         text = json.dumps(told)
         if text != self.bar_last:
             self.bar_last = text
             self.desktop.bar.bridge.apps.emit(text)
+
+    def _other_projects(self, here: str) -> dict[str, str]:
+        """The projects you are not in, by id, with their names; not the archived."""
+        return {p["id"]: p.get("name", "") for p in core_projects() if p.get("id") not in ("", None, here) and not p.get("archived")}
 
     def _project_name(self, key: str) -> str:
         """A project's name, from its id (a desktop is named by its project's id); the key itself for none."""

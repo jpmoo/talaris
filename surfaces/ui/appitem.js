@@ -40,13 +40,20 @@ const AppItem = (() => {
     b.classList.toggle("missing", !!(app.doc && app.doc.missing));
     // Every window hidden: the item stays, dimmed, until shown again.
     b.classList.toggle("hidden", app.windows.length > 0 && app.windows.every((w) => w.hidden));
-    // Another project's (kept there, or open only on other desktops): dimmer still, so what is here stands out.
-    b.classList.toggle("away", !!app.away);
+    // Another project's (pinned only there, or not pinned and open only there): dimmer still, so what is here stands out.
+    b.classList.toggle("away", app.place === "elsewhere");
     b.querySelector(".dots").replaceChildren(...app.windows.slice(0, 3).map((w) => el("i", w.focused ? "on" : "")));
   }
 
-  /** A document says what it is and what it opens in. */
-  const docTip = (app) => `${app.name} — ${app.appName || "opens by default"}${app.doc.missing ? " (not found)" : ""}`;
+  /** Its name and where it is pinned; a document, what it opens in too. None for one with pictures of its windows, which say it (dockpreview.html). */
+  const tip = (app) => (app.doc ? `${app.name} — ${app.appName || "opens by default"}${app.doc.missing ? " (not found)" : ""} — ${app.said}`
+    : app.windows.length ? "" : `${app.name} — ${app.said}`);
 
-  return { face, marks, docTip };
+  /** The items by section (dock.py, SECTIONS), those with any, in order: a rule goes between. */
+  const sections = (apps) => apps.reduce((all, app) => {
+    if (all.length && all.at(-1)[0].place === app.place) all.at(-1).push(app); else all.push([app]);
+    return all;
+  }, []);
+
+  return { face, marks, tip, sections };
 })();

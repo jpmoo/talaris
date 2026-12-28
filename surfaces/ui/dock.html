@@ -28,7 +28,7 @@ body[data-outline="accent"] #dock { border-color: var(--accent); }
 /* Its shadow thrown away from the edge it stands on. */
 body[data-shadow] #dock, body[data-shadow] .pill { box-shadow: var(--edge-shadow-up); }
 body[data-shadow][data-edge="top"] #dock, body[data-shadow][data-edge="top"] .pill { box-shadow: var(--edge-shadow); }
-/* Pills: a dock each for the pinned everywhere, the pinned here, and the open — the
+/* Pills: a dock each for the pinned everywhere, this project's, and other projects' — the
    dock itself only a row of them, each drawn as the dock is. */
 body[data-groups="pills"] #dock { background: none; border-color: transparent !important; box-shadow: none !important; padding: 0; gap: 8px; align-items: flex-end; }
 .pill { display: flex; align-items: flex-end; gap: 2px; height: 100%; padding: 0 8px; box-sizing: border-box;
@@ -37,11 +37,8 @@ body[data-outline="none"] .pill { border-color: transparent; }
 body[data-outline="accent"] .pill { border-color: var(--accent); }
 /* Nothing open, said as every empty list says it (kit.css, .kit-empty). */
 #dock:empty::after { content: "Nothing open"; font-size: var(--t-md); color: var(--muted); padding: 0 8px; align-self: center; }
-/* Between the pinned and the rest. */
-/* Pinned, then open: a rule a reader can find (the line color was lost on the dock's own). */
+/* Between one section and the next: a rule a reader can find (the line color was lost on the dock's own). */
 .rule { width: 2px; height: 60%; min-height: 18px; border-radius: 1px; background: var(--muted); opacity: .7; margin: 0 8px; align-self: center; }
-/* Between what is pinned everywhere and what is pinned to this project only: lighter, dotted. */
-.rule.here { width: 0; background: none; border-left: 2px dotted var(--muted); border-radius: 0; opacity: .6; margin: 0 6px; }
 /* No box on hover or focus: the icon's swell and its dots say which it is. */
 .app, .app:hover, .app:focus, .app:focus-visible { border-color: transparent !important; background: transparent !important; outline: none !important; }
 .app.dragging { opacity: .7; cursor: grabbing; }
