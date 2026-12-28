@@ -80,7 +80,8 @@ body.where-first .side:first-child { margin: -1px 0 -1px -9px; }
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
 #apps::-webkit-scrollbar { display: none; }
 #apps > * { flex: none; }
-#apps .line { width: 1px; height: 16px; margin: 0 6px; background: var(--muted); opacity: .6; }
+/* A border, not a box 1px wide: on a scaled screen a box is one pixel or two by where it falls, a border always the same. */
+#apps .line { width: 0; height: 16px; margin: 0 6px; border-left: 1px solid var(--muted); opacity: .6; }
 #apps.more-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 22px); mask-image: linear-gradient(to right, transparent, #000 22px); } /* look: a mask, not a color */
 #apps.more-right { -webkit-mask-image: linear-gradient(to left, transparent, #000 22px); mask-image: linear-gradient(to left, transparent, #000 22px); } /* look: a mask, not a color */
 #apps.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 22px calc(100% - 22px), transparent); mask-image: linear-gradient(to right, transparent, #000 22px calc(100% - 22px), transparent); } /* look: a mask, not a color */

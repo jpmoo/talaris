@@ -38,7 +38,8 @@ body[data-outline="accent"] .pill { border-color: var(--accent); }
 /* Nothing open, said as every empty list says it (kit.css, .kit-empty). */
 #dock:empty::after { content: "Nothing open"; font-size: var(--t-md); color: var(--muted); padding: 0 8px; align-self: center; }
 /* Between one section and the next: a rule a reader can find (the line color was lost on the dock's own). */
-.rule { width: 2px; height: 60%; min-height: 18px; border-radius: 1px; background: var(--muted); opacity: .7; margin: 0 8px; align-self: center; }
+/* A border, not a box, so each is as wide as the next on a scaled screen (bar.html, .line). */
+.rule { width: 0; height: 60%; min-height: 18px; border-left: 2px solid var(--muted); opacity: .7; margin: 0 8px; align-self: center; }
 /* No box on hover or focus: the icon's swell and its dots say which it is. */
 .app, .app:hover, .app:focus, .app:focus-visible { border-color: transparent !important; background: transparent !important; outline: none !important; }
 .app.dragging { opacity: .7; cursor: grabbing; }
