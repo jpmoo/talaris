@@ -414,8 +414,9 @@ window.GlanceView = (o) => {
     return /\d:\d\d|min ago|^now$/.test(said) ? "Today" : said;
   };
   /**
-   * One thing as a card, in its kind's color: its kind, a star, its title whole, how it is tied to the project (or, of
-   * every project, which projects), a task's dates, and when it last changed.
+   * One thing as a card, in its kind's color: its kind and its title whole; under them a task's dates, when it last
+   * changed and a star; then how it is tied to the project (or, of every project, which projects). The project's own
+   * have a corner colored in.
    */
   function card(n) {
     const k = groupOf(n), starred = catalog.starred.has(n.key);
@@ -426,14 +427,17 @@ window.GlanceView = (o) => {
       ? el("span", { class: "dates" }, [n.start ? `Available ${DAY_WORD(n.start)}` : "", n.due ? `Due ${DAY_WORD(n.due)}` : ""].filter(Boolean).join(" · "))
       : null;
     const where = everyProject() && n.projects && n.projects.length ? el("span", { class: "how" }, n.projects.join(", ")) : (n.how ? el("span", { class: "how" }, n.how) : null);
+    const changed = when ? el("span", { class: "when", title: "Last changed" }, when) : null;
+    // The line under the title starts with the first there is of these; how it is tied has a line of its own otherwise.
+    const first = dates || changed || where;
     // A click opens its card in the Library; a double-click opens it where it lives (the page's `opener.place`).
     const c = el("div", { class: "gv-card" + (n.own ? " own" : "") + (n.key === marked ? " on" : "") + (n.done ? " done" : ""), style: `--kc: var(--k-${k})`,
       role: "button", tabindex: "0", onclick: () => open(n), ondblclick: () => { if (opener.place) opener.place(n); },
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n); } } },
-      el("span", { class: "top" }, kindIcon(k), el("span", { class: "mine", title: n.own ? "In this project, not only connected to it" : "" }),
-        when ? el("span", { class: "when" }, when) : null, starBtn),
-      el("span", { class: "t" }, n.title || "Untitled"),
-      dates, where);
+      n.own ? el("span", { class: "mine", title: "In this project, not only connected to it" }) : null,
+      el("span", { class: "top" }, kindIcon(k), el("span", { class: "t" }, n.title || "Untitled")),
+      el("span", { class: "meta" }, first, dates ? changed : null, starBtn),
+      first === where ? null : where);
     return c;
   }
 

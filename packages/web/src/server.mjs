@@ -68,7 +68,7 @@ const SOCKET = join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid()
 const PAGES = {
   library: { file: "filespanel.html", panel: "files_panel.py", title: "Library",
     panes: { side: "#side", sideRows: ".s-item", list: "#middle", detail: "#detail",
-      rows: ".row[data-key], .row.crow, .grow-row, .d-proj", where: "#side .s-item.on .nm",
+      rows: ".row[data-key], .row.crow, .grow-row, .gv-card, .d-proj", where: "#side .s-item.on .nm",
       hide: "header h1, #count, #days, #readf, #msg", listOnly: "header" } },
   tasks: { file: "tasks.html", panel: "tasks_panel.py", title: "Tasks",
     panes: { side: "#side", sideRows: "#side .item:not(.grp)",
