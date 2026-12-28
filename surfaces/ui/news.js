@@ -451,6 +451,10 @@
     undo = null;
     drawControls();
   }
+  const trackButton = (s) => {
+    const on = trackedBy(s);
+    return el("button", { class: "un", title: on ? null : "Keep this and stories like it at the top", onclick: () => { if (!bridge) return; if (on) bridge.untrack(on.key); else { if (!shows.headline) { shows.headline = true; keep(); } bridge.track(s.id); } } }, on ? "Stop tracking" : "Track as headline");
+  };
   function row(s) {
     const open = s.id === chosen, i = el("span", { class: "i" });
     i.innerHTML = ICONS[s.kind]();
@@ -459,7 +463,8 @@
       el("div", {}, el("b", {}, s.title), el("small", {}, ...(isBreaking(s) ? [el("span", { class: "tag breaking" }, bolt(), "Breaking")] : []), ...(isMajor(s) ? [el("span", { class: "tag" }, "Major")] : []), facts),
         ...(open ? [...(s.summary && s.summary !== s.title ? [el("p", {}, s.summary)] : []),
           el("div", { class: "told" }, ...s.told.map((t) => el("button", { title: t.title, onclick: () => bridge && bridge.openUrl(t.link) }, `Read at ${t.outlet} `, el("span", {}, Kit.ago(t.at * 1000)))),
-            el("button", { class: "un", onclick: () => { mark([s], false); lately.delete(s.id); chosen = null; drawAll(); } }, "Mark unread"))] : [])));
+            el("button", { class: "un", onclick: () => { mark([s], false); lately.delete(s.id); chosen = null; drawAll(); } }, "Mark unread"),
+            trackButton(s))] : [])));
     r.style.setProperty("--k", `var(--k-${s.kind})`);
     return r;
   }
@@ -543,21 +548,27 @@
     ], { dots: true });
   }
   /**
-   * The headline story (news.py, `headline`): the breaking and major stories of one event, together at the top of the
-   * list whatever is listed under it (another kind, another place), but for what is read or looked for. They are not
-   * said again below.
+   * The headlines (news.py, `headlines`): the headline story, which is the breaking and major stories of one event; and
+   * any story tracked, with what is like it. Each together at the top of the list whatever is listed under it (another
+   * kind, another place), but for what is read or looked for. They are not said again below.
    */
-  let event = null, wide = false; // {name, ids}; whether all of it is shown, past the first few
+  let events = []; // {key, name, ids, tracked} each
+  const wide = new Set(); // those of which all is shown, past the first few
   const FEW = 3;
-  const heading = () => (event && shows.headline ? stories.filter((s) => event.ids.includes(s.id) && asked(s)) : []);
-  function headlined(some) {
-    const open = !shut.has("headline"), long = some.length > FEW + 1, few = long && !wide && !some.slice(FEW).some((s) => s.id === chosen);
-    return el("section", { id: "headline", "aria-label": "Headline Story" },
-      el("button", { class: "gh", "aria-expanded": String(open), title: `${some.filter((s) => !isRead(s)).length} unread`, onclick: () => { if (open) shut.add("headline"); else shut.delete("headline"); drawList(); } },
-        el("span", {}, "Headline Story", el("b", {}, event.name)), el("small", {}, String(some.length))),
-      ...(open ? (few ? some.slice(0, FEW) : some).map(row) : []),
-      ...(open && (few || (long && wide)) ? [el("button", { class: "t-btn small", onclick: () => { wide = few; drawList(); } }, few ? `${some.length - FEW} more` : "Fewer")] : []));
+  const heading = () => (shows.headline ? events.map((e) => ({ ...e, some: stories.filter((s) => e.ids.includes(s.id) && asked(s)) })).filter((e) => e.some.length || (e.tracked && !e.ids.length && !find.length)) : []);
+  function headlined({ key, name, tracked, some }) {
+    const open = !shut.has(key), long = some.length > FEW + 1, few = long && !wide.has(key) && !some.slice(FEW).some((s) => s.id === chosen);
+    const fresh = some.filter((s) => !isRead(s)).length, turn = (set, on) => { if (on) set.add(key); else set.delete(key); drawList(); };
+    return el("section", { class: "headline", "aria-label": tracked ? `Tracking: ${name}` : "Headline Story" },
+      el("div", { class: "top" },
+        el("button", { class: "gh", "aria-expanded": String(open), title: tracked ? name : null, onclick: () => turn(shut, open) },
+          el("span", {}, tracked ? "Tracking" : "Headline Story", el("b", {}, name)), el("small", {}, fresh && fresh < some.length ? `${fresh} unread of ${some.length}` : String(some.length))),
+        tracked ? el("button", { class: "x-btn", title: "Stop tracking", "aria-label": `Stop tracking ${name}`, onclick: () => bridge && bridge.untrack(key) }, "×") : null),
+      ...(!open ? [] : some.length ? (few ? some.slice(0, FEW) : some).map(row) : [Kit.empty("Nothing in the last two days")]),
+      ...(open && long && (few || wide.has(key)) ? [el("button", { class: "t-btn small", onclick: () => turn(wide, few) }, few ? `${some.length - FEW} more` : "Fewer")] : []));
   }
+  /** The one tracked by this very story, if it is. */
+  const trackedBy = (s) => events.find((e) => e.tracked && links(s).includes(e.key.slice("track:".length)));
   function drawStack() {
     const pills = shows.stack.map((level) => {
       const { name } = BY[level.by], { only } = level;
@@ -577,7 +588,7 @@
     });
     const left = Object.entries(BY).filter(([k]) => !STACKED(k)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
     const add = el("button", { class: "t-btn small", "aria-haspopup": "menu", onclick: () => (Kit.openedBy() === add ? Kit.popAway() : Kit.menu(add, left.map(([by, { name }]) => ({ label: name, act: () => { shows.stack.push({ by, only: [] }); stacked(); } })))) }, pills.length ? "+ Then by" : "+ Group by");
-    const top = el("button", { class: `chip${shows.headline ? " on" : ""}`, "aria-pressed": String(shows.headline), title: event ? null : "No headline story just now", onclick: () => { shows.headline = !shows.headline; keep(); drawStack(); $("list").scrollTop = 0; drawList(); } }, "Headline Story");
+    const top = el("button", { class: `chip${shows.headline ? " on" : ""}`, "aria-pressed": String(shows.headline), title: events.length ? null : "No headlines just now", onclick: () => { shows.headline = !shows.headline; keep(); drawStack(); $("list").scrollTop = 0; drawList(); } }, "Headlines");
     $("stack").replaceChildren(top, ...pills, ...(left.length ? [add] : []));
     $("order").textContent = (ORDERS[shows.order] || ORDERS.pressing).name;
   }
@@ -620,8 +631,8 @@
     $("sback").hidden = !under;
     const was = $("list").scrollTop;
     $("list").style.setProperty("--deep", shows.stack.length);
-    const top = heading(), rest = list.filter((s) => !top.includes(s));
-    $("list").replaceChildren(...(top.length ? [headlined(top)] : []), ...(rest.length ? rows(rest) : list.length ? [] : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
+    const top = heading(), said = new Set(top.flatMap((e) => e.some)), rest = list.filter((s) => !said.has(s));
+    $("list").replaceChildren(...top.map(headlined), ...(rest.length ? rows(rest) : list.length ? [] : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
     $("list").scrollTop = was;
   }
   $("sback").addEventListener("click", () => { under = null; chosen = null; $("list").scrollTop = 0; drawMap(); drawList(); });
@@ -695,8 +706,7 @@
     answered(got.sources || {}, got.muted || []);
     if (got.error) { Kit.say($("msg"), got.error, true, 0); if (!stories.length) $("list").replaceChildren(Kit.empty(got.error)); return; }
     stories = got.stories;
-    if ((got.headline || {}).name !== (event || {}).name) wide = false;
-    event = got.headline || null;
+    events = got.headlines || [];
     drawStack();
     read = got.at;
     if (read) Kit.say($("msg"), `Read ${Kit.ago(read * 1000)}`, false, 0);

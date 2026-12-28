@@ -149,6 +149,42 @@ class Stories(unittest.TestCase):
         self.assertIsNone(news.headline(some, None, NOW))
         self.assertIn("missiles", news.gist(some[0]))
 
+    def test_a_story_tracked_and_what_is_like_it(self) -> None:
+        some = [self.big(1, "Kremlin condemns strike on Havana", "Cuba"), self.big(2, "Witnesses in Havana woke to blasts", "Cuba", major=False), self.big(3, "Kremlin strikes at Kyiv", "Ukraine"), self.big(4, "Cuba cigar prices soar", "Cuba")]
+        seed = news.tracks(some[0])
+        like = {"ids": [seed["id"], *(s["id"] for s in some)], "rows": [[1, 1, .8, .8, .5], [1, 1, .8, .8, .5], [.8, .8, 1, .5, .5], [.8, .8, .5, 1, .5], [.5, .5, .5, .5, 1]]}
+        ids = lambda got: [i[-1] for i in got]  # noqa: E731
+        # However pressing; not the other country's, near as it is.
+        self.assertEqual(ids(news.similar(some, seed, like)), ["1", "2"])
+        # Gone from the feeds, what is like it is still had; told again by another outlet first, it is itself.
+        self.assertEqual(ids(news.similar(some[1:], seed, like)), ["2"])
+        again = self.big(9, "Moscow objects", "Russia", told=[{"outlet": "B", "title": "Moscow objects", "link": "https://a.test/1?rss", "at": NOW}])
+        self.assertEqual(ids(news.similar([again], seed, None)), ["9"])
+        # By words alone, a word or two is not enough.
+        self.assertEqual(ids(news.similar(some, seed, None)), ["1"])
+
+    def test_the_headlines(self) -> None:
+        some = [self.big(1, "Navy missiles strike Havana harbor", "Cuba", urgency="breaking"), self.big(2, "Havana harbor strike: what missiles hit", "Cuba"), self.big(3, "Cuba vows answer to missiles after harbor strike", "Cuba"),
+                self.big(4, "Voters queue in Serbia", "Serbia", major=False)]
+        said = lambda got: [(h["key"][:5], h["tracked"], [i[-1] for i in h["ids"]]) for h in got]  # noqa: E731
+        votes, strike = news.tracks(some[3]), news.tracks(some[0])
+        self.assertEqual(said(news.headlines(some, [], None, NOW)), [("headl", False, ["1", "2", "3"])])
+        self.assertEqual(said(news.headlines(some, [votes], None, NOW)), [("headl", False, ["1", "2", "3"]), ("track", True, ["4"])])
+        # The headline story itself tracked: once, as tracked. The newest tracked first.
+        got = said(news.headlines(some, [votes, strike], {"ids": [strike["id"], *(s["id"] for s in some)], "rows": [[1] * 5] * 5}, NOW))
+        self.assertEqual(got, [("track", True, ["1", "2", "3"]), ("track", True, ["4"])])
+        # Nothing of it left: still there, to be let go of.
+        self.assertEqual(said(news.headlines([], [votes], None, NOW)), [("track", True, [])])
+
+    def test_what_is_tracked_is_kept(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            r, (a, b) = newsread.Read(f"{d}/read.json"), (news.tracks(self.big(n, f"Story {n}", "Cuba")) for n in (1, 2))
+            for t in (a, b, a):
+                r.track(t)
+            self.assertEqual(newsread.Read(r.path).tracked, [b, a])
+            r.untrack(b["id"])
+            self.assertEqual(newsread.Read(r.path).tracked, [a])
+
     def test_old_stories_are_left_out(self) -> None:
         self.assertEqual(news.told(news.read_feed("BBC", feed(("Old news in Paris", "", "https://a.test/1", 3 * 86400)), ""), NOW), [])
 

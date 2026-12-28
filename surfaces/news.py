@@ -278,17 +278,18 @@ def gist(story: dict) -> str:
     return f"{story['title']}. {story['summary'][:200]}"
 
 
-def headline(stories: list[dict], like: dict | None = None, now: float | None = None) -> dict | None:
-    """
-    The one event several breaking or major stories are about — an attack, what was said of it, how it looked there —
-    as `{name, ids}`: the country it is in, and its stories, in the order given. It has both kinds in it, breaking news and
-    major; None if there is no such thing today.
+def _countries(story: dict) -> set[str]:
+    """The countries a story is about: where it is, and those its titles name."""
+    said = {PLACES[name]["country"] for title in (story["title"], *(t["title"] for t in story["told"])) for name, plain, _ in named(title) if plain > 1}
+    return said | ({story["place"]["country"]} if story["place"] else set())
 
-    Stories of one country are of one event if they mean much the same (`like`, from the meaning model: `{ids, rows}`,
-    each one's likeness to each) or, that not known, share words few other stories have; one that is so with less than
-    half of the rest is another matter that happened there. Of several events, the most told.
+
+def _likeness(stories: list[dict], like: dict | None):
     """
-    now = now or time.time()
+    How near two of the stories are, by where they stand among them, as a share of what makes them of one event: 1 is
+    enough. By what they mean (`like`, from the meaning model: `{ids, rows}`, each one's likeness to each); that not
+    known, by the words they share that few others have.
+    """
     words = [_words(" ".join([s["title"], s["summary"][:200], *(t["title"] for t in s["told"])])) - _PLACE_WORDS for s in stories]
     common: dict[str, int] = {}
     for some in words:
@@ -297,25 +298,38 @@ def headline(stories: list[dict], like: dict | None = None, now: float | None = 
     # What a word shared is worth: more, the fewer stories have it.
     worth = {w: math.log(max(len(stories), 100) / n) for w, n in common.items()}
     row = {k: n for n, k in enumerate((like or {}).get("ids", []))}
+
+    def near(a: int, b: int) -> float:
+        x, y = row.get(stories[a]["id"]), row.get(stories[b]["id"])
+        if x is not None and y is not None:
+            return like["rows"][x][y] / HEADLINE_MEANT
+        shared = words[a] & words[b]
+        return sum(worth[w] for w in shared) / HEADLINE_LIKE if len(shared) >= 2 else 0.0
+    return near
+
+
+def headline(stories: list[dict], like: dict | None = None, now: float | None = None) -> dict | None:
+    """
+    The one event several breaking or major stories are about — an attack, what was said of it, how it looked there —
+    as `{name, ids}`: the country it is in, and its stories, in the order given. It has both kinds in it, breaking news and
+    major; None if there is no such thing today.
+
+    Stories of one country are of one event if they are near each other (`_likeness`); one that is so with less than
+    half of the rest is another matter that happened there. Of several events, the most told.
+    """
+    now = now or time.time()
+    near = _likeness(stories, like)
     by_country: dict[str, list[int]] = {}
     for i, s in enumerate(stories):
         if s["major"] or s["urgency"] == "breaking":
-            said = {PLACES[name]["country"] for title in (s["title"], *(t["title"] for t in s["told"])) for name, plain, _ in named(title) if plain > 1}
-            for c in said | ({s["place"]["country"]} if s["place"] else set()):
+            for c in _countries(s):
                 by_country.setdefault(c, []).append(i)
-
-    def alike(a: int, b: int) -> bool:
-        x, y = row.get(stories[a]["id"]), row.get(stories[b]["id"])
-        if x is not None and y is not None:
-            return like["rows"][x][y] >= HEADLINE_MEANT
-        shared = words[a] & words[b]
-        return len(shared) >= 2 and sum(worth[w] for w in shared) >= HEADLINE_LIKE
 
     best, most = None, 0
     for name, those in by_country.items():
         # The least like the rest left out, one at a time, until all that stay belong.
         while len(those) >= HEADLINE_LEAST:
-            ties = {a: sum(alike(a, b) for b in those if b != a) for a in those}
+            ties = {a: sum(near(a, b) >= 1 for b in those if b != a) for a in those}
             least = min(reversed(those), key=lambda a: ties[a])
             if ties[least] * 2 >= len(those) - 1:
                 break
@@ -331,6 +345,43 @@ def headline(stories: list[dict], like: dict | None = None, now: float | None = 
         if size > most:
             best, most = {"name": name, "ids": [s["id"] for s in some]}, size
     return best
+
+
+def tracks(story: dict) -> dict:
+    """What is kept of a story to track it by (newsread.py): enough to know what is like it once it is gone itself."""
+    return {"id": f"track:{story['id']}", "title": story["title"], "summary": story["summary"][:200], "place": story["place"],
+            "links": [story["id"], *(t["link"].partition("?")[0] for t in story["told"])]}
+
+
+def similar(stories: list[dict], tracked: dict, like: dict | None = None) -> list[str]:
+    """
+    The stories of a tracked one's event, however pressing, by id: itself; those near it; and those near it and them
+    taken together, so that what is told of the event from another side is had too. One about another country alone is not, by where the
+    tracked one is, not all it names: the Kremlin on Cuba is of Cuba, and would bring in all of Russia's war.
+    """
+    every = [{**tracked, "told": []}, *stories]
+    near, at = _likeness(every, like), tracked["place"] and tracked["place"]["country"]
+    # By words alone, with nothing else to say they belong, more of them are asked for.
+    enough = 1 if tracked["id"] in (like or {}).get("ids", []) else 1.6
+    own = {i for i, s in enumerate(stories, 1) if {s["id"], *(t["link"].partition("?")[0] for t in s["told"])} & set(tracked["links"])}
+    could = [i for i, s in enumerate(stories, 1) if i not in own and (not at or not (c := _countries(s)) or at in c)]
+    first = [0, *own, *(i for i in could if near(0, i) >= enough)]
+    # Each one's nearness counted no higher than half as much again as is needed: one alike in every word speaks for itself, not for the rest.
+    more = [i for i in could if i not in first and sum(min(near(i, j), 1.5 * enough) for j in first) / len(first) >= enough] if len(first) > 2 else []
+    return [s["id"] for i, s in enumerate(stories, 1) if i in first or i in more]
+
+
+def headlines(stories: list[dict], tracked: list[dict], like: dict | None = None, now: float | None = None) -> list[dict]:
+    """What stands at the top of the list, `{key, name, ids, tracked}` each: the headline story, unless it is one tracked; then the tracked, the newest first."""
+    out, had = [], set()
+    for t in reversed(tracked):
+        ids = similar(stories, t, like)
+        out.append({"key": t["id"], "name": t["title"], "ids": [i for i in ids if i not in had], "tracked": True})
+        had |= set(ids)
+    top = headline(stories, like, now)
+    if top and len(had & set(top["ids"])) * 2 < len(top["ids"]):
+        out = [{"key": "headline", **top, "tracked": False}] + [{**h, "ids": [i for i in h["ids"] if i not in top["ids"]]} for h in out]
+    return out
 
 
 def _get(url: str) -> bytes:

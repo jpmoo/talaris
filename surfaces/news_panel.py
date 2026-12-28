@@ -30,17 +30,20 @@ BADGE_S = 15 * 60
 RETRY_S = 60
 
 
-def alike(stories: list[dict]) -> dict | None:
-    """How near in meaning the stories are, each to each, by the meaning model Settings has; None with none in reach. Not on the screen's thread."""
-    if len(stories) < news.HEADLINE_LEAST:
+def alike(stories: list[dict], tracked: list[dict]) -> dict | None:
+    """
+    How near in meaning stories are, each to each, by the meaning model Settings has: those a headline story is made of;
+    or all, and the tracked, if any are. None with none in reach. Not on the screen's thread.
+    """
+    some = [*tracked, *stories][:400] if tracked else news.pressing(stories)[:400]
+    if len(some) < news.HEADLINE_LEAST:
         return None
-    some = stories[:200]
     got, _ = ask_json("POST", "/meaning/likeness", json.dumps({"texts": [news.gist(s) for s in some]}), timeout=20)
     return {"ids": [s["id"] for s in some], "rows": got["rows"]} if got and got.get("rows") else None
 
 
 class NewsBridge(Bridge):
-    #: The stories, as they are read: {stories, headline, at, missing, sources, muted}, or {error, sources, muted} with none to show.
+    #: The stories, as they are read: {stories, headlines, at, missing, sources, muted}, or {error, sources, muted} with none to show.
     stories = Signal(str)
     #: What has been read, by link (newsread.py).
     marks = Signal(str)
@@ -53,6 +56,14 @@ class NewsBridge(Bridge):
     @Slot(str, bool)
     def mute(self, outlet: str, on: bool) -> None:
         self.owner.mute(outlet, on)
+
+    @Slot(str)
+    def track(self, story: str) -> None:
+        self.owner.track(story)
+
+    @Slot(str)
+    def untrack(self, key: str) -> None:
+        self.owner.untrack(key)
 
     @Slot(int)
     def hours(self, hours: int) -> None:
@@ -79,6 +90,7 @@ class News(Overlay):
     TITLE = "News"
     IDLE_MS = 10 * 60 * 1000
     _got = Signal(str)
+    _liked = Signal(str)
 
     def __init__(self, profile: QWebEngineProfile, desktop) -> None:
         super().__init__(profile, desktop, "talaris-ui://ui/news.html", NewsBridge(None, None))
@@ -91,6 +103,7 @@ class News(Overlay):
         self._reading = False
         self._stale = False  # an outlet unmuted while the feeds were being read: read again
         self._got.connect(self._keep)
+        self._liked.connect(self._know)
         self._again = QTimer(self)
         self._again.setInterval(FRESH_S * 1000)
         self._again.timeout.connect(lambda: self.read(False))
@@ -148,11 +161,39 @@ class News(Overlay):
         muted = self.read_state.muted
         self.kept["stories"] = self.read_state.heard(self.kept.get("stories", []))
         # Of what is heard: an event only the muted made much of is no headline.
-        self.kept["headline"] = news.headline(self.kept["stories"], self.kept.get("like"))
+        self.kept["headlines"] = news.headlines(self.kept["stories"], self.read_state.tracked, self.kept.get("like"))
         self.kept["sources"] = {k: v for k, v in self.kept.get("sources", {}).items() if k not in muted}
 
     def _tell(self, **more) -> None:
         self.bridge.stories.emit(json.dumps({**{k: v for k, v in (more or self.kept or {"stories": [], "at": 0}).items() if k != "like"}, "muted": sorted(self.read_state.muted)}))
+
+    def track(self, story_id: str) -> None:
+        """A story made a headline of: what is like it by its words at once, and by its meaning when that is known."""
+        story = next((s for s in self.kept.get("stories", []) if s["id"] == story_id), None)
+        if not story:
+            return
+        self.read_state.track(news.tracks(story))
+        self._hear()
+        self._tell()
+        self._measure()
+
+    def untrack(self, key: str) -> None:
+        self.read_state.untrack(key)
+        if self.kept:
+            self._hear()
+            self._tell()
+
+    def _measure(self) -> None:
+        """The meanings asked for again, of the stories in hand."""
+        stories, tracked = list(self.kept["stories"]), list(self.read_state.tracked)
+        threading.Thread(target=lambda: self._liked.emit(json.dumps(alike(stories, tracked))), daemon=True).start()
+
+    def _know(self, text: str) -> None:
+        like = json.loads(text)
+        if like and self.kept:
+            self.kept["like"] = like
+            self._hear()
+            self._tell()
 
     def marked(self) -> None:
         self.bridge.marks.emit(json.dumps(self.read_state.links))
@@ -165,12 +206,12 @@ class News(Overlay):
         if self._reading or (not afresh and self.kept and time.time() - self.kept["at"] < FRESH_S - 30):
             return
         self._reading = True
-        muted = set(self.read_state.muted)
+        muted, tracked = set(self.read_state.muted), list(self.read_state.tracked)
 
         def run() -> None:
             try:
                 got = news.gather(muted)
-                got["like"] = alike(news.pressing(got["stories"]))
+                got["like"] = alike(got["stories"], tracked)
             except Exception as e:  # noqa: BLE001 — said on the page, and the next reading is another chance
                 got = {"error": str(e)}
             self._got.emit(json.dumps(got))
@@ -191,6 +232,9 @@ class News(Overlay):
         if got.get("stories") or got.get("sources") == {}:
             self.kept = got
             self._hear()  # muted since it was asked
+            # Tracked since it was asked: its meaning is not among them.
+            if got.get("like") and any(t["id"] not in got["like"]["ids"] for t in self.read_state.tracked):
+                self._measure()
             if got["missing"]:
                 log(f"news: no answer from {', '.join(got['missing'])}")
             self._tell()

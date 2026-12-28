@@ -492,10 +492,10 @@ route("POST", "/files/open-copy", async (req) => ({ path: files.openableCopy(awa
 route("GET", "/meaning", async (_r, _p, q) => meaning.searchMeaning(q.get("q") ?? "", { limit: Number(q.get("limit") ?? 20),
   ...(q.get("kind") ? { kind: q.get("kind")! } : {}), ...(q.get("project") ? { project: q.get("project")! } : {}), ...(q.get("floor") ? { floor: Number(q.get("floor")) } : {}) }));
 route("GET", "/meaning/status", () => meaning.meaningStatus());
-// How alike in meaning some short texts are, each to each (the news's headline story); null with no model server in reach.
+// How alike in meaning some short texts are, each to each (the news's headlines); null with no model server in reach.
 route("POST", "/meaning/likeness", async (req) => {
   const { texts } = await json<{ texts?: unknown }>(req);
-  if (!Array.isArray(texts) || texts.length > 200 || !texts.every((t) => typeof t === "string")) throw new BadRequest("up to 200 texts");
+  if (!Array.isArray(texts) || texts.length > 400 || !texts.every((t) => typeof t === "string")) throw new BadRequest("up to 400 texts");
   return { rows: (await meaning.likeness(texts as string[], texts as string[]))?.map((r) => r.map((n) => Math.round(n * 1000) / 1000)) ?? null };
 });
 // Where the words themselves are written: no model server needed.
