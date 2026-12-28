@@ -187,7 +187,8 @@ when.
 
 Built 2026-12-28. The desktop's page (DESIGN, *News*), with its stories gathered on this machine: `news.mjs` keeps
 `surfaces/news_web.py` running while a page is open and fifteen minutes after, which reads the feeds every ten minutes by
-the desktop's own rules, measures by the core's meaning model and has Morgan sort the headlines. Nothing is asked of anyone
+the desktop's own rules, measures by the core's meaning model (or, its search by meaning off, as on a server that needs none, by Morgan's
+`embed`) and has Morgan sort the headlines. Nothing is asked of anyone
 with no page open. What it comes to is sent on each News page's live connection, and again to one that comes back.
 What is read, muted and tracked is the core's, so it is the laptop's too (DESIGN, *The same on every machine*).
 

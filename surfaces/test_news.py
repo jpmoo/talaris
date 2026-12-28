@@ -167,6 +167,25 @@ class Stories(unittest.TestCase):
         finally:
             news.gather = was
 
+    def test_the_webs_meanings_by_morgan_with_none_of_the_cores(self) -> None:
+        import news_web
+        kept = news_web.core, news_web.command, news_web.MORGAN
+        self.addCleanup(lambda: [setattr(news_web, k, v) for k, v in zip(("core", "command", "MORGAN"), kept)])
+        news_web.core, news_web.MORGAN, asked = lambda *_: (200, '{"rows": null}'), "there", []
+
+        def command(line: str, _timeout: float) -> str:
+            texts = json.loads(line.removeprefix("embed "))["texts"]
+            asked.append(len(texts))
+            return json.dumps({"ok": True, "embeddings": [[3, 4] if t.endswith("a") else [4, 3] for t in texts]})
+        news_web.command = command
+        rows = json.loads(news_web.meanings("POST", "/meaning/likeness", json.dumps({"texts": ["a", "b"] * 30}))[1])["rows"]
+        self.assertEqual((asked, len(rows), rows[0][:3]), ([48, 12], 60, [1.0, .96, 1.0]))
+        # Nor Morgan: as the core said, and the words are gone by.
+        news_web.command = lambda *_: ""
+        self.assertEqual(news_web.meanings("POST", "", '{"texts": ["a"]}'), (200, '{"rows": null}'))
+        news_web.core = lambda *_: (200, '{"rows": [[1]]}')
+        self.assertEqual(news_web.meanings("POST", "", '{"texts": ["a"]}')[1], '{"rows": [[1]]}')
+
     def big(self, n: int, title: str, country: str, ago: int = 3600, **k) -> dict:
         p = where(country)
         return {"id": f"https://a.test/{n}", "title": title, "summary": "", "at": NOW - ago, "urgency": "earlier", "major": True, "outlets": 3, "place": p and {"name": country, "country": p["country"]},

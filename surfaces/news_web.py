@@ -6,13 +6,15 @@ The news for the web (docs/WEB.md, *News*): what news_panel.py does for the desk
 server (packages/web/src/news.mjs) while a page wants it, and ended by it: a line of JSON in, `{muted, tracked}` as the
 core has them, with `read` ("" or "afresh") when a page asks for the stories, or `{track}`, a story's id; a line out each
 time there is something to show, `{stories}`, or `{track}`, that story as it is kept to track it by.
-The feeds are read when what is kept is ten minutes old; meanings are the core's and the sorting Morgan's, over their sockets.
+The feeds are read when what is kept is ten minutes old; meanings are the core's, or with its search by meaning off, as a server's is, Morgan's own; the sorting is Morgan's.
 """
 
 from __future__ import annotations
 
 import http.client
 import json
+import math
+import operator
 import os
 import socket
 import sys
@@ -62,6 +64,29 @@ def command(line: str, timeout: float) -> str:
         return answer.decode("utf-8", "replace")
     except OSError:
         return ""
+
+
+#: Texts Morgan embeds at once (its `embed` takes 64), and by what: the model news.py's measures were taken with.
+EMBEDS, MODEL = 48, "nomic-embed-text"
+
+
+def meanings(method: str, path: str, body: str, timeout: float = 20) -> tuple[int, str]:
+    """The core's likeness of texts, each to each (`news.alike` asks it); it having no model set, by Morgan's, whose machine this is."""
+    status, text = core(method, path, body, timeout)
+    try:
+        if status == 200 and json.loads(text).get("rows"):
+            return status, text
+        texts, vectors = [f"clustering: {t}" for t in json.loads(body)["texts"]], []
+        for i in range(0, len(texts), EMBEDS):
+            some = texts[i:i + EMBEDS]
+            got = json.loads(command(f"embed {json.dumps({'texts': some, 'model': MODEL})}", timeout)) if MORGAN else {}
+            if not got.get("ok") or len(got.get("embeddings") or []) != len(some):
+                return status, text
+            vectors += got["embeddings"]
+        ones = [[x / size for x in v] for v in vectors if (size := math.sqrt(sum(x * x for x in v)))]
+        return (200, json.dumps({"rows": [[round(sum(map(operator.mul, a, b)), 3) for b in ones] for a in ones]})) if len(ones) == len(vectors) else (status, text)
+    except (ValueError, AttributeError, TypeError):
+        return status, text
 
 
 class Room:
@@ -118,7 +143,7 @@ class Room:
         with self._lock:
             stories, tracked, like = self.kept.get("stories") or [], list(self.state.tracked), self.kept.get("like")
         if stories and (due or like and any(t["id"] not in like["ids"] for t in tracked)):
-            like = news.alike(stories, tracked, core)
+            like = news.alike(stories, tracked, meanings)
             with self._lock:
                 self.kept["like"] = like
                 if like:
