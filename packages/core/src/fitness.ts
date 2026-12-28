@@ -190,17 +190,28 @@ export async function healthRaw(path: string): Promise<Record<string, unknown>> 
 let cache: Today | null = null;
 let reading: Promise<Today> | null = null;
 
+/**
+ * A reading as it stands today: one made on an earlier day keeps its daily measures (the latest there is, as ever),
+ * but its steps, its heart rate and its night are that day's. Shown as today's until the morning's first reading came
+ * (on a machine not signed in, until the one that is was opened), the night before last was "last night" (2026-12-28).
+ */
+export function asOfToday(t: Today, today = dayOf(new Date())): Today {
+  if (t.day === today) return t;
+  const { stepsByHour: _s, ...rest } = t;
+  return { ...rest, day: today, steps: null, sleep: null, heartRate: null };
+}
+
 /** What was read, at once (the bar asks often, and must never wait); read again behind it when it is old. `fresh`: waited for. */
 export async function healthToday(fresh = false): Promise<(Today & { connected: true; by?: string; profile: Profile }) | { connected: boolean; reading?: boolean; error?: string }> {
   if (!secret(REFRESH)) {
     // Not signed in here: what the machine that is signed in last said, if it has (another machine's, by sync).
     const k = keptHere();
-    if (k) return { ...k, connected: true, profile: healthProfile() };
+    if (k) return { ...asOfToday(k), by: k.by, connected: true, profile: healthProfile() };
     return { connected: false, ...(lastError ? { error: lastError } : {}) };
   }
   const old = !cache || Date.now() - cache.at > STALE_MS || cache.day !== dayOf(new Date());
   if (old || fresh) { const r = refresh(); if (fresh) await r.catch(() => {}); }
-  return cache ? { ...cache, connected: true, profile: healthProfile() } : { connected: true, reading: true, ...(lastError ? { error: lastError } : {}) };
+  return cache ? { ...asOfToday(cache), connected: true, profile: healthProfile() } : { connected: true, reading: true, ...(lastError ? { error: lastError } : {}) };
 }
 
 function refresh(): Promise<Today> {
@@ -458,11 +469,14 @@ export function stepsByHourOf(got: Record<string, unknown>, day: string): number
   return any ? hours : null;
 }
 
-/** Last night's sleep: the main one if Google says which, else the longest. */
+/**
+ * Last night's sleep: the main one if Google says which, else the longest. Never a nap, though it be all there is (the
+ * afternoon's, until the night comes; and Google may call a day's only nap its main sleep): that is not a night.
+ */
 export function sleepOf(got: Record<string, unknown>): Sleep | null {
   type Span = { startTime?: string; endTime?: string; type?: string };
-  type P = { sleep?: { interval?: { startTime?: string; endTime?: string }; stages?: Span[]; shortAwakenings?: Span[]; metadata?: { mainSleep?: boolean; main?: boolean }; summary?: Record<string, unknown> & { stagesSummary?: { type?: string; minutes?: unknown }[] } } };
-  const all = ((got.dataPoints ?? []) as P[]).map((p) => p.sleep).filter((s): s is NonNullable<P["sleep"]> => Boolean(s?.interval?.endTime));
+  type P = { sleep?: { interval?: { startTime?: string; endTime?: string }; stages?: Span[]; shortAwakenings?: Span[]; metadata?: { mainSleep?: boolean; main?: boolean; nap?: boolean }; summary?: Record<string, unknown> & { stagesSummary?: { type?: string; minutes?: unknown }[] } } };
+  const all = ((got.dataPoints ?? []) as P[]).map((p) => p.sleep).filter((s): s is NonNullable<P["sleep"]> => Boolean(s?.interval?.endTime) && !s?.metadata?.nap);
   if (!all.length) return null;
   const asleep = (s: (typeof all)[number]) => num(s.summary?.minutesAsleep) ?? 0;
   const main = all.find((s) => s.metadata?.mainSleep || s.metadata?.main) ?? all.sort((a, b) => asleep(b) - asleep(a))[0]!;

@@ -60,6 +60,10 @@ test("Google's answers read: steps, sleep, the latest heart rate, daily measures
   assert.deepEqual(fitness.sleepOf({ dataPoints: [{ sleep: nap }, { sleep: night }] }),
     { start: "2026-12-14T03:57:30Z", end: "2026-12-14T11:41:30Z", asleep: 407, inBed: 464, stages: { awake: 56, light: 198, deep: 114, rem: 94 } });
   assert.equal(fitness.sleepOf({ dataPoints: [] }), null);
+  assert.equal(fitness.sleepOf({ dataPoints: [{ sleep: { ...nap, metadata: { nap: true, mainSleep: true } } }] }), null, "a nap is no night, though it be the day's only sleep");
+  const read = { day: "2026-12-14", steps: 900, stepsByHour: [900], sleep: fitness.sleepOf({ dataPoints: [{ sleep: night }] }), restingHeartRate: 70, heartRate: { bpm: 80, at: "" }, hrv: 72, spo2: 95, device: null, at: 1, problems: {} };
+  assert.equal(fitness.asOfToday(read, "2026-12-14"), read);
+  assert.deepEqual(fitness.asOfToday(read, "2026-12-15"), { day: "2026-12-15", steps: null, sleep: null, restingHeartRate: 70, heartRate: null, hrv: 72, spo2: 95, device: null, at: 1, problems: {} }, "the day before's night is not last night's");
   const minute = (day: number, h: number, n: string, m = 5) => ({ steps: { count: n, interval: { civilStartTime: { date: { year: 2026, month: 12, day }, time: { hours: h, minutes: m } } } } });
   const hours = fitness.stepsByHourOf({ dataPoints: [minute(21, 9, "30"), minute(21, 9, "12", 6), minute(21, 9, "20", 6), minute(21, 14, "100"), minute(20, 9, "999"), { ...minute(21, 10, "500"), dataSource: { platform: "HEALTH_KIT" } }] }, "2026-12-21")!;
   assert.equal(hours.length, 24);

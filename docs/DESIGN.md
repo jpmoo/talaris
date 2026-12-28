@@ -405,7 +405,8 @@ offers it, dashed, with what it is from and Confirm; a stop pressed is the
 confirmed effort. *Load* is confirmed effort against the energy said, nothing
 until both are in. *Sleep quality* is the night that ended that morning: its
 length (7½ h full marks), its HRV against the month's usual, its temperature
-against the month's usual nights. *State* is that sleep quality with the mood.
+against the month's usual nights. A nap is no night, and yesterday's is not shown as
+last night's: there is none until this morning's has come. *State* is that sleep quality with the mood.
 Trends draws them as lines, a score solid in its family's color and its source
 dashed in the same (twelve measures, eight colors), opening on Load and State and
 keeping what is chosen. The daily page's measures fold under a header that says
