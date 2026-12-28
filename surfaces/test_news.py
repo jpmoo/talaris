@@ -187,6 +187,46 @@ class Stories(unittest.TestCase):
         # Nothing of it left: still there, to be let go of.
         self.assertEqual(said(news.headlines([], [votes], None, NOW)), [("track", True, [])])
 
+    def test_what_morgan_makes_of_them(self) -> None:
+        big = lambda n, title, **more: self.big(n, title, "Israel", **more)  # noqa: E731
+        strike = [big(1, "Strike kills commander", urgency="breaking"), big(2, "Commander's funeral"), big(3, "Strike: what is known")]
+        rally = [big(4, "Rally turns violent", urgency="breaking"), big(5, "Clashes at rally"), big(6, "After the rally", major=False)]
+        some = [*strike, *rally, big(7, "Port opens", major=False)]
+        ids = [s["id"] for s in some]
+        like = {"ids": ids, "rows": [[1] * 7] * 7}
+        said = lambda got: [(h["key"], h["name"], [i[-1] for i in h["ids"]]) for h in got]  # noqa: E731
+        ask = news.to_sort(some, [], like, {}, NOW)
+        self.assertEqual([(a["key"], a["ids"], a["stories"][0]["title"]) for a in ask], [("headline", ids, "Strike kills commander")])
+        # The same stories in another order are the same asking.
+        self.assertEqual(news.to_sort(some[::-1], [], like, {}, NOW), ask)
+        answer = lambda events, stories: news.sorting(ask[0], {"ok": True, "events": events, "stories": stories})  # noqa: E731
+        two = {"headline": answer(["Strike on commander", "Violent rally"], [1, 1, 1, 2, 2, 2, 0])}
+        self.assertEqual(news.to_sort(some, [], like, two, NOW), [])
+        self.assertEqual(said(news.headlines(some, [], like, NOW, two)), [("headline", "Strike on commander", ["1", "2", "3"]), ("headline:1", "Violent rally", ["4", "5", "6"])])
+        # An event with nothing breaking in it is none.
+        calm = [{**s, "urgency": "earlier"} if s in rally else s for s in some]
+        self.assertEqual(said(news.headlines(calm, [], like, NOW, two)), [("headline", "Strike on commander", ["1", "2", "3"])])
+        # One come since waits with the most of them, and Morgan is asked again.
+        more, wider = [*some, big(8, "Strike: the answer")], {"ids": [*ids, "https://a.test/8"], "rows": [[1] * 8] * 8}
+        self.assertEqual(said(news.headlines(more, [], wider, NOW, two))[0][2], ["1", "2", "3", "8"])
+        self.assertEqual(len(news.to_sort(more, [], wider, two, NOW)), 1)
+        # No sense in it, or no answer: as gathered.
+        for bad in ({}, {"ok": False}, {"ok": True, "events": ["A"], "stories": [1]}, {"ok": True, "events": ["A"], "stories": [0] * 7}, {"ok": True, "events": [], "stories": [None] * 7}):
+            self.assertIsNone(news.sorting(ask[0], bad))
+        self.assertEqual(said(news.headlines(some, [], like, NOW, {"headline": None})), [("headline", "Israel", [i[-1] for i in ids])])
+
+    def test_what_morgan_makes_of_one_tracked(self) -> None:
+        some = [self.big(n, title, "Israel", major=False) for n, title in enumerate(("Strike kills commander", "Commander's funeral", "Rally turns violent", "Clashes at rally"), 1)]
+        seed = news.tracks(some[0])
+        like = {"ids": [seed["id"], *(s["id"] for s in some)], "rows": [[1] * 5] * 5}
+        ask, = news.to_sort(some, [seed], like, {}, NOW)
+        self.assertEqual((ask["key"], len(ask["ids"]), len(ask["stories"])), (seed["id"], 4, 5))
+        got = lambda stories: [(h["name"], h["title"], [i[-1] for i in h["ids"]]) for h in news.headlines(some, [seed], like, NOW, {seed["id"]: news.sorting(ask, {"ok": True, "events": ["Violent rally", "Strike on commander"], "stories": stories})})]  # noqa: E731
+        self.assertEqual(got([2, 2, 2, 1, 1]), [("Strike on commander", "Strike kills commander", ["1", "2"])])
+        # Its own story kept, wherever Morgan put it; and with it of no event, all as gathered.
+        self.assertEqual(got([2, 1, 2, 2, 1])[0][2], ["1", "2", "3"])
+        self.assertEqual(got([0, 2, 2, 1, 1]), [("Strike kills commander", "Strike kills commander", ["1", "2", "3", "4"])])
+
     def test_what_is_tracked_is_kept(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             r, (a, b) = newsread.Read(f"{d}/read.json"), (news.tracks(self.big(n, f"Story {n}", "Cuba")) for n in (1, 2))

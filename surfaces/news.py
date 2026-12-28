@@ -265,6 +265,8 @@ HEADLINE_LIKE = 4.5
 #: And by the meaning model, where it can be asked: on real ones (2026-12-28), stories of one attack came to 0.73–0.88
 #: of each other, and to 0.74 at most of any other story but the same kind of thing elsewhere (hence one country).
 HEADLINE_MEANT = 0.75
+#: How many of a headline's stories Morgan is given to sort, at most (its `group` takes 80).
+SORT_MOST = 80
 _PLACE_WORDS = set().union(*(_words(w) for w in WORDS))
 
 
@@ -387,17 +389,82 @@ def similar(stories: list[dict], tracked: dict, like: dict | None = None) -> lis
     return [s["id"] for i, s in enumerate(stories, 1) if i in first or i in more]
 
 
-def headlines(stories: list[dict], tracked: list[dict], like: dict | None = None, now: float | None = None) -> list[dict]:
-    """What stands at the top of the list, `{key, name, ids, tracked}` each: the headline story, unless it is one tracked; then the tracked, the newest first."""
-    out, had = [], set()
-    for t in reversed(tracked):
-        ids = similar(stories, t, like)
-        out.append({"key": t["id"], "name": t["title"], "ids": [i for i in ids if i not in had], "tracked": True})
-        had |= set(ids)
-    top = headline(stories, like, now)
-    if top and len(had & set(top["ids"])) * 2 < len(top["ids"]):
-        out = [{"key": "headline", **top, "tracked": False}] + [{**h, "ids": [i for i in h["ids"] if i not in top["ids"]]} for h in out]
+def _gathered(stories: list[dict], tracked: list[dict], like: dict | None, now: float | None) -> tuple[dict | None, list[tuple[dict, list[str]]]]:
+    """What is gathered by likeness: the headline story, and each tracked with its own, the newest first."""
+    return headline(stories, like, now), [(t, similar(stories, t, like)) for t in reversed(tracked)]
+
+
+def to_sort(stories: list[dict], tracked: list[dict], like: dict | None, sorted_: dict, now: float | None = None) -> list[dict]:
+    """
+    What Morgan has yet to sort (its `group`): `{key, ids, stories}` each, a headline's stories as gathered, and as Morgan
+    is to be given them. Always in one order, that a doubtful one is not in at one asking and out at the next; and not
+    again until they change. A tracked story is given with its own, to know which event is its.
+    """
+    by = {s["id"]: s for s in stories}
+    top, held = _gathered(stories, tracked, like, now)
+    out = []
+    for key, first, ids in [*([("headline", None, top["ids"])] if top else []), *((t["id"], t, ids) for t, ids in held)]:
+        ids = sorted(ids)[:SORT_MOST - 1]
+        if len(ids) < HEADLINE_LEAST or (sorted_.get(key) or {}).get("of") == ids:
+            continue
+        out.append({"key": key, "ids": ids, "stories": [{"title": s["title"], "text": s["summary"][:200]} for s in [*([first] if first else []), *(by[i] for i in ids)]]})
     return out
+
+
+def sorting(asked: dict, answer: dict) -> dict | None:
+    """Morgan's answer to one of `to_sort`, as it is kept: `{of, events: [{name, ids}], other, mine}`; None if it makes no sense."""
+    names, said, ids = answer.get("events"), answer.get("stories"), asked["ids"]
+    if not answer.get("ok") or not isinstance(names, list) or not isinstance(said, list) or len(said) != len(asked["stories"]):
+        return None
+    own = said[0] if len(said) > len(ids) else None
+    said = said[len(said) - len(ids):]
+    events = [{"name": str(name), "ids": [i for i, e in zip(ids, said) if e == n]} for n, name in enumerate(names, 1)]
+    if not any(len(e["ids"]) > 1 and e["name"].strip() for e in events):
+        return None
+    return {"of": ids, "events": events, "other": [i for i, e in zip(ids, said) if e == 0], "mine": own - 1 if own else None}
+
+
+def _fits(ids: list[str], kept: dict | None) -> bool:
+    """Whether what Morgan said of some stories is still of these: most of them the same. New ones wait with the rest until it is asked again."""
+    return bool(kept) and len(set(ids) & set(kept["of"])) * 2 > len(ids)
+
+
+def _split(stories: list[dict], top: dict, kept: dict | None, now: float) -> list[dict]:
+    """The headline story as Morgan sorted it: each event of it that would be one by itself (`headline`), by Morgan's name for it."""
+    if not _fits(top["ids"], kept):
+        return [top]
+    by, out = {s["id"]: s for s in stories}, []
+    new = set(top["ids"]) - set(kept["of"])
+    most = max(kept["events"], key=lambda e: len(e["ids"]))
+    for e in kept["events"]:
+        ids = [i for i in top["ids"] if i in e["ids"] or (e is most and i in new)]
+        some = [by[i] for i in ids]
+        if len(some) >= HEADLINE_LEAST and any(s["major"] for s in some) and any(s["urgency"] == "breaking" for s in some) and now - max(s["at"] for s in some if s["major"] or s["urgency"] == "breaking") <= HEADLINE_FRESH_S:
+            out.append({"name": e["name"] or top["name"], "ids": ids})
+    return out
+
+
+def headlines(stories: list[dict], tracked: list[dict], like: dict | None = None, now: float | None = None, sorted_: dict | None = None) -> list[dict]:
+    """
+    What stands at the top of the list, `{key, name, ids, tracked}` each: the headline story, unless it is one tracked; then
+    the tracked, the newest first, each with its story's own `title`. With what Morgan made of them (`sorted_`, by key:
+    `sorting`) they are put right by it: what is about another matter left out, two events in one parted, and each named.
+    """
+    now, sorted_ = now or time.time(), sorted_ or {}
+    top, held = _gathered(stories, tracked, like, now)
+    out, had = [], set()
+    for t, ids in held:
+        kept, name = sorted_.get(t["id"]), t["title"]
+        # The event the tracked story is of; and it is always of its own.
+        if _fits(ids, kept) and kept["mine"] is not None and len(kept["events"][kept["mine"]]["ids"]) > 1:
+            mine = kept["events"][kept["mine"]]
+            own = {s["id"] for s in stories if {s["id"], *(x["link"].partition("?")[0] for x in s["told"])} & set(t["links"])}
+            ids, name = [i for i in ids if i in mine["ids"] or i in own or i not in kept["of"]], mine["name"] or name
+        out.append({"key": t["id"], "name": name, "title": t["title"], "ids": [i for i in ids if i not in had], "tracked": True})
+        had |= set(ids)
+    tops = [e for e in _split(stories, top, sorted_.get("headline"), now) if len(had & set(e["ids"])) * 2 < len(e["ids"])] if top else []
+    said = {i for e in tops for i in e["ids"]}
+    return [*({"key": f"headline:{n}" if n else "headline", **e, "tracked": False} for n, e in enumerate(tops)), *({**h, "ids": [i for i in h["ids"] if i not in said]} for h in out)]
 
 
 def _get(url: str) -> bytes:

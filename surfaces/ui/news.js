@@ -552,16 +552,16 @@
    * any story tracked, with what is like it. Each together at the top of the list whatever is listed under it (another
    * kind, another place), but for what is read or looked for. They are not said again below.
    */
-  let events = []; // {key, name, ids, tracked} each
+  let events = []; // {key, name, title, ids, tracked} each
   const wide = new Set(); // those of which all is shown, past the first few
   const FEW = 3;
   const heading = () => (shows.headline ? events.map((e) => ({ ...e, some: stories.filter((s) => e.ids.includes(s.id) && asked(s)) })).filter((e) => e.some.length || (e.tracked && !e.ids.length && !find.length)) : []);
-  function headlined({ key, name, tracked, some }) {
+  function headlined({ key, name, title, tracked, some }) {
     const open = !shut.has(key), long = some.length > FEW + 1, few = long && !wide.has(key) && !some.slice(FEW).some((s) => s.id === chosen);
     const fresh = some.filter((s) => !isRead(s)).length, turn = (set, on) => { if (on) set.add(key); else set.delete(key); drawList(); };
     return el("section", { class: "headline", "aria-label": tracked ? `Tracking: ${name}` : "Headline Story" },
       el("div", { class: "top" },
-        el("button", { class: "gh", "aria-expanded": String(open), title: tracked ? name : null, onclick: () => turn(shut, open) },
+        el("button", { class: "gh", "aria-expanded": String(open), title: tracked ? title || name : name, onclick: () => turn(shut, open) },
           el("span", {}, tracked ? "Tracking" : "Headline Story", el("b", {}, name)), el("small", {}, fresh && fresh < some.length ? `${fresh} unread of ${some.length}` : String(some.length))),
         tracked ? el("button", { class: "x-btn", title: "Stop tracking", "aria-label": `Stop tracking ${name}`, onclick: () => bridge && bridge.untrack(key) }, "×") : null),
       ...(!open ? [] : some.length ? (few ? some.slice(0, FEW) : some).map(row) : [Kit.empty("Nothing in the last two days")]),

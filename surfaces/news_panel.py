@@ -16,6 +16,7 @@ import time
 from PySide6.QtCore import QTimer, Signal, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
+import morgan
 import news
 import newsread
 from core import Bridge, ask_json
@@ -40,6 +41,21 @@ def alike(stories: list[dict], tracked: list[dict]) -> dict | None:
     some = [*tracked, *stories][:400]
     got, _ = ask_json("POST", "/meaning/likeness", json.dumps({"texts": [news.gist(s) for s in some]}), timeout=20)
     return {"ids": [s["id"] for s in some], "rows": got["rows"]} if got and got.get("rows") else None
+
+
+def sort_out(asks: list[dict]) -> dict:
+    """What Morgan makes of each (`news.to_sort`), by key: its local model's work, a few seconds each. None where it could not say. Not on the screen's thread."""
+    out = {}
+    for ask in asks:
+        try:
+            answer = json.loads(morgan.command(f"group {json.dumps({'stories': ask['stories']})}", 60))
+        except ValueError:
+            answer = {}
+        answer = answer if isinstance(answer, dict) else {}
+        out[ask["key"]] = news.sorting(ask, answer)
+        if not answer.get("ok"):
+            break  # not running, or too old to know how: nor will it for the next
+    return out
 
 
 class NewsBridge(Bridge):
@@ -91,6 +107,7 @@ class News(Overlay):
     IDLE_MS = 10 * 60 * 1000
     _got = Signal(str)
     _liked = Signal(str)
+    _sorted = Signal(str)
 
     def __init__(self, profile: QWebEngineProfile, desktop) -> None:
         super().__init__(profile, desktop, "talaris-ui://ui/news.html", NewsBridge(None, None))
@@ -101,9 +118,13 @@ class News(Overlay):
         #: Who answered when last asked (news.gather).
         self.sources: dict = {}
         self._reading = False
+        #: What Morgan made of the headlines (news.sorting), by key; and whether it is being asked.
+        self.sorted: dict = {}
+        self._sorting = False
         self._stale = False  # an outlet unmuted while the feeds were being read: read again
         self._got.connect(self._keep)
         self._liked.connect(self._know)
+        self._sorted.connect(self._put_right)
         self._again = QTimer(self)
         self._again.setInterval(FRESH_S * 1000)
         self._again.timeout.connect(lambda: self.read(False))
@@ -161,7 +182,7 @@ class News(Overlay):
         muted = self.read_state.muted
         self.kept["stories"] = self.read_state.heard(self.kept.get("stories", []))
         # Of what is heard: an event only the muted made much of is no headline.
-        self.kept["headlines"] = news.headlines(self.kept["stories"], self.read_state.tracked, self.kept.get("like"))
+        self.kept["headlines"] = news.headlines(self.kept["stories"], self.read_state.tracked, self.kept.get("like"), sorted_=self.sorted)
         self.kept["sources"] = {k: v for k, v in self.kept.get("sources", {}).items() if k not in muted}
 
     def _tell(self, **more) -> None:
@@ -194,6 +215,34 @@ class News(Overlay):
             self.kept["like"] = like
             self._hear()
             self._tell()
+        self._sort()
+
+    def _sort(self, again: bool = True) -> None:
+        """
+        Morgan asked to put the headlines right, if they have changed since it last did: only with the panel out, and never
+        waited for — they stand as gathered until it answers, and if it does not.
+        """
+        if self._sorting or self._reading or not self.kept.get("stories") or not self._again.isActive() or not morgan.installed():
+            return
+        asks = news.to_sort(self.kept["stories"], self.read_state.tracked, self.kept.get("like"), self.sorted)
+        if not asks:
+            return
+        self._sorting = True
+        threading.Thread(target=lambda: self._sorted.emit(json.dumps({"got": sort_out(asks), "again": again})), daemon=True).start()
+
+    def _put_right(self, text: str) -> None:
+        self._sorting = False
+        said = json.loads(text)
+        got = {k: v for k, v in said["got"].items() if v}
+        if not got or not self.kept:
+            return
+        kept = {"headline", *(t["id"] for t in self.read_state.tracked)}
+        self.sorted = {k: v for k, v in {**self.sorted, **got}.items() if k in kept}
+        self._hear()
+        self._tell()
+        # Changed while it was asked (one tracked, the feeds read): once more, and no more than that.
+        if said["again"]:
+            self._sort(again=False)
 
     def marked(self) -> None:
         self.bridge.marks.emit(json.dumps(self.read_state.links))
@@ -204,6 +253,8 @@ class News(Overlay):
         if self.kept:
             self._tell()
         if self._reading or (not afresh and self.kept and time.time() - self.kept["at"] < FRESH_S - 30):
+            if not self._reading:
+                self._sort()
             return
         self._reading = True
         muted, tracked = set(self.read_state.muted), list(self.read_state.tracked)
@@ -233,11 +284,14 @@ class News(Overlay):
             self.kept = got
             self._hear()  # muted since it was asked
             # Tracked since it was asked: its meaning is not among them.
-            if got.get("like") and any(t["id"] not in got["like"]["ids"] for t in self.read_state.tracked):
+            measure = bool(got.get("like")) and any(t["id"] not in got["like"]["ids"] for t in self.read_state.tracked)
+            if measure:
                 self._measure()
             if got["missing"]:
                 log(f"news: no answer from {', '.join(got['missing'])}")
             self._tell()
+            if not measure:
+                self._sort()  # else once it is known
             self.desktop.bar.changed()
         else:
             # Nobody answered: said, and what was kept says so too, until they do.
@@ -253,6 +307,7 @@ class News(Overlay):
 
     def opened(self) -> None:
         self._again.start()
+        self._sort()
         self.desktop.bar.changed()
 
     def closed(self) -> None:

@@ -2142,6 +2142,11 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   under it until it is let go of (×), so long as it is of the country the story is in; what is kept of the story
   (`news.tracks`, in `newsread.py`'s file, this machine's) finds them after it has left the feeds itself. A headline story
   that is one tracked is shown once, as tracked.
+  *Put right by Morgan* (its `group`, protocol 1.26): likeness cannot tell two events of one country apart (Israel's strikes
+  and its protests), so Morgan's own local model is given what was gathered, and says which events are in it, what each is
+  called and which stories are of none. It only sorts: an event is a headline by the same rule, so one gathering can come to
+  two headlines, and what it leaves out is in the list below. Asked with the panel out, when the stories have changed, always in
+  one order; never waited for, and without it (too old, not running, an answer with no sense in it) they stand as gathered.
 - **Who answered.** The read-again button is its own color when every feed did, yellow when some did not, red when none
   did; so is the bar's icon, as of the last reading. Pointed at, the button lists the outlets, unavailable first, each to
   mute or unmute there. One muted is not asked, colors nothing, and what it alone tells goes.
