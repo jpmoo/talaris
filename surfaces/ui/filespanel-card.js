@@ -179,6 +179,7 @@ function drawDetail() {
   else if (!reading.on && !s.includes("page") && !s.includes("missing")) said.push(el("span", {}, el("b", {}, "Not read:"), " search by meaning is off (Settings → Data)."));
   const lines = [
     r.path ? ["Where", r.path] : r.abs ? ["Where", r.abs.replace(/^\/home\/[^/]+/, "~")] : null,
+    r.url ? ["Address", el("button", { class: "d-proj", title: r.url, onclick: () => openRow(r) }, r.url)] : null,
     ["Type", s.includes("page") ? "Page" : TYPE_ONE[r.type] || "Other"],
     r.size != null ? ["Size", size(r.size)] : null,
     // Every project it is in: where it lives, then each with a shortcut to it; each a press away.
@@ -189,7 +190,7 @@ function drawDetail() {
   const act = (label, fn, cls = "") => acts.push(el("button", { class: `t-btn small ${cls}`, onclick: fn }, label));
   if (s.includes("page")) act("Open in Notes", () => bridge.page(r.project, r.path));
   else if (r.thing && !s.includes("missing")) act(r.type === "conversation" ? "Open the conversation" : "Open the canvas", () => openRow(r));
-  else if (!s.includes("missing")) act(s.includes("snapshot") || r.sealed ? "Open a copy" : "Open", () => openRow(r));
+  else if (!s.includes("missing")) act(!r.url && (s.includes("snapshot") || r.sealed) ? "Open a copy" : "Open", () => openRow(r));
   // A canvas or a conversation, in another project too: a shortcut there; one there already, gone to.
   if (r.thing && !s.includes("shortcut")) act("Also in another project…", () => inline("also-thing", r));
   if (r.thing && s.includes("shortcut") && r.alsoIn && r.alsoIn[0]) act(`Go to it in ${projectName(r.alsoIn[0])}`, () => {
@@ -236,7 +237,7 @@ function drawDetail() {
   if (s.includes("folder") && !s.includes("page")) act("Delete…", (e) => {
     // Asked as everything is asked (kit.js).
     if (!Kit.ask(e.currentTarget, { key: `tr:${r.key}`, ask: "Move it to the trash?" })) return;
-    goLater([r.key], `${r.name} moved to the trash`, () => api("POST", "/files/trash", { project: r.project, path: r.path }), () => { chosen = null; });
+    goLater([r.key], `${shownName(r)} moved to the trash`, () => api("POST", "/files/trash", { project: r.project, path: r.path }), () => { chosen = null; });
   }, "danger");
 
   // Glance on it, and what it might be connected to (its words read for search: suggest.ts) — by its key there.
@@ -299,7 +300,7 @@ function drawDetail() {
         .then(() => { say(`Out of ${l.name}`); return load(); }).catch(failed)))));
   }).catch(() => {});
   $("detail").replaceChildren(...[
-    el("h2", {}, r.name),
+    el("h2", {}, shownName(r)),
     el("div", { class: "d-status" }, ...said.flatMap((x, i) => (i ? [" ", x] : [x]))),
     ...lines.map(([k, v]) => el("div", { class: "d-line" }, el("span", { class: "k" }, k), el("span", { class: "v" }, v))),
     r.on.length ? el("div", { class: "d-sub" }, "On") : null,
@@ -370,7 +371,7 @@ function drawMany(list) {
     }, () => { picked.clear(); chosen = null; });
   }, "danger");
   act("Clear the selection", () => { picked.clear(); chosen = null; drawRows(); drawDetail(); });
-  const names = list.slice(0, 8).map((r) => el("div", { class: "d-line" }, el("span", { class: "v" }, r.name)));
+  const names = list.slice(0, 8).map((r) => el("div", { class: "d-line" }, el("span", { class: "v" }, shownName(r))));
   $("detail").replaceChildren(
     el("h2", {}, `${list.length} files`),
     el("div", { class: "d-status" }, "Shift picks a run of them, Ctrl (or ⌘) one more or one less."),
@@ -523,14 +524,15 @@ function inline(what, r) {
   const host = $("inline");
   host.className = "inline";
   if (what === "rename") {
-    const name = el("input", { type: "text", value: r.name, spellcheck: "false" });
-    const go = () => api("POST", "/files/rename", { project: r.project, path: r.path, name: name.value })
-      .then(() => { const dir = whereOf(r); chosen = `p:${r.project}/${dir ? `${dir}/` : ""}${name.value.trim()}`; return load(); }).catch(failed);
+    const name = el("input", { type: "text", value: shownName(r), spellcheck: "false" });
+    const as = () => { const n = name.value.trim(); return r.type === "bookmark" && !/\.url$/i.test(n) ? `${n}.url` : n; };
+    const go = () => api("POST", "/files/rename", { project: r.project, path: r.path, name: as() })
+      .then(() => { const dir = whereOf(r); chosen = `p:${r.project}/${dir ? `${dir}/` : ""}${as()}`; return load(); }).catch(failed);
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
     host.replaceChildren(name, el("button", { class: "t-btn", onclick: go }, "Rename"));
     name.focus();
-    const dot = r.name.lastIndexOf(".");
-    name.setSelectionRange(0, dot > 0 ? dot : r.name.length);
+    const shown = shownName(r), dot = r.type === "bookmark" ? -1 : shown.lastIndexOf(".");
+    name.setSelectionRange(0, dot > 0 ? dot : shown.length);
   } else if (what === "move") {
     // No browser pickers on a layer surface: the projects as buttons, the one chosen lit.
     const to = { value: r.project };
@@ -596,6 +598,8 @@ function openRow(r) {
     return;
   }
   if (r.status.includes("missing")) { say(`${r.name} is missing from its folder`, true); return; }
+  // A bookmark: its page, in the browser.
+  if (r.url) { bridge.openUrl(r.url); return; }
   if (r.status.includes("snapshot") || r.sealed) {
     api("POST", "/files/open-copy", r.sha256 ? { sha256: r.sha256, name: r.name } : { project: r.project, path: r.path })
       .then((x) => bridge.open(x.path, r.project)).catch(failed);

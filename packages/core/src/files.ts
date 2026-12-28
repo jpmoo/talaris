@@ -34,7 +34,8 @@ import { allRecords, bySource, createEntity, deleteEntity, getEntity, getFile, t
 import { LINK, elsewhere, homeHolds, linkFile, linkFileAsync, linkedPaths, real, refreshLinks, toLink } from "./links.js";
 import { seal, unseal } from "./seal.js";
 import { DATA_DIR, storeKey } from "./vault.js";
-import { FILES, MACHINERY, WRITING } from "./paths.js";
+import { BOOKMARKS, FILES, MACHINERY, WRITING } from "./paths.js";
+import { EXT as BOOKMARK_EXT, bookmarkUrl, isBookmark } from "./bookmarks.js";
 import { filesReached, folderReached } from "./reach.js";
 import { onNetwork } from "./netmount.js";
 import { ensureHome, findProject, listProjects, withProjectsKept } from "./projects.js";
@@ -218,7 +219,7 @@ function indexOf(projectId: string): ProjectIndex {
 
 // ------------------------------------------------------------ what a file is
 
-export type FileType = "document" | "spreadsheet" | "presentation" | "pdf" | "image" | "audio" | "video" | "code" | "archive" | "other" | "canvas" | "conversation";
+export type FileType = "document" | "spreadsheet" | "presentation" | "pdf" | "image" | "audio" | "video" | "code" | "archive" | "bookmark" | "other" | "canvas" | "conversation";
 const BY_EXT: Record<string, FileType> = {};
 const put = (t: FileType, exts: string) => { for (const e of exts.split(" ")) BY_EXT[`.${e}`] = t; };
 put("document", "odt ott doc docx rtf txt md markdown pages tex epub");
@@ -229,6 +230,7 @@ put("image", "png jpg jpeg gif webp svg heic tif tiff bmp avif xcf kra psd ico")
 put("audio", "mp3 m4a ogg oga opus flac wav aac");
 put("video", "mp4 mkv mov webm avi m4v");
 put("code", "js mjs cjs ts tsx jsx py rs go java c h cpp hpp cs rb php sh bash zsh fish lua json toml yaml yml xml html css scss sql ini conf swift kt");
+put("bookmark", "url");
 put("archive", "zip tar gz tgz bz2 xz 7z rar zst deb");
 export const typeOfName = (name: string): FileType => BY_EXT[extname(name).toLowerCase()] ?? "other";
 
@@ -263,6 +265,8 @@ export interface FileRow {
   livesIn?: { project: string; path: string };
   /** A canvas, one of Morgan's threads, or a shortcut to one: the thing, by its glance key (`canvas:<project>/<id>`, `thread:<home>/<id>`). */
   thing?: string;
+  /** A bookmark: the web page it opens. */
+  url?: string;
   /** A canvas inside another: that one's row key (Files' tree). */
   under?: string;
 }
@@ -316,7 +320,8 @@ function rowsNow(only?: string): FileRow[] {
       const abs = join(ix.root, rel);
       rows.set(`p:${ix.id}/${rel}`, { key: `p:${ix.id}/${rel}`, project: ix.id, name: basename(rel), path: rel, abs, type: page ? "document" : typeOfName(rel),
         size: seen.size, mtime: new Date(seen.mtime).toISOString(), status: [page ? "page" : "folder"], on: [], tags: [],
-        ...((rel.startsWith(`${WRITING}/`) || rel.startsWith(`${FILES}/`)) && sealedNow(abs, seen) ? { sealed: true } : {}) });
+        ...(isBookmark(rel) && bookmarkUrl(abs) ? { url: bookmarkUrl(abs) } : {}),
+        ...((rel.startsWith(`${WRITING}/`) || rel.startsWith(`${FILES}/`) || rel.startsWith(`${BOOKMARKS}/`)) && sealedNow(abs, seen) ? { sealed: true } : {}) });
     }
   }
   thingRows(rows, only);
@@ -618,7 +623,8 @@ export function renameFile(projectId: string, rel: string, name: string): FileRo
   notPage(rel);
   const from = inProject(projectId, rel);
   if (!existsSync(from)) throw new NotFound(`no file ${rel}`);
-  const to = join(dirname(from), cleanName(name));
+  // A bookmark is renamed by its title: its ending, which the Library does not show, stays.
+  const to = join(dirname(from), cleanName(isBookmark(rel) && !isBookmark(name) ? `${name.trim()}${BOOKMARK_EXT}` : name));
   if (to === from) return null;
   if (existsSync(to)) throw new Conflict(`${name} is already there`);
   moveFile(from, to);

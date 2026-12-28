@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Talaris",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Talaris's projects in Firefox: each project's tabs, its links and tasks beside the page, and Morgan.",
   "browser_specific_settings": {
     "gecko": {

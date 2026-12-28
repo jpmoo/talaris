@@ -4,12 +4,11 @@
 /**
  * Web links (docs/DESIGN.md, *The browser*): the web pages a project points at, gathered from where they are written.
  *
- * **A bookmark is a link in a note.** There is no bookmark type and no list kept apart: a page saved from the browser
- * is a line of Markdown, `- [title](address)`, in the project's own page called Links, or in the page, the task or the
- * canvas chosen. So it syncs, is searched, versioned and edited as any words are, and a link typed by hand in a note
- * is as much the project's as one saved.
+ * **A bookmark is a file.** A page saved from the browser is a file of its own in the project's `Bookmarks/` folder
+ * (bookmarks.ts), or a line of Markdown, `- [title](address)`, in the page, the task or the canvas chosen. A link typed
+ * by hand in a note is as much the project's as one saved.
  *
- * **Read, not kept.** What a project links is read from its words when asked: its writing pages, the things filed
+ * **Read, not kept.** What a project links is read when asked: its bookmarks, its writing pages, the things filed
  * under it (a task's notes, an event's), and its canvases. A mention (`talaris:`) and a file (`talaris-file:`) are
  * links too, but not to the web, and are not here; nor is a picture's address.
  *
@@ -20,19 +19,19 @@ import type { CanvasItem, CanvasNode, PageNode } from "@talaris/model";
 import { viewRange } from "./calendar-view.js";
 import { canvasName, canvasTree, projectCanvases, readCanvas, writeCanvas } from "./canvases.js";
 import { allRecords, getEntity, kindOfEntity, titleOf, type Entity } from "./entities.js";
-import { BadRequest, Conflict, NotFound } from "./errors.js";
+import { bookmarkName, bookmarkText, bookmarksIn } from "./bookmarks.js";
+import { BadRequest, Conflict } from "./errors.js";
+import { trashFile } from "./files.js";
 import { filedUnder, projectEntity } from "./filing.js";
 import { placeOf } from "./mentionables.js";
 import { plain } from "./mentions.js";
-import { dayWritten, ensurePagesFolder } from "./notes.js";
+import { dayWritten } from "./notes.js";
 import { newId } from "./store.js";
 import { ownEvents, takenElsewhere } from "./own-calendar.js";
-import { createPage, pageModified, pageTree, readPage, setPageNaming, writePage } from "./pages.js";
-import { PAGES, findProject, withProjectsKept, writableProject } from "./projects.js";
+import { pageModified, pageTree, readPage, writePage } from "./pages.js";
+import { BOOKMARKS } from "./paths.js";
+import { findProject, putProjectFile, withProjectsKept, writableProject } from "./projects.js";
 import { isComplete, notesOf, shapeOf, updateTask } from "./tasks.js";
-
-/** The page of a project's a link is saved to, unless somewhere else is said. */
-export const LINKS = "Links";
 
 export interface Found { url: string; title: string }
 
@@ -112,12 +111,12 @@ export function linksIn(text: string): Found[] {
 
 // ------------------------------------------------------------ a project's
 
-/** Where a link is written: a page (`where` its path), a canvas (its id), or a thing (`task`, `event`…, its id). */
+/** Where a link is: a bookmark (`where` its file's path), a page (its path), a canvas (its id), or a thing (`task`, `event`…, its id). */
 export interface From { kind: string; project?: string; where: string; title: string; updated: string; done?: boolean }
 export interface ProjectLink extends Found {
   /** Every place it is written, the last written first. */
   from: From[];
-  /** On the project's Links page. */
+  /** Among the project's bookmarks. */
   saved: boolean;
 }
 
@@ -133,24 +132,22 @@ function entityWords(o: Entity): string {
   return bits.join("\n");
 }
 
-/** The path of the project's Links page: at the top of its writing, or among Home's Pages. */
-export const linksPath = (projectId: string): string => (findProject(projectId).home ? `${PAGES}/${LINKS}` : LINKS);
-
 export function projectLinks(projectId: string): ProjectLink[] {
   return withProjectsKept(() => {
-    findProject(projectId);
+    const { folder } = findProject(projectId);
     const out = new Map<string, ProjectLink>();
-    const mine = linksPath(projectId);
+    // The bookmarks first: a page kept goes by the name it was kept under.
+    for (const b of bookmarksIn(folder)) {
+      const from: From = { kind: "bookmark", project: projectId, where: b.path, title: BOOKMARKS, updated: b.updated };
+      const had = out.get(linkKey(b.url));
+      if (had) had.from.push(from);
+      else out.set(linkKey(b.url), { url: b.url, title: b.title, from: [from], saved: true });
+    }
     const put = (text: string, from: From) => {
       for (const l of linksIn(text)) {
-        const key = linkKey(l.url);
-        const had = out.get(key);
-        const saved = from.kind === "page" && from.project === projectId && from.where === mine;
-        if (!had) out.set(key, { ...l, from: [from], saved });
-        else {
-          had.from.push(from);
-          if (saved) { had.saved = true; had.title = l.title; }
-        }
+        const had = out.get(linkKey(l.url));
+        if (had) had.from.push(from);
+        else out.set(linkKey(l.url), { ...l, from: [from], saved: false });
       }
     };
     for (const p of flat(pageTree(projectId))) {
@@ -185,9 +182,9 @@ export function projectLinks(projectId: string): ProjectLink[] {
 
 // ------------------------------------------------------------ saving one
 
-/** Where to save: a page by its path, a canvas or a task by its id; none, the project's Links page. */
+/** Where to save: a page by its path, a canvas or a task by its id; none, the project's bookmarks. */
 export interface To { kind?: "page" | "canvas" | "task"; where?: string }
-export interface Saved { kind: "page" | "canvas" | "task"; project: string; where: string; title: string; already: boolean }
+export interface Saved { kind: "bookmark" | "page" | "canvas" | "task"; project: string; where: string; title: string; already: boolean }
 
 /** A link as a line of Markdown, whatever its title and address hold. */
 export function linkText(url: string, title: string): string {
@@ -207,8 +204,8 @@ export function saveLink(projectId: string, link: { url?: string; title?: string
   const url = link.url ? unwrapped(link.url) : null;
   if (!url) throw new BadRequest("a link has a web address");
   const line = linkText(url, link.title ?? "");
-  const kind = link.to?.kind ?? "page";
   const where = link.to?.where ?? "";
+  const kind = link.to?.kind ?? "page";
 
   if (kind === "task") {
     const o = getEntity(where);
@@ -231,35 +228,26 @@ export function saveLink(projectId: string, link: { url?: string; title?: string
     return { kind, project: projectId, where, title: canvasName(projectId, doc), already };
   }
   if (kind !== "page") throw new BadRequest("a link is saved to a page, a task or a canvas");
-  let path = where || linksPath(projectId);
-  let text = "";
-  try { text = readPage(projectId, path); } catch (e) {
-    // The Links page is made the first time there is a link for it; any other has to be there.
-    if (!(e instanceof NotFound) || where) throw e;
-    const home = findProject(projectId).home;
-    if (home) ensurePagesFolder();
-    path = createPage(projectId, home ? PAGES : null, LINKS).path;
-    setPageNaming(projectId, path, "you"); // not renamed by its first link (titles.ts)
+  if (!where) {
+    const had = bookmarksIn(findProject(projectId).folder).find((b) => linkKey(b.url) === linkKey(url));
+    const path = had?.path ?? putProjectFile(projectId, bookmarkName(link.title?.trim() || said(url)), Buffer.from(bookmarkText(url)), BOOKMARKS).path;
+    return { kind: "bookmark", project: projectId, where: path, title: BOOKMARKS, already: Boolean(had) };
   }
+  const text = readPage(projectId, where);
   const already = holds(text, url);
   if (!already) {
-    writePage(projectId, path, withLine(text, line));
-    dayWritten(projectId, path);
+    writePage(projectId, where, withLine(text, line));
+    dayWritten(projectId, where);
   }
-  return { kind, project: projectId, where: path, title: path.split("/").pop()!, already };
+  return { kind, project: projectId, where, title: where.split("/").pop()!, already };
 }
 
-/** A saved link taken off the project's Links page: its line, where it is alone on it, else the link in the line. */
+/** A page no longer a bookmark: its file to the trash, as the Library's Delete puts it there. */
 export function unsaveLink(projectId: string, url: string): { removed: boolean } {
-  writableProject(projectId);
-  const path = linksPath(projectId);
-  let text: string;
-  try { text = readPage(projectId, path); } catch { return { removed: false }; }
-  const lines = text.split("\n");
-  const kept = lines.filter((l) => !(holds(l, url) && linksIn(l).length === 1));
-  if (kept.length === lines.length) return { removed: false };
-  writePage(projectId, path, kept.join("\n"));
-  return { removed: true };
+  const { folder } = writableProject(projectId);
+  const mine = bookmarksIn(folder).filter((b) => linkKey(b.url) === linkKey(url));
+  for (const b of mine) trashFile(projectId, b.path);
+  return { removed: mine.length > 0 };
 }
 
 // ------------------------------------------------------------ today's events'

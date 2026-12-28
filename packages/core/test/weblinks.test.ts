@@ -3,7 +3,7 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -15,7 +15,15 @@ process.env.TALARIS_CONFIG_DIR = join(sandbox, "config");
 process.env.TALARIS_STATE_DIR = join(sandbox, "state");
 process.env.TALARIS_KEY = randomBytes(32).toString("base64");
 
+// The trash is the desktop's (`gio trash`): here, one that only takes the file away.
+mkdirSync(join(sandbox, "bin"));
+writeFileSync(join(sandbox, "bin", "gio"), '#!/bin/sh\n[ "$1" = trash ] && rm -- "$2"\n');
+chmodSync(join(sandbox, "bin", "gio"), 0o755);
+process.env.PATH = `${join(sandbox, "bin")}:${process.env.PATH}`;
+
 const web = await import("../src/weblinks.js");
+const files = await import("../src/files.js");
+const sealed = await import("../src/sealed-projects.js");
 const pages = await import("../src/pages.js");
 const canvases = await import("../src/canvases.js");
 const projects = await import("../src/projects.js");
@@ -83,17 +91,48 @@ test("a project's links come from its pages, its tasks' notes and its canvases, 
   assert.match(tasks.notesOf(getEntity(t.id)), /hull\)\n\n- \[T\]\(https:\/\/t\.example\/%28b%29\)$/);
 });
 
-test("saved with nowhere said, a link goes on the project's Links page, made for the first; taken off, its line goes", () => {
+test("saved with nowhere said, a page is a file in the project's Bookmarks; taken off, its file goes", () => {
   const p = projects.createProject("Garden");
-  assert.deepEqual(web.saveLink(p.id, { url: "https://a.org/1", title: "One" }), { kind: "page", project: p.id, where: "Links", title: "Links", already: false });
+  const dir = join(p.folder, "Bookmarks");
+  assert.deepEqual(web.saveLink(p.id, { url: "https://a.org/1", title: "One / two: a \"name\"" }),
+    { kind: "bookmark", project: p.id, where: 'Bookmarks/One two: a "name".url', title: "Bookmarks", already: false });
   web.saveLink(p.id, { url: "https://a.org/2", title: "" });
-  assert.equal(pages.readPage(p.id, "Links"), "- [One](https://a.org/1)\n- [a.org · 2](https://a.org/2)\n");
-  assert.equal(web.saveLink(p.id, { url: "https://a.org/1?utm_source=x", title: "One" }).already, true);
-  assert.ok(web.projectLinks(p.id).every((l) => l.saved));
+  web.saveLink(p.id, { url: "https://a.org/3", title: "a.org · 2" });
+  assert.deepEqual(readdirSync(dir).sort(), ['One two: a "name".url', "a.org · 2 2.url", "a.org · 2.url"]);
+  assert.equal(readFileSync(join(dir, "a.org · 2.url"), "utf8"), "[InternetShortcut]\r\nURL=https://a.org/2\r\n");
+  assert.equal(web.saveLink(p.id, { url: "https://a.org/1?utm_source=x", title: "Again" }).already, true);
+  assert.deepEqual(pages.pageTree(p.id), []);
+  // Also in a note: once, by the bookmark's name, saying both.
+  pages.createPage(p.id, null, "Plan");
+  pages.writePage(p.id, "Plan", "[else](https://a.org/2)");
+  const two = web.projectLinks(p.id).find((l) => l.url === "https://a.org/2")!;
+  assert.equal(two.title, "a.org · 2");
+  assert.deepEqual(two.from.map((f) => f.kind).sort(), ["bookmark", "page"]);
+  assert.ok(two.saved);
   assert.deepEqual(web.unsaveLink(p.id, "https://a.org/1"), { removed: true });
-  assert.equal(pages.readPage(p.id, "Links"), "- [a.org · 2](https://a.org/2)\n");
-  const home = projects.ensureHome();
-  assert.equal(web.saveLink(home.id, { url: "https://a.org/1", title: "One" }).where, "Pages/Links");
+  assert.deepEqual(web.unsaveLink(p.id, "https://a.org/1"), { removed: false });
+  assert.equal(readdirSync(dir).length, 2);
+});
+
+test("the Library lists a bookmark with its address, and keeps its ending when it is renamed", () => {
+  const p = projects.createProject("Listed");
+  web.saveLink(p.id, { url: "https://a.org/1", title: "One" });
+  const row = files.listFiles({ project: p.id }).rows.find((r) => r.type === "bookmark")!;
+  assert.equal(row.url, "https://a.org/1");
+  assert.equal(row.path, "Bookmarks/One.url");
+  files.renameFile(p.id, row.path!, "Version 1.2");
+  assert.ok(existsSync(join(p.folder, "Bookmarks", "Version 1.2.url")));
+  assert.equal(web.projectLinks(p.id)[0]!.title, "Version 1.2");
+});
+
+test("an encrypted project's bookmarks are sealed, and still read", () => {
+  const p = projects.createProject("Private");
+  web.saveLink(p.id, { url: "https://before.example/", title: "Before" });
+  sealed.startSealing();
+  sealed.setProjectEncrypted(p.id, true);
+  web.saveLink(p.id, { url: "https://after.example/", title: "After" });
+  for (const f of ["Before", "After"]) assert.doesNotMatch(readFileSync(join(p.folder, "Bookmarks", `${f}.url`), "utf8"), /example/);
+  assert.deepEqual(web.projectLinks(p.id).map((l) => l.url).sort(), ["https://after.example/", "https://before.example/"]);
 });
 
 test("what is not a web address, or not there, is refused", () => {

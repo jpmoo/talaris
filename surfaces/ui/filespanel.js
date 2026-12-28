@@ -106,15 +106,17 @@ const STATUS = { folder: "In the folder", shortcut: "Shortcut", linked: "Linked 
 // read, are the details' to say, not the list's.
 const MARK = { shortcut: "↗ shortcut", linked: "↗ linked", snapshot: "stored on a task", missing: "missing" };
 const TYPES = [["page", "Pages"], ["canvas", "Canvases"], ["conversation", "Conversations"], ["document", "Documents"], ["spreadsheet", "Spreadsheets"], ["presentation", "Presentations"], ["pdf", "PDFs"], ["image", "Images"],
-  ["audio", "Audio"], ["video", "Video"], ["code", "Code"], ["archive", "Compressed"], ["other", "Other"]];
+  ["audio", "Audio"], ["video", "Video"], ["code", "Code"], ["archive", "Compressed"], ["bookmark", "Bookmarks"], ["other", "Other"]];
 const TYPE_WORD = Object.fromEntries(TYPES);
 const TYPE_ONE = { page: "Page", canvas: "Canvas", conversation: "Conversation", document: "Document", spreadsheet: "Spreadsheet", presentation: "Presentation",
-  pdf: "PDF", image: "Image", audio: "Audio", video: "Video", code: "Code", archive: "Archive", other: "Other" };
+  pdf: "PDF", image: "Image", audio: "Audio", video: "Video", code: "Code", archive: "Archive", bookmark: "Bookmark", other: "Other" };
 // A canvas or a thread is not a file: its row's mark says what it is, as an extension does a file's.
 const MARK_OF = { canvas: "CNV", conversation: "TLK" };
 // The theme's tints (tokens.css), so a kind keeps its color in either mode; the mark's letters tell apart two that share one.
 const TYPE_COLOR = { document: "var(--tint-1)", spreadsheet: "var(--tint-2)", presentation: "var(--accent)", pdf: "var(--danger)", image: "var(--tint-3)", audio: "var(--tint-1)",
-  video: "var(--muted)", code: "var(--muted)", archive: "var(--tint-4)", other: "var(--muted)", canvas: "var(--tint-3)", conversation: "var(--tint-2)" };
+  video: "var(--muted)", code: "var(--muted)", archive: "var(--tint-4)", bookmark: "var(--accent)", other: "var(--muted)", canvas: "var(--tint-3)", conversation: "var(--tint-2)" };
+/** A row's name as shown: a bookmark's is its title, without its file's ending. */
+const shownName = (r) => (r.type === "bookmark" ? r.name.replace(/\.url$/i, "") : r.name);
 const ON_KIND = { task: "task", contact: "person", event: "event", note: "note", project: "project", thing: "thing" };
 const projectName = (id) => (projects.find((p) => p.id === id) || {}).name || "a project";
 /** One project chosen, not all of them. What is in no other project is Home's. */

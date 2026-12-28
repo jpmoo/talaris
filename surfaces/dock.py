@@ -64,6 +64,7 @@ from PySide6.QtWidgets import QApplication
 import away
 import docs
 import hypr
+import spawn
 from apps import Apps, item_key as _key, keeps_one_window, new_window_command, opens_new_windows
 from config import single_window
 from core import Bridge, projects as core_projects
@@ -1054,7 +1055,7 @@ class Dock(QObject):
         elif item["id"] and self.apps.is_launchable(item["id"]):
             hypr.launch("gtk-launch", item["id"], target)
         else:
-            hypr.launch("xdg-open", target)
+            hypr.launch("xdg-open", spawn.web_address(target))
 
     def pin_doc(self, found: dict, app_id: str, where: str) -> None:
         """A document kept on the dock: here (this project) or everywhere; the page's icon saved to wear."""

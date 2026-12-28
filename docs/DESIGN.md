@@ -2149,9 +2149,11 @@ no add-ons.
 - **The style** (`browser/firefox.css`) is the window's shape; its colors come live, by the add-on, from `tokens.css`.
   Right-click menus and tooltips, which Firefox draws in the desktop's colors, take the window's there.
 
-**A bookmark is a link in a note.** No new type and no list apart (`packages/core/src/weblinks.ts`): a project's links are
-read from its notes, its tasks and its canvases when asked, and one saved is a line in its Links note, or in the note,
-task or canvas chosen. **Today's** are read from the day's events, the one that joins a meeting first, without the
+**A bookmark is a file** (2026-12-28; a line in a Links note before): `Bookmarks/<title>.url` in the project's folder, beside
+Writing and Files, the format browsers and file managers know (`packages/core/src/bookmarks.ts`). So the Library lists,
+renames, tags, moves, trashes and syncs it as it does any file, sealed with an encrypted project, and opening it opens
+its page. The sidebar's links (`weblinks.ts`) are those and whatever web links the project's notes, tasks and canvases
+have, read when asked; a page can be saved into one of them instead. **Today's** are read from the day's events, the one that joins a meeting first, without the
 dial-in numbers and help pages an invitation carries.
 
 **Whose window.** On one desktop, a change of project turns the window that holds its tabs. On desktops of their own, a

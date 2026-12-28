@@ -128,7 +128,7 @@ CONTROL = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid(
 #: A Library kind's icon where the ending names no type (a page, a conversation, a canvas, a folder).
 KIND_ICONS = {"folder": "folder", "document": "x-office-document", "conversation": "internet-chat", "canvas": "applications-graphics",
               "pdf": "application-pdf", "image": "image-x-generic", "spreadsheet": "x-office-spreadsheet",
-              "presentation": "x-office-presentation", "code": "text-x-script"}
+              "presentation": "x-office-presentation", "code": "text-x-script", "bookmark": "text-html"}
 _FILETYPE: dict[tuple[str, str], bytes] = {}
 
 

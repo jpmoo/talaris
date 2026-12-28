@@ -26,11 +26,11 @@ GRID = 24
 #: The kinds of widget there are (board.js, KINDS).
 KINDS = ("clock", "date", "weather", "events", "health", "tasks", "library")
 #: A Library widget's kinds of thing and orders (board.js, its menu), as /files takes them.
-LIBRARY_TYPES = ("", "document", "conversation", "canvas", "pdf", "image", "spreadsheet", "presentation", "code")
+LIBRARY_TYPES = ("", "document", "conversation", "canvas", "pdf", "image", "spreadsheet", "presentation", "code", "bookmark")
 #: A folder's files, by their ending, in the Library's kinds (files.ts says the same of what it lists).
 EXT_TYPES = {**{e: "image" for e in ("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "heic", "tif", "tiff")},
              **{e: "document" for e in ("md", "txt", "doc", "docx", "odt", "rtf", "html", "htm", "pages")},
-             "pdf": "pdf", **{e: "spreadsheet" for e in ("xls", "xlsx", "ods", "csv", "numbers")},
+             "pdf": "pdf", "url": "bookmark", **{e: "spreadsheet" for e in ("xls", "xlsx", "ods", "csv", "numbers")},
              **{e: "presentation" for e in ("ppt", "pptx", "odp", "key")},
              **{e: "code" for e in ("py", "js", "ts", "json", "sh", "c", "h", "css", "rs", "go", "lua")}}
 #: Pictures a page may be shown (`talaris-ui://pic/`): only these kinds, only what a board lists.

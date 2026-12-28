@@ -6,7 +6,7 @@ Your own Firefox, with its add-ons, bookmarks and logins as they are, and Talari
   in Talaris changes the tabs in sight; where each has its own, a window is its project's. A tab is moved by its
   right-click menu, *Move to project*. Tabs from before the add-on are in every project.
 - **Links.** The sidebar lists every web link in the project's notes, tasks and canvases, and in today's events.
-  *Save page* (`Ctrl+Alt+S`, or the toolbar button) puts the page in a note called Links; its arrow, in any note,
+  *Save page* (`Ctrl+Alt+S`, or the toolbar button) puts the page in the project's Bookmarks folder, a file of its own; its arrow, in any note,
   task or canvas.
 - **Tasks and notes** of the project, beside the page.
 - **Closed tabs** of a project, to open again.

@@ -14,6 +14,7 @@ import { mentionsIn } from "./mentions.js";
 import { filedUnder, projectEntity } from "./filing.js";
 import { pageLocation, pageModified, pageTree, readPage } from "./pages.js";
 import { MACHINERY, WRITING } from "./paths.js";
+import { bookmarkTitle } from "./bookmarks.js";
 import { archivedProjects, findProject, listProjects, withProjectsKept } from "./projects.js";
 import { isComplete, shapeOf, spanOf, taskProjects } from "./tasks.js";
 import { SHORTCUT, listFiles, type FileRow } from "./files.js";
@@ -263,11 +264,11 @@ class Walk {
         // A link to a file that has gone: still shown, by its name, with no dates.
         let t = { created: "", updated: "" };
         try { t = bornAndChanged(join(findProject(project).folder, ...rel.split("/"))); } catch { /* gone */ }
-        n = { key, title: rel.split("/").pop() || rel, kind: "file", updated: t.updated, created: t.created, own: project === this.here, depth, how, path: rel, fileProject: project };
+        n = { key, title: bookmarkTitle(rel) || rel, kind: "file", updated: t.updated, created: t.created, own: project === this.here, depth, how, path: rel, fileProject: project };
       } else if (key.startsWith("att:")) {
         const r = this.read.files.byKey.get(key.slice(4));
         if (!r) return null;
-        n = { key, title: r.name, kind: "file", updated: r.mtime ?? "", own: r.project === this.here, depth, how,
+        n = { key, title: bookmarkTitle(r.name), kind: "file", updated: r.mtime ?? "", own: r.project === this.here, depth, how,
           ...(r.abs ? { abs: r.abs } : {}), ...(r.sha256 ? { sha256: r.sha256 } : {}) };
       } else if (key.startsWith("e:")) {
         const o = getEntity(key.slice(2));

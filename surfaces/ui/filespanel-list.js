@@ -144,7 +144,7 @@ function rowEl(r) {
   const row = el("div", { class: `row${r.key === chosen || picked.has(r.key) ? " on" : ""}${gone ? " gone" : ""}`, "data-key": r.key,
     onclick: (e) => pick(r.key, e), ondblclick: () => openRow(r) },
     el("span", { class: "ic", style: `background:${TYPE_COLOR[r.type] || TYPE_COLOR.other}` }, MARK_OF[r.type] || (r.name.split(".").pop() || "").slice(0, 3).toUpperCase()),
-    el("span", { class: "nm", title: r.abs || r.name }, r.name, where ? el("span", { class: "where" }, where) : null),
+    el("span", { class: "nm", title: r.url || r.abs || r.name }, shownName(r), where ? el("span", { class: "where" }, where) : null),
     el("span", { class: "marks" },
       // Another machine's shortcut (docs/SYNC.md, *Shortcuts*): "on XPS 13", not "missing".
       ...r.status.filter((s) => MARK[s]).map((s) => el("span", { class: `mk ${s}` }, s === "missing" && r.elsewhere ? `on ${r.elsewhere}` : MARK[s])),
@@ -235,7 +235,7 @@ function treeOf(list) {
       else if (r.status.includes("canvas")) into = top;
       else if (r.status.includes("conversation")) into = node(`d:${p}/~talk`, "Conversations with Morgan", top, { dir: true, last: 2 }).kids;
       else into = node(`d:${p}/~elsewhere`, "From elsewhere", top, { dir: true, last: 1 }).kids;
-      return node(r.key, r.name, into, { row: r });
+      return node(r.key, shownName(r), into, { row: r });
     };
     for (const r of mine.get(p)) place(r);
   }

@@ -115,7 +115,7 @@ function listLinks() {
     el("div", { class: "open" },
       el("button", { class: "t", style: "max-width:100%", ...opens(l.url) }, l.title),
       el("span", { class: "s" }, `${host(l.url)} · `, ...l.from.slice(0, 3).flatMap((f, i) => [i ? ", " : "", el("button", { title: `Open ${f.title} in Talaris`, onclick: () => openIn(f) }, f.title)]), l.from.length > 3 ? ` +${l.from.length - 3}` : "")),
-    l.saved ? el("button", { class: "x", title: "Take off Links", "aria-label": `Take ${l.title} off Links`, onclick: () => Page.talaris("unsave", { project, url: l.url }).then(drawLinks).catch(quietly) }, "×") : null)),
+    l.saved ? el("button", { class: "x", title: "Take off Bookmarks", "aria-label": `Take ${l.title} off Bookmarks`, onclick: () => Page.talaris("unsave", { project, url: l.url }).then(drawLinks).catch(quietly) }, "×") : null)),
   !links.length ? el("p", { class: "empty" }, "None yet") : !found.length ? el("p", { class: "empty" }, "None found") : null,
   ...(found.length > shown.length ? [el("button", { class: "more", onclick: () => { all = true; listLinks(); } }, `${found.length - shown.length} more`)] : []));
 }
@@ -224,12 +224,12 @@ $("#where").addEventListener("click", async () => {
   if (!places) return;
   const some = (kind, list) => list.map((x) => ({ title: plain(x.title), where: kind === "page" ? x.where : null, act: () => save({ kind, where: x.where }, x.title) }));
   pick($("#where"), [
-    { items: [{ title: "Links", act: () => save() }, { title: "New task", always: true, act: async (typed) => {
+    { items: [{ title: "Bookmarks", act: () => save() }, { title: "New task", always: true, act: async (typed) => {
       const tab = await front();
       if (!Plan.web(tab?.url)) return note("Not a web page", true);
       Page.talaris("task-new", { project, title: typed || tab.title, notes: `[${tab.title.replace(/[[\]]/g, "")}](${tab.url.replace(/\(/g, "%28").replace(/\)/g, "%29")})` }).then(() => { note("Task made"); drawTasks(); drawLinks(); }).catch(quietly);
     } }] },
-    { name: "Notes", items: some("page", places.pages.filter((p) => !/^(Pages\/)?Links$/.test(p.where))) },
+    { name: "Notes", items: some("page", places.pages) },
     { name: "Canvases", items: some("canvas", places.canvases) },
     { name: "Tasks", items: some("task", places.tasks) },
   ]);

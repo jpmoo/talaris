@@ -289,11 +289,11 @@ export function writeExport(projectId: string, base: string, ext: string, data: 
  * in a store of their own — under its own name, made unique beside another
  * of the same name. Sealed there when the project is encrypted
  * (sealed-projects.ts). Answers its path within the project, which is what
- * a page or a note links it by.
+ * a page or a note links it by. A bookmark goes the same way, `into` Bookmarks.
  */
-export function putProjectFile(projectId: string, filename: string, data: Buffer): { path: string; name: string } {
+export function putProjectFile(projectId: string, filename: string, data: Buffer, into = FILES): { path: string; name: string } {
   const { folder } = writableProject(projectId);
-  const dir = join(folder, FILES);
+  const dir = join(folder, into);
   mkdirSync(dir, { recursive: true });
   const clean = (filename.replace(/[/\\\0]/g, "-").replace(/^\.+/, "").trim() || "file").slice(0, 160);
   const dot = clean.lastIndexOf(".");
@@ -301,7 +301,7 @@ export function putProjectFile(projectId: string, filename: string, data: Buffer
   let name = clean;
   for (let n = 2; existsSync(join(dir, name)); n++) name = `${stem} ${n}${ext}`;
   writeAtomic(join(dir, name), data);
-  return { path: `${FILES}/${name}`, name };
+  return { path: `${into}/${name}`, name };
 }
 
 /**

@@ -263,7 +263,7 @@ const Board = (() => {
 
   // Library: things as the Library has them (/files) — this desktop's project, one project or all, a collection, a kind.
   const LIB_TYPES = [["", "Everything"], ["document", "Documents and pages"], ["canvas", "Canvases"], ["conversation", "Conversations"],
-    ["pdf", "PDFs"], ["image", "Pictures"], ["spreadsheet", "Spreadsheets"], ["presentation", "Presentations"], ["code", "Code"]];
+    ["pdf", "PDFs"], ["image", "Pictures"], ["spreadsheet", "Spreadsheets"], ["presentation", "Presentations"], ["code", "Code"], ["bookmark", "Bookmarks"]];
   const TYPE_MARK = { document: "Doc", canvas: "Canvas", conversation: "Talk", pdf: "PDF", image: "Pic", spreadsheet: "Sheet", presentation: "Slides", code: "Code", folder: "Folder", other: "File" };
   const VIEWS = [["list", "List"], ["icons", "Icons"], ["masonry", "Masonry"]];
   const picOf = (r) => `talaris-ui://pic/?key=${encodeURIComponent(r.key)}`;

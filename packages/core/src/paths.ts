@@ -54,6 +54,8 @@ export const MACHINERY = ".talaris";
 export const WRITING = "Writing";
 /** A project's files — attached to a page or a canvas note — in a visible folder of their own. */
 export const FILES = "Files";
+/** A project's web pages kept, each a file of its own (bookmarks.ts). */
+export const BOOKMARKS = "Bookmarks";
 
 /** A name for something made without one: when it was made, local, "2026-10-25 09:14". */
 export function stamp(at = new Date()): string {

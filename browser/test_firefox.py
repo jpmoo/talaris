@@ -404,10 +404,10 @@ class InFirefox(unittest.TestCase):
             self.assertEqual(self.side("return getComputedStyle(document.body).backgroundColor + getComputedStyle(document.body).fontFamily"), 'rgb(52, 56, 61)"Exo 2", system-ui, sans-serif')
             self.shot("sidebar")
 
-        with self.subTest("a page saved: to Links, then to a note, a task and a canvas chosen"):
+        with self.subTest("a page saved: to Bookmarks, then to a note, a task and a canvas chosen"):
             self.press("#save")
             wait(lambda: "B page" in self.words("#links .t"), why="the page among the links")
-            self.assertEqual(self.call(f"/projects/{self.ids['boat']}/page?path=Links"), f"- [B page]({self.web}/b)\n")
+            self.assertEqual([p.read_text() for p in (self.dir / "Projects/Boat/Bookmarks").iterdir() if p.name == "B page.url"], [f"[InternetShortcut]\nURL={self.web}/b\n"])
             for n, (title, check) in enumerate((("Plan", lambda: self.call(f"/projects/{self.ids['boat']}/page?path=Plan")),
                                                 ("Order wood", lambda: json.dumps(self.call(f"/entities/{self.ids['task']}"))),
                                                 ("Board", lambda: json.dumps(self.call(f"/projects/{self.ids['boat']}/canvases/{self.ids['canvas']}"))))):

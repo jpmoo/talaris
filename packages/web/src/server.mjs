@@ -546,6 +546,9 @@ async function handle(req, res) {
     const data = r.status === 200 ? replyData(r.text)?.data : null;
     if (typeof data !== "string") return send(res, 404, "That file is not here.", "text/plain; charset=utf-8");
     const name = rel.split("/").pop() || "file";
+    // A bookmark: its page.
+    const at = /\.url$/i.test(name) && /^\s*URL\s*=\s*(https?:\/\/\S+)\s*$/im.exec(Buffer.from(data, "base64").toString("utf8"));
+    if (at) return send(res, 302, "", "text/plain", { location: at[1] });
     const type = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
       ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8" }[extname(name).toLowerCase()];
     return send(res, 200, Buffer.from(data, "base64"), type ?? "application/octet-stream",

@@ -44,8 +44,21 @@ def start(*cmd: str) -> None:
         pass
 
 
+def web_address(target: str) -> str:
+    """The web page a bookmark's file opens (`.url`, core's bookmarks.ts): few systems have anything that opens one. Else `target`."""
+    if target.lower().endswith(".url") and not target.startswith(("http://", "https://")):
+        try:
+            with open(target, encoding="utf-8", errors="replace") as f:
+                found = re.search(r"^\s*URL\s*=\s*(https?://\S+)\s*$", f.read(64 * 1024), re.I | re.M)
+        except OSError:
+            found = None
+        if found:
+            return found[1]
+    return target
+
+
 def open_url(target: str) -> None:
     """An address or a file opened in its application, as xdg-open says, in a scope of its own (never QDesktopServices'
     own launch, which starts it as Talaris's child: a browser opened from a link ended by a restart)."""
     if target:
-        start("xdg-open", target)
+        start("xdg-open", web_address(target))

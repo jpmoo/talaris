@@ -261,11 +261,7 @@ def save(req: dict) -> dict:
 
 
 def unsave(req: dict) -> dict:
-    done = core("DELETE", f"/projects/{project(req)}/weblinks?url={quote(one(req, 'url'), safe='')}")
-    if done.get("removed"):
-        home = core("GET", f"/projects/{project(req)}").get("home")
-        changed("page", one(req, "project"), "Pages/Links" if home else "Links")
-    return done
+    return core("DELETE", f"/projects/{project(req)}/weblinks?url={quote(one(req, 'url'), safe='')}")
 
 
 def task_new(req: dict) -> dict:
@@ -283,6 +279,8 @@ def open_place(req: dict) -> dict:
     kind = one(req, "kind")
     if kind in ("page", "canvas"):
         desktop("open", kind=kind, project=one(req, "project"), where=one(req, "where"))
+    elif kind == "bookmark":
+        desktop("glance", key=f"file:{one(req, 'project')}/{one(req, 'where')}")
     elif kind in ("task", "person"):
         desktop("open", kind=kind, id=one(req, "where"))
     else:
