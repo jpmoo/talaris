@@ -2130,18 +2130,18 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   menu, to stand earlier or later. Words go A to Z, *No place* and *Other* last; time from the newest; importance from
   Breaking. The stories under them go by *Top stories*, *Newest*, *Oldest* or *Headline*. Regions are `newsplaces.py`'s;
   a place not in its table (a quake at sea) takes the nearest one's. Find narrows list, map and counts, by title, summary, place and outlet.
-- **Headlines** (2026-12-28), at the top of the list. *Headline Story*: the breaking and major stories about one event — an attack, why, what was said of it —
+- **Headlines** (2026-12-28), at the top of the list. *Headline Story*: the stories about one event — an attack, why, what was said of it —
   are shown together at the top of the list, whatever is listed under it, and not said again below; its switch stands with
   the grouping, and it folds. One event: at least three such stories, with both kinds among them, most of them in one country, the newest within twelve
   hours, that mean much the same by the meaning model (its server given the headlines and what is under them; `/meaning/likeness`),
   or, with that off or out of reach, that share words few others have (`news.headline`). Tried on a day's real news, meaning
-  found 24 stories of an attack where words found 12. Never joined across countries: two crowds crushed the same week read
+  found 24 stories of an attack where words found 12. Those make it a headline; every other story of the event is
+  then had with them, however small, the pressing first. Never joined across countries: two crowds crushed the same week read
   as one. One headline story at most, the most told.
   *Tracking*: any story open can be made a headline (*Track as headline*), and what is like it, however pressing, gathers
   under it until it is let go of (×), so long as it is of the country the story is in; what is kept of the story
   (`news.tracks`, in `newsread.py`'s file, this machine's) finds them after it has left the feeds itself. A headline story
-  that is one tracked is shown once, as tracked. With any tracked, every story's words are given to the meaning model as the
-  feeds are read, not the pressing ones' alone.
+  that is one tracked is shown once, as tracked.
 - **Who answered.** The read-again button is its own color when every feed did, yellow when some did not, red when none
   did; so is the bar's icon, as of the last reading. Pointed at, the button lists the outlets, unavailable first, each to
   mute or unmute there. One muted is not asked, colors nothing, and what it alone tells goes.

@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import newsread  # noqa: E402
 import news  # noqa: E402
+import newsplaces  # noqa: E402
 from newsplaces import CITIES, COUNTRIES, _REGION, region, where  # noqa: E402
 
 NOW = 1_800_000_000
@@ -35,6 +36,10 @@ class Places(unittest.TestCase):
         self.assertEqual(self.at("Russian strikes on Kyiv kill 1"), "Kyiv")
         self.assertEqual(self.at("Trump warns Venezuela over oil"), "Venezuela")
         self.assertEqual(self.at("Israeli strikes on Gaza kill 11"), "Gaza")
+
+    def test_places_joined_by_a_hyphen(self) -> None:
+        self.assertEqual([n for n, _, _ in newsplaces.named("U.S.-Cuba tensions")], ["United States", "Cuba"])
+        self.assertEqual(newsplaces.named("An anti-Trump rally, and non-US firms"), [])
 
     def test_whole_names_as_written(self) -> None:
         self.assertIsNone(self.at("How to roast a turkey for us all"))
@@ -128,8 +133,10 @@ class Stories(unittest.TestCase):
                 self.big(3, "Cuba vows answer to missiles after harbor strike", "Cuba"), self.big(4, "Cuba cigar prices soar on frost", "Cuba"), self.big(5, "Missiles strike harbor in Odesa", "Ukraine"),
                 self.big(6, "Havana harbor strike in pictures from missiles", "Cuba", major=False)]
         ids = lambda h: h and (h["name"], [i[-1] for i in h["ids"]])  # noqa: E731
-        # Not the cigars, though in Cuba; nor Odesa, though the same words; nor what is neither major nor breaking.
-        self.assertEqual(ids(news.headline(some, now=NOW)), ("Cuba", ["1", "2", "3"]))
+        # Not the cigars, though in Cuba; nor Odesa, though the same words. What is neither major nor breaking is had with
+        # the rest, but does not make it one.
+        self.assertEqual(ids(news.headline(some, now=NOW)), ("Cuba", ["1", "2", "3", "6"]))
+        self.assertIsNone(news.headline([some[0], some[1], *({**some[5], "id": f"https://a.test/{n}"} for n in "xyz")], now=NOW))
         # Two are no headline story; nor are three gone quiet.
         self.assertIsNone(news.headline(some[1:], now=NOW))
         self.assertIsNone(news.headline([{**s, "at": NOW - 20 * 3600} for s in some], now=NOW))
@@ -147,6 +154,10 @@ class Stories(unittest.TestCase):
         # No words shared, and one: by meaning alone. By words alone, there is none.
         self.assertEqual([i[-1] for i in news.headline(some, like, NOW)["ids"]], ["1", "2", "3"])
         self.assertIsNone(news.headline(some, None, NOW))
+        # One not pressing, near them; and one as near, of another country.
+        for country, had in (("Cuba", ["1", "2", "3", "5"]), ("Spain", ["1", "2", "3"])):
+            more = {"ids": [*like["ids"], "https://a.test/5"], "rows": [*([*r, .8 if n < 3 else .4] for n, r in enumerate(like["rows"])), [.8, .8, .8, .4, 1]]}
+            self.assertEqual([i[-1] for i in news.headline([*some, self.big(5, "Markets shiver", country, major=False)], more, NOW)["ids"]], had)
         self.assertIn("missiles", news.gist(some[0]))
 
     def test_a_story_tracked_and_what_is_like_it(self) -> None:

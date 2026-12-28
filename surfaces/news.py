@@ -311,8 +311,9 @@ def _likeness(stories: list[dict], like: dict | None):
 def headline(stories: list[dict], like: dict | None = None, now: float | None = None) -> dict | None:
     """
     The one event several breaking or major stories are about — an attack, what was said of it, how it looked there —
-    as `{name, ids}`: the country it is in, and its stories, in the order given. It has both kinds in it, breaking news and
-    major; None if there is no such thing today.
+    as `{name, ids}`: the country it is in, and its stories, in the order given. Those make it one, and must have both
+    kinds among them, breaking news and major; then every other story of it is had too, however small. None if there is no
+    such thing today.
 
     Stories of one country are of one event if they are near each other (`_likeness`); one that is so with less than
     half of the rest is another matter that happened there. Of several events, the most told.
@@ -343,8 +344,23 @@ def headline(stories: list[dict], like: dict | None = None, now: float | None = 
             continue
         size = sum(s["outlets"] for s in some)
         if size > most:
-            best, most = {"name": name, "ids": [s["id"] for s in some]}, size
-    return best
+            best, most = (name, those), size
+    if not best:
+        return None
+    name, core = best
+    # Those not pressing: near most of what made it one, or near them all taken together.
+    known = {k for k in (like or {}).get("ids", [])}
+    for i, s in enumerate(stories):
+        if i in core or ((c := _countries(s)) and name not in c):
+            continue
+        # In meaning a little less near will do for one that names the country: all that may be of it is wanted, and what is
+        # about another matter there can come too (Israel's protests with its strikes; no measure tried told them apart).
+        # Below this, a large country's news came in whole. By words alone, more of them (as `similar`).
+        enough = (.95 if name in c else 1) if s["id"] in known else 1.6
+        how = [near(i, j) for j in best[1]]
+        if sum(n >= enough for n in how) * 2 > len(how) or sum(min(n, 1.5 * enough) for n in how) / len(how) >= enough:
+            core = [*core, i]
+    return {"name": name, "ids": [stories[i]["id"] for i in sorted(core)]}
 
 
 def tracks(story: dict) -> dict:

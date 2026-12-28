@@ -32,12 +32,12 @@ RETRY_S = 60
 
 def alike(stories: list[dict], tracked: list[dict]) -> dict | None:
     """
-    How near in meaning stories are, each to each, by the meaning model Settings has: those a headline story is made of;
-    or all, and the tracked, if any are. None with none in reach. Not on the screen's thread.
+    How near in meaning stories are, each to each, and the tracked, by the meaning model Settings has. None with none in
+    reach, or with nothing tracked and too little pressing to make a headline of. Not on the screen's thread.
     """
-    some = [*tracked, *stories][:400] if tracked else news.pressing(stories)[:400]
-    if len(some) < news.HEADLINE_LEAST:
+    if not tracked and len(news.pressing(stories)) < news.HEADLINE_LEAST:
         return None
+    some = [*tracked, *stories][:400]
     got, _ = ask_json("POST", "/meaning/likeness", json.dumps({"texts": [news.gist(s) for s in some]}), timeout=20)
     return {"ids": [s["id"] for s in some], "rows": got["rows"]} if got and got.get("rows") else None
 

@@ -410,13 +410,20 @@ def _table() -> tuple[dict, dict]:
 
 
 PLACES, WORDS = _table()
-_NAMED = re.compile(r"(?<![\w-])(" + "|".join(re.escape(w) for w in sorted(WORDS, key=len, reverse=True)) + r")(?:'s|’s|s'|)(?![\w])")
+_NAMED = re.compile(r"(?<!\w)(" + "|".join(re.escape(w) for w in sorted(WORDS, key=len, reverse=True)) + r")(?:'s|’s|s'|)(?![\w])")
 _AT = re.compile(r"\b(in|near|at|on|off|across|outside|over|hits?|strikes?|rocks?|from|to|into|against)\s+(the |southern |northern |eastern |western |central |east |west |north |south )*$", re.I)
 
 
 def named(text: str) -> list[tuple[str, int, bool]]:
     """Each place the words name, in order: which, how plainly, and whether something is said to be there."""
-    return [(WORDS[m.group(1)][0], WORDS[m.group(1)][1], bool(_AT.search(text[max(0, m.start() - 32):m.start()]))) for m in _NAMED.finditer(text)]
+    out, end = [], -1
+    for m in _NAMED.finditer(text):
+        # After a hyphen, only if what is before it is a place too: "U.S.-Cuba tensions", but not "anti-Trump".
+        if text[m.start() - 1:m.start()] == "-" and end != m.start() - 1:
+            continue
+        end = m.end()
+        out.append((*WORDS[m.group(1)], bool(_AT.search(text[max(0, m.start() - 32):m.start()]))))
+    return out
 
 
 def where(title: str, summary: str = "", tagged: tuple = ()) -> dict | None:
