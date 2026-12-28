@@ -433,7 +433,10 @@ their place. The arrangement holds in every shape; only pills draws the edges.
 holds), evenly, or to one side; *Between* is the space from one to the next.
 A **space** (`gap1`, `gap2`) is an item: a small gap, or in a filled bar all the room
 there is. Two in one pill hold its middle in the true middle, so one filled pill
-with two spaces is the floating bar. Arranged on the board in Settings › Bar
+with two spaces is the floating bar. A pill can **fill** the open between those either
+side of it, its items at its left, center or right (its ↔ on the board; `fill1-center`
+in the pill, so it goes where the pill goes). The middle stays in the middle unless it
+is what fills; two that fill share what there is. Arranged on the board in Settings › Bar
 (settings-io.js) — dragged, taken off by its ×, added from the + of a pill or a
 region, a menu of all that is off the bar — by dragging along the bar itself (into another pill, or into the
 open between two, for one of its own), or from an item's right-click menu.

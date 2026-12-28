@@ -11,7 +11,8 @@
 // {start: [[ids], [ids]], middle: [[ids]], end: [[ids]]}. Until something is
 // moved there are none, and each region is one pill in its `order`, as it was
 // before there were pills: {start: [ids], middle: [ids], end: [ids]}. A space
-// among them is `gap1`, `gap2`, as many as are wanted.
+// among them is `gap1`, `gap2`, as many as are wanted. A pill that fills the open space beside it has a mark in it,
+// `fill1-center`, saying so and where its items lie; in the pill, it goes where the pill goes.
 // An id neither names (one new since it was saved) comes where it would by
 // default, after the one it follows there.
 
@@ -64,7 +65,12 @@ const BarLayout = (() => {
   const UNITS = new Set([...NAMES.flatMap((r) => REGIONS[r]), ...Object.keys(LIBRARY)]);
   /** A space: wide where its pill fills the bar, a small gap elsewhere. */
   const isSpace = (id) => /^gap\d+$/.test(id);
-  const known = (id) => UNITS.has(id) || isSpace(id);
+  /** The mark of a pill that fills the open between those either side of it: nothing to see. */
+  const FILL = /^fill\d+-(left|center|right)$/;
+  const isFill = (id) => FILL.test(id);
+  /** Where such a pill's items lie in it: "left", "center", "right"; or null, for one no wider than they are. */
+  const fills = (pill) => { const mark = pill.find(isFill); return mark ? FILL.exec(mark)[1] : null; };
+  const known = (id) => UNITS.has(id) || isSpace(id) || isFill(id);
   const holding = (pills, id) => {
     for (const region of NAMES) for (const [at, pill] of pills[region].entries()) if (pill.includes(id)) return { region, at, pill };
     return null;
@@ -79,8 +85,9 @@ const BarLayout = (() => {
     const any = NAMES.some((r) => (kept[r] || []).length);
     for (const region of NAMES) {
       for (const pill of any ? kept[region] || [] : [ordered(region, look.order)]) {
-        const ids = pill.filter((id) => known(id) && !seen.has(id) && seen.add(id));
-        if (ids.length) out[region].push(ids);
+        let mark = false;
+        const ids = pill.filter((id) => known(id) && !seen.has(id) && !(isFill(id) && mark) && ((mark = mark || isFill(id)), seen.add(id)));
+        if (ids.some((id) => !isFill(id))) out[region].push(ids);
       }
     }
     for (const region of NAMES) REGIONS[region].forEach((id, i, all) => {
@@ -96,7 +103,7 @@ const BarLayout = (() => {
   }
 
   const without = (from, ids) => Object.fromEntries(NAMES.map((r) => [r, from[r].map((p) => p.filter((id) => !ids.includes(id)))]));
-  const tidy = (pills) => Object.fromEntries(NAMES.map((r) => [r, pills[r].filter((p) => p.length)]));
+  const tidy = (pills) => Object.fromEntries(NAMES.map((r) => [r, pills[r].filter((p) => p.some((id) => !isFill(id)))]));
   /**
    * `ids` (one item, or a pill's) taken to a new place: `{by, side}` beside an item in its pill, `{pillBy, side}` a
    * pill of their own beside the one `pillBy` is in, `{region}` a pill of their own at a region's end. `side` is
@@ -107,14 +114,14 @@ const BarLayout = (() => {
     if (to.pillBy && ids.includes(beside)) {
       // Out of the pill it is in, beside what is left of it: found by one that stays.
       const own = holding(from, beside);
-      beside = own && own.pill.find((id) => !ids.includes(id));
+      beside = own && own.pill.find((id) => !ids.includes(id) && !isFill(id));
       if (!beside) return from;
     }
     if (beside && (ids.includes(beside) || !holding(from, beside))) return from;
     const out = without(from, ids);
     if (to.by) {
       const { pill } = holding(out, beside);
-      pill.splice(pill.indexOf(beside) + (to.side === "after" ? 1 : 0), 0, ...ids);
+      pill.splice(pill.indexOf(beside) + (to.side === "after" ? 1 : 0), 0, ...ids.filter((id) => !isFill(id))); // A pill joined to another is as that one is.
     } else if (to.pillBy) {
       const { region, at } = holding(out, beside);
       out[region].splice(at + (to.side === "after" ? 1 : 0), 0, [...ids]);
@@ -129,12 +136,20 @@ const BarLayout = (() => {
     while (holding(from, `gap${n}`)) n++;
     return `gap${n}`;
   }
+  /** The pill `id` is in made to fill the space, its items lying `how`; or, with none, no wider than they are. */
+  function filling(from, id, how) {
+    const out = Object.fromEntries(NAMES.map((r) => [r, from[r].map((p) => (p.includes(id) ? p.filter((x) => !isFill(x)) : [...p]))]));
+    let n = 1;
+    while (NAMES.some((r) => out[r].some((p) => p.some((x) => x.startsWith(`fill${n}-`))))) n++;
+    if (how) holding(out, id).pill.push(`fill${n}-${how}`);
+    return out;
+  }
   /**
    * All of it at once: "one" pill, a space either side of the middle, so with the bar filled it is the bar as it was;
    * "three", a pill a region; "each", every item in its own. Spaces are put afresh.
    */
   function preset(from, how) {
-    const bare = tidy(without(from, NAMES.flatMap((r) => from[r].flat()).filter(isSpace)));
+    const bare = tidy(without(from, NAMES.flatMap((r) => from[r].flat()).filter((id) => isSpace(id) || isFill(id))));
     const all = Object.fromEntries(NAMES.map((r) => [r, bare[r].flat()]));
     if (how === "one") return { start: [], middle: [[...all.start, "gap1", ...all.middle, "gap2", ...all.end]], end: [] };
     return tidy(Object.fromEntries(NAMES.map((r) => [r, how === "each" ? all[r].map((id) => [id]) : [all[r]]])));
@@ -143,5 +158,5 @@ const BarLayout = (() => {
   /** The region an id belongs to. */
   const regionOf = (id) => Object.keys(REGIONS).find((r) => REGIONS[r].includes(id)) || null;
 
-  return { REGIONS, LIBRARY, known, isSpace, pills, move, drop, newSpace, preset, holding, ordered, regionOf, OPT_IN, isShown, showing };
+  return { REGIONS, LIBRARY, known, isSpace, isFill, fills, filling, pills, move, drop, newSpace, preset, holding, ordered, regionOf, OPT_IN, isShown, showing };
 })();

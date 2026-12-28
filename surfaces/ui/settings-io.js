@@ -166,15 +166,25 @@ const IO = (() => {
       if (own) b.textContent = `+ ${title}`; else b.innerHTML = Icons.plus();
       return b;
     };
+    // How wide a pill is: as its items are, or all that is open beside it, and where they lie in that.
+    const FILLS = [[null, "As wide as its items"], ["left", "Fill, items left"], ["center", "Fill, items centered"], ["right", "Fill, items right"]];
+    const filler = (ids) => {
+      const how = BarLayout.fills(ids), b = el("button", { class: `icon-btn bb-add bb-fill${how ? " on" : ""}`, title: how ? FILLS.find(([h]) => h === how)[1] : "Fill the space beside it", onclick: (e) => {
+        e.stopPropagation();
+        Kit.menu(b, FILLS.map(([h, label]) => ({ label, on: h === how, act: () => save({ bar: { pills: BarLayout.filling(BarLayout.pills(shared.cfg.bar), ids[0], h) } }) })), { dots: true, width: 200 });
+      } }, "↔");
+      return b;
+    };
     const inPills = shared.cfg.bar.shape === "pills";
     $("bar-board").replaceChildren(...Object.keys(REGION_NAMES).map((region) => {
       // No pills to show in the bar's other shapes: a region is one row of items.
       const boxes = inPills ? now[region] : [now[region].flat()];
-      const pills = boxes.map((ids) => ({ ids, seen: ids.filter(shows) })).filter((p) => p.seen.some((u) => !BarLayout.isSpace(u)) || (p.seen.length && p.seen.length === p.ids.length));
+      const pills = boxes.map((ids) => ({ ids, seen: ids.filter(shows) })).filter((p) => p.seen.some((u) => !BarLayout.isSpace(u)) || (p.seen.length && p.seen.length === p.ids.filter((u) => !BarLayout.isFill(u)).length));
       return el("div", { class: "bb-region" }, el("small", {}, REGION_NAMES[region]), el("div", { class: "bb-pills" },
         ...pills.flatMap(({ ids, seen }) => {
           const grip = inPills ? el("span", { class: "bb-grip", title: "Move the pill" }, "⠿") : null;
           const box = el("div", { class: "bb-pill" }, grip, ...seen.map(chip), adder({ by: seen.at(-1), side: "after" }, inPills ? "Add to this pill" : "Add"));
+          if (grip) box.append(filler(ids));
           if (grip) Kit.draggable(grip, { ids: [...ids] });
           return [el("span", { class: "bb-set" }, inPills ? slot({ pillBy: ids[0], side: "before" }) : null, box)];
         }), ...(inPills || !pills.length ? [adder({ region }, inPills ? "New pill" : "Add", true), slot({ region })] : [])));

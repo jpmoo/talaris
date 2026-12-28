@@ -538,7 +538,8 @@ const newPill = () => Object.assign(document.createElement("div"), { className: 
 /** An item's own node: the bar's, a space, or one of the library's, made as it is first wanted. */
 const made = {};
 function nodeFor(id) {
-  if (made[id] || !(BarLayout.isSpace(id) || BarLayout.LIBRARY[id])) return made[id] || $(id);
+  if (made[id] || !(BarLayout.isSpace(id) || BarLayout.isFill(id) || BarLayout.LIBRARY[id])) return made[id] || $(id);
+  if (BarLayout.isFill(id)) return (made[id] = Object.assign(document.createElement("span"), { id, hidden: true }));
   // The open applications: several buttons, not one.
   if (id === "apps") return (made[id] = Object.assign(document.createElement("span"), { id }));
   const node = document.createElement(BarLayout.isSpace(id) ? "span" : "button");
@@ -571,16 +572,25 @@ const seen = (c) => c.id && !c.hidden && getComputedStyle(c).display !== "none";
 /** What a pill's looks go by: how much it holds, and whether the project's name is its end. */
 function markPills() {
   let first = true;
+  const filled = new Set(), there = new Set(); // The regions with a pill that fills, and with any to see.
   for (const pill of document.querySelectorAll(".pill")) {
     const shown = [...pill.children].filter(seen), items = shown.filter((c) => !BarLayout.isSpace(c.id));
     pill.style.setProperty("--n", String(items.length || 1));
     const lead = shown[0] && shown[0].id === "where";
-    pill.classList.toggle("lead", !!lead);
+    const how = BarLayout.fills([...pill.children].map((c) => c.id)), region = pill.parentElement.dataset.region;
+    if (how) pill.dataset.fill = how; else delete pill.dataset.fill;
+    if (items.length) { there.add(region); if (how) filled.add(region); }
+    // Not at the pill's end if the items lie away from it.
+    pill.classList.toggle("lead", !!lead && (!how || how === "left"));
     pill.classList.toggle("solo", items.length === 1);
     if (first && shown.length) { document.body.classList.toggle("where-first", !!lead); first = false; }
     middling.observe(pill);
     for (const c of items) middling.observe(c);
   }
+  // One fills what is open beside it, and the rest stay: the middle in the middle, unless it is what fills, or there is
+  // none — then, as where the pills lie some other way than by region, they are all one row.
+  if (!filled.size) delete document.body.dataset.flex;
+  else document.body.dataset.flex = document.body.dataset.spread || filled.has("middle") || !there.has("middle") ? "row" : "region";
   evenSpaces();
 }
 /**
@@ -591,7 +601,7 @@ function evenSpaces() {
   for (const pill of document.querySelectorAll(".pill")) {
     const shown = [...pill.children].filter(seen), spaces = shown.filter((c) => BarLayout.isSpace(c.id));
     for (const s of spaces) s.style.removeProperty("--even");
-    if (spaces.length !== 2 || document.body.dataset.spread !== "fill") continue;
+    if (spaces.length !== 2 || !(pill.dataset.fill || (document.body.dataset.spread === "fill" && !document.body.dataset.flex))) continue;
     const box = pill.getBoundingClientRect(), [a, b] = spaces.map((s) => s.getBoundingClientRect());
     const more = (a.left - box.left) - (box.right - b.right);
     spaces[more > 0 ? 1 : 0].style.setProperty("--even", `${Math.abs(more)}px`);

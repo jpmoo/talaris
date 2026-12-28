@@ -92,3 +92,27 @@ test("the Talaris menu is offered, off until asked for", () => {
   assert.equal(L.isShown("talaris", { shown: ["talaris"] }, false), true);
   assert.equal(B.say("talaris", {}).icon, "talaris");
 });
+
+test("a pill that fills: its mark goes with it, one to a pill, and is nothing by itself", () => {
+  const from = L.pills({ pills: { start: [["where"], ["ask", "new"]], middle: [["clock"]], end: [["bell"], ["power"]] } });
+  const on = L.filling(from, "ask", "center"), pill = L.holding(on, "ask").pill;
+  assert.equal(L.fills(pill), "center");
+  assert.equal(L.fills(L.holding(on, "where").pill), null);
+  assert.equal(JSON.stringify(L.pills({ pills: on })), JSON.stringify(on), "kept and read back as it was");
+  const right = L.filling(on, "new", "right");
+  assert.equal(L.fills(L.holding(right, "ask").pill), "right");
+  assert.equal(right.start[1].filter(L.isFill).length, 1);
+  assert.equal(JSON.stringify(L.filling(right, "ask", null)), JSON.stringify(from));
+  // Two at once have marks of their own.
+  const both = L.filling(on, "bell", "left");
+  assert.equal(new Set(L.pills({ pills: both }).start.concat(L.pills({ pills: both }).end).flat().filter(L.isFill)).size, 2);
+  // Moved whole, it fills there; joined to another, that one is as it was.
+  assert.equal(L.fills(L.holding(L.move(on, pill, { region: "end" }), "ask").pill), "center");
+  const joined = L.holding(L.move(on, pill, { by: "where", side: "after" }), "ask").pill;
+  assert.ok(joined.includes("where") && L.fills(joined) === null);
+  // Its last item gone, so is it; and alone in it already is alone.
+  const solo = L.filling(from, "where", "left");
+  assert.ok(!L.move(solo, ["where"], { by: "clock", side: "before" }).start.some((p) => p.every(L.isFill)));
+  assert.equal(L.move(solo, ["where"], { pillBy: "where", side: "after" }), solo);
+  for (const how of ["one", "three", "each"]) assert.ok(!Object.values(L.preset(on, how)).flat(2).some(L.isFill));
+});

@@ -109,13 +109,21 @@ body[data-shape="pills"][data-shadow][data-edge="bottom"] .pill { box-shadow: va
 body[data-shape="pills"] .pill:not(:has(> :not(.bar-hidden, [hidden], :empty))) { display: none; }
 /* Laid along the bar some other way than by region (Settings, Bar, Layout): the regions step aside, and the pills
    are one row. Filled, each grows by how much it holds (--n, bar.js); a space in it takes the room. */
-body[data-shape="pills"][data-spread] #bar { display: flex; justify-content: flex-start; gap: var(--between, 8px); }
-body[data-shape="pills"][data-spread] :is(.side, #middle) { display: contents; }
+body[data-shape="pills"]:is([data-spread], [data-flex="row"]) #bar { display: flex; justify-content: flex-start; gap: var(--between, 8px); }
+body[data-shape="pills"]:is([data-spread], [data-flex="row"]) :is(.side, #middle) { display: contents; }
 body[data-shape="pills"][data-spread="even"] #bar { justify-content: space-between; }
 body[data-shape="pills"][data-spread="right"] #bar { justify-content: flex-end; }
 body[data-shape="pills"][data-spread="fill"] .pill { flex-grow: var(--n, 1); justify-content: safe center; }
 body[data-shape="pills"][data-spread="fill"] .pill.lead { justify-content: flex-start; }
 body[data-shape="pills"][data-spread="fill"] .space { flex: 1 1 var(--even, 0px); min-width: 16px; }
+/* One told to fill the open between those either side of it (its mark, barlayout.js): it alone grows, its items where
+   it says. In its region while the middle is there to stop at; else in the one row. */
+body[data-shape="pills"][data-flex] .pill { flex-grow: 0; }
+body[data-shape="pills"][data-flex] .pill[data-fill] { flex: 1 1 auto; justify-content: safe center; }
+body[data-shape="pills"][data-flex] .pill[data-fill="left"] { justify-content: flex-start; }
+body[data-shape="pills"][data-flex] .pill[data-fill="right"] { justify-content: safe flex-end; }
+body[data-shape="pills"][data-flex] .pill[data-fill] .space { flex: 1 1 var(--even, 0px); min-width: 16px; }
+body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; }
 #where:hover { background: var(--accent-strong); }
 #where:hover, #where:hover .code { color: var(--accent-text); }
 #where.on { border-color: var(--accent); background: var(--accent-wash); }
