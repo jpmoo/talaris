@@ -4,7 +4,9 @@
 """What the bar's library is read from (barinfo.py), and what Settings will keep of the pills (settings.py)."""
 
 import copy
+import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -45,8 +47,17 @@ class Kept(unittest.TestCase):
     def test_pills_of_known_items_once_each(self):
         self.assertEqual(self.why(), "")
         self.assertEqual(self.why(shape="pills", spread="fill", between=20, shown=["cpu"], pills={"start": [["clock", "gap1"], ["cpu"]], "end": []}), "")
-        for bad in ({"start": [["clock"], ["clock"]]}, {"nowhere": []}, {"start": [["nonsense"]]}, {"start": ["clock"]}, {"start": [[1]]}):
+        for bad in ({"start": [["clock"], ["clock"]]}, {"nowhere": []}, {"start": [["nonsense"]]}, {"start": [["clock", "fill1-up"]]}, {"start": ["clock"]}, {"start": [[1]]}):
             self.assertNotEqual(self.why(pills=bad), "", bad)
+
+    def test_what_the_page_makes_of_a_pill_that_fills_is_kept(self):
+        """Made by the page's own code (ui/barlayout.js), as Settings sends it: the two must agree on what a pill may hold."""
+        page = """const fs = require("fs"), vm = require("vm"); const L = vm.runInThisContext(["barlist", "barlayout"].map((f) => fs.readFileSync(`${process.argv[1]}/${f}.js`, "utf8")).join("\\n") + "\\n;BarLayout");
+        const from = L.pills({ shown: ["apps"] }); console.log(JSON.stringify([...["left", "center", "right"].map((how) => L.filling(from, "apps", how)), L.filling(L.filling(from, "apps", "left"), "clock", "center")]));"""
+        ui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
+        for pills in json.loads(subprocess.run(["node", "-e", page, ui], capture_output=True, text=True, check=True).stdout):
+            self.assertIn("fill1", json.dumps(pills))
+            self.assertEqual(self.why(shape="pills", shown=["apps"], pills=pills), "")
 
     def test_the_rest(self):
         self.assertNotEqual(self.why(between=99), "")

@@ -167,12 +167,13 @@ def _checked(c: dict) -> str:
     if not isinstance(order, dict) or any(r not in regions or not isinstance(ids, list) or len(set(ids)) != len(ids)
                                           or not all(i in regions[r] for i in ids) for r, ids in order.items()):
         return "Not an order of the bar's items"
-    # Pills (ui/barlayout.js): lists of items in each region, any item in any, each once; `gap1` and so on are spaces.
+    # Pills (ui/barlayout.js): lists of items in each region, any item in any, each once; `gap1` and so on are
+    # spaces, and `fill1-center` the mark of a pill that fills the open beside it.
     pills = c["bar"].get("pills") or {}
     units = {i for ids in regions.values() for i in ids} | set(bar["library"])
     lists = [p for r in pills.values() for p in r] if isinstance(pills, dict) and set(pills) <= set(regions) and all(isinstance(r, list) for r in pills.values()) else None
     held = [i for p in lists for i in p] if lists is not None and all(isinstance(p, list) for p in lists) else None
-    if held is None or len(set(map(str, held))) != len(held) or not all(isinstance(i, str) and (i in units or re.fullmatch(r"gap\d{1,2}", i)) for i in held):
+    if held is None or len(set(map(str, held))) != len(held) or not all(isinstance(i, str) and (i in units or re.fullmatch(r"gap\d{1,2}|fill\d{1,2}-(left|center|right)", i)) for i in held):
         return "Not an arrangement of the bar's items"
     if c["bar"].get("spread", "sides") not in ("sides", "fill", "even", "left", "right"):
         return "The bar's pills go left, middle and right, fill it, spread evenly, or go to one side"
