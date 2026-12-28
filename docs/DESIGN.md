@@ -450,11 +450,14 @@ needs: this computer every five seconds while the bar is out, the forecast each 
 hour, tasks when they change elsewhere or a popup closes and each ten minutes,
 playerctl following only while Now playing is on.
 
-**Open apps** (in the library; 2026-12-28) is the dock's open applications on the bar: every one, whatever project it is
-open in, those open in this project lit and the rest quieter (projects on one desktop: all alike). `dock.py` gathers
-them (`_tell_bar`) and answers for them, so a press, Shift and Ctrl, the windows' pictures and the right-click menu are
-the dock's own, hung from the bar, and work with the dock turned off. In the dock's order; a drag moves the item, not an
-application in it. Nothing swells.
+**Open apps** (in the library; 2026-12-28) is the dock's applications on the bar: the pinned, and every one open,
+whatever project it is open in. Those open in this project come first, lit; then what is hidden and the pins with
+nothing open, a press from being here; then, past a line, other projects', quieter (projects on one desktop: the pins,
+then the rest, all alike). The pins, their order and what a press does are the dock's: set from either, it is so on both. `dock.py` gathers them
+(`_tell_bar`) and answers for them, so a press, Shift and Ctrl, the windows' pictures and the right-click menu are the
+dock's own, hung from the bar, and work with the dock turned off. A drag moves the item, not an application in it.
+Nothing swells. With more than there is room for they scroll in their place (two fingers, the wheel, a drag), the
+end they go on past fading, and nothing else on the bar gives way before they do.
 
 **The live pill** (livepill.js, live.py, today.js; 2026-12-27, after Smooth, a
 shell for Windows). One thing happening is said where the date is; the time

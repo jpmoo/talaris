@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (c) 2026 Jeff Moore
-"""The bar's open applications (dock.py, `_tell_bar`), and that they answer as the dock does."""
+"""The bar's applications (dock.py, `_tell_bar`), and that they answer as the dock does."""
 
 import json
 import os
@@ -55,14 +55,25 @@ class OpenApps(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def test_every_projects_are_there_and_this_ones_are_lit(self):
-        got = {a["key"]: a for a in Fake().tell()}
-        self.assertEqual(list(got), ["mail", "note", "web"])  # a pin with nothing open is the dock's alone
-        self.assertEqual({k: (a["lit"], a["away"]) for k, a in got.items()}, {"web": (True, False), "mail": (False, True), "note": (False, False)})
+    def test_this_projects_first_then_the_pins_then_the_others(self):
+        told = Fake().tell()
+        got = {a["key"]: a for a in told}
+        # web is open here; files pinned and not open, note hidden: both a press from being here; mail is another project's.
+        self.assertEqual([a["key"] for a in told], ["web", "files", "note", "mail"])
+        self.assertEqual({k: (a["lit"], a["away"]) for k, a in got.items()},
+                         {"web": (True, False), "files": (False, False), "note": (False, False), "mail": (False, True)})
         self.assertEqual(got["web"]["windows"], [{"focused": True, "hidden": False}, {"focused": False, "hidden": False}])
+        self.assertEqual(got["files"]["windows"], [])
+
+    def test_one_kept_in_another_project_is_with_the_others(self):
+        fake = Fake()
+        fake.desktop.config["dock"]["stays"] = {"files": "shed"}
+        self.assertEqual([a["key"] for a in fake.tell()], ["web", "note", "files", "mail"])
 
     def test_on_one_desktop_none_is_lit_over_the_rest(self):
-        self.assertFalse(any(a["lit"] or a["away"] for a in Fake(one=True).tell()))
+        told = Fake(one=True).tell()
+        self.assertFalse(any(a["lit"] or a["away"] for a in told))
+        self.assertEqual([a["key"] for a in told], ["files", "mail", "note", "web"])  # the pin first
 
     def test_off_the_bar_nothing_is_kept_and_nothing_said(self):
         fake = Fake(shown=())

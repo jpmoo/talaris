@@ -793,12 +793,14 @@ class Dock(QObject):
 
     def _tell_bar(self, now: dict, place) -> None:
         """
-        The bar's open applications (Settings, Bar), told to its page where they are on it: in the dock's order, each
-        with whether it is open in this project (`lit`) and its windows' marks. Their titles are not sent — a title
+        The bar's applications (Settings, Bar), told to its page where they are on it: what is pinned, as on the dock,
+        and all that is open, each with whether it is open in this project (`lit`) and its windows' marks. Those open
+        here come first, then what is hidden and the pins with nothing open, which a press would show or start here;
+        then other projects' (`away`), past a line (bar.js). Within each, the dock's order. Their titles are not sent — a title
         may change every second, and the page has no use for it (the pictures say them).
         """
         on = "apps" in self.desktop.config["bar"].get("shown", [])
-        self.bar_items = {k: i for k, i in self._gather(now, True).items() if i["windows"]} if on else {}
+        self.bar_items = self._gather(now, True) if on else {}
         # Projects on one desktop: nothing is another project's, so nothing is lit over the rest.
         apart = not self.desktop.one_desktop()
         told = [{"key": i["key"], "name": i["name"], "appName": i.get("appName", ""), "icon": i["icon"], "doc": i.get("doc"),
@@ -806,6 +808,8 @@ class Dock(QObject):
                  "away": apart and i["away"],
                  "windows": [{"focused": w["focused"], "hidden": w["hidden"]} for w in i["windows"]]}
                 for i in sorted(self.bar_items.values(), key=place)]
+        # One desktop: the pins first, as the dock has them.
+        told.sort(key=(lambda i: (i["away"], not i["lit"])) if apart else (lambda i: not self.bar_items[i["key"]]["pinned"]))
         text = json.dumps(told)
         if text != self.bar_last:
             self.bar_last = text

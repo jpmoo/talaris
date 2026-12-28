@@ -72,9 +72,18 @@ body.where-first .side:first-child { margin: -1px 0 -1px -9px; }
 .lib.steady .t { min-width: 2.8em; text-align: left; }
 .lib.late { color: var(--warn); }
 .lib.bad { color: var(--danger); }
-/* The open applications (dock.py, `_tell_bar`): the dock's icons at the bar's size, a dot under each for a window. Those
-   open in this project lit; the rest quieter, and themselves again under the pointer. */
-#apps { --icon: 18px; display: flex; align-items: center; gap: 2px; padding: 0 4px; }
+/* The applications (dock.py, `_tell_bar`): the dock's icons at the bar's size, a dot under each for a window. Those open
+   in this project first, and lit; past a line, other projects', quieter, and themselves again under the pointer. With
+   more than there is room for they scroll, and it is they that give way, not what else is on the bar. */
+#apps { --icon: 18px; display: flex; align-items: center; gap: 2px; margin: 0 4px; flex: 0 1000 auto; min-width: 118px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
+#apps::-webkit-scrollbar { display: none; }
+#apps > * { flex: none; }
+#apps .line { width: 1px; height: 16px; margin: 0 5px; background: var(--line); }
+#apps.more-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 22px); mask-image: linear-gradient(to right, transparent, #000 22px); } /* look: a mask, not a color */
+#apps.more-right { -webkit-mask-image: linear-gradient(to left, transparent, #000 22px); mask-image: linear-gradient(to left, transparent, #000 22px); } /* look: a mask, not a color */
+#apps.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 22px calc(100% - 22px), transparent); mask-image: linear-gradient(to right, transparent, #000 22px calc(100% - 22px), transparent); } /* look: a mask, not a color */
+#middle #apps { max-width: 40vw; }
 #apps:empty { display: none; }
 #apps .app { position: relative; width: 28px; padding: 0; display: grid; place-items: center; }
 #apps .app > :is(img, .letter) { grid-area: 1 / 1; width: var(--icon); height: var(--icon); display: block; }
@@ -96,6 +105,7 @@ body[data-shape="pills"] .pill {
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
 .pill::-webkit-scrollbar { display: none; }
 .pill > * { flex: none; }
+body[data-shape="pills"] .pill:has(> #apps:not(:empty)) { flex-shrink: 1000; min-width: 142px; }
 /* The project's name is its pill's own end, as it is the floating bar's. */
 body[data-shape="pills"] .pill.lead { padding-left: 0; }
 body[data-shape="pills"] .pill.lead.solo { padding: 0; }

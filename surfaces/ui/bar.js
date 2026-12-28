@@ -657,10 +657,10 @@ function drawLibrary() {
   if (shown.length) libWait = setTimeout(drawLibrary, next);
 }
 
-// ------------------------------------------------------------ the open applications
+// ------------------------------------------------------------ the applications
 //
 // The dock's own (dock.py): pressed, rested on and right-clicked, each does what it does there. Each button stays the
-// same one for as long as its application is open, and only its marks change: a press gives a window the keys, and a
+// same one for as long as its application is there, and only its marks change: a press gives a window the keys, and a
 // button made anew between that and the release would lose the click.
 
 const appNodes = new Map();  // key -> { b, face }
@@ -672,10 +672,11 @@ function appNode(app) {
   if (!had || had.face !== face) {
     AppItem.face(b, app);
     b.setAttribute("aria-label", app.name);
-    // One with pictures of its windows needs no tip; a document says what it opens in.
-    if (app.doc) b.title = AppItem.docTip(app);
     appNodes.set(app.key, { b, face });
   }
+  // One with pictures of its windows needs no tip; a document says what it opens in, and a pin with nothing open its name.
+  const tip = app.doc ? AppItem.docTip(app) : app.windows.length ? "" : app.name;
+  if (b.dataset.said !== tip) { b.dataset.said = tip; if (tip) b.title = tip; else b.removeAttribute("title"); }
   AppItem.marks(b, app);
   b.classList.toggle("lit", !!app.lit);
   return b;
@@ -704,13 +705,40 @@ function appButton(key) {
   });
   return b;
 }
+/** Between this project's and the others'. */
+const appLine = Object.assign(document.createElement("i"), { className: "line" });
+let appFocused = "";
 function drawApps(apps) {
-  const host = nodeFor("apps"), was = host.childElementCount, want = apps.map(appNode);
+  const host = nodeFor("apps"), was = host.childElementCount, want = apps.map(appNode), away = apps.findIndex((a) => a.away);
+  if (away > 0) want.splice(away, 0, appLine); else appLine.remove();
   for (const [key, { b }] of appNodes) if (!want.includes(b)) { appNodes.delete(key); b.remove(); }
   // Put in place only where it is not: one taken out and put back would lose the pointer.
   want.forEach((b, i) => { if (host.children[i] !== b) host.insertBefore(b, host.children[i] || null); });
   if (!!was !== !!want.length) markPills();
+  // The one gone to brought into sight, if it is scrolled out of it; only then, so it stays where it was scrolled to.
+  const now = (apps.find((a) => a.windows.some((w) => w.focused)) || {}).key || "";
+  if (now && now !== appFocused) appNodes.get(now).b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  appFocused = now;
+  appEnds();
 }
+/** More of them than there is room for: the end they go on past fades. */
+function appEnds() {
+  const host = nodeFor("apps"), over = host.scrollWidth - host.clientWidth;
+  host.classList.toggle("more-left", over > 1 && host.scrollLeft > 1);
+  host.classList.toggle("more-right", over > 1 && host.scrollLeft < over - 1);
+}
+nodeFor("apps").addEventListener("scroll", appEnds);
+nodeFor("apps").addEventListener("wheel", (e) => {
+  const host = e.currentTarget;
+  if (host.scrollWidth <= host.clientWidth + 1) return;
+  e.preventDefault();
+  // Two fingers either way, or a wheel, which has only up and down; one that counts in lines, by an icon each.
+  host.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 30 : 1);
+  // Its windows' pictures hang under where it was.
+  clearTimeout(appSoon);
+  if (appSeen && bridge) { appSeen = false; bridge.appPreview("", 0, 0, 0); }
+}, { passive: false });
+new ResizeObserver(appEnds).observe(nodeFor("apps"));
 nodeFor("apps").addEventListener("pointerleave", () => { appSeen = false; });
 
 // ------------------------------------------------------------ carried along the bar
@@ -724,7 +752,8 @@ addEventListener("pointerdown", (e) => {
   if (!pill) return;
   const node = [...pill.children].find((c) => c.contains(e.target));
   if (!node || !BarLayout.known(node.id)) return;
-  const host = document.body.dataset.shape === "pills" ? pill : pill.closest("[data-region]");
+  // The applications scroll in their own place.
+  const host = node.id === "apps" && node.scrollWidth > node.clientWidth + 1 ? node : document.body.dataset.shape === "pills" ? pill : pill.closest("[data-region]");
   // One whose items do not all fit scrolls: a finger's slide is the engine's own scrolling (pan-x), and a
   // mouse's quick drag scrolls it here. Held a moment first, a drag carries the item to a new place instead.
   const scrolls = host.scrollWidth > host.clientWidth + 1;
@@ -738,7 +767,8 @@ addEventListener("pointermove", (e) => {
   if (!d.moved) {
     if (Math.abs(e.clientX - d.x) < 6) return;
     d.moved = true;
-    if (d.scrolls && Date.now() - d.at < 350) {
+    // The applications, with more than fit, are only ever scrolled by it; their item is moved in Settings, Bar.
+    if (d.scrolls && (d.host.id === "apps" || Date.now() - d.at < 350)) {
       d.mode = "scroll";
       try { d.host.setPointerCapture(d.pointer); } catch { /* fine */ }
       return;
