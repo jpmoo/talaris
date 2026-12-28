@@ -2150,7 +2150,9 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   and its protests), so Morgan's own local model is given what was gathered, and says which events are in it, what each is
   called and which stories are of none. It only sorts: an event is a headline by the same rule, so one gathering can come to
   two headlines, and what it leaves out is in the list below. Asked with the panel out, when the stories have changed, always in
-  one order; never waited for, and without it (too old, not running, an answer with no sense in it) they stand as gathered.
+  one order; checked against the meanings, for it is not of one mind: asked again of the same stories it may call the build-up to a
+  strike an event of its own, or leave out half; two of its events are two only if each one's stories are clearly nearer
+  each other than the other's (`news.HEADLINE_APART`), and else are put back together; never waited for, and without it (too old, not running, an answer with no sense in it) they stand as gathered.
 - **Who answered.** The read-again button is its own color when every feed did, yellow when some did not, red when none
   did; so is the bar's icon, as of the last reading. Pointed at, or by *Sources* where there is only a finger, the button lists the outlets, unavailable first, each to
   mute or unmute there. One muted is not asked, colors nothing, and what it alone tells goes.

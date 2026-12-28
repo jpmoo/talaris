@@ -266,6 +266,9 @@ HEADLINE_LIKE = 4.5
 #: And by the meaning model, where it can be asked: on real ones (2026-12-28), stories of one attack came to 0.73–0.88
 #: of each other, and to 0.74 at most of any other story but the same kind of thing elsewhere (hence one country).
 HEADLINE_MEANT = 0.75
+#: How much nearer each other than each other's two of Morgan's events must be to be two: on real ones (2026-12-28), one
+#: event's sides (a strike, the tension before it) came to 0.02–0.05, two events of one country to 0.08–0.11.
+HEADLINE_APART = 0.07
 #: How many of a headline's stories Morgan is given to sort, at most (its `group` takes 80).
 SORT_MOST = 80
 _PLACE_WORDS = set().union(*(_words(w) for w in WORDS))
@@ -425,6 +428,47 @@ def sorting(asked: dict, answer: dict) -> dict | None:
     return {"of": ids, "events": events, "other": [i for i, e in zip(ids, said) if e == 0], "mine": own - 1 if own else None}
 
 
+def _settled(kept: dict | None, like: dict | None) -> dict | None:
+    """
+    What Morgan made of some stories (`sorting`), with what it parted for no good reason put back: asked twice of the same
+    ones, it may call an event's build-up, or what was said of it, an event of its own, or leave half of them out. Two of
+    its events are two only if the stories of each are nearer each other than they are the other's, in meaning; and so with
+    each it said was of none. As it said, where the meanings are not known.
+    """
+    row = {k: n for n, k in enumerate((like or {}).get("ids", []))}
+    if not kept or not kept["events"] or any(i not in row for i in kept["of"]):
+        return kept
+
+    def near(some: list[str], others: list[str]) -> float | None:
+        pairs = [like["rows"][row[a]][row[b]] for a in some for b in others if a != b]
+        return sum(pairs) / len(pairs) if pairs else None
+
+    def apart(some: list[str], others: list[str]) -> float:
+        within = [n for n in (near(some, some), near(others, others)) if n is not None]
+        return sum(within) / len(within) - near(some, others) if within and some and others else 1.0
+    out: list[dict] = []
+    order = sorted(range(len(kept["events"])), key=lambda n: -len(kept["events"][n]["ids"]))
+    mine = None
+    for n in order:
+        e = kept["events"][n]
+        to = min(out, key=lambda o: apart(e["ids"], o["ids"]), default=None)
+        if not to or apart(e["ids"], to["ids"]) >= HEADLINE_APART:
+            to = {"name": e["name"], "ids": []}
+            out.append(to)
+        to["ids"] = [*to["ids"], *e["ids"]]
+        if n == kept["mine"]:
+            mine = out.index(to)
+    # Each against the events as they then stand, not against those joined before it.
+    whole, other = [list(e["ids"]) for e in out], []
+    for i in kept["other"]:
+        n = min(range(len(out)), key=lambda n: apart([i], whole[n]))
+        if apart([i], whole[n]) < HEADLINE_APART:
+            out[n]["ids"].append(i)
+        else:
+            other.append(i)
+    return {**kept, "events": out, "other": other, "mine": mine}
+
+
 def _fits(ids: list[str], kept: dict | None) -> bool:
     """Whether what Morgan said of some stories is still of these: most of them the same. New ones wait with the rest until it is asked again."""
     return bool(kept) and len(set(ids) & set(kept["of"])) * 2 > len(ids)
@@ -451,7 +495,7 @@ def headlines(stories: list[dict], tracked: list[dict], like: dict | None = None
     the tracked, the newest first, each with its story's own `title`. With what Morgan made of them (`sorted_`, by key:
     `sorting`) they are put right by it: what is about another matter left out, two events in one parted, and each named.
     """
-    now, sorted_ = now or time.time(), sorted_ or {}
+    now, sorted_ = now or time.time(), {k: _settled(v, like) for k, v in (sorted_ or {}).items()}
     top, held = _gathered(stories, tracked, like, now)
     out, had = [], set()
     for t, ids in held:

@@ -237,7 +237,10 @@ class Stories(unittest.TestCase):
         rally = [big(4, "Rally turns violent", urgency="breaking"), big(5, "Clashes at rally"), big(6, "After the rally", major=False)]
         some = [*strike, *rally, big(7, "Port opens", major=False)]
         ids = [s["id"] for s in some]
-        like = {"ids": ids, "rows": [[1] * 7] * 7}
+        # Near enough to be gathered, and each event's nearer each other.
+        side = lambda n: 0 if n in (0, 1, 2, 7) else 1 if n < 6 else 2  # noqa: E731
+        rows = [[.9 if side(a) == side(b) else .8 for b in range(8)] for a in range(8)]
+        like = {"ids": ids, "rows": rows}
         said = lambda got: [(h["key"], h["name"], [i[-1] for i in h["ids"]]) for h in got]  # noqa: E731
         ask = news.to_sort(some, [], like, {}, NOW)
         self.assertEqual([(a["key"], a["ids"], a["stories"][0]["title"]) for a in ask], [("headline", ids, "Strike kills commander")])
@@ -251,7 +254,7 @@ class Stories(unittest.TestCase):
         calm = [{**s, "urgency": "earlier"} if s in rally else s for s in some]
         self.assertEqual(said(news.headlines(calm, [], like, NOW, two)), [("headline", "Strike on commander", ["1", "2", "3"])])
         # One come since waits with the most of them, and Morgan is asked again.
-        more, wider = [*some, big(8, "Strike: the answer")], {"ids": [*ids, "https://a.test/8"], "rows": [[1] * 8] * 8}
+        more, wider = [*some, big(8, "Strike: the answer")], {"ids": [*ids, "https://a.test/8"], "rows": rows}
         self.assertEqual(said(news.headlines(more, [], wider, NOW, two))[0][2], ["1", "2", "3", "8"])
         self.assertEqual(len(news.to_sort(more, [], wider, two, NOW)), 1)
         # No sense in it, or no answer: as gathered.
@@ -259,11 +262,26 @@ class Stories(unittest.TestCase):
             self.assertIsNone(news.sorting(ask[0], bad))
         self.assertEqual(said(news.headlines(some, [], like, NOW, {"headline": None})), [("headline", "Israel", [i[-1] for i in ids])])
 
+    def test_what_morgan_parts_for_no_reason_is_put_back(self) -> None:
+        ids = [f"s{n}" for n in range(9)]
+        # Six of one event, whichever side of it they tell; two of another; one of neither.
+        side = lambda n: 0 if n < 6 else 1 if n < 8 else 2  # noqa: E731
+        like = {"ids": ids, "rows": [[1 if a == b else .82 if side(a) == side(b) else .72 for b in range(9)] for a in range(9)]}
+        kept = {"of": ids, "events": [{"name": "Strike", "ids": ids[:3]}, {"name": "Reactions", "ids": ids[3:5]}, {"name": "Protest", "ids": ids[6:8]}], "other": [ids[5], ids[8]], "mine": 1}
+        got = news._settled(kept, like)
+        self.assertEqual([(e["name"], sorted(e["ids"])) for e in got["events"]], [("Strike", ids[:6]), ("Protest", ids[6:8])])
+        self.assertEqual((got["other"], got["mine"]), ([ids[8]], 0))
+        # The meanings not known: as Morgan said.
+        self.assertEqual(news._settled(kept, None), kept)
+        self.assertIsNone(news._settled(None, like))
+
     def test_what_morgan_makes_of_one_tracked(self) -> None:
         some = [self.big(n, title, "Israel", major=False) for n, title in enumerate(("Strike kills commander", "Commander's funeral", "Rally turns violent", "Clashes at rally"), 1)]
         seed = news.tracks(some[0])
         like = {"ids": [seed["id"], *(s["id"] for s in some)], "rows": [[1] * 5] * 5}
         ask, = news.to_sort(some, [seed], like, {}, NOW)
+        was, news.HEADLINE_APART = news.HEADLINE_APART, 0  # Morgan's word taken as it is
+        self.addCleanup(setattr, news, "HEADLINE_APART", was)
         self.assertEqual((ask["key"], len(ask["ids"]), len(ask["stories"])), (seed["id"], 4, 5))
         got = lambda stories: [(h["name"], h["title"], [i[-1] for i in h["ids"]]) for h in news.headlines(some, [seed], like, NOW, {seed["id"]: news.sorting(ask, {"ok": True, "events": ["Violent rally", "Strike on commander"], "stories": stories})})]  # noqa: E731
         self.assertEqual(got([2, 2, 2, 1, 1]), [("Strike on commander", "Strike kills commander", ["1", "2"])])
