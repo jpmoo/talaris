@@ -24,7 +24,7 @@
   let stories = [], read = 0, names = [];
   let view = null, chosen = null, under = null; // the story open in the list; the stories of a marker pressed
   // What is shown is kept from one opening to the next.
-  const shows = { kinds: [], urgent: [], hours: 48, look: "line", state: "any", ...JSON.parse(localStorage.getItem("news") || "{}") };
+  const shows = { kinds: [], urgent: [], hours: 48, look: "line", shape: "map", state: "any", ...JSON.parse(localStorage.getItem("news") || "{}") };
   if (!Array.isArray(shows.urgent)) shows.urgent = PRESSING[shows.urgent] ? [shows.urgent] : []; // was one word before 2026-12-27
   const keep = () => localStorage.setItem("news", JSON.stringify(shows));
 
@@ -47,6 +47,11 @@
     if (!same && stories.length) drawAll();
   }
 
+  /** The world as it is shown: flat, or a globe (newsmap.js). */
+  const world = () => (shows.shape === "globe" ? NewsMap.globe : NewsMap.flat);
+  const WHOLE = { x: .54, y: .4, scale: 1 };
+  /** Whether all of it is in sight. */
+  const isWhole = () => !!view && view.scale <= world().kept(WHOLE, ...size()).scale * 1.05;
   const map = $("map"), size = () => [map.clientWidth, map.clientHeight];
   let find = [];
   const said = (s) => [s.title, s.summary, s.place && `${s.place.name} ${s.place.country || ""}`, ...s.told.map((t) => t.outlet)].join(" ").toLowerCase();
@@ -108,19 +113,154 @@
     if (seen.size > 260) seen.delete(seen.keys().next().value);
     return t;
   }
+  /** A tile's picture, `[image, left, top, size]` in it: until it comes, the part of a wider one that is here. */
+  function pictured(t) {
+    const img = tile(t.z, t.x, t.y);
+    let from = img.ready ? img : null, up = 0;
+    while (!from && t.z - up > 1) { up++; const p = tile(t.z - up, t.x >> up, t.y >> up, false); if (p && p.ready) from = p; }
+    const s = 256 / 2 ** up;
+    return from ? [from, (t.x % 2 ** up) * s, (t.y % 2 ** up) * s, s] : [null, img.failed];
+  }
   function drawTiles(g, w, h, dpr) {
     let missing = false;
-    for (const t of NewsMap.tiles(view, w, h, dpr)) {
-      const img = tile(t.z, t.x, t.y);
-      // Until it comes, the part of a wider one that is here.
-      let from = img.ready ? img : null, up = 0;
-      while (!from && t.z - up > 1) { up++; const p = tile(t.z - up, t.x >> up, t.y >> up, false); if (p && p.ready) from = p; }
-      if (!from) { missing = missing || img.failed; continue; }
-      const s = 256 / 2 ** up;
+    for (const t of world().tiles ? world().tiles(view, w, h, dpr) : NewsMap.tiles(view, w, h, dpr)) {
+      const [from, sx, sy, s] = pictured(t);
+      if (!from) { missing = missing || sx; continue; }
       // A hair over, so no seam shows between them.
-      g.drawImage(from, (t.x % 2 ** up) * s, (t.y % 2 ** up) * s, s, s, t.left, t.top, t.size + .6, t.size + .6);
+      if (!t.cells) { g.drawImage(from, sx, sy, s, s, t.left, t.top, t.size + .6, t.size + .6); continue; }
+      const piece = s / t.n;
+      for (const [i, j, x, y, ux, uy, dx, dy] of t.cells) {
+        g.setTransform(ux * dpr, uy * dpr, dx * dpr, dy * dpr, x * dpr, y * dpr);
+        g.drawImage(from, sx + i * piece, sy + j * piece, piece, piece, 0, 0, 1 + 1 / (Math.hypot(ux, uy) + 1), 1 + 1 / (Math.hypot(dx, dy) + 1));
+      }
     }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     $("credit").textContent = missing ? "No satellite picture just now" : "NASA Blue Marble";
+  }
+  // The globe's own drawing: the same outlines and land, each point's direction worked out once and turned with it.
+  let dots = null, lands = null;
+  /** `{at, xyz}`: every line's points one after another, and where each line starts. */
+  function directions(rows) {
+    const at = [0], xyz = new Float32Array(rows.reduce((n, r) => n + r.length / 2, 0) * 3);
+    let k = 0;
+    for (const r of rows) {
+      for (let i = 0; i < r.length; i += 2) { const [a, b, c] = NewsMap.globe.toward(r[i + 1], r[i]); xyz[k++] = a; xyz[k++] = b; xyz[k++] = c; }
+      at.push(k);
+    }
+    return { at, xyz };
+  }
+  function globeLines() {
+    if (dots || !window.MAP_LINES) return dots;
+    return (dots = directions(window.MAP_LINES.map((f) => {
+      const r = [f[0] / 100, f[1] / 100];
+      for (let i = 2, lon = f[0], lat = f[1]; i < f.length; i += 2) { lon += f[i]; lat += f[i + 1]; r.push(lon / 100, lat / 100); }
+      return r;
+    })));
+  }
+  function globeLands() {
+    if (lands || !window.MAP_LINES) return lands;
+    const rings = NewsMap.land(window.MAP_LINES, true);
+    // Each one's points, and how far it reaches: most are told not to hold a place without going round them.
+    return (lands = { ...directions(rings), rings: rings.map((r) => {
+      const pts = [], box = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let i = 0; i < r.length; i += 2) {
+        pts.push([r[i], r[i + 1]]);
+        box[0] = Math.min(box[0], r[i]); box[1] = Math.max(box[1], r[i]); box[2] = Math.min(box[2], r[i + 1]); box[3] = Math.max(box[3], r[i + 1]);
+      }
+      return { pts, box };
+    }) });
+  }
+  /** Lines on it, to be stroked: broken off where they go round the back. */
+  function traced({ at, xyz }, t, r, cx, cy, path) {
+    for (let l = 1; l < at.length; l++) {
+      let on = false;
+      for (let k = at[l - 1]; k < at[l]; k += 3) {
+        const a = xyz[k], b = xyz[k + 1], c = xyz[k + 2];
+        if (t[6] * a + t[7] * b + t[8] * c <= 0) { on = false; continue; }
+        path[on ? "lineTo" : "moveTo"](cx + r * (t[0] * a + t[1] * b), cy - r * (t[3] * a + t[4] * b + t[5] * c));
+        on = true;
+      }
+    }
+    return path;
+  }
+  /**
+   * The land on it, to be filled "evenodd": what is round the back is brought straight out to the edge, so each piece
+   * closes along it. The one with the point farthest from the eye in it closes the wrong way round; the whole disc
+   * with it puts that right.
+   */
+  function shores({ at, xyz, rings }, t, r, cx, cy) {
+    const path = new Path2D(), lat = -NewsMap.latAt(view.y), lon = NewsMap.lonAt(view.x) + 180;
+    for (let l = 1; l < at.length; l++) {
+      let any = false;
+      for (let k = at[l - 1]; k < at[l] && !any; k += 3) any = t[6] * xyz[k] + t[7] * xyz[k + 1] + t[8] * xyz[k + 2] > 0;
+      if (!any) continue;
+      // Points nearer the last than can be seen are passed over: along the edge they may be farther apart, as it hardly bends.
+      let lx = 9, ly = 9;
+      for (let k = at[l - 1]; k < at[l]; k += 3) {
+        const a = xyz[k], b = xyz[k + 1], c = xyz[k + 2];
+        let x = t[0] * a + t[1] * b, y = t[3] * a + t[4] * b + t[5] * c;
+        let near = .7 / r;
+        if (t[6] * a + t[7] * b + t[8] * c < 0) { const d = Math.sqrt(x * x + y * y) || 1; x /= d; y /= d; near = Math.min(.05, 6 / r); }
+        if (Math.abs(x - lx) < near && Math.abs(y - ly) < near) continue;
+        lx = x; ly = y;
+        path[k === at[l - 1] ? "moveTo" : "lineTo"](cx + r * x, cy - r * y);
+      }
+      // Not closed: to be filled, it is as good as, and closing each is most of what the drawing took.
+      const { pts, box } = rings[l - 1];
+      if (lat >= box[2] && lat <= box[3] && [-720, -360, 0, 360].some((o) => lon + o >= box[0] && lon + o <= box[1] && NewsMap.holds(pts, lon + o, lat))) { path.moveTo(cx + r, cy); path.arc(cx, cy, r, 0, 2 * Math.PI); }
+    }
+    return path;
+  }
+  function drawGlobe(g, w, h, dpr, look, color) {
+    const r = view.scale / (2 * Math.PI), cx = w / 2, cy = h / 2, t = NewsMap.globe.turn(view);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save();
+    g.beginPath();
+    g.arc(cx, cy, r, 0, 2 * Math.PI);
+    g.fillStyle = color("--map-sea");
+    g.fill();
+    g.clip();
+    if (look === "satellite") {
+      drawTiles(g, w, h, dpr);
+      // The picture stops short of the poles: sea to the north and ice to the south, as it has them.
+      for (const pole of [85, -85]) {
+        if (NewsMap.globe.put(view, w, h, Math.sign(pole) * 90, 0)[2] <= 0) continue;
+        g.beginPath();
+        for (let lon = -180; lon < 180; lon += 10) { const [x, y] = NewsMap.globe.put(view, w, h, pole * .998, lon); g.lineTo(x, y); }
+        g.fillStyle = color(pole > 0 ? "--map-north" : "--map-south");
+        g.fill();
+      }
+    }
+    if (look !== "satellite") {
+      // Ruled every fifteen degrees (every five, closer), so that it turns to the eye where it is only sea.
+      const step = view.scale > 5200 ? 5 : 15, rules = [];
+      for (let lon = -180; lon < 180; lon += step) rules.push(Array.from({ length: 57 }, (_, i) => [lon, -84 + i * 3]).flat());
+      for (let lat = -75; lat <= 75; lat += step) rules.push(Array.from({ length: 121 }, (_, i) => [-180 + i * 3, lat]).flat());
+      g.strokeStyle = color("--map-line");
+      g.globalAlpha = look === "crt" ? .16 : .14;
+      g.lineWidth = 1;
+      g.stroke(traced(directions(rules), t, r, cx, cy, new Path2D()));
+      g.globalAlpha = 1;
+    }
+    if (look === "crt" && globeLands()) { g.fillStyle = color("--map-land"); g.fill(shores(lands, t, r, cx, cy), "evenodd"); }
+    if (globeLines()) {
+      const path = traced(dots, t, r, cx, cy, new Path2D());
+      g.lineJoin = "round";
+      g.strokeStyle = color("--map-line");
+      // look: how strong the lines are over each ground
+      if (look === "crt") { g.globalAlpha = .16; g.lineWidth = 5; g.stroke(path); }
+      g.globalAlpha = { crt: .85, satellite: .3 }[look] || .6;
+      g.lineWidth = 1;
+      g.stroke(path);
+    }
+    g.restore();
+    // Its edge.
+    g.beginPath();
+    g.arc(cx, cy, r, 0, 2 * Math.PI);
+    g.strokeStyle = color("--map-line");
+    g.globalAlpha = look === "satellite" ? .25 : .5;
+    g.lineWidth = 1;
+    g.stroke();
   }
   function drawLand() {
     const [w, h] = size(), dpr = devicePixelRatio || 1, c = $("land"), g = c.getContext("2d"), css = getComputedStyle(map);
@@ -129,10 +269,12 @@
     g.clearRect(0, 0, c.width, c.height);
     const look = shows.look, color = (name) => css.getPropertyValue(name).trim();
     g.globalAlpha = 1;
-    if (look === "satellite") { g.setTransform(dpr, 0, 0, dpr, 0, 0); drawTiles(g, w, h, dpr); }
+    const ball = shows.shape === "globe";
+    if (ball) drawGlobe(g, w, h, dpr, look, color);
+    else if (look === "satellite") { g.setTransform(dpr, 0, 0, dpr, 0, 0); drawTiles(g, w, h, dpr); }
     const k = view.scale * dpr;
     g.setTransform(k, 0, 0, k, (w / 2 - view.x * view.scale) * dpr, (h / 2 - view.y * view.scale) * dpr);
-    if (look === "crt" && landPath()) {
+    if (!ball && look === "crt" && landPath()) {
       // Every fifteen degrees (every five, closer), as a radar's screen is ruled; the land lit, its edges glowing.
       const step = view.scale > 5200 ? 5 : 15, [e, n] = [NewsMap.across, NewsMap.down];
       g.beginPath();
@@ -146,7 +288,7 @@
       g.fillStyle = color("--map-land");
       g.fill(ground);
     }
-    if (outlines()) {
+    if (!ball && outlines()) {
       g.lineJoin = "round";
       g.strokeStyle = color("--map-line");
       // look: how strong the lines are over each ground
@@ -162,10 +304,12 @@
     g.fillStyle = color("--map-word");
     g.font = `11px ${getComputedStyle(document.body).fontFamily}`; // look: a canvas takes no variable
     g.textAlign = "center";
-    const taken = marks.map((m) => [m.x - 20, m.y - 20, m.x + 20, m.y + 20]);
+    const taken = [...marks, ...edges].map((m) => [m.x - 20, m.y - 20, m.x + 20, m.y + 20]);
     for (const [name, lat, lon, city] of names) {
       if (city && view.scale < 5200) continue;
-      const [x, y] = NewsMap.place(view, w, h, lat, lon);
+      const spot = world().place(view, w, h, lat, lon);
+      if (!spot || (ball && Math.hypot(spot[0] - w / 2, spot[1] - h / 2) > .93 * view.scale / (2 * Math.PI))) continue;
+      const [x, y] = spot;
       if (x < 0 || y < 0 || x > w || y > h) continue;
       // Under its marker if it has one.
       const at = marks.some((m) => Math.hypot(m.x - x, m.y - y) < 20) ? y + 30 : y + 4, half = g.measureText(name).width / 2 + 3;
@@ -176,23 +320,28 @@
       g.fillText(name, x, at);
     }
   }
-  let marks = [];
+  // Those in view; and at the edge, those that are not, each the way it is.
+  let marks = [], edges = [];
+  const away = (m) => m.turn !== undefined;
   function drawMap() {
     const [w, h] = size();
     if (!w || !h) return;
-    view = NewsMap.kept(view || { x: .54, y: .4, scale: 1 }, w, h);
-    marks = NewsMap.markers(showing(), view, w, h);
+    view = world().kept(view || WHOLE, w, h);
+    const all = showing();
+    marks = world().markers(all, view, w, h);
+    // Clear of the buttons in the corners.
+    edges = world().beyond(all, marks, view, w, h, { room: [24, 62, 62, 24] });
     drawLand();
     // Lit as under the pointer: the marker of the story open; or with none, those holding what the pressed one held.
     const lit = (x) => (chosen ? x.id === chosen : !!under && under.includes(x.id));
-    $("marks").replaceChildren(...marks.map((m) => {
+    const drawn = (m) => {
       const s = m.stories[0], many = m.stories.length;
       const seen = m.stories.every(isRead), now = m.stories.some((x) => isBreaking(x) && (seen || !isRead(x))), big = m.stories.some(isMajor);
       // Of more than one kind: a ring about it in their colors, each as long as its share, the most first.
       const kinds = Object.entries(m.stories.reduce((n, x) => ({ ...n, [x.kind]: (n[x.kind] || 0) + 1 }), {})).sort(([, a], [, b]) => b - a), mixed = kinds.length > 1;
-      const b = el("button", { class: `mk${mixed ? " mixed" : ""}${m.stories.some(lit) ? " on" : ""}${now && !seen ? " breaking" : ""}${seen ? " read" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}${mixed ? `\n${kinds.map(([k, n]) => `${n} ${KINDS[k]}`).join(", ")}` : ""}`, onclick: () => press(m) });
+      const b = el("button", { class: `mk${mixed && !away(m) ? " mixed" : ""}${m.stories.some(lit) ? " on" : ""}${now && !seen ? " breaking" : ""}${seen ? " read" : ""}${big ? " major" : ""}`, "data-u": s.urgency, "data-k": s.kind, title: `${isBreaking(s) ? "Breaking: " : ""}${s.title}${many > 1 ? ` and ${many - 1} more` : ""}${mixed ? `\n${kinds.map(([k, n]) => `${n} ${KINDS[k]}`).join(", ")}` : ""}`, onclick: () => press(m) });
       b.style.cssText = `left:${m.x}px;top:${m.y}px;--k:var(--k-${s.kind})`;
-      if (mixed) {
+      if (mixed && !away(m)) {
         // A gap between each, the smallest still seen: no share is drawn under a twelfth.
         const gap = 14, share = kinds.map(([k, n]) => [k, Math.max(n / many, 1 / 12)]), whole = share.reduce((t, [, n]) => t + n, 0);
         let from = 0;
@@ -201,8 +350,14 @@
       b.innerHTML = ICONS[s.kind]();
       if (now) b.append(bolt());
       if (many > 1) b.append(el("span", { class: "n" }, many > 99 ? "99" : String(many)));
+      if (away(m)) {
+        b.classList.add("away");
+        b.style.setProperty("--a", `${m.turn}deg`);
+        b.append(el("i", { class: "way" }));
+      }
       return b;
-    }));
+    };
+    $("marks").replaceChildren(...edges.map(drawn), ...marks.map(drawn));
   }
   /** Drawn once for however much moved, with the list a moment after it is still. */
   let still = null;
@@ -217,27 +372,27 @@
     if (chosen) reading(m.stories[0]);
     drawMap();
     drawList();
-    // Several: gone to where all of them are seen, each at its place.
-    if (m.stories.length > 1) glide(NewsMap.opened(m.stories, view, ...size()));
+    // Several, or out of view: gone to where all of them are seen, each at its place.
+    if (m.stories.length > 1 || away(m)) glide(world().opened(m.stories, view, ...size()));
   }
   /** To a view, in a moment rather than at once, so the eye can follow; whatever moves the map meanwhile has it. */
   let gliding = 0;
   function glide(to) {
     if (document.documentElement.dataset.motion === "none" || matchMedia("(prefers-reduced-motion: reduce)").matches) { go(to); return; }
-    const from = view, end = NewsMap.kept(to, ...size()), began = performance.now(), took = 380;
+    const from = view, end = world().kept(to, ...size()), began = performance.now(), took = 380;
     cancelAnimationFrame(gliding);
     const step = (now) => {
       const t = Math.min(1, Math.max(0, now - began) / took), eased = 1 - (1 - t) ** 3;
       const scale = from.scale * (end.scale / from.scale) ** eased;
       // The middle goes as the closeness does, so the place gone to stays on the map the whole way.
       const by = Math.abs(end.scale - from.scale) < 1 ? eased : (1 / from.scale - 1 / scale) / (1 / from.scale - 1 / end.scale);
-      go({ scale, x: from.x + (end.x - from.x) * by, y: from.y + (end.y - from.y) * by });
+      go({ scale, x: from.x + world().apart(from.x, end.x) * by, y: from.y + (end.y - from.y) * by });
       if (t < 1) gliding = requestAnimationFrame(step);
     };
     gliding = requestAnimationFrame(step);
   }
-  function go(to) { cancelAnimationFrame(gliding); view = NewsMap.kept(to, ...size()); moved(); }
-  const closer = (by, x, y) => go(NewsMap.zoomed(view, ...size(), by, x, y));
+  function go(to) { cancelAnimationFrame(gliding); view = world().kept(to, ...size()); moved(); }
+  const closer = (by, x, y) => go(world().zoomed(view, ...size(), by, x, y));
 
   const fingers = new Map();
   map.addEventListener("wheel", (e) => {
@@ -247,7 +402,7 @@
   }, { passive: false });
   map.addEventListener("dblclick", (e) => { if (e.target.closest("button")) return; const r = map.getBoundingClientRect(); closer(2, e.clientX - r.left, e.clientY - r.top); });
   map.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target.closest("button, #look")) return;
+    if (e.button !== 0 || e.target.closest("button, #views")) return;
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     map.setPointerCapture(e.pointerId);
     map.classList.add("moving");
@@ -260,19 +415,19 @@
       // Two fingers: closer or farther, about the one that stands.
       const [, o] = other, r = map.getBoundingClientRect();
       closer(Math.hypot(e.clientX - o[0], e.clientY - o[1]) / Math.max(1, Math.hypot(was[0] - o[0], was[1] - o[1])), o[0] - r.left, o[1] - r.top);
-    } else go({ ...view, x: view.x - (e.clientX - was[0]) / view.scale, y: view.y - (e.clientY - was[1]) / view.scale });
+    } else go(world().moved(view, ...size(), e.clientX - was[0], e.clientY - was[1]));
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
   });
   const lifted = (e) => { fingers.delete(e.pointerId); if (!fingers.size) map.classList.remove("moving"); };
   map.addEventListener("pointerup", lifted);
   map.addEventListener("pointercancel", lifted);
-  const world = () => { under = null; go({ x: .54, y: .4, scale: 1 }); };
+  const all = () => { under = null; go(WHOLE); };
   map.addEventListener("keydown", (e) => {
-    const step = 80 / view.scale, by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-    if (by) go({ ...view, x: view.x + by[0], y: view.y + by[1] });
+    const by = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[e.key];
+    if (by) go(world().moved(view, ...size(), ...by));
     else if (e.key === "+" || e.key === "=") closer(1.6);
     else if (e.key === "-") closer(1 / 1.6);
-    else if (e.key === "0") world();
+    else if (e.key === "0") all();
     else return;
     e.preventDefault();
   });
@@ -281,7 +436,7 @@
   $("all").innerHTML = Icons.fit();
   $("in").addEventListener("click", () => closer(1.8));
   $("out").addEventListener("click", () => closer(1 / 1.8));
-  $("all").addEventListener("click", world);
+  $("all").addEventListener("click", all);
   new ResizeObserver(() => moved()).observe(map);
 
   // ---------------------------------------------------------------- the list
@@ -310,7 +465,10 @@
   function choose(s) {
     chosen = chosen === s.id ? null : s.id;
     if (chosen) reading(s);
-    if (chosen && s.place && view.scale < 2600) glide({ x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: 2600 });
+    // (Or round the back of the globe.)
+    if (chosen && s.place && (view.scale < world().one || !world().place(view, ...size(), s.place.lat, s.place.lon))) {
+      glide({ x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: Math.max(view.scale, world().one) });
+    }
     drawMap();
     drawList();
   }
@@ -424,14 +582,14 @@
     drawAll();
   });
   function drawList() {
-    const all = showing(), [w, h] = size(), seen = new Set(marks.flatMap((m) => m.stories.map((s) => s.id)));
+    const all = showing(), seen = new Set(marks.flatMap((m) => m.stories.map((s) => s.id)));
     let list, name;
     if (under) {
       list = all.filter((s) => under.includes(s.id));
       const places = [...new Set(list.map((s) => s.place.name))];
       name = places.length > 3 ? `${places.slice(0, 2).join(", ")} and ${places.length - 2} more places` : places.join(", ");
     } else {
-      const whole = view && view.scale <= NewsMap.kept({ x: .5, y: .4, scale: 1 }, w, h).scale * 1.05;
+      const whole = isWhole();
       // The whole world: those whose words name no place too. Closer: what the map shows, and the one being read.
       list = whole ? all : all.filter((s) => seen.has(s.id) || s.id === chosen);
       name = `${list.length} ${list.length === 1 ? "story" : "stories"}${whole ? "" : " in view"}`;
@@ -452,6 +610,14 @@
 
   function drawLook() {
     map.dataset.look = shows.look;
+    map.dataset.shape = shows.shape;
+    // Where it stood, in the other shape; all of it, if it was all of it.
+    Kit.seg($("shape"), [["map", "Map"], ["globe", "Globe"]], shows.shape, (shape) => {
+      const whole = isWhole();
+      cancelAnimationFrame(gliding);
+      shows.shape = shape; keep(); drawLook();
+      if (view) go(whole ? { ...view, scale: 1 } : view);
+    });
     $("credit").textContent = "";
     Kit.seg($("look"), [["line", "Lines"], ["crt", "CRT"], ["satellite", "Satellite"]], shows.look, (look) => { shows.look = look; keep(); drawLook(); if (view) moved(); });
   }

@@ -11,6 +11,7 @@ where you are. Middle: the date and the time. Right: the machine, and the way ou
 <meta charset="utf-8">
 <title>Talaris bar</title>
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="appitem.css">
 <style>
 html, body { height: 100%; }
 #bar {
@@ -71,6 +72,20 @@ body.where-first .side:first-child { margin: -1px 0 -1px -9px; }
 .lib.steady .t { min-width: 2.8em; text-align: left; }
 .lib.late { color: var(--warn); }
 .lib.bad { color: var(--danger); }
+/* The open applications (dock.py, `_tell_bar`): the dock's icons at the bar's size, a dot under each for a window. Those
+   open in this project lit; the rest quieter, and themselves again under the pointer. */
+#apps { --icon: 18px; display: flex; align-items: center; gap: 2px; padding: 0 4px; }
+#apps:empty { display: none; }
+#apps .app { position: relative; width: 28px; padding: 0; display: grid; place-items: center; }
+#apps .app > :is(img, .letter) { grid-area: 1 / 1; width: var(--icon); height: var(--icon); display: block; }
+#apps .app .letter { display: grid; font-size: var(--t-sm); }
+#apps .app.lit { background: var(--accent-wash); }
+#apps .app.lit:hover { border-color: var(--accent); }
+#apps .app.away > :is(img, .letter, .badge) { opacity: .45; filter: grayscale(.6); }
+#apps .app.away:hover > :is(img, .letter, .badge) { opacity: 1; filter: none; }
+#apps .dots { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
+#apps .dots i { width: 3px; height: 3px; border-radius: 50%; background: var(--muted); }
+#apps .dots i.on { width: 9px; border-radius: 2px; background: var(--accent); }
 /* Pills: placed as the floating bar is, but the bar itself only a row of them, the desktop between. */
 body[data-shape="pills"] #bar { background: none; border-color: transparent !important; border-width: 0; box-shadow: none !important; padding: 0; column-gap: var(--between, 8px); }
 body[data-shape="pills"] :is(.side, #middle) { height: 100%; margin: 0; gap: var(--between, 8px); overflow: visible; }
@@ -301,6 +316,7 @@ body[data-shape="pills"][data-spread="fill"] .space { flex: 1 1 var(--even, 0px)
 <script src="barlayout.js"></script>
 <script src="livepill.js"></script>
 <script src="baritems.js"></script>
+<script src="appitem.js"></script>
 <script src="bar.js"></script>
 <script src="tips.js"></script>
 </body>

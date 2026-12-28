@@ -43,6 +43,9 @@ project"). Pressed in another project, its project is gone to and it is shown
 or opened there, never brought to where you are; the launcher and an app's
 own key keep to that as well.
 
+**On the bar too** (`bar_items`, the bar's "Open apps"): every open application, whatever desktop it is on, the ones
+in this project lit. The same presses, pictures and menu as here, hung from the bar; only the swelling is the dock's.
+
 **Order** is yours: items are dragged along the dock, and the order is kept in
 the settings with the pins.
 
@@ -82,7 +85,7 @@ from layershell import (
 )
 from sensor import Autohide, ClickAway
 from thumbs import window_picture
-from views import make_view, zoom
+from views import make_view, zoom, zoom_of
 
 #: The dock's thickness beyond its icons: their dots, and room around them.
 #: At the 24px icons it starts with, 50.
@@ -192,6 +195,8 @@ class DockMenu(QObject):
         self.dock = dock
         self.desktop = dock.desktop
         self.key = ""
+        #: Opened from the bar's open applications, not the dock: hung from the bar, with the bar's own part.
+        self.bar = False
         self.found: dict | None = None
         self.bridge = DockBridge(self, self)
         self.view = make_view(profile, "dock-menu", "talaris-ui://ui/dockmenu.html", self.bridge, self)
@@ -208,10 +213,11 @@ class DockMenu(QObject):
 
     def describe(self) -> dict:
         if self.key == BARE:
-            return {"up": True, "bare": True, "item": {}, "theme": self.desktop.config["theme"], "dockAutohide": bool(self.desktop.config["dock"].get("autohide"))}
-        item = self.dock.items.get(self.key, {})
+            return {"up": True, "bare": True, "item": {}, "edge": self.dock.edge, "theme": self.desktop.config["theme"], "dockAutohide": bool(self.desktop.config["dock"].get("autohide"))}
+        item = self.dock.item(self.key, self.bar)
         apps_only = bool(self.key) and not self.key.startswith(("doc:", "class:"))
-        return {"up": bool(self.key), "bare": False, "dockAutohide": bool(self.desktop.config["dock"].get("autohide")), "item": item, "found": self.found, "theme": self.desktop.config["theme"],
+        return {"up": bool(self.key), "bare": False, "bar": self.bar, "edge": self.dock.edge_of(self.bar),
+                "dockAutohide": bool(self.desktop.config["bar" if self.bar else "dock"].get("autohide")), "item": item, "found": self.found, "theme": self.desktop.config["theme"],
                 "everywhere": self.everywhere, "elsewhere": self.dock.how(self.key) if apps_only else "",
                 "chosen": self.desktop.config["dock"].get("elsewhere", {}).get(self.key, "") if self.key else "",
                 # Its three presses, and whether they are its own or the default's (the chooser).
@@ -290,40 +296,41 @@ class DockMenu(QObject):
                         "project": self.dock._project_name(desks.get(w["workspace"], "")) if desks.get(w["workspace"]) else ""})
         return out
 
-    def open(self, key: str, x: int) -> None:
+    def open(self, key: str, x: int, bar: bool = False) -> None:
+        self.bar = bar
         if key == BARE:
             # On no item: the dock's own part alone (autohide, hide for now, its settings).
             self.key, self.found, self.everywhere = BARE, None, []
             self._place(x, zoom(MENU[0]), zoom(DOCK_PART + 16))
             return
-        if key not in self.dock.items:
+        item = self.dock.item(key, bar)
+        if not item:
             return
+        self.dock.preview.close()
         self.key = key
         # The document its last-used window shows, if one can be told: offered to pin.
-        item = self.dock.items[key]
         self.found = None
         self.everywhere = [] if item.get("doc") else self._everywhere(key)
         if not item.get("doc") and item["windows"]:
             w = item["windows"][0]
             self.found = docs.document_of(w, self.dock.apps.lookup(w["class"]))
-        screen = QApplication.primaryScreen().geometry()
         # Taller by a row for each window listed (two or more), up to ten.
         # A row for each window listed (two or more), and one for each place they are grouped under.
         places = {"hidden" if x["hidden"] else "here" if x["here"] else x["project"] for x in self.everywhere}
         rows = len(self.everywhere) + len(places) + 1 if len(self.everywhere) > 1 else 0
         rows += len(self._go_to(item))
         rows += 1 if self._to_bring(item) else 0
-        w, h = zoom(MENU[0] + (60 if rows else 0)), zoom(MENU[1] + 26 * min(rows, 16) + 120 + DOCK_PART + (52 if not item.get("doc") and self.everywhere and not self._placed(item) else 0))
+        w, h = zoom(MENU[0] + (60 if rows else 0)), zoom(MENU[1] + 26 * min(rows, 16) + 120 + DOCK_PART + (26 if bar else 0) + (52 if not item.get("doc") and self.everywhere and not self._placed(item) else 0))
         self._place(x, w, h)
 
     def _place(self, x: int, w: int, h: int) -> None:
         screen = QApplication.primaryScreen().geometry()
         x = int(x)
         left = max(4, min(int(x) - w // 2, screen.width() - w - 4))
-        bottom = self.dock.edge == "bottom"
-        # Clear of the dock: its reserved space does that, unless it is hiding
-        # and so reserves none, when the menu stands off by the dock's height.
-        off = self.dock.thickness() if self.desktop.hides("dock") else 0
+        bottom = self.dock.edge_of(self.bar) == "bottom"
+        # Clear of the dock (or the bar): its reserved space does that, unless it is hiding
+        # and so reserves none, when the menu stands off by its height.
+        off = self.dock.standoff(self.bar)
         anchor = (ANCHOR_BOTTOM if bottom else ANCHOR_TOP) | ANCHOR_LEFT
         margins = (left, 0 if bottom else off, 0, off if bottom else 0)
         self.surface.placement = None
@@ -351,17 +358,23 @@ class DockMenu(QObject):
     def act(self, verb: str, key: str) -> None:
         if verb in ("dock-autohide", "dock-tuck", "dock-settings"):
             self.close()
+            own = "bar" if self.bar else "dock"
             if verb == "dock-autohide":
-                self.desktop.settings.apply({"dock": {"autohide": not self.desktop.config["dock"].get("autohide")}})
+                self.desktop.settings.apply({own: {"autohide": not self.desktop.config[own].get("autohide")}})
             elif verb == "dock-tuck":
                 # Away for now, as a Ctrl-click puts it: back when the pointer touches its edge — once the menu has gone.
-                QTimer.singleShot(150, lambda: self.desktop.tuck("dock", True))
+                QTimer.singleShot(150, lambda: self.desktop.tuck(own, True))
             else:
-                self.desktop.settings.open("dock-page")
+                self.desktop.settings.open(f"{own}-page")
             return
+        if verb == "bar-off":
+            self.close()
+            self.desktop.bar.item_chosen("apps", 1)
+            return
+        item = self.dock.item(key, self.bar)
         found = self.found
-        address = self._window_to_send() if verb.startswith("send") else self._to_bring(self.dock.items.get(key, {})) if verb == "fetch" else ""
-        name = self.dock.items.get(key, {}).get("name", "it")
+        address = self._window_to_send() if verb.startswith("send") else self._to_bring(item) if verb == "fetch" else ""
+        name = item.get("name", "it")
         self.close()
         if verb in ("send", "send-follow") and address:
             # Which project, asked in the carousel; then its window to that project's desktop — and, following, you with it.
@@ -397,10 +410,9 @@ class DockMenu(QObject):
                 hypr.focus(address)
             return
         if verb in ("doc-here", "doc-all") and found:
-            item = self.dock.items.get(key, {})
             self.dock.pin_doc(found, item.get("id", ""), "here" if verb == "doc-here" else "all")
             return
-        self.dock.act(verb, key)
+        self.dock.act(verb, key, self.bar)
 
     # What a page's bridge may call on its owner.
     def toggle(self) -> None:
@@ -447,6 +459,9 @@ class DockPreview(QObject):
         self.dock = dock
         self.desktop = dock.desktop
         self.key = ""
+        #: Over the bar's open applications, and where along the bar those are: the pointer on them keeps it.
+        self.bar = False
+        self.across = (0.0, 1.0)
         self.windows: list = []
         self.bridge = PreviewBridge(self, self)
         self.view = make_view(profile, "dock-preview", "talaris-ui://ui/dockpreview.html", self.bridge, self)
@@ -457,15 +472,16 @@ class DockPreview(QObject):
         self.watch.timeout.connect(self._look)
 
     def describe(self) -> dict:
-        return {"up": bool(self.key), "windows": self.windows, "edge": self.dock.edge, "theme": self.desktop.config["theme"],
+        return {"up": bool(self.key), "windows": self.windows, "edge": self.dock.edge_of(self.bar), "theme": self.desktop.config["theme"],
                 "opacity": self.desktop.config["panels"].get("opacity", 100)}
 
-    def show(self, key: str, x: float) -> None:
+    def show(self, key: str, x: float, bar: bool = False, across: tuple[float, float] = (0.0, 1.0)) -> None:
         if not key:
             self.close()
             return
-        if self.dock.menu.key or key not in self.dock.items:
+        if self.dock.menu.key or not self.dock.item(key, bar):
             return
+        self.bar, self.across = bar, across
         listed = self.dock.menu._everywhere(key)
         if not listed:
             self.close()
@@ -475,11 +491,11 @@ class DockPreview(QObject):
         self.windows = [{**w, "image": window_picture(w["address"])} for w in listed[:PREVIEW_MOST]]
         screen = QApplication.primaryScreen().geometry()
         w, h = zoom(PREVIEW_CARD[0] * len(self.windows) + 16), zoom(PREVIEW_CARD[1] + 16)
-        left = max(4, min(int(x * self.dock.view.zoomFactor()) - w // 2, screen.width() - w - 4))
+        left = max(4, min(int(x * (zoom_of("bar") if bar else self.dock.view.zoomFactor())) - w // 2, screen.width() - w - 4))
         look = self.desktop.config["dock"]
         swell = round((int(look.get("iconSize", 24)) + 12) * max(0, int(look.get("magnify", 100)) - 100) / 100)
-        off = self.dock.thickness() + swell
-        bottom = self.dock.edge == "bottom"
+        off = self.dock.standoff(True) if bar else self.dock.thickness() + swell
+        bottom = self.dock.edge_of(bar) == "bottom"
         anchor = (ANCHOR_BOTTOM if bottom else ANCHOR_TOP) | ANCHOR_LEFT
         self.surface.placement = None
         self.surface.apply(Placement(OVERLAY, anchor, w, h, KEYBOARD_NONE, margins=(left, 0 if bottom else off, 0, off if bottom else 0)))
@@ -487,8 +503,8 @@ class DockPreview(QObject):
         self.watch.start()
 
     def _look(self) -> None:
-        """Off both it and the dock for a moment (the pointer crossing from one to the other is not leaving): gone."""
-        if away.over("talaris-dock-preview") or away.over("talaris-dock", self.dock._reach()):
+        """Off both it and the dock (or the bar's applications) for a moment (the pointer crossing from one to the other is not leaving): gone."""
+        if away.over("talaris-dock-preview") or (away.over("talaris-bar", self.across) if self.bar else away.over("talaris-dock", self.dock._reach())):
             self._off = time.monotonic() + PREVIEW_GRACE_S / 2
         elif time.monotonic() > self._off:
             self.close()
@@ -530,12 +546,15 @@ class Dock(QObject):
         self.edge = config.get("edge", "bottom") if config.get("edge") in ("top", "bottom") else "bottom"
         self.last = "{}"
         self.items: dict[str, dict] = {}
+        #: The bar's open applications, by key, while they are on it; and what its page was last told of them.
+        self.bar_items: dict[str, dict] = {}
+        self.bar_last = "[]"
         self.bridge = DockBridge(self, self)
         # Its own area, not the interface's: the dock has no text size (views.AREAS), and a zoomed page was cut off by its fixed thickness.
         self.view = make_view(profile, "dock", "talaris-ui://ui/dock.html", self.bridge, self, area="dock")
         self.surface = LayerSurface(self.view, "talaris-dock")
         self.hider = Autohide(profile, "dock", self.view, self._show, self._hide, slide_out=self._slide_out,
-                              busy=lambda: bool(self.menu.key or self.preview.key), parent=self,
+                              busy=lambda: self.busy(), parent=self,
                               on_it=lambda: away.over("talaris-dock", self._reach()), come_back=lambda: self.desktop.tuck("dock", False),
                               quiet=lambda: self.desktop.in_zen())
         self.menu = DockMenu(profile, self)
@@ -582,6 +601,23 @@ class Dock(QObject):
         swell = round((int(look.get("iconSize", 24)) + 12) * (int(look.get("magnify", 100)) - 100) / 100)
         off = (self.thickness() if self.desktop.hides("dock") else 0) + max(0, swell)
         self.desktop.tip.show(text, x * self.view.zoomFactor(), self.edge, off, area="dock")
+
+    def item(self, key: str, bar: bool = False) -> dict:
+        """An item as the dock has it, or as the bar's open applications do; {} for none."""
+        return (self.bar_items if bar else self.items).get(key, {})
+
+    def busy(self, bar: bool = False) -> bool:
+        """Whether a menu or pictures hung from the dock (or from the bar) are out: it does not hide under them."""
+        return any(p.key and p.bar == bar for p in (self.menu, self.preview))
+
+    def edge_of(self, bar: bool) -> str:
+        return self.desktop.bar.edge if bar else self.edge
+
+    def standoff(self, bar: bool) -> int:
+        """How far what hangs from the dock (or the bar) stands off its edge: nothing where the space it reserves does that."""
+        if bar:
+            return self.desktop.bar.depth() if self.desktop.hides("bar") or self.desktop.bar.covered else 0
+        return self.thickness() if self.desktop.hides("dock") else 0
 
     def thickness(self) -> int:
         """How tall the dock is: its icons at the size Settings gives, and the room round them."""
@@ -658,15 +694,13 @@ class Dock(QObject):
 
     # ------------------------------------------------------------ what is shown
 
-    def refresh(self) -> None:
+    def _gather(self, now: dict, everywhere: bool) -> dict[str, dict]:
+        """What is pinned and what is open, by key: `now`'s windows on this desktop, or `everywhere`."""
         cfg = self.desktop.config["dock"]
         # Pinned in every project, then in this one only.
         everywhere_pins = list(cfg.get("pinned", []))
         here = self.desktop.project.get("id", "")
         pinned = everywhere_pins + [k for k in cfg.get("pinnedIn", {}).get(here, []) if k not in everywhere_pins]
-        order = list(cfg.get("order", []))
-        everywhere = cfg.get("scope") == "all"
-        now = hypr.windows()
         items: dict[str, dict] = {}
         # Documents pinned everywhere, then here: items of their own, before the applications.
         pinned_docs = [d for d in cfg.get("docs", []) if d.get("where") in ("all", here)]
@@ -701,8 +735,6 @@ class Dock(QObject):
             item["windows"].append({"address": w["address"], "title": w["title"], "hidden": w["hidden"],
                                     "focused": w["address"] == now["focused"], "class": w["class"], "pid": w["pid"],
                                     "here": w["workspace"] == now["active"], "workspace": w["workspace"]})
-        # Your order first; anything never placed goes after, by name, so an
-        # icon does not jump about as focus moves.
         # Its exceptions to the general rule: kept in a project, or always brought — honoured whatever the rule (`how`).
         rule = single_window(self.desktop.config)
         stays, brings = cfg.get("stays", {}), cfg.get("brings", [])
@@ -730,7 +762,16 @@ class Dock(QObject):
                 where = [item["keptIn"]] if item.get("keptIn") and not item.get("keptHere") else []
                 where += [desks.get(w["workspace"], "") for w in shown]
                 item["awayIn"] = list(dict.fromkeys(self._project_name(x) for x in where if x))
-        rank = {key: i for i, key in enumerate(order)}
+        return items
+
+    def refresh(self) -> None:
+        cfg = self.desktop.config["dock"]
+        now = hypr.windows()
+        items = self._gather(now, cfg.get("scope") == "all")
+        # Your order first; anything never placed goes after, by name, so an
+        # icon does not jump about as focus moves.
+        rank = {key: i for i, key in enumerate(cfg.get("order", []))}
+
         def place(item):
             return (rank.get(item["key"], len(rank)), item["name"].lower())
         self.items = items
@@ -742,12 +783,33 @@ class Dock(QObject):
         if text != self.last:
             self.last = text
             self.bridge.windows.emit(text)
+        self._tell_bar(now, place)
         # Nothing open here and nothing pinned: no dock at all, and its space given to windows — back with the first one.
         if (not items) != self.empty:
             self.empty = not items
             self.place()
             # In the carousel, the space it held is held by a spacer while it is gone (surfaces.py, `hold_spaces`).
             self.desktop.hold_spaces()
+
+    def _tell_bar(self, now: dict, place) -> None:
+        """
+        The bar's open applications (Settings, Bar), told to its page where they are on it: in the dock's order, each
+        with whether it is open in this project (`lit`) and its windows' marks. Their titles are not sent — a title
+        may change every second, and the page has no use for it (the pictures say them).
+        """
+        on = "apps" in self.desktop.config["bar"].get("shown", [])
+        self.bar_items = {k: i for k, i in self._gather(now, True).items() if i["windows"]} if on else {}
+        # Projects on one desktop: nothing is another project's, so nothing is lit over the rest.
+        apart = not self.desktop.one_desktop()
+        told = [{"key": i["key"], "name": i["name"], "appName": i.get("appName", ""), "icon": i["icon"], "doc": i.get("doc"),
+                 "lit": apart and any(w["here"] and not w["hidden"] for w in i["windows"]),
+                 "away": apart and i["away"],
+                 "windows": [{"focused": w["focused"], "hidden": w["hidden"]} for w in i["windows"]]}
+                for i in sorted(self.bar_items.values(), key=place)]
+        text = json.dumps(told)
+        if text != self.bar_last:
+            self.bar_last = text
+            self.desktop.bar.bridge.apps.emit(text)
 
     def _project_name(self, key: str) -> str:
         """A project's name, from its id (a desktop is named by its project's id); the key itself for none."""
@@ -863,12 +925,15 @@ class Dock(QObject):
         if self.menu.key == key:
             self.menu.bridge.state.emit(json.dumps(self.menu.describe()))
 
-    def press(self, key: str, mod: str = "") -> None:
+    def press(self, key: str, mod: str = "", bar: bool = False) -> None:
         """A press: the window last used; again, the next; a pin with nothing open is started. With Shift or Ctrl: as `clicks` says."""
-        item = self.items.get(key)
+        item = self.item(key, bar)
         if not item:
             return
         windows = item["windows"]
+        if bar:
+            # The bar lists every project's: those here come first, and are gone round alone, as on the dock.
+            windows = [w for w in windows if w["here"] or w["hidden"]] or windows
         # Shift or Ctrl: its own one of the three, wherever its windows are.
         if mod and item["id"]:
             act = self.clicks(key).get(mod, "")
@@ -909,8 +974,8 @@ class Dock(QObject):
         else:
             hypr.focus(target["address"])
 
-    def act(self, verb: str, key: str) -> None:
-        item = self.items.get(key)
+    def act(self, verb: str, key: str, bar: bool = False) -> None:
+        item = self.item(key, bar)
         if not item:
             return
         self.desktop.activity.record(f"dock.{verb}", app=item.get("id") or key)

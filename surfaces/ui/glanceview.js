@@ -416,7 +416,7 @@ window.GlanceView = (o) => {
   /**
    * One thing as a card, in its kind's color: its kind and its title whole; under them a task's dates, when it last
    * changed and a star; then how it is tied to the project (or, of every project, which projects). The project's own
-   * have a corner colored in.
+   * have a corner colored in; of every project nothing would be without one, so there it is left out.
    */
   function card(n) {
     const k = groupOf(n), starred = catalog.starred.has(n.key);
@@ -434,7 +434,7 @@ window.GlanceView = (o) => {
     const c = el("div", { class: "gv-card" + (n.own ? " own" : "") + (n.key === marked ? " on" : "") + (n.done ? " done" : ""), style: `--kc: var(--k-${k})`,
       role: "button", tabindex: "0", onclick: () => open(n), ondblclick: () => { if (opener.place) opener.place(n); },
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n); } } },
-      n.own ? el("span", { class: "mine", title: "In this project, not only connected to it" }) : null,
+      n.own && !everyProject() ? el("span", { class: "mine", title: "In this project, not only connected to it" }) : null,
       el("span", { class: "top" }, kindIcon(k), el("span", { class: "t" }, n.title || "Untitled")),
       el("span", { class: "meta" }, first, dates ? changed : null, starBtn),
       first === where ? null : where);

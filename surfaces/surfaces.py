@@ -1242,6 +1242,9 @@ class Desktop(QObject):
         if after["bar"] != before["bar"]:
             self.bar.info.configured()
             self.news.configured()
+            # The open applications put on the bar, or taken off it: the dock's to say.
+            if ("apps" in after["bar"].get("shown", [])) != ("apps" in before["bar"].get("shown", [])):
+                self.dock.refresh()
             # The tray as Settings now has it (on, off, which icons): said again, not
             # left as it was until an icon next changes.
             if any(after["bar"].get(k) != before["bar"].get(k) for k in ("tray", "trayHidden", "trayFold")):

@@ -438,7 +438,7 @@ with two spaces is the floating bar. Arranged on the board in Settings › Bar
 region, a menu of all that is off the bar — by dragging along the bar itself (into another pill, or into the
 open between two, for one of its own), or from an item's right-click menu.
 
-**The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-six more
+**The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-seven more
 things the bar can show, off until asked for: the day (next event, free until, tasks
 due, timer, countdown, your words, what is playing), time and sky, health, the Talaris menu, News, and this
 computer. `baritems.js` says what each reads, with nothing of the page in it. One
@@ -446,6 +446,12 @@ with nothing to say is not there. `barinfo.py` reads only what an item on the ba
 needs: this computer every five seconds while the bar is out, the forecast each half
 hour, tasks when they change elsewhere or a popup closes and each ten minutes,
 playerctl following only while Now playing is on.
+
+**Open apps** (in the library; 2026-12-28) is the dock's open applications on the bar: every one, whatever project it is
+open in, those open in this project lit and the rest quieter (projects on one desktop: all alike). `dock.py` gathers
+them (`_tell_bar`) and answers for them, so a press, Shift and Ctrl, the windows' pictures and the right-click menu are
+the dock's own, hung from the bar, and work with the dock turned off. In the dock's order; a drag moves the item, not an
+application in it. Nothing swells.
 
 **The live pill** (livepill.js, live.py, today.js; 2026-12-27, after Smooth, a
 shell for Windows). One thing happening is said where the date is; the time
@@ -465,7 +471,7 @@ else every six hours, and the page wakes when the next one is near.
 Pressed, **Today** opens under it: all that is on, with what can be done about it;
 the rest of the day's events (Join, where the event has a Zoom, Meet, Teams or
 Webex address, and Listen, near their start); what is due, today's before what is
-late; a line to add a task, read as Tasks' own line is (`!fri`, `#tag`), due today
+late, each thing named by @ in a title pressed on its own for its card; a line to add a task, read as Tasks' own line is (`!fri`, `#tag`), due today
 unless it says. The calendar is a press further, or Super+Shift+K. *Live*, on the
 clock's row in Settings › Bar, turns it off: the date alone, and a press for the
 calendar, as before.
@@ -2128,7 +2134,16 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   its middle is still its most pressing story's. Pressed, the map goes to where all it holds are seen, each place apart if
   it can be, and the list is of them. The list beside it is what the map shows, or what is under the marker pressed.
 
-The map has three looks, chosen at its corner and kept. **Lines**: the outlines, in the theme. **CRT**: land and sea
+**A map or a globe** (2026-12-28), chosen beside the looks and kept. The globe is the same view seen from space: dragged,
+it turns; at its smallest all of it is in sight, and the stories round the back are in the list, one pressed turning it
+to them. Drawn in the page's plain canvas as the map is, from the same outlines and tiles (`NewsMap.globe`), so there is
+no 3D library and no graphics card asked for.
+
+Stories out of view stand at the edge, on either, each pointing the way to its place (`beyond`); on the globe, those
+behind it stand about its rim, by the side they are soonest reached over. Near ones share a marker. A press goes there
+and closer.
+
+Each has three looks, chosen at its corner and kept. **Lines**: the outlines, in the theme. **CRT**: land and sea
 shaded, ruled every fifteen degrees, under a tube's lines; the land is worked out from the same outlines
 (`NewsMap.land`), so there is no second set of shapes. **Satellite**: NASA's Blue Marble, tiles fetched from NASA GIBS
 as they come into view and only while that look is on; with no network the outlines remain. The last two are dark in

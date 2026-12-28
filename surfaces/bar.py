@@ -110,6 +110,29 @@ class BarBridge(Bridge):
     #: Readings for the bar's library (barinfo.py); and an item to go into a pill of its own, or the one beside it.
     info = Signal(str)
     regroup = Signal(str, str)
+    #: Pushed to the page: the open applications, while they are on the bar (dock.py, `_tell_bar`).
+    apps = Signal(str)
+
+    @Slot(result=str)
+    def appsNow(self) -> str:  # noqa: N802 — called from the page by this name
+        dock = getattr(self.owner.desktop, "dock", None)
+        return dock.bar_last if dock else "[]"
+
+    @Slot(str, str)
+    def appPress(self, key: str, mod: str) -> None:  # noqa: N802 — called from the page by this name
+        """An open application pressed, with Shift or Ctrl or neither: as on the dock."""
+        self.owner.desktop.dock.press(key, mod if mod in ("shift", "ctrl") else "", bar=True)
+
+    @Slot(str, float)
+    def appMenu(self, key: str, x: float) -> None:  # noqa: N802 — called from the page by this name
+        self.owner.desktop.bar.close_popup()
+        self.owner.desktop.dock.menu.open(key, int(x * zoom_of("bar")), bar=True)
+
+    @Slot(str, float, float, float)
+    def appPreview(self, key: str, x: float, left: float, right: float) -> None:  # noqa: N802 — called from the page by this name
+        """At rest on an open application: its windows' pictures; `left` and `right`, where they all are, as shares of the bar's width."""
+        if not self.owner.desktop.bar.popup.kind:
+            self.owner.desktop.dock.preview.show(key, x, bar=True, across=(left, right))
 
     @Slot(str, str, str, str)
     def core(self, ident: str, method: str, path: str, body: str) -> None:
@@ -815,7 +838,8 @@ class Bar(QObject):
         #: When a popup was last opened from it: a touch's second click is not taken for a close (`toggle_popup`).
         self.opened_at = 0.0
         self.hider = Autohide(profile, "bar", self.view, self._show, self._hide, slide_out=self._slide_out,
-                              busy=lambda: bool(self.popup.kind), parent=self, come_back=lambda: self.desktop.tuck("bar", False),
+                              busy=lambda: bool(self.popup.kind) or bool(getattr(desktop, "dock", None) and desktop.dock.busy(bar=True)),
+                              parent=self, come_back=lambda: self.desktop.tuck("bar", False),
                               quiet=lambda: self.desktop.in_zen())
         desktop.machine.changed.connect(self._reading)
         # Read every few seconds while a popup shows the readings; every so often otherwise (machine.py).

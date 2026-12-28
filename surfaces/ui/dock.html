@@ -10,6 +10,7 @@ The dock: the open windows, grouped by where they are.
 <meta charset="utf-8">
 <title>Talaris dock</title>
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="appitem.css">
 <style>
 html, body { height: 100%; }
 body { display: flex; align-items: flex-end; justify-content: center; }
@@ -41,27 +42,15 @@ body[data-outline="accent"] .pill { border-color: var(--accent); }
 .rule { width: 2px; height: 60%; min-height: 18px; border-radius: 1px; background: var(--muted); opacity: .7; margin: 0 8px; align-self: center; }
 /* Between what is pinned everywhere and what is pinned to this project only: lighter, dotted. */
 .rule.here { width: 0; background: none; border-left: 2px dotted var(--muted); border-radius: 0; opacity: .6; margin: 0 6px; }
-.app.hidden img, .app.hidden .letter { opacity: .4; }
-/* Another project's: fainter than a hidden window, and drained of most of its color; itself again under the pointer. */
-.app.away img, .app.away .letter, .app.away .badge { opacity: .22; filter: grayscale(.85); transition: opacity var(--dur), filter var(--dur); }
-.app.away:hover img, .app.away:hover .letter, .app.away:hover .badge { opacity: .7; filter: none; }
 /* No box on hover or focus: the icon's swell and its dots say which it is. */
 .app, .app:hover, .app:focus, .app:focus-visible { border-color: transparent !important; background: transparent !important; outline: none !important; }
 .app.dragging { opacity: .7; cursor: grabbing; }
 
 .app { position: relative; width: calc((var(--icon, 24px) + 12px) * var(--s, 1)); height: calc((var(--icon, 24px) + 12px) * var(--s, 1)); padding: 0; align-self: flex-end; margin-bottom: 4px;
        transition: width var(--dur), height var(--dur); }
-.app img, .app .letter { width: calc(var(--icon, 24px) * var(--s, 1)); height: calc(var(--icon, 24px) * var(--s, 1)); display: block; transition: width var(--dur), height var(--dur); }
+.app > img { display: block; }
+.app img, .app .letter { width: calc(var(--icon, 24px) * var(--s, 1)); height: calc(var(--icon, 24px) * var(--s, 1)); transition: width var(--dur), height var(--dur); }
 body[data-edge="top"] .app { align-self: flex-start; margin-bottom: 0; margin-top: 4px; }
-.app .letter { display: grid; place-content: center; border-radius: var(--radius-row); background: var(--accent-wash); color: var(--accent-text); font-size: var(--t-md); }
-/* A document: its application's icon with a corner badge — the page's own icon, or a sheet or a link drawn. */
-.app .badge { position: absolute; right: calc(2px * var(--s, 1)); top: calc(2px * var(--s, 1)); width: calc(var(--icon, 24px) * .5 * var(--s, 1)); height: calc(var(--icon, 24px) * .5 * var(--s, 1));
-  border-radius: var(--radius-row); background: var(--surface); box-shadow: 0 0 0 1px var(--frame); display: grid; place-items: center; overflow: hidden; }
-.app .badge img { width: 80%; height: 80%; }
-.app .badge.sheet::before { content: ""; width: 52%; height: 66%; border: 1.5px solid var(--text); border-radius: 1px;
-  background: linear-gradient(var(--text), var(--text)) 50% 38% / 56% 1.5px no-repeat, linear-gradient(var(--text), var(--text)) 50% 62% / 56% 1.5px no-repeat; }
-.app .badge.link::before { content: "↗"; font-size: calc(var(--icon, 24px) * .38 * var(--s, 1)); line-height: 1; color: var(--text); }
-.app.missing img { opacity: .4; filter: grayscale(1); }
 /* Something being dragged over: the dock says it will take it. */
 body.dropping #dock, body.dropping .pill { border-color: var(--accent) !important; }
 /* One dot per window, three at most; the focused one's a longer bar in the accent. */
@@ -77,6 +66,7 @@ body.dropping #dock, body.dropping .pill { border-color: var(--accent) !importan
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <script src="icons.js"></script>
 <script src="surface.js"></script>
+<script src="appitem.js"></script>
 <script src="dock.js"></script>
 <script src="tips.js"></script>
 </body>

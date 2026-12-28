@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 //
 // A task's title with what it names by @ drawn as chips: each a press away from that thing's card. For Tasks' rows
-// (tasks.js) and its views (taskviews.js), wherever a title is shown.
+// (tasks.js) and its views (taskviews.js), and Today's (today.js), wherever a title is shown.
 //
 // A row's `title` is the words only; the mentions are in the field its type keeps the title in, as
 // `[@Name](talaris:id)`. That field is found as the one whose words are the title — no field named, as a type's

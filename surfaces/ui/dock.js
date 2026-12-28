@@ -33,7 +33,7 @@ function item(app, pinned) {
   // A window elsewhere, where: "Mail (Home)" — only when some are here, else the project leads the tip.
   const titles = app.windows.filter((w) => w.title).map((w) => (w.project && !app.away ? `${w.title.length > 26 ? `${w.title.slice(0, 25)}…` : w.title} (${w.project})` : w.title));
   // A document says what it is and what it opens in; an application, its windows.
-  if (app.doc) b.title = `${app.name} — ${app.appName || "opens by default"}${app.doc.missing ? " (not found)" : ""}`;
+  if (app.doc) b.title = AppItem.docTip(app);
   else {
     // Its project first (another's), then its windows' titles, each cut short, three at most: long titles hid the project.
     const cut = (t) => (t.length > 32 ? `${t.slice(0, 31)}…` : t);
@@ -45,39 +45,9 @@ function item(app, pinned) {
   else if (app.keptIn && !app.keptHere && !app.away) b.title += " — kept in another project";
   // Its windows have their own pictures, with their names (DockPreview): no tip over them.
   if (!app.doc && app.windows.length) b.removeAttribute("title");
-  b.classList.toggle("doc", !!app.doc);
-  b.classList.toggle("missing", !!(app.doc && app.doc.missing));
-  // Every window hidden: the item stays, dimmed, until shown again.
-  b.classList.toggle("hidden", app.windows.length > 0 && app.windows.every((w) => w.hidden));
-  // Another project's (kept there, or open only on other desktops): dimmer still, so what is here stands out.
-  b.classList.toggle("away", !!app.away);
-
-  const img = el("img");
-  img.alt = "";
-  img.draggable = false;
-  img.src = `talaris-ui://icon/?n=${encodeURIComponent(app.icon)}`;
-  // No icon anywhere: the application's initial, so it is still a thing to press.
-  img.addEventListener("error", () => img.replaceWith(el("span", "letter", (app.name[0] || "?").toUpperCase())));
-  b.append(img);
-  // A document wears its application's icon, with its page's own at the corner — or a sheet of paper.
-  if (app.doc) {
-    const badge = el("span", "badge");
-    if (app.doc.badge) {
-      const fav = el("img");
-      fav.alt = "";
-      fav.draggable = false;
-      fav.src = `talaris-ui://docicon/?n=${encodeURIComponent(app.doc.badge)}`;
-      fav.addEventListener("error", () => { fav.remove(); badge.classList.add("sheet"); });
-      badge.append(fav);
-    } else badge.classList.add(app.doc.kind === "url" ? "link" : "sheet");
-    b.append(badge);
-  }
-
-  // A dot per window, three at most; the focused one a longer bar. The focused
-  // window is shown by its bar alone, not a box round the icon.
-  const dots = el("span", "dots");
-  app.windows.slice(0, 3).forEach((w) => dots.append(el("i", w.focused ? "on" : "")));
-  b.append(dots);
+  // The focused window is shown by its mark alone, not a box round the icon.
+  AppItem.face(b, app);
+  AppItem.marks(b, app);
 
   // Shift and Ctrl each do one of the three a press can (its menu's "When pressed…").
   // At rest on it a moment, its windows' pictures; moving on from one, the next's at once.

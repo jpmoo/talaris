@@ -11,7 +11,8 @@ let bridge = null;
 // Ctrl-click anywhere on the bar: tucked away for now, back when the pointer touches its edge (surfaces.py, tuck).
 // Before anything under it hears the press.
 document.addEventListener("click", (e) => {
-  if (!e.ctrlKey || !bridge || !bridge.tuck) return;
+  // (Not on an open application, whose Ctrl-click is Settings' to say, as on the dock.)
+  if (!e.ctrlKey || !bridge || !bridge.tuck || e.target.closest("#apps .app")) return;
   e.preventDefault();
   e.stopPropagation();
   bridge.tuck();
@@ -538,6 +539,8 @@ const newPill = () => Object.assign(document.createElement("div"), { className: 
 const made = {};
 function nodeFor(id) {
   if (made[id] || !(BarLayout.isSpace(id) || BarLayout.LIBRARY[id])) return made[id] || $(id);
+  // The open applications: several buttons, not one.
+  if (id === "apps") return (made[id] = Object.assign(document.createElement("span"), { id }));
   const node = document.createElement(BarLayout.isSpace(id) ? "span" : "button");
   node.id = id;
   node.className = BarLayout.isSpace(id) ? "space" : "bar-item lib";
@@ -612,7 +615,7 @@ let libWait = null, info = {};
 /** What each says now, and when next to ask: with the minute, or by the second while a timer counts. */
 function drawLibrary() {
   clearTimeout(libWait);
-  const now = Date.now(), shown = Object.keys(BarLayout.LIBRARY).filter((id) => made[id] && !made[id].classList.contains("bar-hidden"));
+  const now = Date.now(), shown = Object.keys(BarLayout.LIBRARY).filter((id) => id !== "apps" && made[id] && !made[id].classList.contains("bar-hidden"));
   let next = 60000 - (now % 60000) + 20, came = false;
   for (const id of shown) {
     const said = BarItems.say(id, { now, look: state.look, info, live: state.live, timers: state.timers || [], news: state.newsUnread, answering: state.newsAnswering, fitness: state.fitness, clock });
@@ -643,6 +646,62 @@ function drawLibrary() {
   if (came) markPills();
   if (shown.length) libWait = setTimeout(drawLibrary, next);
 }
+
+// ------------------------------------------------------------ the open applications
+//
+// The dock's own (dock.py): pressed, rested on and right-clicked, each does what it does there. Each button stays the
+// same one for as long as its application is open, and only its marks change: a press gives a window the keys, and a
+// button made anew between that and the release would lose the click.
+
+const appNodes = new Map();  // key -> { b, face }
+const APP_REST_MS = 350, APP_NEXT_MS = 60;
+let appSoon = 0, appSeen = false;
+function appNode(app) {
+  const had = appNodes.get(app.key), face = JSON.stringify([app.name, app.icon, app.doc]);
+  const b = had ? had.b : appButton(app.key);
+  if (!had || had.face !== face) {
+    AppItem.face(b, app);
+    b.setAttribute("aria-label", app.name);
+    // One with pictures of its windows needs no tip; a document says what it opens in.
+    if (app.doc) b.title = AppItem.docTip(app);
+    appNodes.set(app.key, { b, face });
+  }
+  AppItem.marks(b, app);
+  b.classList.toggle("lit", !!app.lit);
+  return b;
+}
+function appButton(key) {
+  const b = Object.assign(document.createElement("button"), { className: "bar-item app" });
+  const middle = () => { const r = b.getBoundingClientRect(); return r.left + r.width / 2; };
+  const quiet = () => { clearTimeout(appSoon); appSeen = false; if (bridge) bridge.appPreview("", 0, 0, 0); };
+  b.addEventListener("pointerenter", (e) => {
+    clearTimeout(appSoon);
+    if (e.pointerType === "touch") return;
+    appSoon = setTimeout(() => {
+      if (!bridge || dragging) return;
+      const r = nodeFor("apps").getBoundingClientRect();
+      bridge.appPreview(key, middle(), r.left / innerWidth, r.right / innerWidth);
+      appSeen = true;
+    }, appSeen ? APP_NEXT_MS : APP_REST_MS);
+  });
+  b.addEventListener("pointerleave", () => clearTimeout(appSoon));
+  b.addEventListener("pointerdown", quiet);
+  b.addEventListener("click", (e) => bridge && bridge.appPress(key, e.shiftKey ? "shift" : e.ctrlKey ? "ctrl" : ""));
+  b.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (bridge) bridge.appMenu(key, middle());
+  });
+  return b;
+}
+function drawApps(apps) {
+  const host = nodeFor("apps"), was = host.childElementCount, want = apps.map(appNode);
+  for (const [key, { b }] of appNodes) if (!want.includes(b)) { appNodes.delete(key); b.remove(); }
+  // Put in place only where it is not: one taken out and put back would lose the pointer.
+  want.forEach((b, i) => { if (host.children[i] !== b) host.insertBefore(b, host.children[i] || null); });
+  if (!!was !== !!want.length) markPills();
+}
+nodeFor("apps").addEventListener("pointerleave", () => { appSeen = false; });
 
 // ------------------------------------------------------------ carried along the bar
 
@@ -767,6 +826,8 @@ Surface.connect({ onState, onMachine }).then((b) => {
     const moved = BarLayout.move(now, [id], how === "own" ? { pillBy: id, side: "after" } : { by: by.id, side: how === "left" ? "after" : "before" });
     if (moved !== now) bridge.barPills(JSON.stringify(moved));
   });
+  b.apps.connect((text) => drawApps(JSON.parse(text)));
+  b.appsNow((text) => drawApps(JSON.parse(text)));
   b.info.connect((text) => { info = { ...info, ...JSON.parse(text) }; drawLibrary(); });
   b.tray.connect((text) => drawTray(JSON.parse(text)));
   b.trayItems((text) => drawTray(JSON.parse(text)));

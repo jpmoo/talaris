@@ -14,6 +14,9 @@ const Today = (() => {
   const btn = (text, act, title = "") => el("button", { class: "t-btn small", ...(title ? { title } : {}), onclick: (e) => { e.stopPropagation(); act(); } }, text);
   const icon = (svg) => { const s = el("span", { class: "td-ic" }); s.innerHTML = svg; return s; };
 
+  /** A title, each thing it names by @ a chip of its own: pressed, that thing's card in the Library, not the row's. */
+  const titled = (row) => MentionChips.title(row, { cls: "td-t", open: (id) => bridge && bridge.libraryAt(`e:${id}`) });
+
   // ------------------------------------------------------------ on now
   function nowRows() {
     const rows = [], l = live.listening || {}, now = Date.now();
@@ -51,7 +54,7 @@ const Today = (() => {
       const listen = near && first && !l.up && !l.busy;
       if (!e.allDay) first = false;
       return el("div", { class: `td-row press${!e.allDay && e.start <= now ? " on" : ""}`, onclick: () => go("event", { calendar: e.calendar, uid: e.uid, start: String(e.start) }) },
-        el("span", { class: "td-at" }, e.allDay ? "All day" : Kit.clock(e.start)), el("span", { class: "td-t" }, e.title),
+        el("span", { class: "td-at" }, e.allDay ? "All day" : Kit.clock(e.start)), titled({ title: e.title }),
         ...(join ? [btn("Join", () => { bridge.openUrl(join); bridge.file(); })] : []), ...(listen ? [btn("Listen", () => go("listen"))] : []));
     }) : [Kit.empty("Nothing more today")]));
   }
@@ -79,7 +82,7 @@ const Today = (() => {
         catch (err) { check.classList.remove("on"); Kit.say(box("td-msg"), err.message, true); refit(); }
       } }, "✓");
       const late = t.due.slice(0, 10) < day;
-      return el("div", { class: "td-row press", onclick: () => go("task", { id: t.id }) }, check, el("span", { class: "td-t" }, Kit.plain(t.title)),
+      return el("div", { class: "td-row press", onclick: () => go("task", { id: t.id }) }, check, titled(t),
         ...(late ? [el("span", { class: "td-n late" }, Kit.relDay(new Date(`${t.due.slice(0, 10)}T12:00`)))] : []));
     })));
     const more = all.length - MOST_TASKS;

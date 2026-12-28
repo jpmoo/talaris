@@ -122,3 +122,10 @@ body.kit-drag-on, body.kit-drag-on * { cursor: grabbing !important; user-select:
   animation: kit-undo-in var(--dur) var(--ease); }
 .kit-undo-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes kit-undo-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* What a title names by @ (mentionchips.js): a chip in the line of words, opening that thing's card. */
+.m-chip { display: inline-flex; align-items: center; vertical-align: baseline; max-width: 100%; margin: 0 1px; padding: 0 7px;
+  border: 1px solid var(--accent-line); border-radius: var(--radius-pill); background: var(--accent-wash); color: var(--accent-text);
+  font: inherit; font-size: .92em; line-height: 1.45; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-chip:hover { background: var(--accent-strong); }
+.done .m-chip { opacity: var(--done); }
