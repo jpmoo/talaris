@@ -375,7 +375,7 @@ const Trends = (() => {
     effort: "Your day's demand, 1 (light) to 5 (heavy)\nSuggested from busy calendar time, 8 AM–6 PM, until you confirm it",
     state: "How you are doing, 0–100\n= sleep quality ÷ 2  +  50 × (mood − 1) ÷ 3",
     mood: "Your mood, 1 to 4",
-    sleepq: "Last night, 0–100\n= 30 × length (7.5 h asleep is full marks)\n+ 25 × unbroken (awake after falling asleep, and past 20 min to fall asleep: 20 min or less full marks, 2 h none)\n+ 15 × deep and REM (their share of the time asleep: 40% full marks, 15% none)\n+ 20 × HRV against your usual (0.5 + 1.5 × (HRV ÷ usual − 1))\n+ 10 × temperature near your usual (1 − difference in °C)\nUsual: the median of the 30 days before; shown after 4 nights of each",
+    sleepq: "Last night, 0–100\n= 30 × length (7.5 h asleep is full marks)\n+ 25 × unbroken (awake after falling asleep, and past 20 min to fall asleep: 20 min or less full marks, 4 h none)\n+ 15 × deep and REM (their share of the time asleep: 40% full marks, 15% none)\n+ 20 × HRV against your usual (0.5 + 1.5 × (HRV ÷ usual − 1))\n+ 10 × temperature near your usual (1 − difference in °C)\nUsual: the median of the 30 days before; shown after 4 nights of each",
     sleep: "Hours asleep, from your tracker",
     steps: "Steps, from your tracker",
     rhr: "Resting heart rate, from your tracker",

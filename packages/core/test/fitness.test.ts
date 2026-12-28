@@ -164,10 +164,10 @@ test("scores: effort guessed from the calendar (away is light, overlaps once, ma
   assert.equal(s.sleepQuality({ asleep: 450, hrv: 40, sleepTemp: 33 }, usual), null, "no stages: nothing");
   const good = { asleep: 450, hrv: 40, sleepTemp: 33, stages: st, waso: 10, latency: 10 };
   assert.equal(s.sleepQuality(good, usual), 90, "all full but HRV, which is usual: half");
-  assert.equal(s.sleepQuality({ ...good, waso: 120 }, usual), 65, "two hours awake in the night: the unbroken part gone");
-  assert.equal(s.sleepQuality({ ...good, waso: 10, latency: 70 }, usual), 80, "an hour awake in all, counting fifty minutes past twenty to fall asleep: two fifths of it gone");
+  assert.equal(s.sleepQuality({ ...good, waso: 240 }, usual), 65, "four hours awake in the night: the unbroken part gone");
+  assert.equal(s.sleepQuality({ ...good, waso: 10, latency: 70 }, usual), 85, "an hour awake in all, counting fifty minutes past twenty to fall asleep: under a fifth of it gone");
   const noStretches = { asleep: 450, inBed: 530, hrv: 40, sleepTemp: 33, stages: st };
-  assert.equal(s.sleepQuality(noStretches, usual), 75, "no stretches: by time in bed not asleep (80 minutes, three fifths gone)");
+  assert.equal(s.sleepQuality(noStretches, usual), 83, "no stretches: by time in bed not asleep (80 minutes, over a quarter gone)");
   assert.equal(s.sleepQuality({ ...good, hrv: 20, sleepTemp: 34.5 }, usual), 70, "a poor HRV and a fevered night pull it down");
   assert.deepEqual(fitness.nightOf([{ stage: "awake", start: "2026-12-14T03:00:00Z", end: "2026-12-14T03:25:00Z" }, { stage: "light", start: "2026-12-14T03:25:00Z", end: "2026-12-14T05:00:00Z" },
     { stage: "awake", start: "2026-12-14T05:00:00Z", end: "2026-12-14T05:40:00Z" }, { stage: "deep", start: "2026-12-14T05:40:00Z", end: "2026-12-14T06:00:00Z" },

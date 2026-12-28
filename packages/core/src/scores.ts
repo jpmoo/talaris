@@ -84,7 +84,7 @@ export interface Scored extends Day { gut?: Gut; effortGuess?: EffortGuess; slee
  * Sleep quality, 0–100, from five parts:
  * - length, three tenths: seven and a half hours asleep is full marks, less in proportion;
  * - unbroken, a quarter: the minutes awake once asleep, and past twenty minutes to fall asleep. Twenty or fewer is full
- *   marks, two hours none. From the night's stretches (nightOf); a night without them, by its time in bed not asleep;
+ *   marks, four hours none (two until 2026-12-28: a broken night scored well under Google's own). From the night's stretches (nightOf); a night without them, by its time in bed not asleep;
  * - deep and REM, three twentieths: their share of the time asleep, 40% full marks, 15% none;
  * - HRV against the person's usual, a fifth;
  * - temperature against their usual, a tenth: a degree off, either way, none.
@@ -106,7 +106,7 @@ export function sleepParts(d: Day, before: Day[]): QualityParts | null {
   const deepRem = d.asleep ? ((d.stages.deep ?? 0) + (d.stages.rem ?? 0)) / d.asleep : 0;
   return {
     length: clamp(d.asleep / 450),
-    unbroken: clamp(1 - (awake - 20) / 100),
+    unbroken: clamp(1 - (awake - 20) / 220),
     deepRem: clamp((deepRem - 0.15) / 0.25),
     hrv: usualHrv ? clamp(0.5 + (d.hrv / usualHrv - 1) * 1.5) : 0.5,
     temp: clamp(1 - Math.abs(d.sleepTemp - usualTemp)),
