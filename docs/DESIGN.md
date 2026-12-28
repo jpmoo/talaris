@@ -2147,6 +2147,7 @@ no add-ons.
 - **The desktop is followed, not asked** (`surfaces/followers.py`): `{"do": "follow"}` on the control socket is kept open
   and told the project and the theme as they change.
 - **The style** (`browser/firefox.css`) is the window's shape; its colors come live, by the add-on, from `tokens.css`.
+  Right-click menus and tooltips, which Firefox draws in the desktop's colors, take the window's there.
 
 **A bookmark is a link in a note.** No new type and no list apart (`packages/core/src/weblinks.ts`): a project's links are
 read from its notes, its tasks and its canvases when asked, and one saved is a line in its Links note, or in the note,

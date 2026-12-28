@@ -331,6 +331,42 @@ class InFirefox(unittest.TestCase):
             self.now["theme"]["mode"] = "dark"
             self.desk.tell(self.now)
 
+        with self.subTest("a right-click's menu, and what is pointed at in it, in them too"):
+            menu = """
+              const w = Services.wm.getMostRecentWindow('navigator:browser'), d = w.document;
+              const css = (el) => { const c = w.getComputedStyle(el); return [c.backgroundColor, c.color, c.borderTopColor]; };
+              const said = (m, what) => new Promise((r, no) => { m.addEventListener(what, r, { once: true }); w.setTimeout(() => no(m.id + ' not ' + what), 3000); });
+              const out = {};
+              for (const id of ['contentAreaContextMenu', 'tabContextMenu', 'toolbar-context-menu']) {
+                const m = d.getElementById(id);
+                if (id === 'contentAreaContextMenu') { // one a page's right-click fills; its look is asked for unopened
+                  const v = w.getComputedStyle(m).getPropertyValue('--panel-background-color').trim();
+                  out[id] = { panel: [v] };
+                  continue;
+                }
+                const up = said(m, 'popupshown');
+                m.openPopup(id === 'tabContextMenu' ? w.gBrowser.selectedTab : d.getElementById('nav-bar'), 'after_start', 0, 0, true);
+                await up;
+                const row = [...m.children].find((x) => x.localName === 'menuitem' && !x.hidden && !x.disabled);
+                row.setAttribute('_moz-menuactive', 'true');
+                out[id] = { panel: css(m.shadowRoot.querySelector('[part~=content]')), row: css(row) };
+                row.removeAttribute('_moz-menuactive');
+                const down = said(m, 'popuphidden'); m.hidePopup(); await down;
+              }
+              out.tip = css(d.getElementById('aHTMLTooltip') || d.querySelector('tooltip'));
+              return out;"""
+            for mode, ground in (("light", "rgb(236, 238, 240)"), ("dark", "rgb(52, 56, 61)")):
+                self.now["theme"]["mode"] = mode
+                self.desk.tell(self.now)
+                wait(lambda: ground.strip("rgb()") in str(self.m.chrome(color)[0]), why=f"{mode} again")
+                got = self.m.chrome(menu)
+                self.assertIsInstance(got, dict, got)
+                for name in ("contentAreaContextMenu", "tabContextMenu", "toolbar-context-menu"):
+                    self.assertEqual(got[name]["panel"][0], ground, f"{mode} {name}")
+                    if "row" in got[name]:
+                        self.assertNotIn(got[name]["row"][0], (ground, "rgba(0, 0, 0, 0)"), f"{mode} {name}")
+                self.assertEqual(got["tip"][0], ground, mode)
+
         with self.subTest("each project's tabs, the rest put away"):
             self.open("/a")
             self.open("/b")

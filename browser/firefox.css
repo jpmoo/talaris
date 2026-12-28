@@ -27,15 +27,40 @@ What is shown is chosen by settings of its own, in about:config (each true or fa
   /* Talaris's corners (surfaces/ui/tokens.css): a control's, a row's. */
   --toolbarbutton-border-radius: 8px !important;
   --tab-border-radius: 5px !important;
-  --urlbar-container-border-radius: 8px !important;
-  --arrowpanel-border-radius: 8px !important;
-  --arrowpanel-menuitem-border-radius: 5px !important;
+  --urlbar-border-radius: 8px !important;
+  --panel-border-radius: 8px !important;
+  --panel-menuitem-border-radius: 5px !important;
 }
 #navigator-toolbox, #sidebar-main, #sidebar-box, menupopup, panel, #urlbar { font-family: var(--talaris-font) !important; }
 /* Flat, as Talaris's panels are: a line between, no shadow under. */
 #navigator-toolbox { border-bottom: 1px solid var(--chrome-content-separator-color) !important; }
 .tab-background { box-shadow: none !important; }
 #urlbar-background { box-shadow: none !important; }
+
+/* Menus: Firefox gives the theme's colors to its panels, but draws right-click menus, and tooltips, in the desktop's
+   own (black, here). So a menu takes what the window has instead. A page's own drop-down that brings its own colors
+   (customoptionstyling) keeps them. */
+:root[lwtheme] menupopup:not([customoptionstyling="true"]) {
+  --panel-background-color: inherit !important;
+  --panel-text-color: inherit !important;
+  --panel-border-color: inherit !important;
+}
+:root[lwtheme] menupopup:not([customoptionstyling="true"]) > :is(menu, menuitem)[_moz-menuactive]:not([disabled]) {
+  background-color: var(--urlbarview-background-color-selected) !important;
+  color: var(--urlbarview-text-color-selected) !important;
+}
+:root[lwtheme] menupopup > :is(menu, menuitem)[_moz-menuactive][disabled] { background-color: transparent !important; }
+menupopup { --menuitem-border-radius: 5px !important; }
+@media (-moz-gtk-csd-transparency-available) {
+  menupopup { --panel-border-radius: 8px !important; }
+}
+:root[lwtheme] tooltip {
+  appearance: none !important;
+  background-color: var(--panel-background-color) !important;
+  color: var(--panel-text-color) !important;
+  border: 1px solid var(--panel-border-color) !important;
+  font-family: var(--talaris-font) !important;
+}
 
 @media -moz-pref("talaris.hide.tabs") {
   #TabsToolbar { visibility: collapse !important; }
