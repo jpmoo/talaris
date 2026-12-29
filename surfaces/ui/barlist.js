@@ -20,7 +20,7 @@ const BAR_LIST = {
   "library": {
     "next": {"name": "Next event", "kind": "Your day", "region": "middle"},
     "talaris": {"name": "Talaris menu", "kind": "Talaris", "region": "start"},
-    "apps": {"name": "Open apps", "kind": "Talaris", "region": "start"},
+    "apps": {"name": "Applications", "kind": "Talaris", "region": "start"},
     "news": {"name": "News", "kind": "Talaris", "region": "start"},
     "due": {"name": "Tasks due", "kind": "Your day", "region": "middle"},
     "timer": {"name": "Next timer", "kind": "Your day", "region": "middle"},

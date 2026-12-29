@@ -155,6 +155,8 @@ def _checked(c: dict) -> str:
         return "The weather shows its conditions, its temperature, or both"
     if c["bar"].get("reviewShows", "always") not in ("always", "open"):
         return "The weekly review's button shows always, or while a review is open"
+    if c["bar"].get("appsShow", "all") not in ("all", "here", "open"):
+        return "The bar's applications are all, this project's, or those open"
     if not isinstance(c["bar"].get("live", True), bool):
         return "The live pill is on or off"
     if c["bar"].get("badge", "dot") not in ("dot", "count", "none"):

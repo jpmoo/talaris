@@ -222,7 +222,8 @@ class DockMenu(QObject):
         item = self.dock.item(self.key, self.bar)
         apps_only = bool(self.key) and not self.key.startswith(("doc:", "class:"))
         return {"up": bool(self.key), "bare": False, "bar": self.bar, "edge": self.dock.edge_of(self.bar),
-                "dockAutohide": bool(self.desktop.config["bar" if self.bar else "dock"].get("autohide")), "item": item, "found": self.found, "theme": self.desktop.config["theme"],
+                "dockAutohide": bool(self.desktop.config["dock"].get("autohide")),
+                "appsShow": self.desktop.config["bar"].get("appsShow", "all"), "item": item, "found": self.found, "theme": self.desktop.config["theme"],
                 "everywhere": self.everywhere, "elsewhere": self.dock.how(self.key) if apps_only else "",
                 "chosen": self.desktop.config["dock"].get("elsewhere", {}).get(self.key, "") if self.key else "",
                 # Its three presses, and whether they are its own or the default's (the chooser).
@@ -325,7 +326,7 @@ class DockMenu(QObject):
         rows = len(self.everywhere) + len(places) + 1 if len(self.everywhere) > 1 else 0
         rows += len(self._go_to(item))
         rows += 1 if self._to_bring(item) else 0
-        w, h = zoom(MENU[0] + (60 if rows else 0)), zoom(MENU[1] + 26 * min(rows, 16) + 120 + DOCK_PART + (26 if bar else 0) + (52 if not item.get("doc") and self.everywhere and not self._placed(item) else 0))
+        w, h = zoom(MENU[0] + (60 if rows else 0)), zoom(MENU[1] + 26 * min(rows, 16) + 120 + DOCK_PART + (56 if bar else 0) + (52 if not item.get("doc") and self.everywhere and not self._placed(item) else 0))
         self._place(x, w, h)
 
     def _place(self, x: int, w: int, h: int) -> None:
@@ -363,14 +364,17 @@ class DockMenu(QObject):
     def act(self, verb: str, key: str) -> None:
         if verb in ("dock-autohide", "dock-tuck", "dock-settings"):
             self.close()
-            own = "bar" if self.bar else "dock"
             if verb == "dock-autohide":
-                self.desktop.settings.apply({own: {"autohide": not self.desktop.config[own].get("autohide")}})
+                self.desktop.settings.apply({"dock": {"autohide": not self.desktop.config["dock"].get("autohide")}})
             elif verb == "dock-tuck":
                 # Away for now, as a Ctrl-click puts it: back when the pointer touches its edge — once the menu has gone.
-                QTimer.singleShot(150, lambda: self.desktop.tuck(own, True))
+                QTimer.singleShot(150, lambda: self.desktop.tuck("dock", True))
             else:
-                self.desktop.settings.open(f"{own}-page")
+                self.desktop.settings.open("bar-page" if self.bar else "dock-page")
+            return
+        if verb.startswith("bar-apps-"):
+            self.close()
+            self.desktop.settings.apply({"bar": {"appsShow": verb[len("bar-apps-"):]}})
             return
         if verb == "bar-off":
             self.close()
@@ -851,11 +855,14 @@ class Dock(QObject):
         self.bar_items = self._gather(now, True) if on else {}
         # Projects on one desktop: nothing is another project's, so nothing is lit over the rest.
         apart = not self.desktop.one_desktop()
+        # Which of them (Settings, Bar; its menus): all, not other projects', or only what is open.
+        which = self.desktop.config["bar"].get("appsShow", "all")
+        wanted = {"here": lambda i: i["place"] != "elsewhere", "open": lambda i: i["windows"]}.get(which, lambda _i: True)
         told = [{"key": i["key"], "name": i["name"], "appName": i.get("appName", ""), "icon": i["icon"], "doc": i.get("doc"),
                  "lit": apart and any(w["here"] and not w["hidden"] for w in i["windows"]),
                  "place": i["place"], "said": i["said"],
                  "windows": [{"focused": w["focused"], "hidden": w["hidden"]} for w in i["windows"]]}
-                for i in self._in_sections(self.bar_items, place)]
+                for i in self._in_sections(self.bar_items, place) if wanted(i)]
         text = json.dumps(told)
         if text != self.bar_last:
             self.bar_last = text

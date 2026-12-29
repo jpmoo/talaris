@@ -92,6 +92,16 @@ class OpenApps(unittest.TestCase):
         fake.press("saw", bar=True)
         self.assertEqual(went, ["saw"])
 
+    def test_which_of_them(self):
+        fake = Fake()
+        fake.desktop.config["dock"]["pinnedIn"] = {"shed": ["saw"]}
+        keys = lambda: [a["key"] for a in fake.tell()]  # noqa: E731
+        self.assertEqual(keys(), ["files", "note", "web", "saw", "mail"])
+        fake.desktop.config["bar"]["appsShow"] = "here"
+        self.assertEqual(keys(), ["files", "note", "web"])
+        fake.desktop.config["bar"]["appsShow"] = "open"
+        self.assertEqual(keys(), ["note", "web", "mail"])
+
     def test_a_document_pinned_elsewhere(self):
         fake = Fake()
         fake.desktop.config["dock"]["docs"] = [{"id": "d", "name": "Plan", "kind": "url", "target": "http://x", "app": "web", "where": "shed"}]

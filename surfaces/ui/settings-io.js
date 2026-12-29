@@ -202,7 +202,8 @@ const IO = (() => {
         field({ type: "date", value: (bar.count || {}).day || "" }, (day) => save({ bar: { count: { ...(bar.count || {}), day } } }))]
         : unit === "words" ? [field({ value: bar.words || "", placeholder: "Anything", maxlength: "60" }, (words) => save({ bar: { words } }))]
           : unit === "news" ? [segOf([["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], bar.newsBadge || "dot", (newsBadge) => save({ bar: { newsBadge } })),
-            ...(bar.newsBadge === "none" ? [] : [segOf([["all", "All unread"], ["major", "Major"], ["breaking", "Breaking"]], bar.newsCounts || "major", (newsCounts) => save({ bar: { newsCounts } }))])] : null;
+            ...(bar.newsBadge === "none" ? [] : [segOf([["all", "All unread"], ["major", "Major"], ["breaking", "Breaking"]], bar.newsCounts || "major", (newsCounts) => save({ bar: { newsCounts } }))])]
+            : unit === "apps" ? [segOf([["all", "All"], ["here", "Not other projects'"], ["open", "Open only"]], bar.appsShow || "all", (appsShow) => save({ bar: { appsShow } }))] : null;
     return parts && el("div", { class: "row bar-unit" }, el("span", { class: "name" }, nameOf(unit)), el("span", { class: "what" }, ...parts));
   }
 

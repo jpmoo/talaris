@@ -440,7 +440,8 @@ in the pill, so it goes where the pill goes). The middle stays in the middle unl
 is what fills; two that fill share what there is. Arranged on the board in Settings › Bar
 (settings-io.js) — dragged, taken off by its ×, added from the + of a pill or a
 region, a menu of all that is off the bar — by dragging along the bar itself (into another pill, or into the
-open between two, for one of its own), or from an item's right-click menu.
+open between two, for one of its own), or from an item's right-click menu. Everything on the bar has one, by its own name; a pill's empty space is its nearest
+item's, and only between pills is it the whole bar's (hide for now, autohide).
 
 **The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-seven more
 things the bar can show, off until asked for: the day (next event, free until, tasks
@@ -451,11 +452,12 @@ needs: this computer every five seconds while the bar is out, the forecast each 
 hour, tasks when they change elsewhere or a popup closes and each ten minutes,
 playerctl following only while Now playing is on.
 
-**Open apps** (in the library; 2026-12-28) is the dock's applications on the bar, with every one open in any project:
+**Applications** (in the library; 2026-12-28) is the dock's applications on the bar, with every one open in any project:
 the dock's sections and order (below, "The dock"), a line between, and a wash behind each open in this project
 (projects on one desktop: none, all being here). The pins and what a press does are the dock's: set from either, it is
 so on both. `dock.py` gathers them (`_tell_bar`) and answers for them, so a press, Shift and Ctrl, the windows' pictures
-and the right-click menu are the dock's own, hung from the bar, and work with the dock turned off. A drag moves the
+and the right-click menu are the dock's own, hung from the bar, and work with the dock turned off. Which of them it has
+(`bar.appsShow`): all, not other projects', or only what is open — from Settings, Bar, or either of its menus. A drag moves the
 item, not an application in it.
 Nothing swells. With more than there is room for they scroll in their place (two fingers, the wheel, a drag), the
 end they go on past fading, and nothing else on the bar gives way before they do.

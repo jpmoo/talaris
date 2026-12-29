@@ -1241,7 +1241,7 @@ class Desktop(QObject):
             self.notifications.configured()
         # What is on the bar and in what order (Settings, Bar; a drag along it; a right-click): its page draws
         # that itself, so the bar is told, not put on the screen again — which made it flash at every drag.
-        in_place = ("order", "hidden", "shown", "badge", "newsBadge", "newsCounts", "weatherShows", "pills", "spread", "between", "zone", "count", "words")
+        in_place = ("order", "hidden", "shown", "badge", "newsBadge", "newsCounts", "weatherShows", "reviewShows", "appsShow", "trayFold", "pills", "spread", "between", "zone", "count", "words")
         if any(after["bar"].get(k) != before["bar"].get(k) for k in after["bar"].keys() | before["bar"].keys() if k not in in_place):
             self.bar.edge = after["bar"]["edge"]
             self.bar.place()
@@ -1251,7 +1251,7 @@ class Desktop(QObject):
             self.bar.info.configured()
             self.news.configured()
             # The open applications put on the bar, or taken off it: the dock's to say.
-            if ("apps" in after["bar"].get("shown", [])) != ("apps" in before["bar"].get("shown", [])):
+            if ("apps" in after["bar"].get("shown", [])) != ("apps" in before["bar"].get("shown", [])) or after["bar"].get("appsShow") != before["bar"].get("appsShow"):
                 self.dock.refresh()
             # The tray as Settings now has it (on, off, which icons): said again, not
             # left as it was until an icon next changes.

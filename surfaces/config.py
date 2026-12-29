@@ -45,6 +45,8 @@ DEFAULTS = {
             "hidden": ["shot"], "shown": [], "badge": "dot",
             # The News item's badge, as the bell's, and which unread stories it counts: all, major, breaking.
             "newsBadge": "dot", "newsCounts": "major", "weatherShows": "both", "reviewShows": "always", "spacing": 4,
+            # Which applications the Applications item has: "all", not other projects' ("here"), or only those "open".
+            "appsShow": "all",
             # The live pill (ui/livepill.js): what is happening said where the date is; off, the date alone.
             "live": True,
             # Pills (ui/barlayout.js): what stands with what, once arranged. spread: how they lie along the bar ("sides",

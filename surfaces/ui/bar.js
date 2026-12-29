@@ -38,6 +38,8 @@ $("shot").innerHTML = Icons.camera();
 
 /** What can be left off the bar (Settings, Bar). Settings itself cannot: it is the way back. */
 const BAR_ITEMS = BAR_LIST.items; // barlist.js
+// On the bar, not in that list, and with a menu all the same (bar.py, item_menu).
+const MENU_TOO = ["tray", "settings", "listening", "osk", "display"];
 
 /**
  * Health from a tracker, after the weather: steps, last night's sleep, the resting heart rate, or the heart alone, as
@@ -485,8 +487,8 @@ function markTray() {
     const out = b.classList.contains("tray-fold") ? state.popup === "trayicons" || (state.popup === "tray" && !barMenu) : state.popup === "tray" && b.dataset.id === state.trayItem;
     b.classList.toggle("on", out);
   }
-  for (const id of BAR_ITEMS) {
-    const node = $(id);
+  for (const id of [...BAR_ITEMS, ...MENU_TOO]) {
+    const node = id === "tray" ? $("tray").querySelector(".tray-fold") : $(id);
     if (node) node.classList.toggle("menu-on", id === own);
   }
 }
@@ -825,24 +827,31 @@ const dropped = () => {
 addEventListener("pointerup", dropped);
 addEventListener("pointercancel", dropped);
 
-// A right-click on something the bar may leave off: its menu, to hide it (bar.py, item_menu). The tray's icons
-// have their own menus; Settings may not go.
+// A right-click on anything on the bar: its menu (bar.py, item_menu). The tray's icons have their applications' own.
+/** The item of a pill nearest `x`: a press on a pill's empty space (one that fills the bar has much) is that item's. */
+function nearestItem(pill, x) {
+  const off = (n) => { const r = n.getBoundingClientRect(); return Math.max(r.left - x, x - r.right, 0); };
+  const items = pill ? [...pill.children].filter((c) => seen(c) && c.getBoundingClientRect().width > 0 && (c.id === "clock" || BAR_ITEMS.includes(c.id) || MENU_TOO.includes(c.id))) : [];
+  const best = items.sort((a, b) => off(a) - off(b))[0];
+  return best ? (best.id === "clock" ? (BarLayout.isShown("day", state.look || {}) ? "day" : "time") : best.id) : "";
+}
 addEventListener("contextmenu", (e) => {
-  if (!bridge || e.target.closest(".tray-item, #tray, #settings")) return;
+  if (!bridge || e.target.closest(".tray-item:not(.tray-fold)")) return;
   const hit = e.target.closest("[id]");
   // A percentage is its item's: the menu is the item's, with the percentage in it.
   const part = { "net-n": "net", "vol-n": "vol", "bat-n": "bat", "bright-n": "bright" };
-  const item = e.target.closest("#slot") ? "day" : hit && [hit.id, hit.parentElement && hit.parentElement.id].map((id) => part[id] || id).find((id) => BAR_ITEMS.includes(id));
+  const item = e.target.closest("#slot") ? "day" : (hit && [hit.id, hit.parentElement && hit.parentElement.id].map((id) => part[id] || id).find((id) => BAR_ITEMS.includes(id) || MENU_TOO.includes(id)))
+    || ((state.look || {}).shape === "pills" ? nearestItem(e.target.closest(".pill"), e.clientX) : "");
   // Nowhere in particular (between the items): the bar's own menu — hide it for now, autohide, its settings.
   if (!item) {
-    if (e.target.closest("button, .bar-item, #where, #clock, #weather")) return;
     e.preventDefault();
     bridge.itemMenu("", e.clientX);
     return;
   }
   e.preventDefault();
   const r = $(item).getBoundingClientRect();
-  bridge.itemMenu(item, r.left + r.width / 2);
+  // Under the item; under the pointer in the applications, which are long.
+  bridge.itemMenu(item, item === "apps" ? e.clientX : r.left + r.width / 2);
 });
 
 // A press anywhere else on the bar puts an open popup away.
@@ -897,10 +906,5 @@ $("rotate").addEventListener("click", () => {
   const long = rotateHeld && Date.now() - rotateHeld > 450;
   rotateHeld = 0;
   if (!long && bridge) bridge.rotate();
-});
-$("rotate").addEventListener("contextmenu", (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  if (bridge && state.rotation && state.rotation.auto && state.rotation.locked) bridge.rotateFollow();
 });
 

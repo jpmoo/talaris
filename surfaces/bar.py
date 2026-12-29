@@ -1272,7 +1272,10 @@ class Bar(QObject):
                   "files": "Library", "canvas": "Canvas", "writing": "Notes", "day": "Date", "time": "Time", "weather": "Weather",
                   "loc": "Location in use", "shot": "Screenshot", "clipboard": "Clipboard", "theme": "Light/dark", "net": "Wi-Fi",
                   "bt": "Bluetooth", "vol": "Volume", "bat": "Battery", "bat-n": "Battery percent", "bell": "Notifications", "power": "Power",
-                  "bright": "Brightness", "fitness": "Health"}
+                  "bright": "Brightness", "fitness": "Health", "review": "Weekly review", "rotate": "Turn the screen", "tray": "Tray",
+                  "settings": "Settings", "listening": "Listening", "osk": "Keyboard", "display": "Displays"}
+    #: On the bar by themselves, or always: nothing to hide, and (but Settings) no place of their own to move from.
+    STAYS = ("settings", "listening", "osk", "display")
     ITEM_NAMES.update({k: v["name"] for k, v in bar_list()["library"].items()})
     #: Off until asked for (ui/barlist.js, optIn): shown when `shown` names them.
     OPT_IN = tuple(bar_list()["optIn"])
@@ -1286,12 +1289,19 @@ class Bar(QObject):
     #: The weather's units, as Settings, Location has them (location.py).
     UNITS = (("auto", "Units by where you are"), ("c", "°C"), ("f", "°F"))
 
+    #: The weekly review's button, the tray's icons, and which applications: as Settings, Bar has them.
+    REVIEW = (("always", "Show always"), ("open", "Show while one is open"))
+    TRAY = ((False, "Icons on the bar"), (True, "Folded into one"))
+    APPS = (("all", "All applications"), ("here", "Not other projects'"), ("open", "Open ones only"))
+
     def _shown(self, item: str) -> bool:
         look = self.desktop.config["bar"]
         return item in look.get("shown", []) if item in self.OPT_IN else item not in look.get("hidden", [])
 
     def _set_shown(self, item: str, on: bool) -> str:
         look = self.desktop.config["bar"]
+        if item == "tray":
+            return self.desktop.settings.apply({"bar": {"tray": on}})
         if item in self.OPT_IN:
             shown = set(look.get("shown", []))
             shown.add(item) if on else shown.discard(item)
@@ -1302,8 +1312,8 @@ class Bar(QObject):
     def item_menu(self, item: str, x: float) -> None:
         """
         A bar item's own menu, shown as a tray item's is (the same dropdown,
-        under it): hide it from the bar, or open the bar's settings. Only what
-        the bar may leave off (Settings, Bar); Settings itself may not go.
+        under it): hide it from the bar, its own choices, or open the bar's
+        settings. Settings itself may not go, nor what comes by itself.
         """
         if item and item not in self.ITEM_NAMES:
             return
@@ -1321,7 +1331,16 @@ class Bar(QObject):
                 {"type": "separator"}, {"id": 2, "label": "Bar settings…"}]}))
             self.bridge.state.emit(json.dumps(self.describe()))
             return
-        entries = [{"id": 1, "label": "Hide from the bar"}]
+        entries = [] if item in self.STAYS else [{"id": 1, "label": "Hide from the bar"}]
+        look = self.desktop.config["bar"]
+        for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
+                                          ("apps", 110, self.APPS, look.get("appsShow", "all"))):
+            if item == name:
+                entries += [{"type": "separator"}] + [{"id": first + i, "label": label, "toggle": "radio", "state": 1 if now == k else 0}
+                                                       for i, (k, label) in enumerate(choices)]
+        turned = self.desktop.rotation.describe() if item == "rotate" and getattr(self.desktop, "rotation", None) else {}
+        if turned.get("auto") and turned.get("locked"):
+            entries.insert(0, {"id": 23, "label": "Turn with the screen again"})
         if item in self.PERCENT:
             # On or off: said as what it will do, not marked (a dot is for one of several).
             entries.append({"id": 3, "label": "Hide percentage" if self._shown(self.PERCENT[item]) else "Show percentage"})
@@ -1345,9 +1364,12 @@ class Bar(QObject):
                                                    for i, (k, label) in enumerate(self.WEATHER)]
             entries += [{"type": "separator"}] + [{"id": 40 + i, "label": label, "toggle": "radio", "state": 1 if units == k else 0}
                                                    for i, (k, label) in enumerate(self.UNITS)]
-        if self.desktop.config["bar"].get("shape") == "pills":
+        if self.desktop.config["bar"].get("shape") == "pills" and item not in ("listening", "osk", "display"):
             entries += [{"type": "separator"}] + [{"id": 60 + i, "label": label} for i, (_, label) in enumerate(self.REGROUP)]
         entries += [{"type": "separator"}, {"id": 2, "label": "Bar settings…"}]
+        # A part with nothing before it needs no rule.
+        while entries[0].get("type") == "separator":
+            entries.pop(0)
         self.popup.bridge.trayMenu.emit(json.dumps({"id": key, "title": self.ITEM_NAMES[item], "items": entries}))
         self.bridge.state.emit(json.dumps(self.describe()))
 
@@ -1368,6 +1390,14 @@ class Bar(QObject):
             error = self.desktop.settings.apply({"bar": {"newsBadge": self.BADGES[entry - 70][0]}})
         elif 80 <= entry < 80 + len(self.NEWS_COUNTS):
             error = self.desktop.settings.apply({"bar": {"newsCounts": self.NEWS_COUNTS[entry - 80][0]}})
+        elif entry == 23:
+            self.bridge.rotateFollow()
+        elif 90 <= entry < 90 + len(self.REVIEW):
+            error = self.desktop.settings.apply({"bar": {"reviewShows": self.REVIEW[entry - 90][0]}})
+        elif 100 <= entry < 100 + len(self.TRAY):
+            error = self.desktop.settings.apply({"bar": {"trayFold": self.TRAY[entry - 100][0]}})
+        elif 110 <= entry < 110 + len(self.APPS):
+            error = self.desktop.settings.apply({"bar": {"appsShow": self.APPS[entry - 110][0]}})
         elif entry == 50:
             # Away for now, as a Ctrl-click puts it: back when the pointer touches its edge — once the menu has gone.
             QTimer.singleShot(150, lambda: self.desktop.tuck("bar", True))
