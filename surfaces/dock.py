@@ -112,16 +112,15 @@ PREVIEW_LOOK_MS = 120
 PREVIEW_GRACE_S = 0.6
 #: A press, with Shift, with Ctrl: each does one of `new`, `bring`, `go` (Dock.clicks).
 PRESSES = ("click", "shift", "ctrl")
+ACTS, LINK_ACTS = ("new", "bring", "go"), ("new", "go")
 
 
-def valid_clicks(c, one_window: bool) -> bool:
-    """Three presses, each a different one of the three — or, for an app that keeps one window, two of bring and go and an empty third."""
-    if not isinstance(c, dict) or any(p not in c for p in PRESSES):
+def valid_clicks(c, acts: tuple) -> bool:
+    """Three presses, each a different one of what it can do (`Dock.acts`) — where that is only two, an empty third."""
+    if not isinstance(c, dict) or any(not isinstance(c.get(p), str) for p in PRESSES):
         return False
     got = [c[p] for p in PRESSES]
-    if one_window:
-        return sorted(got) == ["", "bring", "go"] and got[2] == ""
-    return sorted(got) == ["bring", "go", "new"]
+    return sorted(got) == sorted([*acts, "", ""][:3]) and (len(acts) == 3 or got[2] == "")
 
 
 class DockBridge(Bridge):
@@ -230,7 +229,7 @@ class DockMenu(QObject):
                 # Its three presses, and whether they are its own or the default's (the chooser).
                 "clicks": self.dock.clicks(self.key) if self.key else {},
                 "clicksOwn": bool(self.key and self.key in self.desktop.config["dock"].get("clicks", {})),
-                "oneWindow": bool(self.key and keeps_one_window(self.key)),
+                "acts": list(self.dock.acts(self.key)) if self.key else [],
                 # One that opens new windows has more than one to bring: the menu says which ("its last window").
                 "manyWindows": bool(self.key and not self.key.startswith(("doc:", "class:")) and opens_new_windows(self.key)),
                 # The other projects it is open or kept in, to go to ("Go to Coding").
@@ -945,40 +944,49 @@ class Dock(QObject):
         else the default in Settings, Dock — an app's older one-choice
         exception still says what a plain press does — else a plain press
         as `elsewhere` says, and the other two in that order. One that keeps
-        a single window has no `new`: its third is "". {} for a document.
+        a single window has no `new`, and a pinned link no `bring`: its third
+        is "" (`acts`). {} for a window of no application.
         """
-        if key.startswith(("doc:", "class:")):
+        acts = self.acts(key)
+        if not acts:
             return {}
         cfg = self.desktop.config["dock"]
-        one = keeps_one_window(key)
 
         def whole(first: str, order: list) -> dict:
-            rest = [a for a in order if a != first and not (one and a == "new")]
-            got = [first, *rest, "", ""][:3]
+            can = [a for a in order if a in acts]
+            got = [first if first in acts else can[0]]
+            got = [*got, *(a for a in can if a != got[0]), "", ""][:3]
             return dict(zip(PRESSES, got))
 
         own = cfg.get("clicks", {}).get(key)
-        if valid_clicks(own, one):
+        if valid_clicks(own, acts):
             return dict(own)
         base = cfg.get("clicksDefault")
         legacy = cfg.get("elsewhere", {}).get(key, "")
-        if valid_clicks(base, False):
+        if valid_clicks(base, ACTS):
             order = [base[p] for p in PRESSES]
-            first = legacy or order[0]
-            if one and first == "new":
-                first = next(a for a in order if a != "new")
-            return whole(first, order)
-        first = self.how(key)
-        if one and first == "new":
-            first = "bring"
-        return whole(first, ["new", "bring", "go"])
+            return whole(legacy or order[0], order)
+        # A link told to be brought, which it cannot be, is gone to.
+        return whole(self.how(key), ["go", "new"] if acts == LINK_ACTS else list(ACTS))
+
+    def acts(self, key: str) -> tuple:
+        """
+        What a press on it can do: all three; not a `new` window for an app that keeps one; not `bring` for a pinned
+        link, its browser's window holding other pages too. None for a window with no application to know it by.
+        """
+        if key.startswith("class:"):
+            return ()
+        if key.startswith("doc:"):
+            doc = next((d for d in self.desktop.config["dock"].get("docs", []) if d["id"] == key[4:]), None)
+            return () if doc is None else LINK_ACTS if doc["kind"] == "url" else ACTS
+        return ("bring", "go") if keeps_one_window(key) else ACTS
 
     def set_clicks(self, key: str, clicks: dict | None) -> None:
         cfg = self.desktop.config["dock"]
         mine = {k: v for k, v in cfg.get("clicks", {}).items() if k != key}
         change = {"clicks": mine}
         if clicks is not None:
-            if not valid_clicks(clicks, keeps_one_window(key)):
+            if not valid_clicks(clicks, self.acts(key)):
                 return
             mine[key] = {p: clicks[p] for p in PRESSES}
             # The older one-choice exception is taken up in it.
@@ -996,6 +1004,9 @@ class Dock(QObject):
         if bar:
             # The bar lists every project's: those here come first, and are gone round alone, as on the dock.
             windows = [w for w in windows if w["here"] or w["hidden"]] or windows
+        if item.get("doc"):
+            self.press_doc(item, mod, windows)
+            return
         # Shift or Ctrl: its own one of the three, wherever its windows are.
         if mod and item["id"]:
             act = self.clicks(key).get(mod, "")
@@ -1029,12 +1040,15 @@ class Dock(QObject):
                 self.start_in(home, item["id"])
                 return
         if not windows:
-            if item.get("doc"):
-                self.call_doc(item)
-            elif item["id"] and self.apps.is_launchable(item["id"]):
+            if item["id"] and self.apps.is_launchable(item["id"]):
                 # Brought, gone to or started, as the launcher would.
                 self.desktop.launcher.call_app(item["id"])
             return
+        self._go_round(windows)
+
+    @staticmethod
+    def _go_round(windows: list) -> None:
+        """The window last used brought forward; pressed again, the next."""
         at = next((i for i, w in enumerate(windows) if w["focused"]), -1)
         target = windows[0] if at < 0 else windows[(at + 1) % len(windows)]
         if target["hidden"]:
@@ -1143,43 +1157,49 @@ class Dock(QObject):
 
     def go_kept(self, item: dict) -> None:
         """A pinned thing kept in another project: shown where it is, or that project gone to and it opened there."""
-        if item.get("doc"):
-            now = hypr.windows()
-            d = {"kind": item["doc"]["kind"], "target": item["doc"]["target"]}
-            showing = [w for w in sorted(now["windows"], key=lambda w: w["recent"])
-                       if not w["hidden"] and docs.shows(d, w, self.apps.lookup(w["class"]))]
-            if showing:
-                hypr.focus(showing[0]["address"])
-                return
-            self.desktop.go_to_project(item["keptIn"], announce=True)
-            self.open_doc(item)
-            return
         if item["id"] and self.desktop.launcher.kept(item["id"]):
             return
         self.desktop.go_to_project(item["keptIn"], announce=True)
         if item["id"] and self.apps.is_launchable(item["id"]):
             hypr.launch("gtk-launch", item["id"])
 
-    def call_doc(self, item: dict) -> None:
+    def press_doc(self, item: dict, mod: str, windows: list) -> None:
         """
-        A pinned document with no window here: where the one rule (`how`)
-        says go, the window showing it, wherever it is; where it says bring,
-        that window brought here; else opened.
+        A press on a pinned document: a window of it here comes forward. Else (or with Shift or Ctrl) as `clicks` says:
+        opened here (`new`); or the window showing it, wherever it is, gone to or brought here; shown nowhere, opened —
+        to `go`, in the project it is kept or pinned in.
         """
-        going = self.how(item["key"]) == "go"
+        if not mod and any(w["here"] or w["hidden"] for w in windows):
+            self._go_round(windows)
+            return
+        act = self.clicks(item["key"]).get(mod or "click", "")
+        if not act:
+            return
+        if act == "new":
+            self.open_doc(item)
+            return
         now = hypr.windows()
         d = {"kind": item["doc"]["kind"], "target": item["doc"]["target"]}
-        showing = [w for w in sorted(now["windows"], key=lambda w: w["recent"]) if docs.shows(d, w, self.apps.lookup(w["class"]))]
-        if showing:
-            w = showing[0]
-            if going and not w["hidden"]:
-                hypr.focus(w["address"])
-                return
-            # A browser's window holds other pages too: never carried off for one of them; the page opens here instead.
-            if item["doc"]["kind"] != "url":
-                hypr.show(w["address"], now["activeTarget"])
-                return
-        self.open_doc(item)
+        showing = next((w for w in sorted(now["windows"], key=lambda w: w["recent"]) if docs.shows(d, w, self.apps.lookup(w["class"]))), None)
+        if showing and (act == "bring" or showing["hidden"]):
+            hypr.show(showing["address"], now["activeTarget"])
+        elif showing:
+            hypr.focus(showing["address"])
+        else:
+            home = item["keptIn"] if item.get("keptIn") and not item.get("keptHere") else self._doc_home(item)
+            if act == "go" and home:
+                def there() -> None:
+                    self.desktop.go_to_project(home, announce=True)
+                    self.open_doc(item)
+
+                keys_let_go(there)
+            else:
+                self.open_doc(item)
+
+    def _doc_home(self, item: dict) -> str:
+        """The other project a document is pinned in; "" for one pinned here or everywhere."""
+        where = next((d.get("where", "") for d in self.desktop.config["dock"].get("docs", []) if d["id"] == item["key"][4:]), "")
+        return where if where in self._other_projects(self.desktop.project.get("id", "")) else ""
 
     # ------------------------------------------------------------ documents
 

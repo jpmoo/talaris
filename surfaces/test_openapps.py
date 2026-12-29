@@ -31,6 +31,8 @@ class Fake:
     _gather, _tell_bar, item, press = dock.Dock._gather, dock.Dock._tell_bar, dock.Dock.item, dock.Dock.press
     _doc_item, _pinned_said, _in_sections = dock.Dock._doc_item, dock.Dock._pinned_said, staticmethod(dock.Dock._in_sections)
 
+    _go_round = staticmethod(dock.Dock._go_round)
+
     def __init__(self, shown=("apps",), one=False):
         self.said = []
         self.items, self.bar_items, self.bar_last = {}, {}, "[]"
@@ -107,6 +109,56 @@ class OpenApps(unittest.TestCase):
         fake.press("ink", bar=True)
         fake.press("saw", "shift", bar=True)
         self.assertEqual(started[1:], [("here", "ink"), ("here", "saw")])
+
+    def link(self, where="shed", **config):
+        """A pinned link, with the dock's own rules for its presses, and what was done said in a list."""
+        fake, did = Fake(), []
+        fake.desktop.config["dock"].update(docs=[{"id": "d", "name": "Plan", "kind": "url", "target": "http://x", "app": "web", "where": where}], **config)
+        for name in ("press_doc", "_doc_home", "clicks", "acts", "how"):
+            setattr(fake, name, types.MethodType(getattr(dock.Dock, name), fake))
+        fake.open_doc = lambda item: did.append("opened")
+        fake.desktop.go_to_project = lambda pid, announce=False: did.append(f"to {pid}")
+        return fake, did
+
+    def test_a_link_when_pressed(self):
+        shown = []
+        focus = mock.patch.object(hypr, "focus", lambda a: did.append(f"focus {a}"))
+        shows = mock.patch.object(dock.docs, "shows", lambda _d, w, _a: w["address"] in shown)
+        browser = mock.patch.object(dock.docs, "is_browser", lambda *_a: True)
+        with focus, shows, browser, mock.patch.object(hypr, "windows", lambda: NOW):
+            fake, did = self.link()
+            fake.tell()
+            # A link is never brought: told to bring, it goes; shown nowhere, it opens where it is pinned.
+            self.assertEqual(fake.clicks("doc:d"), {"click": "go", "shift": "new", "ctrl": ""})
+            fake.press("doc:d", bar=True)
+            fake.press("doc:d", "shift", bar=True)
+            fake.press("doc:d", "ctrl", bar=True)
+            self.assertEqual(did, ["to shed", "opened", "opened"])
+            # Shown in another project: gone to.
+            shown.append("0xb")
+            did.clear()
+            fake.tell()
+            fake.press("doc:d", bar=True)
+            self.assertEqual(did, ["focus 0xb"])
+            # Its own choice: opened here.
+            shown.clear()
+            fake, did = self.link(clicks={"doc:d": {"click": "new", "shift": "go", "ctrl": ""}})
+            fake.tell()
+            fake.press("doc:d", bar=True)
+            self.assertEqual(did, ["opened"])
+            # Pinned everywhere: it has no project to go to.
+            fake, did = self.link(where="all")
+            fake.tell()
+            fake.press("doc:d", bar=True)
+            self.assertEqual(did, ["opened"])
+
+    def test_presses_are_what_it_can_do(self):
+        ok = dock.valid_clicks
+        self.assertTrue(ok({"click": "go", "shift": "bring", "ctrl": "new"}, dock.ACTS))
+        self.assertTrue(ok({"click": "go", "shift": "new", "ctrl": ""}, dock.LINK_ACTS))
+        self.assertFalse(ok({"click": "go", "shift": "bring", "ctrl": ""}, dock.LINK_ACTS))
+        self.assertFalse(ok({"click": "", "shift": "bring", "ctrl": "go"}, ("bring", "go")))
+        self.assertFalse(ok(None, dock.ACTS))
 
     def test_a_site_as_an_application_has_no_program_of_its_own(self):
         import apps  # noqa: PLC0415
