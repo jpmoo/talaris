@@ -210,7 +210,10 @@ function drawHealthOf(f) {
   now.innerHTML = `<div class="hl-sec">${Icons.steps()}<span class="n">Steps</span><span class="hl-score ${band}"><b></b><small></small></span></div>`;
   now.querySelector(".hl-score b").textContent = f.steps != null ? f.steps.toLocaleString() : "—";
   now.querySelector(".hl-score small").textContent = `/ ${STEPS_GOAL.toLocaleString()}`;
-  const under = [said, f.at && !f.past ? `as of ${hlAt(new Date(f.at).toISOString())}` : ""].filter(Boolean).join(" · ");
+  // Last read on an earlier day (the machine that reads Google asleep since): said with its day, or an evening's time
+  // reads as today's.
+  const under = f.readOn && !f.past ? `not read yet today · last read ${Kit.dayName(f.at)} ${hlAt(new Date(f.at).toISOString())}`
+    : [said, f.at && !f.past ? `as of ${hlAt(new Date(f.at).toISOString())}` : ""].filter(Boolean).join(" · ");
   if (under) now.append(Object.assign(document.createElement("div"), { className: "hl-steps-said", textContent: under }));
   stepHours(now, f.past ? null : new Date().getHours(), f.stepsByHour);
   const row = (what, value, more = "") => {
@@ -265,6 +268,8 @@ function drawHealthOf(f) {
     }
     out.push(section(Icons.moon(), "Sleep", score));
   }
+  // No night to show today: its place kept, saying so, rather than the section gone.
+  if (!f.sleep && !f.sleepQuality && !f.past) out.push(section(Icons.moon(), "Sleep"), row("Last night", f.readOn ? "not read yet" : "none recorded yet"));
   if (f.sleep) {
     const s = f.sleep, r = row("Asleep", hhmm(s.asleep), s.start ? `${hlAt(s.start)}–${hlAt(s.end)}` : "");
     // The night's length against the usual: marked as the rest are, how far off in its tip.

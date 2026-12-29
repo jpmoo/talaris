@@ -58,6 +58,8 @@ export interface Today {
   device: { name: string; battery: number | null; batteryStatus: string; lastSync: string } | null;
   /** Today's steps hour by hour, by the clock's hour (0–23), for the panel's bars; absent when it could not be read. */
   stepsByHour?: number[];
+  /** Read on an earlier day than `day` (asOfToday): nothing of today's has come yet, for the panel to say so. */
+  readOn?: string;
   /** When it was read; what could not be, by measure, said plainly (for Settings, not the bar). */
   at: number;
   problems: Record<string, string>;
@@ -198,7 +200,7 @@ let reading: Promise<Today> | null = null;
 export function asOfToday(t: Today, today = dayOf(new Date())): Today {
   if (t.day === today) return t;
   const { stepsByHour: _s, ...rest } = t;
-  return { ...rest, day: today, steps: null, sleep: null, heartRate: null };
+  return { ...rest, day: today, readOn: t.day, steps: null, sleep: null, heartRate: null };
 }
 
 /** What was read, at once (the bar asks often, and must never wait); read again behind it when it is old. `fresh`: waited for. */
