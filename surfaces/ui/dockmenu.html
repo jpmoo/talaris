@@ -219,18 +219,20 @@ function drawPresses(s) {
   const it = s.item || {};
   const c = s.clicks || {};
   const acts = s.acts || [];
+  // A link is never brought: its two choices alone, and the two presses they fill.
+  const link = !acts.includes("bring");
   document.getElementById("p-name").textContent = `${it.name || ""} — when pressed${s.clicksOwn ? "" : " (the default)"}`;
-  document.getElementById("p-rows").replaceChildren(...PRESS.flatMap(([p, label]) => {
+  document.getElementById("p-rows").replaceChildren(...PRESS.filter(([p]) => !link || p !== "ctrl").flatMap(([p, label]) => {
     const head = document.createElement("div");
     head.className = "hint p-row";
     head.textContent = label;
     const seg = document.createElement("div");
     seg.className = "seg";
-    for (const [a, word] of ACTS) {
+    for (const [a, word] of ACTS.filter(([x]) => !link || x !== "bring")) {
       const b = document.createElement("button");
       b.textContent = word;
       b.className = c[p] === a ? "on" : "";
-      // One that keeps a single window has no new one, and a link is not brought: only two presses.
+      // One that keeps a single window has no new one, and so only two presses.
       b.disabled = !acts.includes(a) || (acts.length < 3 && p === "ctrl");
       b.addEventListener("click", () => {
         if (c[p] === a || !bridge) return;

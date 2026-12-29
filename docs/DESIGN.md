@@ -1717,7 +1717,8 @@ started there, that project gone to (2026-12-29); pinned here or everywhere,
 or pressed to bring or for a new window, it is started here.
 A pinned document has *When pressed…* too: a file all three, a link New and
 Go only, since its browser's window may hold other pages and is never carried
-off for one of them. Unset, a link is gone to.
+off for one of them (its chooser shows those two, and no Ctrl-click). Unset, a
+link is gone to.
 
 **In the launcher too** (2026-10-27). An application open only in another
 project shows where ("Open in Home"), and, when chosen, its three as buttons in
