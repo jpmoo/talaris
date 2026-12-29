@@ -43,6 +43,8 @@
   function draw() {
     const main = $("main");
     if (!st) return;
+    // The bar's badge goes with it.
+    if (bridge && bridge.stands) bridge.stands(JSON.stringify({ configured: st.configured, open: !!st.open, task: !!st.task, steps: st.steps.map((s) => ({ done: !!s.done })) }));
     const parts = [];
     if (st.configured) {
       const t = st.task;
@@ -52,15 +54,21 @@
       parts.push(el("div", { class: "steps" }, ...st.steps.map(stepRow)));
       if (!st.steps.length) parts.push(el("div", { class: "kit-empty" }, "No steps yet. Add the first below."));
       parts.push(addRow());
-      if (st.allDone && t) {
-        parts.push(el("div", { class: "finish" },
-          el("button", { class: "t-btn primary", onclick: () => api("POST", `/tasks/${enc(t.id)}/done`, { done: true }).then(load).then(() => say("The review is done: next week's is on its way")).catch(failed) }, "Done — mark the review task complete")));
-      }
+      if (st.open && t) parts.push(el("div", { class: "finish" }, finish(t)));
     } else {
       parts.push(el("p", { class: "when" }, "Choose the day it is due, and Talaris keeps a “Do weekly review” task coming each week."));
     }
     parts.push(...settings());
     main.replaceChildren(...parts);
+  }
+
+  /** The review marked complete, whatever is ticked: its words say what is skipped, and it always asks first. */
+  function finish(t) {
+    const left = st.steps.filter((s) => !s.done).length, steps = `${left} step${left === 1 ? "" : "s"}`;
+    const b = el("button", { class: `t-btn${left ? "" : " primary"}` }, left ? `Skip ${steps}` : "Mark complete");
+    // Asked of these steps: one ticked since, and it asks again.
+    return Kit.twice(b, { key: `review-finish-${t.id}-${left}`, ask: left ? `Skip ${steps} and mark complete?` : "Mark the review complete?",
+      act: () => api("POST", `/tasks/${enc(t.id)}/done`, { done: true }).then(load).then(() => say("The review is done: next week's is on its way")).catch(failed) });
   }
 
   function stepRow(s) {

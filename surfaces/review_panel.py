@@ -41,6 +41,11 @@ class ReviewBridge(Bridge):
         self.answer_core(ident, method, path, body, ALLOWED, timeout=30, who="the weekly review")
 
     @Slot(str)
+    def stands(self, text: str) -> None:
+        """The review as the page now has it: a step ticked, or it marked complete, and the bar's badge with it."""
+        self.owner._waiting(json.loads(text))
+
+    @Slot(str)
     def openList(self, list_id: str) -> None:  # noqa: N802 — called from the page by this name
         """
         A step's collection, where it is best shown: Tasks for one of tasks — a matrix or a table, or a list mostly of
@@ -76,12 +81,16 @@ class Review(Overlay):
         QTimer.singleShot(60_000, self.look)
         QTimer.singleShot(500, self.first_look)
 
-    #: A review open and not done: the bar's button wears a dot (bar.py, `reviewWaiting`).
+    #: A review open and its task not marked complete, though every step be ticked: the bar's button is there for it
+    #: (bar.py, `reviewWaiting`); and how many of its steps are left, for the button's badge (`reviewLeft`).
     waiting = False
+    left = 0
 
     def _waiting(self, state: dict) -> None:
-        was, self.waiting = self.waiting, bool(state.get("configured") and state.get("open") and state.get("task") and not state.get("allDone"))
-        if was != self.waiting:
+        was = (self.waiting, self.left)
+        self.waiting = bool(state.get("configured") and state.get("open") and state.get("task"))
+        self.left = sum(1 for s in state.get("steps") or [] if not s.get("done")) if self.waiting else 0
+        if was != (self.waiting, self.left):
             self.desktop.bar.changed()
 
     def first_look(self, tries: int = 30) -> None:

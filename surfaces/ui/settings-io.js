@@ -217,7 +217,8 @@ const IO = (() => {
     const one = (key, choices, rest) => [segOf(choices, bar[key] || rest, (v) => save({ bar: { [key]: v } }))];
     const OPTIONS = {
       where: () => one("project", [["name", "Name"], ["code", "Code"], ["both", "Both"]], "both"),
-      review: () => one("reviewShows", [["always", "Always"], ["open", "While one is open"]], "always"),
+      review: () => [...one("reviewShows", [["always", "Always"], ["open", "While one is open"]], "always"),
+        ...one("reviewBadge", [["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], "dot")],
       weather: () => one("weatherShows", [["sky", "Conditions"], ["temp", "Temperature"], ["both", "Both"]], "both"),
       bell: () => one("badge", [["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], "dot"),
       net: () => part("net-n", "Percent"), vol: () => part("vol-n", "Percent"), bright: () => part("bright-n", "Percent"), bat: () => part("bat-n", "Percent"),

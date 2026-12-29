@@ -69,9 +69,13 @@ function onState(s) {
   $("settings").classList.toggle("on", !!s.settingsOpen);
   for (const name of ["canvas", "writing", "tasks", "new", "people", "files", "shot", "review"]) $(name).classList.toggle("on", !!(s.panelsOpen || {})[name]);
   nodeFor("news").classList.toggle("on", !!(s.panelsOpen || {}).news);
-  // The weekly review's button wears a dot while a review is open and not yet done (review_panel.py, `waiting`).
-  $("review").classList.toggle("due", !!s.reviewWaiting);
-  $("review").title = s.reviewWaiting ? "Weekly review — open now (Super+Shift+R)" : "Weekly review (Super+Shift+R)";
+  // The weekly review's button wears a badge while a review is open with steps left (review_panel.py, `waiting`, `left`).
+  // Its badge as Settings has it (bar.reviewBadge): the number is the steps left.
+  const left = s.reviewWaiting ? s.reviewLeft || 0 : 0, reviewBadge = (s.look || {}).reviewBadge || "dot";
+  $("review").classList.toggle("unread", left > 0);
+  $("review").dataset.badge = reviewBadge;
+  $("review").querySelector(".dot").textContent = reviewBadge === "count" && left ? (left > 99 ? "99+" : String(left)) : "";
+  $("review").title = `Weekly review${!s.reviewWaiting ? "" : left ? `, ${left} step${left === 1 ? "" : "s"} left` : ", ready to mark complete"} (Super+Shift+R)`;
   drawListening();
   drawLive();
   markTray();
@@ -435,7 +439,7 @@ $("listening").addEventListener("click", (e) => {
   const r = e.currentTarget.getBoundingClientRect();
   bridge.listen(r.left + r.width / 2);
 });
-$("review").innerHTML = Icons.review();
+$("review").innerHTML = `${Icons.review()}<span class="dot"></span>`;
 $("review").addEventListener("click", () => bridge && bridge.openPanel("review"));
 $("canvas").addEventListener("click", () => bridge && bridge.openPanel("canvas"));
 $("tasks").addEventListener("click", () => bridge && bridge.openPanel("tasks"));

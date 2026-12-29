@@ -19,7 +19,7 @@ OPEN = {"configured": True, "open": True, "task": {"id": "e"}, "allDone": False}
 
 class ReviewButton(unittest.TestCase):
     def panel(self):
-        p = mock.MagicMock(waiting=False)
+        p = mock.MagicMock(waiting=False, left=0)
         for name in ("_waiting", "first_look", "look", "closed"):
             setattr(p, name, getattr(PANEL, name).__get__(p))
         return p
@@ -30,6 +30,15 @@ class ReviewButton(unittest.TestCase):
             p.first_look()
         self.assertTrue(p.waiting)
         self.assertEqual((answers, p.desktop.bar.changed.call_count, p.desktop.notifications.own.called), ([], 1, False))
+
+    def test_there_until_marked_complete(self):
+        p = self.panel()
+        p._waiting({**OPEN, "steps": [{"done": True}, {"done": False}, {"done": False}]})
+        self.assertEqual((p.waiting, p.left), (True, 2))
+        p._waiting({**OPEN, "steps": [{"done": True}], "allDone": True})
+        self.assertEqual((p.waiting, p.left), (True, 0))
+        p._waiting({**OPEN, "open": False, "steps": [{"done": False}]})
+        self.assertEqual((p.waiting, p.left), (False, 0))
 
     def test_no_answer_leaves_it(self):
         p = self.panel()

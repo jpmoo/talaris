@@ -785,8 +785,12 @@ review on each machine, looked for at start and every quarter hour. Also the
 launcher's "Weekly review", `talaris-surfaces --review`, and
 `--review-remind` to be told again now (review_panel.py). **On the bar**, at
 the end of its left side: its own button (a week's page, ticked), lit while
-the panel is out and wearing an accent dot while a review is open and not
-done; shown or hidden in Settings, Bar, as any item is.
+the panel is out and wearing a badge while a review is open with steps left
+(a dot, a dot with how many, or none: `bar.reviewBadge`); shown or hidden in
+Settings, Bar, as any item is, or only until the open one is marked complete.
+
+**Marked complete** from its page whenever it is open: "Skip 3 steps" while
+some are not ticked, "Mark complete" once all are, and either asks first.
 
 ## On the web (designed 2026-11-26)
 

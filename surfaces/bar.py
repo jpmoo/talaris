@@ -1007,6 +1007,7 @@ class Bar(QObject):
             "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.is_open),
             # A weekly review open and not done: its button's dot (review_panel.py).
             "reviewWaiting": bool(getattr(getattr(self.desktop, "review", None), "waiting", False)),
+            "reviewLeft": int(getattr(getattr(self.desktop, "review", None), "left", 0)),
             "live": self.live.describe(),
             # The library's readings (barinfo.py).
             "info": self.info.describe(),
@@ -1333,7 +1334,7 @@ class Bar(QObject):
             return
         entries = [] if item in self.STAYS else [{"id": 1, "label": "Hide from the bar"}]
         look = self.desktop.config["bar"]
-        for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
+        for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("review", 120, self.BADGES, look.get("reviewBadge", "dot")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
                                           ("apps", 110, self.APPS, look.get("appsShow", "all"))):
             if item == name:
                 entries += [{"type": "separator"}] + [{"id": first + i, "label": label, "toggle": "radio", "state": 1 if now == k else 0}
@@ -1394,6 +1395,8 @@ class Bar(QObject):
             self.bridge.rotateFollow()
         elif 90 <= entry < 90 + len(self.REVIEW):
             error = self.desktop.settings.apply({"bar": {"reviewShows": self.REVIEW[entry - 90][0]}})
+        elif 120 <= entry < 120 + len(self.BADGES):
+            error = self.desktop.settings.apply({"bar": {"reviewBadge": self.BADGES[entry - 120][0]}})
         elif 100 <= entry < 100 + len(self.TRAY):
             error = self.desktop.settings.apply({"bar": {"trayFold": self.TRAY[entry - 100][0]}})
         elif 110 <= entry < 110 + len(self.APPS):

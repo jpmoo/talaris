@@ -247,14 +247,13 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
 /* The bell: a dot at its shoulder while something is unread. Placed on the
    button, not the bar, so a strip and a floating bar, top or bottom, put it
    in the same place on the icon; ringed in the bar's color to stand clear. */
-:is(#bell, #news) { position: relative; }
+:is(#bell, #news, #review) { position: relative; }
 /* The machine's health (sysmon.health): a dot at the power button's shoulder, yellow for a concern, red for trouble. */
 #power { position: relative; }
 #power .health-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%;
   box-shadow: 0 0 0 1.5px var(--surface); display: none; pointer-events: none; }
 #power[data-health="1"] .health-dot { display: block; background: var(--warn); }
 #power[data-health="2"] .health-dot { display: block; background: var(--danger); }
-/* The weekly review's button while a review is open and not done: a dot in the accent at its corner. */
 /* Listening (listen.py): a red dot and how long, while it is on; then a dot in the accent while drafts wait. */
 #listening { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; margin-right: 8px; }
 #listening[hidden] { display: none; }
@@ -264,15 +263,14 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
 @keyframes listen-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { #listening.on::before { animation: none; } }
 #review { position: relative; }
-#review.due::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-:is(#bell, #news) .dot {
+:is(#bell, #news, #review) .dot {
   position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%;
   background: var(--accent); box-shadow: 0 0 0 1.5px var(--surface); display: none; pointer-events: none;
 }
-:is(#bell, #news).unread .dot { display: block; }
+:is(#bell, #news, #review).unread .dot { display: block; }
 /* The badge as Settings has it (bar.badge): a dot, the dot with how many in it, or nothing. */
-:is(#bell, #news)[data-badge="none"] .dot { display: none !important; }
-:is(#bell, #news)[data-badge="count"] .dot { width: auto; min-width: 13px; height: 13px; padding: 0 3px; top: 1px; right: 0; border-radius: var(--radius-pill);
+:is(#bell, #news, #review)[data-badge="none"] .dot { display: none !important; }
+:is(#bell, #news, #review)[data-badge="count"] .dot { width: auto; min-width: 13px; height: 13px; padding: 0 3px; top: 1px; right: 0; border-radius: var(--radius-pill);
   font-size: 9px; line-height: 13px; font-weight: 500; text-align: center; color: var(--on-accent); box-sizing: border-box; } /* look: a count sized to its 13px badge, not text */
 /* News's number may be long: it stands at the icon's shoulder, not over it. */
 #news[data-badge="count"].unread { margin-right: 8px; }
