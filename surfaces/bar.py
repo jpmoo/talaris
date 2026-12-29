@@ -850,6 +850,7 @@ class Bar(QObject):
         desktop.tray.activated.connect(self._tray_activated)
         # Morgan's state, from the stream the process follows: the button wears it.
         desktop.morgan_link.state.connect(lambda _now: self.bridge.state.emit(json.dumps(self.describe())))
+        desktop.morgan_link.mute.connect(lambda _on: self.bridge.state.emit(json.dumps(self.describe())))
         # Morgan's timers and reminders: beside the bell, and in its list. Asked when Morgan says one was set, changed
         # or went off, when its stream comes back, and each minute (one cancelled by voice says nothing).
         self.timers: list[dict] = []
@@ -992,6 +993,7 @@ class Bar(QObject):
             # `absent`, `idle`, `listening`, `thinking`… and whether its
             # conversation is out.
             "morgan": self.desktop.morgan_link.now,
+            "morganMuted": self.desktop.morgan_link.muted,
             "morganHere": self.desktop.morgan_here,
             # Turning with the device (rotation.py): its button, and whether the screen is held.
             "rotation": self.desktop.rotation.describe() if getattr(self.desktop, "rotation", None) else {},
@@ -1345,6 +1347,9 @@ class Bar(QObject):
         if item in self.PERCENT:
             # On or off: said as what it will do, not marked (a dot is for one of several).
             entries.append({"id": 3, "label": "Hide percentage" if self._shown(self.PERCENT[item]) else "Show percentage"})
+        if item == "morgan":
+            link = self.desktop.morgan_link
+            entries[:0] = [{"id": 24, "label": "Unmute Morgan" if link.muted else "Mute Morgan", "enabled": link.now != "absent"}, {"type": "separator"}]
         if item == "bell":
             badge = self.desktop.config["bar"].get("badge", "dot")
             entries.insert(0, {"id": 20, "label": "Mark all read", "enabled": self.desktop.notifications.unread() > 0})
@@ -1393,6 +1398,8 @@ class Bar(QObject):
             error = self.desktop.settings.apply({"bar": {"newsCounts": self.NEWS_COUNTS[entry - 80][0]}})
         elif entry == 23:
             self.bridge.rotateFollow()
+        elif entry == 24:
+            self.desktop.morgan_link.set_muted(not self.desktop.morgan_link.muted)
         elif 90 <= entry < 90 + len(self.REVIEW):
             error = self.desktop.settings.apply({"bar": {"reviewShows": self.REVIEW[entry - 90][0]}})
         elif 120 <= entry < 120 + len(self.BADGES):

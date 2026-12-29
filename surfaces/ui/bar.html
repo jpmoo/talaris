@@ -170,6 +170,8 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
    dimmed, Morgan is not running. */
 #morgan { position: relative; }
 #morgan.absent { opacity: .45; }
+#morgan.muted .ic { opacity: .6; }
+#morgan.muted::after { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; border-top: 1.5px solid var(--text); transform: translate(-50%, -50%) rotate(-45deg); pointer-events: none; }
 #morgan .arc { position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid transparent; display: none; }
 #morgan[data-state="thinking"] .arc, #morgan[data-state="consulting"] .arc {
   display: block; border-top-color: var(--accent); animation: turn 1s linear infinite;

@@ -22,7 +22,7 @@ TOO = json.loads(re.search(r"const MENU_TOO = (\[.*?\]);", PAGE).group(1))
 ITEMS = [i for i in bar_list()["items"] if not i.endswith("-n")]
 
 
-def menu(item, **look):
+def menu(item, morgan=("idle", False), **look):
     """The menu `item` opens, as the page is told it; and the change choosing an entry of it makes."""
     said, kept = [], []
     b = mock.MagicMock()
@@ -34,6 +34,7 @@ def menu(item, **look):
     b.desktop.notifications.unread = lambda: 0
     b.desktop.notifications.snooze.on = False
     b.desktop.news.any_unread = lambda: False
+    b.desktop.morgan_link = types.SimpleNamespace(now=morgan[0], muted=morgan[1], set_muted=kept.append)
     b.desktop.settings.apply = lambda change: kept.append(change) or ""
     for name in ("ITEM_NAMES", "OPT_IN", "REGROUP", "PERCENT", "BADGES", "NEWS_COUNTS", "WEATHER", "UNITS", "STAYS", "REVIEW", "TRAY", "APPS"):
         setattr(b, name, getattr(bar.Bar, name))
@@ -67,6 +68,30 @@ class ItemMenus(unittest.TestCase):
             self.assertIn(entry, [e.get("id") for e in said["items"]])
             self.assertEqual(choose(entry), {"bar": change})
         self.assertNotIn(1, [e.get("id") for e in menu("settings")[0]["items"]], "Settings is the way back")
+
+    def test_morgan_is_muted_and_back(self):
+        for (now, muted), label, enabled in ((("idle", False), "Mute Morgan", True), (("idle", True), "Unmute Morgan", True), (("absent", False), "Mute Morgan", False)):
+            said, choose = menu("morgan", (now, muted))
+            first = said["items"][0]
+            self.assertEqual((first["id"], first["label"], first["enabled"]), (24, label, enabled))
+            self.assertEqual(choose(24), not muted)
+
+    def test_morgan_says_whether_it_is_muted(self):
+        import morgan  # noqa: PLC0415
+        from PySide6.QtCore import QCoreApplication  # noqa: PLC0415
+        app = QCoreApplication.instance() or QCoreApplication([])
+        with mock.patch.object(morgan.Link, "_follow", lambda _s: None):
+            link = morgan.Link()
+        told = []
+        link.mute.connect(told.append)
+        lines = [b'{"type":"muted","on":true}\n{"type":"state","state":"idle"}\n']
+        link._stream = types.SimpleNamespace(readAll=lambda: lines.pop())
+        link._read()
+        self.assertEqual((link.muted, link.now, told), (True, "idle", [True]))
+        # Gone, and back: a Morgan started again hears.
+        link._lost()
+        self.assertEqual((link.muted, told), (False, [True, False]))
+        del app
 
 
 if __name__ == "__main__":

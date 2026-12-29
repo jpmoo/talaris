@@ -442,6 +442,9 @@ is what fills; two that fill share what there is. Arranged on the board in Setti
 region, a menu of all that is off the bar — by dragging along the bar itself (into another pill, or into the
 open between two, for one of its own), or from an item's right-click menu. Everything on the bar has one, by its own name; a pill's empty space is its nearest
 item's, and only between pills is it the whole bar's (hide for now, autohide).
+Morgan's mutes it: its microphone on this machine shut, wake word and all, until
+unmuted there or in Morgan's pane (a button on both; not on the web), asked to
+listen, or restarted. Its button on the bar is struck through meanwhile.
 
 **The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-seven more
 things the bar can show, off until asked for: the day (next event, free until, tasks

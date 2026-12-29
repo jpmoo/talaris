@@ -174,9 +174,11 @@ function onState(s) {
   $("morgan").dataset.state = now;
   $("morgan").classList.toggle("absent", now === "absent");
   $("morgan").classList.toggle("on", !!s.morganOpen);
+  // Not hearing (its right-click menu): struck through, so it is not left so unnoticed.
+  $("morgan").classList.toggle("muted", !!s.morganMuted && now !== "absent");
   $("morgan").title = now === "absent" ? "Morgan is not running"
     : ({ listening: "Morgan is listening", transcribing: "Morgan is listening", thinking: "Morgan is thinking",
-         consulting: "Morgan is asking Claude", speaking: "Morgan is speaking" })[now] || "Morgan (Super+Shift+M)";
+         consulting: "Morgan is asking Claude", speaking: "Morgan is speaking" })[now] || (s.morganMuted ? "Morgan is muted" : "Morgan (Super+Shift+M)");
   for (const [id, kind] of [["vol", "volume"], ["power", "power"], ["net", "network"], ["bt", "bluetooth"], ["bell", "notifications"]]) {
     $(id).classList.toggle("on", s.popup === kind);
   }

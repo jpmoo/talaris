@@ -65,7 +65,7 @@
   #calendar[hidden], #daylist[hidden] { display: none; }
   #unkept { padding: 5px 14px; font-size: var(--t-sm); text-align: center; color: var(--accent-text); background: var(--accent-wash); }
   #unkept[hidden], #deleting[hidden] { display: none; }
-  #incognito.on { color: var(--accent-text); background: var(--accent-strong); }
+  #incognito.on, #mute.on { color: var(--accent-text); background: var(--accent-strong); }
   #deleting { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px)); max-height: 70%; overflow: auto; z-index: 9; padding: 14px;
               border-radius: var(--radius-control); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--menu-shadow); font-size: var(--t-md); }
   #deleting p { margin: 0 0 8px; } #deleting ul { margin: 0 0 10px; padding-left: 18px; font-size: var(--t-sm); max-height: 180px; overflow: auto; }
@@ -223,7 +223,7 @@
   body.talking-to-project #pchat-host .pchat-log { flex: 1; max-height: none; }
   body.talking-to-project #scroll, body.talking-to-project footer, body.talking-to-project #timers, body.talking-to-project #unkept,
   body.talking-to-project #calendar, body.talking-to-project #state, body.talking-to-project #meter,
-  body.talking-to-project #incognito, body.talking-to-project #history, body.talking-to-project #new { display: none !important; }
+  body.talking-to-project #mute, body.talking-to-project #incognito, body.talking-to-project #history, body.talking-to-project #new { display: none !important; }
 </style>
 </head>
 <body data-arrives>
@@ -235,6 +235,7 @@
     <span class="state" id="state"></span>
     <div id="meter"></div>
     <span class="spacer"></span>
+    <button id="mute" class="icon-btn" hidden><i class="ti"></i></button>
     <button id="incognito" class="icon-btn"><i class="ti" data-icon="eye-off"></i></button>
     <button id="history" class="icon-btn" title="Earlier conversations, by day"></button>
     <button id="settings" class="icon-btn" title="Settings: memory, voice, listening, files, connections"></button>
@@ -357,6 +358,18 @@ function askDelete(what, label) {
     card.append(acts);
     card.hidden = false;
   });
+}
+
+// This machine's microphone, closed to Morgan or open (the bar's menu does the same). Not on the web: what it reaches
+// there is the brain, whose microphone is not the one in your hand.
+let muted = false;
+function showMuted(on) {
+  if (window.talarisWeb) return;
+  muted = on;
+  $("mute").hidden = false;
+  $("mute").classList.toggle("on", on);
+  $("mute").title = on ? `${name} is muted: it hears nothing. Click to unmute` : `Mute ${name}`;
+  $("mute").querySelector(".ti").textContent = glyph(on ? "microphone-off" : "microphone");
 }
 
 function showIncognito(on) {
@@ -771,6 +784,7 @@ function hear(line) {
     }
     case "new": viewing = null; $("nav").hidden = true; $("log").replaceChildren(); writing = null; heldOracle = ""; break;
     case "incognito": showIncognito(Boolean(e.on)); break;
+    case "muted": showMuted(Boolean(e.on)); break;
     case "deleted": {
       const gone = new Set(e.ts);
       if (!$("calendar").hidden) month();
@@ -1125,6 +1139,7 @@ function load(entry) {
 }
 
 $("history").onclick = () => calendar($("calendar").hidden);
+$("mute").onclick = () => bridge.call(`mute ${muted ? "off" : "on"}`);
 $("incognito").onclick = () => bridge.call(`incognito ${$("incognito").classList.contains("on") ? "off" : "on"}`);
 $("deleteall").onclick = () => askDelete("all", "all of Morgan's conversation history");
 $("prev").onclick = () => { shownMonth.setMonth(shownMonth.getMonth() - 1); month(); };
@@ -1144,7 +1159,7 @@ function start() {
     bridge.event.connect(hear);
     loadTimers();
     // The stream's opening line, which says who this is and what it is doing, may have gone by already.
-    bridge.call("status", (status) => { try { const now = JSON.parse(status); hear(JSON.stringify({ type: "state", state: now.state, name: now.name })); showIncognito(Boolean(now.incognito)); } catch { /* not up */ } });
+    bridge.call("status", (status) => { try { const now = JSON.parse(status); hear(JSON.stringify({ type: "state", state: now.state, name: now.name })); showIncognito(Boolean(now.incognito)); if (typeof now.muted === "boolean") showMuted(now.muted); } catch { /* not up */ } });
   });
   bridge.dropped.connect((dropped) => { files.push(...JSON.parse(dropped)); chips(); focusDraft(); });
   bridge.replied.connect(replied);
