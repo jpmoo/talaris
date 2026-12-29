@@ -28,10 +28,14 @@ from views import log
 #: A tablet from this far open, and a laptop again under that: between them, whichever it was. Closed is 0, folded flat
 #: against its back 360.
 TABLET, LAPTOP = 215.0, 185.0
-#: So nearly closed, or all the way round: the sensors cannot tell those apart, and the lid's own switch can.
-SHUT = 20.0
+#: So nearly closed, or all the way round: the sensors cannot tell those apart. The lid's own switch can once it is
+#: shut; being shut slowly is told by it not lasting (LOOKS_ROUND).
+SHUT = 40.0
 #: How often it is looked at, and for how many looks running the answer must be the same.
-EVERY_MS, LOOKS = 400, 2
+EVERY_MS, LOOKS, LOOKS_ROUND = 400, 2, 6
+#: Both of these sensors say this much too little away from the keys and the glass, in shares of gravity: lying level,
+#: the base's says 1.34 (measured 2026-12-29; others with this machine found the same of theirs).
+Z_OFF = -0.28
 #: The hinge stood nearly upright (a tablet held in portrait) shows the sensors no angle: under this share of gravity
 #: across the hinge, what it was stands.
 ENOUGH = 0.35
@@ -47,7 +51,9 @@ KEYBOARD = "at-translated-set-2-keyboard"
 def _where(device: str) -> str:
     """`display` or `base`, as udev was told of this sensor (setup/fold); empty where it was not."""
     try:
-        with open(f"/run/udev/data/+iio:{os.path.basename(device)}", encoding="utf-8") as f:
+        # Filed by its device number, as everything with one is.
+        number = open(f"{device}/dev", encoding="utf-8").read().strip()
+        with open(f"/run/udev/data/c{number}", encoding="utf-8") as f:
             return next((line.strip().split("=", 1)[1] for line in f if line.startswith("E:ACCEL_LOCATION=")), "")
     except OSError:
         return ""
@@ -70,7 +76,7 @@ def read(device: str) -> tuple[float, float, float] | None:
         x, y, z = (float(open(f"{device}/in_accel_{a}_raw").read()) * scale for a in "xyz")
     except (OSError, ValueError):
         return None
-    return x, y, z
+    return x, y, z - Z_OFF
 
 
 def lid_shut() -> bool:
@@ -133,10 +139,12 @@ class Fold(QObject):
             # Not there for a moment (a wake), or numbered anew: found again.
             self._at = sensors() or self._at
             return
-        now = folded(self.tablet, angle(screen, base), lid_shut())
+        at = angle(screen, base)
+        now = folded(self.tablet, at, lid_shut())
         self._same = self._same + 1 if now == self._next else 1
         self._next = now
-        if now != self.tablet and self._same >= LOOKS:
+        needed = LOOKS_ROUND if at is not None and at < SHUT else LOOKS
+        if now != self.tablet and self._same >= needed:
             self.tablet = now
             self.changed.emit(now)
 

@@ -30,5 +30,5 @@ udevadm trigger --action=change --subsystem-match=iio
 udevadm settle
 systemctl restart iio-sensor-proxy.service
 journalctl -u talaris-fold -n 2 --no-pager -o cat | grep sensor || true
-grep -H ACCEL_LOCATION /run/udev/data/+iio:iio:device* | sed 's/.*iio:device/sensor /'
+for d in /sys/bus/iio/devices/iio:device*; do echo "$(basename "$d"): $(sed -n 's/^E:ACCEL_LOCATION=//p' "/run/udev/data/c$(cat "$d/dev")")"; done
 echo "Done."

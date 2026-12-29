@@ -35,6 +35,9 @@ check("hinge upright: not told", angle(*held(124, 180, 80)) is None)
 check("hinge half lifted: told", abs((angle(*held(124, 180, 45)) or 0) - 124) < 0.01)
 check("shaken: not told", angle((0.2, 0, 0.2), (0, 0, -1)) is None)
 
+# As it was read with the machine open on a table, the offset taken off (2026-12-29).
+got = angle((-0.689, -0.031, 0.517 + 0.28), (0.007, 0, -1.341 + 0.28))
+check("the machine itself, open on a table", got is not None and 110 < got < 150, got)
 check("a laptop at 124", not folded(False, 124, False))
 check("a tablet at 350", folded(False, 350, False))
 check("a tablet all the way round", folded(False, 3, False))
