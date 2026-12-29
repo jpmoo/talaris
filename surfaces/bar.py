@@ -1278,7 +1278,7 @@ class Bar(QObject):
                   "bright": "Brightness", "fitness": "Health", "review": "Weekly review", "rotate": "Turn the screen", "tray": "Tray",
                   "settings": "Settings", "listening": "Listening", "osk": "Keyboard", "display": "Displays"}
     #: On the bar by themselves, or always: nothing to hide, and (but Settings) no place of their own to move from.
-    STAYS = ("settings", "listening", "osk", "display")
+    STAYS = ("settings", "listening", "display")
     ITEM_NAMES.update({k: v["name"] for k, v in bar_list()["library"].items()})
     #: Off until asked for (ui/barlist.js, optIn): shown when `shown` names them.
     OPT_IN = tuple(bar_list()["optIn"])
@@ -1297,15 +1297,19 @@ class Bar(QObject):
     TRAY = ((False, "Icons on the bar"), (True, "Folded into one"))
     APPS = (("all", "All applications"), ("here", "Not other projects'"), ("open", "Open ones only"))
 
+    def _asked_for(self, item: str) -> bool:
+        """Whether `item` is off until asked for: turning the screen too, where no sensor turns it (ui/barlayout.js, optIn)."""
+        return item in self.OPT_IN or (item == "rotate" and not self.desktop.rotation.describe().get("sensor"))
+
     def _shown(self, item: str) -> bool:
         look = self.desktop.config["bar"]
-        return item in look.get("shown", []) if item in self.OPT_IN else item not in look.get("hidden", [])
+        return item in look.get("shown", []) if self._asked_for(item) else item not in look.get("hidden", [])
 
     def _set_shown(self, item: str, on: bool) -> str:
         look = self.desktop.config["bar"]
         if item == "tray":
             return self.desktop.settings.apply({"bar": {"tray": on}})
-        if item in self.OPT_IN:
+        if self._asked_for(item):
             shown = set(look.get("shown", []))
             shown.add(item) if on else shown.discard(item)
             return self.desktop.settings.apply({"bar": {"shown": sorted(shown)}})
@@ -1370,7 +1374,7 @@ class Bar(QObject):
                                                    for i, (k, label) in enumerate(self.WEATHER)]
             entries += [{"type": "separator"}] + [{"id": 40 + i, "label": label, "toggle": "radio", "state": 1 if units == k else 0}
                                                    for i, (k, label) in enumerate(self.UNITS)]
-        if self.desktop.config["bar"].get("shape") == "pills" and item not in ("listening", "osk", "display"):
+        if self.desktop.config["bar"].get("shape") == "pills" and item not in ("listening", "display"):
             entries += [{"type": "separator"}] + [{"id": 60 + i, "label": label} for i, (_, label) in enumerate(self.REGROUP)]
         entries += [{"type": "separator"}, {"id": 2, "label": "Bar settings…"}]
         # A part with nothing before it needs no rule.

@@ -38,6 +38,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 
 import hypr
 import accounts
+import keyboard
 import bluebubbles
 import power
 import settings_io
@@ -798,6 +799,8 @@ class Settings(Overlay):
                 "canRotate": rotation.available(),
                 # Whether there is a built-in screen the bar's button can turn, sensor or not (Settings, Bar).
                 "canTurn": rotation.can_turn(),
+                # An on-screen keyboard to bring up (keyboard.py), for its place on the bar.
+                "canType": keyboard.available(),
                 # Whether Carousel can be had here (tiling.py): the scrolling layout's plugin installed.
                 "canCarousel": __import__("tiling").available(),
                 # The project in front: its own tiling is set beside the machine's default.

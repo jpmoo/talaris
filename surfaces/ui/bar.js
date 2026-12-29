@@ -39,7 +39,7 @@ $("shot").innerHTML = Icons.camera();
 /** What can be left off the bar (Settings, Bar). Settings itself cannot: it is the way back. */
 const BAR_ITEMS = BAR_LIST.items; // barlist.js
 // On the bar, not in that list, and with a menu all the same (bar.py, item_menu).
-const MENU_TOO = ["tray", "settings", "listening", "osk", "display"];
+const MENU_TOO = ["tray", "settings", "listening", "display"];
 
 /**
  * Health from a tracker, after the weather: steps, last night's sleep, the resting heart rate, or the heart alone, as
@@ -571,7 +571,7 @@ function arrange(look) {
     $("clock").before($("listening"));
     const end = document.querySelector('[data-region="end"]');
     if (!want.end.length) { const p = newPill(); fresh.add(p); end.prepend(p); }
-    end.querySelector(".pill").prepend($("osk"), $("display"));
+    end.querySelector(".pill").prepend($("display"));
     for (const host of regions()) for (const c of [...host.children]) if (!fresh.has(c)) c.remove();
   }
   markPills();
@@ -895,7 +895,8 @@ let oskSaid = "";
 function tellOsk() {
   const b = $("osk");
   let r = null;
-  if (b && !b.hidden) { const q = b.getBoundingClientRect(); r = [q.left, q.top, q.width, q.height].map((n) => Math.round(n)); }
+  const q = b && !b.hidden && b.getBoundingClientRect();
+  if (q && q.width) { r = [q.left, q.top, q.width, q.height].map((n) => Math.round(n)); }
   const said = JSON.stringify(r);
   if (said !== oskSaid && bridge && bridge.oskPlace) { oskSaid = said; bridge.oskPlace(said); }
 }

@@ -116,3 +116,8 @@ test("a pill that fills: its mark goes with it, one to a pill, and is nothing by
   assert.equal(L.move(solo, ["where"], { pillBy: "where", side: "after" }), solo);
   for (const how of ["one", "three", "each"]) assert.ok(!Object.values(L.preset(on, how)).flat(2).some(L.isFill));
 });
+
+test("the keyboard's button, in a bar saved before it had a place, is beside the one that turns the screen", () => {
+  const p = L.pills({ pills: { start: [["where"]], middle: [["vol", "bright", "rotate"], ["apps", "fill1-left"]], end: [["bell"]] } });
+  assert.equal(L.holding(p, "osk").pill, L.holding(p, "rotate").pill);
+});

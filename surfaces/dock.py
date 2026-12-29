@@ -588,6 +588,9 @@ class Dock(QObject):
             self.hider.set(False, self.edge)
             self.menu.close()
             self._hide()
+            # The bar's applications are still this one's to say. Left to the next window opened, they were not on the
+            # bar at all where Talaris started with none open (2026-12-29).
+            self._soon.start(80)
             return
         if self.covered:
             # Hiding as if set to, its edge above the window: out over it when the pointer reaches the edge.

@@ -81,6 +81,7 @@
       showMorgan();
       if (had !== shared.morganHere && $("morgan").classList.contains("on")) Morgan.loadMorgan();
       if (shared.canRotate !== !!s.canRotate) { shared.canRotate = !!s.canRotate; if (shared.cfg) draw(); }
+      if (shared.canType !== !!s.canType) { shared.canType = !!s.canType; if (shared.cfg) draw(); }
       if (shared.canTurn !== !!s.canTurn) { shared.canTurn = !!s.canTurn; if (shared.cfg) draw(); }
       if (shared.canCarousel !== !!s.canCarousel) { shared.canCarousel = !!s.canCarousel; if (shared.cfg) draw(); }
       if (s.project && s.project.id !== shared.project.id) { shared.project = s.project; if (shared.cfg) draw(); }

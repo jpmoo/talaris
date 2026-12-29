@@ -112,13 +112,13 @@ const IO = (() => {
     loc: ["Location in use", [["loc", ""]]], tray: ["Tray", []], shot: ["Screenshot", [["shot", ""]]], clipboard: ["Clipboard", [["clipboard", ""]]],
     theme: ["Light/dark", [["theme", ""]]], net: ["Wi-Fi", [["net", ""], ["net-n", "Percent"]]], bt: ["Bluetooth", [["bt", ""]]],
     vol: ["Volume", [["vol", ""], ["vol-n", "Percent"]]], bright: ["Brightness", [["bright", ""], ["bright-n", "Percent"]]],
-    rotate: ["Turn the screen", [["rotate", ""]]],
+    rotate: ["Turn the screen", [["rotate", ""]]], osk: ["Keyboard", [["osk", ""]]],
     bat: ["Battery", [["bat", ""], ["bat-n", "Percent"]]], settings: ["Settings", []], bell: ["Notifications", [["bell", ""]]], power: ["Power", [["power", ""]]],
   };
   const REGION_NAMES = { start: "Left", middle: "Middle", end: "Right" };
   const nameOf = (unit) => (BarLayout.isSpace(unit) ? "Space" : BarLayout.LIBRARY[unit] ? BarLayout.LIBRARY[unit].name : (BAR_UNITS[unit] || [unit])[0]);
-  /** What this machine has: Morgan installed, a screen that turns. */
-  const here = (unit) => (unit !== "morgan" || shared.morganHere) && (unit !== "rotate" || shared.canTurn);
+  /** What this machine has: Morgan installed, a screen that turns, one that is typed on. */
+  const here = (unit) => (unit !== "morgan" || shared.morganHere) && (unit !== "rotate" || shared.canTurn) && (unit !== "osk" || shared.canType);
   /** The switches that show an item, not those for a part of it (its percentage). */
   const switchesOf = (unit) => (BarLayout.LIBRARY[unit] ? [unit] : ((BAR_UNITS[unit] || [])[1] || []).map(([id]) => id).filter((id) => !id.endsWith("-n")));
   const isOn = (unit) => (BarLayout.isSpace(unit) || unit === "settings" ? true : unit === "tray" ? shared.cfg.bar.tray !== false

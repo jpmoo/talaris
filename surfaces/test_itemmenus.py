@@ -22,13 +22,13 @@ TOO = json.loads(re.search(r"const MENU_TOO = (\[.*?\]);", PAGE).group(1))
 ITEMS = [i for i in bar_list()["items"] if not i.endswith("-n")]
 
 
-def menu(item, morgan=("idle", False), **look):
+def menu(item, morgan=("idle", False), sensor=True, **look):
     """The menu `item` opens, as the page is told it; and the change choosing an entry of it makes."""
     said, kept = [], []
     b = mock.MagicMock()
     b.popup.kind = ""
     b.desktop.config = {"bar": {"shape": "pills", **look}, "location": {}}
-    b.desktop.rotation.describe = lambda: {"auto": True, "locked": True}
+    b.desktop.rotation.describe = lambda: {"auto": True, "locked": True, "sensor": sensor}
     b.popup.bridge.trayMenu.emit = lambda text: said.append(json.loads(text))
     b.describe = lambda: {}
     b.desktop.notifications.unread = lambda: 0
@@ -38,6 +38,7 @@ def menu(item, morgan=("idle", False), **look):
     b.desktop.settings.apply = lambda change: kept.append(change) or ""
     for name in ("ITEM_NAMES", "OPT_IN", "REGROUP", "PERCENT", "BADGES", "NEWS_COUNTS", "WEATHER", "UNITS", "STAYS", "REVIEW", "TRAY", "APPS"):
         setattr(b, name, getattr(bar.Bar, name))
+    b._asked_for = types.MethodType(bar.Bar._asked_for, b)
     b._shown = types.MethodType(bar.Bar._shown, b)
     b._set_shown = types.MethodType(bar.Bar._set_shown, b)
     with mock.patch.object(bar, "zoom_of", lambda _w: 1):
@@ -68,6 +69,14 @@ class ItemMenus(unittest.TestCase):
             self.assertIn(entry, [e.get("id") for e in said["items"]])
             self.assertEqual(choose(entry), {"bar": change})
         self.assertNotIn(1, [e.get("id") for e in menu("settings")[0]["items"]], "Settings is the way back")
+
+    def test_the_keyboard_and_turning_the_screen_move_and_hide_as_the_rest(self):
+        for item, look, change in (("osk", {}, {"hidden": ["osk"]}), ("rotate", {}, {"hidden": ["rotate"]}),
+                                   ("rotate", {"sensor": False, "shown": ["rotate"]}, {"shown": []})):
+            said, choose = menu(item, **look)
+            ids = [e.get("id") for e in said["items"]]
+            self.assertTrue({1, 60, 61, 62, 2} <= set(ids), (item, ids))
+            self.assertEqual(choose(1), {"bar": change})
 
     def test_morgan_is_muted_and_back(self):
         for (now, muted), label, enabled in ((("idle", False), "Mute Morgan", True), (("idle", True), "Unmute Morgan", True), (("absent", False), "Mute Morgan", False)):

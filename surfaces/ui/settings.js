@@ -27,6 +27,7 @@ const shared = {
   // Whether there is a built-in screen to turn by the bar's button (rotation.py), with a sensor or without: Settings,
   // Bar offers the button only there.
   canTurn: false,
+  canType: false,
   // Whether Hyprland's scrolling plugin is installed (tiling.py): Carousel only then.
   canCarousel: false,
   // The project in front ({id, name}): its own tiling is set beside the default.

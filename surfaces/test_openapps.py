@@ -209,6 +209,14 @@ class OpenApps(unittest.TestCase):
             fake.press("web")  # not the dock's: nothing
         self.assertEqual(went, ["0xa", "0xc", "show 0xd"])
 
+    def test_with_the_dock_off_the_bar_is_told_as_it_is_placed(self):
+        # Talaris started with no window open: nothing else would say them until one was.
+        fake, soon = mock.MagicMock(), []
+        fake.desktop.config = {"dock": {"enabled": False}}
+        fake.empty, fake._soon.start = False, soon.append
+        dock.Dock.place(fake)
+        self.assertTrue(soon)
+
 
 if __name__ == "__main__":
     unittest.main()
