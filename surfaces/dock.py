@@ -83,6 +83,7 @@ from layershell import (
     TOP,
     LayerSurface,
     Placement,
+    keys_let_go,
 )
 from sensor import Autohide, ClickAway
 from thumbs import window_picture
@@ -1021,6 +1022,12 @@ class Dock(QObject):
         if not windows and item.get("keptIn") and not item.get("keptHere"):
             self.go_kept(item)
             return
+        # Open nowhere, pinned only in another project, and this press goes to it: that project gone to, and it started there.
+        if not windows and item["id"] and (self.clicks(key).get(mod or "click") == "go"):
+            home = self._pinned_only_in(item)
+            if home:
+                self.start_in(home, item["id"])
+                return
         if not windows:
             if item.get("doc"):
                 self.call_doc(item)
@@ -1116,6 +1123,23 @@ class Dock(QObject):
         if change:
             self.desktop.change_config({"dock": change})
         self._soon.start(80)
+
+    def _pinned_only_in(self, item: dict) -> str:
+        """The other project an application is pinned in (the first of them), if it is not pinned here or everywhere; else ""."""
+        if item["pinned"]:
+            return ""
+        others = self._other_projects(self.desktop.project.get("id", ""))
+        pins = self.desktop.config["dock"].get("pinnedIn", {})
+        return next((pid for pid in others if item["key"] in pins.get(pid, [])), "")
+
+    def start_in(self, project: str, app_id: str) -> None:
+        """An application open nowhere, started on another project's desktop, which is gone to."""
+        def there() -> None:
+            self.desktop.go_to_project(project, announce=True)
+            self.desktop.launcher.call_app(app_id)
+
+        keys_let_go(there)
+        log(f"dock: {app_id} started in the project it is pinned in")
 
     def go_kept(self, item: dict) -> None:
         """A pinned thing kept in another project: shown where it is, or that project gone to and it opened there."""

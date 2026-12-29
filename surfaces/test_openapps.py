@@ -92,6 +92,27 @@ class OpenApps(unittest.TestCase):
         fake.press("saw", bar=True)
         self.assertEqual(went, ["saw"])
 
+    def test_go_starts_it_where_it_is_pinned(self):
+        fake, started = Fake(), []
+        fake._pinned_only_in = lambda item: dock.Dock._pinned_only_in(fake, item)
+        fake.start_in = lambda project, app: started.append((project, app))
+        fake.apps.is_launchable = lambda _i: True
+        fake.desktop.launcher = types.SimpleNamespace(call_app=lambda app: started.append(("here", app)), app_windows=lambda _a: [])
+        fake.desktop.config["dock"]["pinnedIn"] = {"boat": ["ink"], "shed": ["saw", "ink"]}
+        fake.clicks = lambda _k: {"click": "go", "shift": "bring", "ctrl": "new"}
+        fake.tell()
+        fake.press("saw", bar=True)
+        self.assertEqual(started, [("shed", "saw")])
+        # Pinned here too, or pressed to have it here: started here.
+        fake.press("ink", bar=True)
+        fake.press("saw", "shift", bar=True)
+        self.assertEqual(started[1:], [("here", "ink"), ("here", "saw")])
+
+    def test_a_site_as_an_application_has_no_program_of_its_own(self):
+        import apps  # noqa: PLC0415
+        self.assertEqual(apps._program("/bin/true --profile-directory=Default --app=https://example.org/"), "")
+        self.assertTrue(apps._program("/bin/true %U"))
+
     def test_which_of_them(self):
         fake = Fake()
         fake.desktop.config["dock"]["pinnedIn"] = {"shed": ["saw"]}

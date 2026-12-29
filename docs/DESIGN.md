@@ -1712,6 +1712,9 @@ Choosing one for a press swaps it with the press that had it. An app that
 keeps one window has two. Unset, a plain press does as before (an app that
 opens new windows opens one; the rest bring or go as Keys says); Shift and
 Ctrl do theirs wherever its windows are, here too (`dock.py`, `clicks`).
+Open nowhere, an app pinned only in another project and pressed to *go* is
+started there, that project gone to (2026-12-29); pinned here or everywhere,
+or pressed to bring or for a new window, it is started here.
 
 **In the launcher too** (2026-10-27). An application open only in another
 project shows where ("Open in Home"), and, when chosen, its three as buttons in

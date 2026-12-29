@@ -63,10 +63,14 @@ def _read_entry(path: str) -> dict:
 
 
 def _program(exec_line: str) -> str:
-    """The program a desktop file's Exec runs, as the file it really is (a link followed); "" for one run through env, flatpak, a shell."""
+    """The program a desktop file's Exec runs, as the file it really is (a link followed); "" for one run through env, flatpak, a shell, or a site a browser runs as an application."""
     try:
-        first = shlex.split(exec_line)[0] if exec_line.strip() else ""
+        words = shlex.split(exec_line)
     except ValueError:
+        return ""
+    first = words[0] if words else ""
+    # The browser's program, not its own: known by it, the browser's tray icon was taken for the site's.
+    if any(w.startswith(("--app=", "--app-id=")) for w in words[1:]):
         return ""
     if not first or os.path.basename(first) in ("env", "flatpak", "snap", "sh", "bash", "gtk-launch"):
         return ""
