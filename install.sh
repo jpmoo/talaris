@@ -190,6 +190,15 @@ if [ "$DEPS" = 1 ]; then
       echo "    Set. In effect after the next restart of the machine (or reload intel_hid now)."
     fi
   fi
+  # A Chuwi MiniBook X: its firmware says nothing to Linux of being folded, and its second accelerometer, which would
+  # tell, is not set up by Linux itself (surfaces/fold.py).
+  if [ -e /sys/bus/acpi/devices/MDA6655:00 ] && [ ! -e /etc/systemd/system/talaris-fold.service ]; then
+    echo "    This machine folds into a tablet. Talaris can tell by its two accelerometers, once the second is set up:"
+    echo "      setup/fold/install.sh  sets it up at each start (talaris-fold.service)"
+    if [ "$YES" = 1 ] || ask "    Put it in now (sudo)? [Y/n]" y; then
+      sudo "$ROOT/setup/fold/install.sh"
+    fi
+  fi
   # A touchscreen: three fingers across it slide the Carousel (gestures.py). Its events are readable only by the
   # input group, which reads every keyboard too; this rule gives whoever is at the screen the touchscreens alone.
   if grep -q 'ID_INPUT_TOUCHSCREEN=1' /run/udev/data/c13:* 2>/dev/null && [ ! -e /etc/udev/rules.d/70-talaris-touch.rules ]; then

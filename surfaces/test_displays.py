@@ -23,6 +23,7 @@ tv = {"width": 1920, "height": 1080, "availableModes": ["1920x1080@60.00Hz", "40
                                                        "1680x1050@59.88Hz", "1680x1050@59.95Hz", "1280x800@60.00Hz"]}
 check("a 16:9 TV mirrors a 16:10 laptop at its largest 16:10 mode, nearest 60 Hz", mirror_mode(tv, laptop), "1680x1050@59.95")
 check("one with no mode of that shape, at its preferred", mirror_mode({"availableModes": ["1920x1080@60.00Hz"]}, laptop), "preferred")
+check("a portrait panel turned to landscape (a Chuwi MiniBook X): as it is seen", mirror_mode(tv, {"width": 1200, "height": 1920, "transform": 3}), "1680x1050@59.95")
 check("at 1920x1080 it is not yet in shape", _shape_ok(tv, "1680x1050@59.95"), False)
 check("at 1680x1050 it is", _shape_ok({"width": 1680, "height": 1050}, "1680x1050@59.95"), True)
 # A machine with no built-in screen (the deck on an HDMI panel): its one screen is its own, not plugged in beside it.

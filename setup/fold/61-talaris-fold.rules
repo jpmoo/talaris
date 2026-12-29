@@ -1,0 +1,4 @@
+# Talaris (setup/fold): which accelerometer of a Chuwi MiniBook X is where. iio-sensor-proxy turns the screen by the
+# one in the screen, and leaves alone the one in the base.
+ACTION!="remove", SUBSYSTEM=="iio", KERNEL=="iio:device*", KERNELS=="i2c-MDA6655:00", ENV{ACCEL_LOCATION}="display"
+ACTION!="remove", SUBSYSTEM=="iio", KERNEL=="iio:device*", KERNELS=="[0-9]*-0015", ENV{ACCEL_LOCATION}="base"

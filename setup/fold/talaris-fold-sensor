@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+#
+# The second accelerometer of a Chuwi MiniBook X (U300), under its keyboard. The firmware names both in one device and
+# Linux sets up only the first: this one, the same chip at the same address on the next bus, is set up by hand. The
+# driver looks for its chip there before taking it, so nothing else is written to.
+set -eu
+CHIP=mxc4005 ADDRESS=0x15 BUS=0000:00:15.3
+modprobe mxc4005 2>/dev/null || true
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  adapter="$(ls -d /sys/bus/pci/devices/$BUS/i2c_designware.*/i2c-* 2>/dev/null | head -n1)"
+  [ -n "$adapter" ] && break
+  sleep 1
+done
+[ -n "${adapter:-}" ] || { echo "no bus at $BUS"; exit 1; }
+n="${adapter##*/i2c-}"
+at="/sys/bus/i2c/devices/$n-0015"
+if [ "${1:-}" = "remove" ]; then
+  [ ! -e "$at" ] || echo "$ADDRESS" > "$adapter/delete_device"
+  exit 0
+fi
+[ -e "$at" ] || echo "$CHIP $ADDRESS" > "$adapter/new_device"
+sleep 1
+if ! ls -d "$at"/iio:device* >/dev/null 2>&1; then
+  echo "$ADDRESS" > "$adapter/delete_device"
+  echo "no such sensor there; left as it was"; exit 1
+fi
+echo "the base's sensor is at $(ls -d "$at"/iio:device*)"

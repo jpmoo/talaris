@@ -35,6 +35,7 @@ import shutil
 
 from PySide6.QtCore import QObject, QProcess, QTimer
 
+import fold
 import hypr
 from views import log
 
@@ -112,7 +113,9 @@ def flat() -> bool:
     with nothing to go on, says `normal` (the panel's own way, portrait). A flat reading is not obeyed: the screen
     stays as it is until the device is tilted up. Read from the sensor's own files, which need no claim.
     """
-    for d in glob.glob("/sys/bus/iio/devices/*/"):
+    # Of two, the screen's (fold.py): the base's lies flat on the table whatever the screen does.
+    two = fold.sensors()
+    for d in [f"{two[0]}/"] if two else glob.glob("/sys/bus/iio/devices/*/"):
         try:
             x, y, z = (float(open(f"{d}in_accel_{a}_raw").read()) for a in "xyz")
         except (OSError, ValueError):
@@ -171,6 +174,12 @@ class Rotation(QObject):
         #: Folded back into a tablet, as the firmware's switch says (`tablet`). Until it first says, a laptop.
         self.tablet = False
         self.switch = False
+        #: Where two accelerometers say it instead (fold.py): they are looked at whether or not the screen turns.
+        self.fold = fold.Fold(self) if fold.available() else None
+        if self.fold is not None:
+            self.switch = True
+            self.fold.changed.connect(self.tablet_mode)
+            self.fold.start()
         # A device being turned passes through ways up on its way: the last one, once it has settled.
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
@@ -180,7 +189,10 @@ class Rotation(QObject):
 
     def _reloaded(self) -> None:
         # A config reload drops runtime binds, and puts Hyprland's own transform back.
-        if self.switch:
+        if self.fold is not None:
+            if self.tablet:
+                fold.keys(False)
+        elif self.switch:
             self._bind_switch()
         if self.on() and self.orientation:
             self._settle.start()
@@ -206,6 +218,8 @@ class Rotation(QObject):
             return
         self.tablet = on
         log(f"rotation: {'a tablet' if on else 'a laptop'}")
+        if self.fold is not None:
+            fold.keys(not on)
         import keyboard  # noqa: PLC0415 — the desktop's, made after this
         if keyboard.current is not None:
             keyboard.current.set_auto(on)
@@ -216,6 +230,11 @@ class Rotation(QObject):
         elif self.home is not None and not self.locked:
             self.orientation = ""
             self._set(self.home)
+
+    def leave(self) -> None:
+        """Talaris leaving: the machine's own keys never left off with nobody to turn them on."""
+        if self.fold is not None and self.tablet:
+            fold.keys(True)
 
     def on(self) -> bool:
         return bool(self.desktop.config.get("screen", {}).get("rotate")) and available()

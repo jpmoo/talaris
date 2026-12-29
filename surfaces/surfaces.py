@@ -1135,6 +1135,7 @@ class Desktop(QObject):
     def unbind(self) -> None:
         hypr.unbind_all()
         self.osd.unbind()
+        self.rotation.leave()
         self.webapps.unbind()
         self.power.stop()
         self.tray.stop()

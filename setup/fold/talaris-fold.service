@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+[Unit]
+Description=The base's accelerometer of a Chuwi MiniBook X, for Talaris to know a tablet by
+After=systemd-udevd.service
+Before=iio-sensor-proxy.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/talaris/talaris-fold-sensor
+ExecStop=/usr/local/lib/talaris/talaris-fold-sensor remove
+
+[Install]
+WantedBy=multi-user.target

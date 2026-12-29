@@ -70,6 +70,9 @@ def mirror_mode(ext: dict, inside: dict) -> str:
     """The external display's largest mode of the built-in screen's shape, at the rate nearest 60 Hz: "1680x1050@60.00", or
     "preferred" when it has none."""
     want = inside["width"] / inside["height"]
+    # Said as the panel is made: one that is portrait by nature and stands turned a quarter is seen the other way.
+    if int(inside.get("transform", 0)) % 2:
+        want = 1 / want
     found = []
     for mode in ext.get("availableModes", []):
         m = re.match(r"(\d+)x(\d+)@([\d.]+)", mode)
