@@ -1,0 +1,4 @@
+# Written by Talaris's install.sh — changes here are overwritten.
+# The wallpaper waits, at a login, for Talaris's black to be over the screen.
+[Service]
+ExecStartPre=__ROOT__/bin/talaris-wallpaper-wait

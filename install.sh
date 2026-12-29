@@ -244,6 +244,8 @@ systemctl --user restart talaris-core.service
 echo "==> Installing talaris-surfaces.service and talaris.conf"
 sed -e "s#__ROOT__#$ROOT#g" "$ROOT/systemd/talaris-surfaces.service.in" > "$UNITS/talaris-surfaces.service"
 cp "$ROOT/systemd/talaris-session.target" "$UNITS/talaris-session.target"
+mkdir -p "$UNITS/hyprpaper.service.d"
+sed -e "s#__ROOT__#$ROOT#g" "$ROOT/systemd/hyprpaper-talaris.conf.in" > "$UNITS/hyprpaper.service.d/talaris.conf"
 systemctl --user daemon-reload
 HYPR="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
 if [ -d "$HYPR" ]; then
@@ -264,7 +266,16 @@ if [ -d "$HYPR" ]; then
 # outlives a session, and at the next login it may already have started them
 # with the last session's display — hyprpaper crashes on a display that is
 # gone, and after a few tries systemd refuses to start it at all.
-exec-once = systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP QT_SCALE_FACTOR && systemctl --user reset-failed talaris-surfaces.service hyprpolkitagent.service hyprpaper.service; systemctl --user restart talaris-surfaces.service hyprpolkitagent.service hyprpaper.service; systemctl --user stop talaris-session.target; systemctl --user start talaris-session.target
+exec-once = systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP QT_SCALE_FACTOR && systemctl --user reset-failed talaris-surfaces.service hyprpolkitagent.service hyprpaper.service; systemctl --user restart talaris-surfaces.service hyprpolkitagent.service; systemctl --user --no-block restart hyprpaper.service; systemctl --user stop talaris-session.target; systemctl --user start talaris-session.target
+# Black until Talaris is up, not Hyprland's own picture: the session opens out of black (surfaces/cover.py), and
+# hyprpaper waits for that black before it draws (bin/talaris-wallpaper-wait).
+misc {
+    disable_hyprland_logo = true
+    disable_splash_rendering = true
+    background_color = rgb(000000)
+}
+# The black itself is there at once, not faded in over what it hides.
+layerrule = no_anim on, match:namespace talaris-cover
 CONF
   # hyprpaper's own file, only if there is none and a picture was named
   # (TALARIS_WALLPAPER): the wallpaper is yours, and a file you have is kept.

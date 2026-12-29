@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Jeff Moore
+#
+# Before hyprpaper starts (systemd/hyprpaper-talaris.conf): held at a login until Talaris's black is over the screen
+# (surfaces/cover.py marks it), so the wallpaper is first seen as the opening fades, not flashed before it. Once a
+# session is marked this is over at once. Never more than about 6 s: a wallpaper late is better than none.
+mark="${XDG_RUNTIME_DIR:-/tmp}/talaris-covered-${HYPRLAND_INSTANCE_SIGNATURE:-session}"
+n=0
+while [ ! -e "$mark" ] && [ "$n" -lt 60 ]; do
+  sleep 0.1
+  n=$((n + 1))
+done
+exit 0

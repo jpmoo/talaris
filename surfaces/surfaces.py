@@ -1451,7 +1451,12 @@ class Desktop(QObject):
                 d -= n
             if d < -n / 2:
                 d += n
-        self._slide_once("right" if d > 0 else "left")
+        side = "right" if d > 0 else "left"
+        self._slide_once(side)
+        # No window on either desktop (an application started in its own project, from an empty one): nothing for the
+        # compositor to slide, and the change looked like none. The desk's widgets come in from that side instead.
+        if not hypr.any_window_on((here, pid), home):
+            self.desk.slide_in(side)
 
     def _slide_once(self, side: str) -> None:
         """
@@ -1914,6 +1919,12 @@ def main() -> int:
     _cover.make()
     if _machine_early.opening_due():
         _cover.current.hold()
+        # Drawn before the rest is made, which keeps the event loop waiting; then the wallpaper may come up behind it.
+        shown = time.monotonic()
+        while time.monotonic() - shown < _cover.DRAWN_MS / 1000:
+            app.processEvents()
+            time.sleep(0.01)
+    _cover.covered()
     desktop = Desktop(app)
     import signal
 

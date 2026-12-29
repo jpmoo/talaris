@@ -31,4 +31,22 @@ assert insets(hidden=("bar", "dock")) == (0, 0, 0, 0)
 assert insets(dock=False) == (34, 0, 0, 0)
 assert insets(zoom=2.0) == (17, 0, 23, 0), "in the page's own pixels"
 assert insets(over=True) == (0, 0, 0, 0), "over the windows, the surface keeps clear by itself"
+
+# The widgets slide in only where no window does (surfaces.py, `_slide_toward`), and not while shown over the windows.
+import hypr  # noqa: E402
+
+there = [{"mapped": True, "workspace": {"name": "prj_b"}}, {"mapped": True, "workspace": {"name": hypr.HIDDEN}}]
+hypr.clients = lambda: there
+assert hypr.any_window_on(("prj_home", "prj_b"), "prj_home")
+assert not hypr.any_window_on(("prj_home", "prj_c"), "prj_home"), "a hidden window, or another project's, is not seen"
+there.append({"mapped": True, "workspace": {"name": "2"}})
+assert hypr.any_window_on(("prj_home", "prj_c"), "prj_home"), "a numbered desktop is Home's"
+
+slid = []
+fake = desk()
+fake.bridge = types.SimpleNamespace(slid=types.SimpleNamespace(emit=slid.append))
+Desk.slide_in(fake, "left")
+fake.showing = True
+Desk.slide_in(fake, "right")
+assert slid == ["left"]
 print("test_desk: ok")

@@ -144,6 +144,12 @@ def project_of(name, home: str) -> str:
     return home if is_ordinary(name) else ""
 
 
+def any_window_on(projects: tuple, home: str) -> bool:
+    """Whether a window is to be seen on the desktop of any of these projects (`home`, Home's id)."""
+    return any(project_of(c.get("workspace", {}).get("name", ""), home) in projects
+               for c in clients() if c.get("mapped", True))
+
+
 def _address(address: str) -> bool:
     return address.startswith("0x") and all(c in "0123456789abcdefx" for c in address.lower())
 

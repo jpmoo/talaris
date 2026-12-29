@@ -35,6 +35,9 @@ class DeskBridge(Bridge):
         """An agenda paged to a day beyond what was read (its start, ms): that day read for it."""
         self.owner.data.read_day(int(start))
 
+    #: The widgets come in from a side, "left" or "right" (`Desk.slide_in`).
+    slid = Signal(str)
+
     #: A folder chosen for a Library widget (`chooseFolder`): {id, path}.
     folderChosen = Signal(str)
 
@@ -212,6 +215,14 @@ class Desk(QObject):
             core_call("POST", f"/tasks/{entity}/done", json.dumps({"done": True}))
             self.data.read_more()
         threading.Thread(target=run, daemon=True).start()
+
+    def slide_in(self, side: str) -> None:
+        """
+        Another project gone to with no window on its desktop or the one left: the widgets slide and fade in from
+        `side`, as windows would. With windows to slide, they stay put (see `changed`).
+        """
+        if not self.showing and not self.arrange:
+            self.bridge.slid.emit(side)
 
     def changed(self) -> None:
         # Another project gone to while shown: its desktop is under its own windows again.

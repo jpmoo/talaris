@@ -2085,7 +2085,10 @@ for the one change and put back after. **Every change of project does it**,
 one routine (`_slide_toward`), whatever brought it — the carousel, the bar's
 menu, the launcher, the dock, a window focused on another project's desktop
 (`hypr.focus` says where it is going first): the side is the one the project
-sits on in the carousel's ring.
+sits on in the carousel's ring. With no window on either desktop there is
+nothing to slide (an application started in its own project from an empty
+one looked like no animation, 2026-12-29): the desktop's widgets come in from
+that side instead. Otherwise they stay where they are.
 Wherever a key changed the
 project, the on-screen display says which. It replaced the Super+Alt jump
 (Super+Alt and a letter, or held while typing), which was slow to reach for;

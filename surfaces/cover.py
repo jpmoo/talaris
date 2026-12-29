@@ -13,6 +13,8 @@ surfaces, only once a session (machine.opening_due), and never left up: gone aft
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QEasingCurve, QObject, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
@@ -24,6 +26,8 @@ from views import log
 OPEN_MS, CLOSE_MS = 3000, 3400
 #: Black left up at a login no longer than this, the opening sound or not.
 GIVE_UP_MS = 25_000
+#: From the cover asked for to it being on screen: what waits for the black (the wallpaper) waits this much more.
+DRAWN_MS = 300
 
 #: The one cover, made by `make`.
 current: "Cover | None" = None
@@ -84,6 +88,18 @@ class Cover(QWidget):
         # Clear again: taken away, so nothing lies over the screen.
         if self.black <= 0.001:
             self.hide()
+
+
+def covered() -> None:
+    """
+    Said once a session (by the Hyprland instance, as machine.py's opening is): the black is over the screen, or there is
+    to be none, so the wallpaper may be drawn. bin/talaris-wallpaper-wait holds hyprpaper until then.
+    """
+    who = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or "session"
+    try:
+        open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", f"talaris-covered-{who}"), "w").close()
+    except OSError as e:
+        log(f"cover: not marked as up ({e})")
 
 
 def make() -> Cover:
