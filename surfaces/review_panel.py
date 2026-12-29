@@ -74,6 +74,7 @@ class Review(Overlay):
         self._look.timeout.connect(self.look)
         self._look.start()
         QTimer.singleShot(60_000, self.look)
+        QTimer.singleShot(500, self.first_look)
 
     #: A review open and not done: the bar's button wears a dot (bar.py, `reviewWaiting`).
     waiting = False
@@ -83,12 +84,26 @@ class Review(Overlay):
         if was != self.waiting:
             self.desktop.bar.changed()
 
+    def first_look(self, tries: int = 30) -> None:
+        """
+        Whether one is waiting, as Talaris starts: the bar's button may show only then, and was gone for a minute after
+        each start. Asked again while the core is still starting. Saying so (`look`) keeps for when all has settled.
+        """
+        state = get_json("/review", timeout=2)
+        if state is not None:
+            self._waiting(state)
+        elif tries > 1:
+            QTimer.singleShot(2000, lambda: self.first_look(tries - 1))
+
     def look(self, now: bool = False) -> None:
         """
         A review newly open, and not yet said on this machine: said, prominently. `now` (`talaris-surfaces
         --review-remind`): said whatever, open or not — to be reminded, or to see how it looks.
         """
-        state = get_json("/review", {}) or {}
+        state = get_json("/review")
+        # No answer is not "none waiting": left as it was.
+        if state is None:
+            return
         self._waiting(state)
         if not state.get("configured") or not state.get("task") or (not now and (not state.get("open") or state.get("allDone"))):
             return
@@ -121,5 +136,7 @@ class Review(Overlay):
 
     def closed(self) -> None:
         # Ticked while it was out: the bar's dot as the review now stands.
-        self._waiting(get_json("/review", {}) or {})
+        state = get_json("/review")
+        if state is not None:
+            self._waiting(state)
         self.desktop.bar.changed()
