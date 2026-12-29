@@ -13,7 +13,7 @@ const canvases = await import(D + "canvases.js");
 const pr = await import(D + "project-records.js");
 const folder = await import(D + "sync-folder.js");
 const seed = await import(D + "sync-seed.js");
-const { writeFileSync, mkdirSync, readFileSync, existsSync } = await import("node:fs");
+const { writeFileSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync } = await import("node:fs");
 const { join } = await import("node:path");
 pr.startRecordingProjects();
 folder.startSync();
@@ -64,6 +64,29 @@ if (step === "device") {
   records.setDevice(arg.device);
   folder.tick();
   out.machine = records.machine().id;
+}
+if (step === "add") {
+  // Written here, about a project (and a canvas) another machine made.
+  const p = plan();
+  pages.writePage(p.id, "Added", arg.text);
+  const doc = canvases.readCanvas(p.id, arg.canvas);
+  canvases.writeCanvas(p.id, { ...doc, items: [...doc.items, { id: "it_y", kind: "note", x: 1, y: 2, w: 80, h: 40, text: arg.text }] });
+  folder.tick();
+}
+if (step === "added") {
+  records.setSyncing(true);
+  // As join.js says it: this machine is joining.
+  const flag = join(process.env.TALARIS_DATA_DIR, "sync", "joining");
+  mkdirSync(join(flag, ".."), { recursive: true });
+  writeFileSync(flag, "now");
+  folder.tick();
+  rmSync(flag);
+  out.wrote = existsSync(join(process.env.TALARIS_SYNC_FOLDER, records.machine().id, "log"))
+    ? readdirSync(join(process.env.TALARIS_SYNC_FOLDER, records.machine().id, "log")).length : 0;
+  out.shared = pages.readPage(plan().id, "Shared");
+  const p = plan();
+  try { out.page = pages.readPage(p.id, "Added"); } catch { out.page = null; }
+  try { out.card = canvases.readCanvas(p.id, arg.canvas).items.find((i) => i.id === "it_y")?.text ?? null; } catch { out.card = null; }
 }
 if (step === "status") out.others = folder.syncStatus().others;
 console.log(JSON.stringify(out));

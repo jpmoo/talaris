@@ -290,7 +290,13 @@ function applyPage(r: Rec): boolean {
     const m = merge3(base, here, text);
     if (m.clean) {
       // The merge is new to both machines: written as this machine's own change, so the other has it too.
-      writePageOwn(project, path, m.text);
+      // Not while joining: these are changes the others settled long ago, and merged again here they would go out as
+      // the newest word on the page, over what has been written since (four ticks undone everywhere, 2026-12-29).
+      if (joining()) {
+        writePage(project, path, m.text);
+        c.fields.text = later(r.at, c.fields.text) ? r.at : c.fields.text!;
+        keep(r.of, c);
+      } else writePageOwn(project, path, m.text);
       return true;
     }
   }

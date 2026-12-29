@@ -8,7 +8,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, copyFileSync, mkdirSync } from "node:fs";
+import { cpSync, mkdtempSync, renameSync, rmSync, copyFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -57,4 +57,19 @@ test("a machine's Syncthing device, said once, is what the others know it by", (
   const { others } = run("mini", "status");
   const xps = others.find((o: { id: string }) => o.id === machine);
   assert.equal(xps?.device, "AAAAAAA-BBBBBBB", "carried in its machine.json, beside its name");
+});
+
+test("a third machine reads what the second wrote in the first's project, whichever log it reads first, and writes nothing of its own", () => {
+  run("mini", "add", { text: "from the mini", canvas: first.canvas });
+  // The logs are read in the order of the machines' ids, which are by chance: both ways round, by a copy of the
+  // folder with the first machine's id put last, then first.
+  const { machine } = run("xps", "device", { device: "AAAAAAA-BBBBBBB" });
+  for (const [who, as] of [["last", "m_zzzzzzzz"], ["first", "m_00000000"]] as const) {
+    const there = join(sandbox, `Shared ${who}`);
+    cpSync(shared, there, { recursive: true });
+    renameSync(join(there, machine), join(there, as));
+    const got = JSON.parse(execFileSync(process.execPath, [script, "added", JSON.stringify({ canvas: first.canvas })],
+      { env: { ...env(`third-${who}`), TALARIS_SYNC_FOLDER: there }, encoding: "utf8" }).trim().split("\n").pop()!);
+    assert.deepEqual(got, { page: "from the mini", card: "from the mini", wrote: 0, shared: "ALPHA from the laptop\nbeta\ngamma\nDELTA from the mini" }, `the first machine's log read ${who}`);
+  }
 });

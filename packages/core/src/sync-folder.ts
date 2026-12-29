@@ -26,7 +26,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import { join } from "node:path";
 import { DATA_DIR, ENTITIES_DIR, readVault, storeKey } from "./vault.js";
 import { unseal } from "./seal.js";
-import { compactOwnLog, machine, syncing, type Rec } from "./records.js";
+import { compactOwnLog, compare, machine, syncing, type Rec } from "./records.js";
 import { apply, known, tellScreens } from "./sync-apply.js";
 import { blobsAt, getBlob, scanFiles } from "./sync-files.js";
 import { isInstalled, pluginStateBlobs } from "./plugins.js";
@@ -141,6 +141,17 @@ function incoming(folder: string, seen: Seen): Rec[] {
   return out;
 }
 
+/**
+ * Projects before all else, then canvases, then the rest, each by when it was written. The logs are read one machine
+ * after another, so a page written on one can come before the project made on another; applied then, it had nowhere
+ * to go and was lost to this machine. And a page edited in turn on two machines came as all of one's edits and then
+ * all of the other's, which looked like changes made apart, and was merged (a machine joining, 2026-12-29).
+ */
+export function inOrder(recs: Rec[]): Rec[] {
+  const rank = (r: Rec) => (r.of.startsWith("project:") ? 0 : r.of.startsWith("canvas:") ? 1 : 2);
+  return [...recs].sort((a, b) => rank(a) - rank(b) || compare(a.at, b.at));
+}
+
 function pull(folder: string): number {
   // Attachments the others have and this machine has not: into the store, as they are.
   const att = join(folder, "attachments");
@@ -153,7 +164,7 @@ function pull(folder: string): number {
   const seen = readState<Seen>(SEEN(), {});
   // A file whose bytes had not come: tried again first.
   const waiting = readState<Rec[]>(WAITING(), []);
-  const recs = [...waiting, ...incoming(folder, seen)];
+  const recs = inOrder([...waiting, ...incoming(folder, seen)]);
   const still: Rec[] = [];
   let n = 0;
   for (const r of recs) {
