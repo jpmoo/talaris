@@ -655,15 +655,7 @@ class Desktop(QObject):
             signal.connect(lambda *_: self._outputs_soon.start(1000))
         # What is done through Talaris, kept as Settings says (activity.py); off until turned on.
         self.activity = Activity(self)
-        # Started on a project's desktop, that project is the current one; on an ordinary one, it is the last.
-        try:
-            active = str(json.loads(hypr.ask("j/activeworkspace")).get("name", ""))
-        except (ValueError, OSError):
-            active = ""
-        if hypr.is_ordinary(active):
-            self._ordinary = active
-        elif hypr.project_of(active, "") and not self.one_desktop():
-            QTimer.singleShot(0, lambda: self._workspace_changed(active))
+        self._go_by_desktop()
         self._bind()
 
         self.control = QLocalServer(self)
@@ -704,6 +696,20 @@ class Desktop(QObject):
         self.desk.changed()
         self.followers.tell()
         log(f"project: {home.get('name', 'Home')}, once the core could say")
+        # Which desktop it is on was looked at as it started, when no project could be looked up: again, now one can.
+        # Without it a Talaris started on a project's desktop beside its core said Home there until you went elsewhere (2026-12-29).
+        self._go_by_desktop()
+
+    def _go_by_desktop(self) -> None:
+        """The project by the desktop it is on, as it starts: a project's own, that one; an ordinary one is Home's last."""
+        try:
+            active = str(json.loads(hypr.ask("j/activeworkspace")).get("name", ""))
+        except (ValueError, OSError):
+            active = ""
+        if hypr.is_ordinary(active):
+            self._ordinary = active
+        elif hypr.project_of(active, "") and not self.one_desktop():
+            QTimer.singleShot(0, lambda: self._workspace_changed(active))
 
     def try_cover(self, arg: str) -> None:
         """`cover open`: from black with the opening bowl; `cover close`: to black with the closing one, and back."""

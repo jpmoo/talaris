@@ -184,6 +184,8 @@ function dayNav() {
   nav.querySelector('[data-go="1"]').disabled = !hlDay;
   nav.querySelector('[data-go="0"]').hidden = !hlDay;
 }
+// The day a first reading was waited for: once a day, so one that fails is not asked for over and over.
+let hlAgain = "";
 function drawHealthOf(f) {
   const rows = $("hl-rows");
   dayNav();
@@ -214,6 +216,8 @@ function drawHealthOf(f) {
   // reads as today's.
   const under = f.readOn && !f.past ? `not read yet today · last read ${Kit.dayName(f.at)} ${hlAt(new Date(f.at).toISOString())}`
     : [said, f.at && !f.past ? `as of ${hlAt(new Date(f.at).toISOString())}` : ""].filter(Boolean).join(" · ");
+  // This machine reads Google itself, and is reading now (fitness.ts): looked at again once it should have, not in two minutes.
+  if (f.readOn && !f.by && hlAgain !== f.day) { hlAgain = f.day; setTimeout(() => { if (healthShown() && !hlDay) drawHealth(); }, 6000); }
   if (under) now.append(Object.assign(document.createElement("div"), { className: "hl-steps-said", textContent: under }));
   stepHours(now, f.past ? null : new Date().getHours(), f.stepsByHour);
   const row = (what, value, more = "") => {

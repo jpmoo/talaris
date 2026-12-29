@@ -103,7 +103,7 @@ phone, Talaris is what you do away from the desk:
 | **People** | A person's or an organization's card. |
 | **Canvas** | Seen whole and moved around; a note added or edited. Drawing and laying out are for a bigger screen and a pen. |
 | **Morgan** | The conversation, typed or spoken (*Morgan on the web*, below); a project's chat on its card. |
-| **Health** | Today's figures and the graphs, as the laptop last read them. |
+| **Health** | Today's figures and the graphs: read from Google by the server itself once it is signed in (`talaris-core health sign-in`, over ssh); until then as the laptop last read them, and "not read yet" when that was before today. |
 | **News** | The world's stories, as a list and on the map (*News*, below). |
 
 **One card per thing**, the same cards as the desktop (`thingcard.js`,
