@@ -49,7 +49,7 @@ has it:
 
 Three sieves, the cheap ones first, so that the AI server is asked rarely:
 
-1. **Settled.** The same document, page or subject for 45 seconds (two minutes at first: too long to wait for); a look away of under a minute does not start it over.
+1. **Settled.** The same document, page or subject for 20 seconds (two minutes at first, then 45 seconds: too long to wait for). A note or canvas, at the first pause of five seconds in writing, or after 20 without one, and half a minute apart; a look away of under a minute does not start it over.
    Passing through is not doing. Read again every two minutes it stays in front, if its words changed.
 2. **Alike.** Its title (and words, if allowed) against your open tasks, projects and coming events: by meaning
    (`likeness`, meaning.ts) and by shared words, as a listened todo is matched to tasks now. The project you are in,
@@ -136,7 +136,7 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 ## How it is built
 
-- `browser/addon/settle.js`, for both browsers: the 45 seconds, and what is never read. followers.py says whether pages are
+- `browser/addon/settle.js`, for both browsers: the 20 seconds, and what is never read. followers.py says whether pages are
   read at all (`reads`, in seconds), and host.py refuses one while they are not. *Built.*
 - `surfaces/musings.py`: what is in front that is not a page (hypr.py's events, docs.py). *Built.* The bubble's quiet rules go
   here too. *Not built.* Today is today.js's.

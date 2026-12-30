@@ -51,8 +51,10 @@ SAYS_JS = """JSON.stringify(window.talarisOpen ? window.talarisOpen()
   : {text: (document.querySelector("[data-arrives]") || document.body).innerText.slice(0, 20000)})"""
 #: A day's page, among the notes.
 DAY = re.compile(r"^page:[^/]+/Daily(/|$)")
-#: A note is being written in once it has been saved this long after it first was.
-WRITTEN_S = 10
+#: A note is read once the writing pauses this long, or has gone on this long; and no sooner than this after it last was.
+PAUSE_S, WRITING_S, GAP_S = 5, 20, 30
+#: It is being written in once it has been saved this long after it first was: a box ticked is saved once.
+WRITTEN_S = 2
 OFFICE = re.compile(r"^(?P<name>.+?) [—–-] (?P<app>LibreOffice (?P<kind>Writer|Calc|Impress))$")
 #: Titles never used: terminals (a command is not a document), password managers, and Talaris's own windows.
 NEVER = re.compile(r"ghostty|kitty|foot|alacritty|terminal|console|konsole|ptyxis|wezterm|xterm|1password|keepass|bitwarden|enpass|dashlane|lastpass|seahorse|secrets|talaris", re.I)
@@ -183,6 +185,7 @@ class Musings(QObject):
         #: The note or canvas being written in: which, since when, and when it is next read.
         self.note, self.note_from, self.note_last = "", 0.0, 0.0
         self.note_read = ""  # the one last read: a word more in it is enough to read it again
+        self.note_read_at = 0.0
         self._note_due = QTimer(self)
         self._note_due.setSingleShot(True)
         self._note_due.timeout.connect(self.read_note)
@@ -265,20 +268,23 @@ class Musings(QObject):
     # ------------------------------------------------------------ Talaris's own
 
     def writing(self, doc: str) -> None:
-        """A note or a canvas saved: read once it has been written in for as long as a page is looked at."""
+        """A note or a canvas saved, as it is a moment after each stroke: read at the first pause, or before long without one."""
         if not self.on():
             return
         now = time.monotonic()
         if doc != self.note or not self._note_due.isActive():
             self.note, self.note_from = doc, now
-            # Every time, not every other minute: what was read first may be half of it, and the panel gone before the rest.
-            self._note_due.start(1000 * followers.SETTLED_S)
+        # Again whenever there is more: what was read first may be half of it, and the panel gone before the rest.
+        wait = min(PAUSE_S, max(0, self.note_from + WRITING_S - now))
+        if doc == self.note_read:
+            wait = max(wait, self.note_read_at + GAP_S - now)
+        self._note_due.start(int(1000 * wait))
         self.note_last = now
 
     def read_note(self) -> None:
         if not self.on() or (self.note != self.note_read and self.note_last - self.note_from < WRITTEN_S):
             return
-        self.note_read = self.note
+        self.note_read, self.note_read_at = self.note, time.monotonic()
         if DAY.search(self.note):
             # A day's page: only the part being written in, which its own page knows.
             p = self.desktop.workspaces["writing"]

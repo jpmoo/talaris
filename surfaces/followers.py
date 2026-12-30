@@ -13,7 +13,7 @@ import json
 
 
 #: How long a page is in front before it is what you are at, in seconds (docs/MUSINGS.md).
-SETTLED_S = 45
+SETTLED_S = 20
 
 
 def reads(desktop) -> int:

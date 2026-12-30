@@ -168,17 +168,18 @@ class Documents(unittest.TestCase):
         musings.core.told_writing("PUT", "/projects/p/page/star?path=A", 200, "{}")
         self.assertEqual(m.note, "", "a star is not writing")
         musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true}')
-        self.assertEqual(m._note_due.interval(), musings.followers.SETTLED_S * 1000)
+        self.assertEqual(m._note_due.interval(), 5000, "at the first pause")
         fire()
         self.assertEqual(self.sent, [], "touched once")
         musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true}')
-        now[0] += 20
+        now[0] += 18
         musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true}')
+        self.assertEqual(m._note_due.interval(), 2000, "no pause: before long all the same")
         fire()
         self.assertEqual([(s["doc"], s["app"]) for s in self.sent], [("page:p/Plans/Ferry", "Notes")])
         now[0] += 10
         musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true, "path": "Plans/Ferry"}')
-        self.assertEqual(m._note_due.interval(), 45_000)
+        self.assertEqual(m._note_due.interval(), 20_000, "half a minute after the last")
         fire()
         until = was() + 0.5
         while len(self.sent) < 2 and was() < until:
@@ -203,7 +204,7 @@ class Documents(unittest.TestCase):
                 time.sleep(0.005)
             app.processEvents()
         m.look()
-        pass_(40)
+        pass_(15)
         front = {"class": "ghostty", "title": "sh", "address": "0x2", "pid": 1}
         m.look()
         pass_(30)
