@@ -80,7 +80,8 @@ const Today = (() => {
     refit();
   }
   // ------------------------------------------------------------ Morgan's Musings: what you were at, matched to what you keep
-  let muses = [];
+  let muses = [], allMuses = false; // past the first few, once asked for
+  const FEW = 3;
   const readMusings = async () => { try { muses = await asked.call("GET", "/musings") || []; } catch { muses = []; } drawMusings(); };
   function drawMusings() {
     const reply = (m, yes) => asked.call("POST", `/musings/${m.id}`, { yes }).then((left) => {
@@ -91,11 +92,11 @@ const Today = (() => {
       if (yes && does.opens) bridge.file();
       refit();
     }).catch(failedTo);
-    box("td-musings").replaceChildren(...muses.slice(0, 3).map((m) => {
+    box("td-musings").replaceChildren(...(allMuses || muses.length === FEW + 1 ? muses : muses.slice(0, FEW)).map((m) => {
       const [before, name, after] = LivePill.museParts(m), does = LivePill.museDoes(m);
       return el("div", { class: "td-muse" }, el("p", {}, before, el("b", {}, name), after, ...(m.why && !after.includes(m.why) ? [el("small", {}, m.why)] : [])),
         el("div", {}, btn(does.yes, () => reply(m, true)), btn(does.no, () => reply(m, false))));
-    }));
+    }), ...(!allMuses && muses.length > FEW + 1 ? [btn(`${muses.length - FEW} more`, () => { allMuses = true; drawMusings(); })] : []));
     refit();
   }
   async function readTasks() {

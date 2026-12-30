@@ -235,8 +235,9 @@ const IO = (() => {
     $("bar-shown").replaceChildren(...rows);
     $("bar-clock").replaceChildren(el("div", { class: "row bar-unit" }, el("span", { class: "name" }, "Shows"), el("span", { class: "what" },
       ...part("day", "Date"), ...part("time", "Time"), ...sw("Live", bar.live !== false, () => ({ live: bar.live === false }), "Meetings, timers, listening, codes and volume, where the date is"))),
-      ...(bar.live === false ? [] : [el("div", { class: "row bar-unit" }, el("span", { class: "name" }, "Pinned tasks"), el("span", { class: "what" },
-        segOf([["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], bar.todayBadge || "dot", (todayBadge) => save({ bar: { todayBadge } }))))]));
+      ...(bar.live === false ? [] : [el("div", { class: "row bar-unit" }, el("span", { class: "name" }, "Pinned and musings"), el("span", { class: "what" },
+        segOf([["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], bar.todayBadge || "dot", (todayBadge) => save({ bar: { todayBadge } })),
+        segOf([["all", "Pinned and new"], ["new", "New only"]], bar.todayCounts || "all", (todayCounts) => save({ bar: { todayCounts } }))))]));
   }
 
   return { drawBarShown, drawPanelWays, drawExport, onPicked };

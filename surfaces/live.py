@@ -238,6 +238,9 @@ class Live(QObject):
     def notice(self) -> None:
         """Each minute: what the meeting being listened to is about, and what to look at before the next. The core's to say
         (musings.ts); not while the screen is shared."""
+        # Those of a meeting are over with it, whether or not they were answered.
+        if any(m.get("kind") in ("coming", "meeting") for m in self.musings or []):
+            self.read_musings()
         on = self.desktop.config.get("musings", {})
         if not followers.reads(self.desktop):
             return
@@ -296,7 +299,7 @@ class Live(QObject):
         self.bar.changed()
 
     def today_opened(self) -> None:
-        """Today shows them all: none is new any more."""
+        """Today shows them all: none is to be said any more. They count until answered, all the same."""
         self._seen = {m["id"] for m in self.musings or []}
         self._muse_off.stop()
         self._held.stop()
@@ -311,4 +314,4 @@ class Live(QObject):
                 # The screen shared: what is coming, not what it is.
                 "private": by == "sharing", "pictured": self.seen_by_picture, "events": self.events, "pins": self.pins or [], "pin": self.pin,
                 # Snoozed, a musing is only its dot.
-                "muse": None if by else self.muse, "musings": [m["at"] for m in self.musings or [] if m["id"] not in self._seen]}
+                "muse": None if by else self.muse, "musings": [m["at"] for m in self.musings or []]}

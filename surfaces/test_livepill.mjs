@@ -78,3 +78,15 @@ test("a task just pinned is said last of all, and not by name on a shared screen
   assert.equal(pick({ live: { pin, events: [event(5)] } }).kind, "event");
   assert.equal(pick({ live: { pin }, listening: { up: true, since: now } }).kind, "listening");
 });
+
+test("the date's badge: pinned and unanswered musings of today, or the musings alone", () => {
+  const page = readFileSync(new URL("./ui/bar.js", import.meta.url), "utf8"), a = page.indexOf("function drawPinned("), src = page.slice(a, page.indexOf("\n}\n", a) + 2);
+  const now = new Date(2026, 11, 30, 12), at = (d) => +new Date(2026, 11, d, 9);
+  const counted = (look) => {
+    const dot = {}, c = { classList: { toggle() {} }, dataset: {}, querySelector: () => dot };
+    vm.runInNewContext(`${src};drawPinned(now)`, { now, Date, $: () => c, Kit: { sameDay: (x, y) => x.toDateString() === y.toDateString() },
+      state: { look: { todayBadge: "count", ...look }, live: { on: true, pins: [{ at: at(30) }, { at: at(30) }], musings: [at(30), at(29)] } } });
+    return dot.textContent;
+  };
+  assert.deepEqual([counted({}), counted({ todayCounts: "new" }), counted({ todayBadge: "dot" })], ["3", "1", ""]);
+});

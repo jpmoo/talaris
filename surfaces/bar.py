@@ -1293,6 +1293,7 @@ class Bar(QObject):
     #: An item's percentage, shown or not from its menu.
     PERCENT = {"net": "net-n", "vol": "vol-n", "bat": "bat-n", "bright": "bright-n"}
     BADGES = (("dot", "Show dot"), ("count", "Show dot and number"), ("none", "Show no badge"))
+    TODAY_COUNTS = (("all", "Pinned and new musings"), ("new", "New musings only"))
     NEWS_COUNTS = (("all", "All unread"), ("major", "Major unread"), ("breaking", "Breaking unread"))
     WEATHER = (("sky", "Show conditions"), ("temp", "Show temperature"), ("both", "Show both"))
     #: The weather's units, as Settings, Location has them (location.py).
@@ -1352,7 +1353,7 @@ class Bar(QObject):
             entries = [{"id": 130, "label": "Hide date" if day else "Show date", "enabled": time_ or not day},
                        {"id": 131, "label": "Hide time" if time_ else "Show time", "enabled": day or not time_}]
         look = self.desktop.config["bar"]
-        for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("review", 120, self.BADGES, look.get("reviewBadge", "dot")), ("clock", 140, self.BADGES, look.get("todayBadge", "dot")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
+        for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("review", 120, self.BADGES, look.get("reviewBadge", "dot")), ("clock", 140, self.BADGES, look.get("todayBadge", "dot")), ("clock", 150, self.TODAY_COUNTS, look.get("todayCounts", "all")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
                                           ("apps", 110, self.APPS, look.get("appsShow", "all"))):
             if item == name:
                 entries += [{"type": "separator"}] + [{"id": first + i, "label": label, "toggle": "radio", "state": 1 if now == k else 0}
@@ -1425,6 +1426,8 @@ class Bar(QObject):
             error = self.desktop.settings.apply({"bar": {"reviewBadge": self.BADGES[entry - 120][0]}})
         elif 140 <= entry < 140 + len(self.BADGES):
             error = self.desktop.settings.apply({"bar": {"todayBadge": self.BADGES[entry - 140][0]}})
+        elif 150 <= entry < 150 + len(self.TODAY_COUNTS):
+            error = self.desktop.settings.apply({"bar": {"todayCounts": self.TODAY_COUNTS[entry - 150][0]}})
         elif 100 <= entry < 100 + len(self.TRAY):
             error = self.desktop.settings.apply({"bar": {"trayFold": self.TRAY[entry - 100][0]}})
         elif 110 <= entry < 110 + len(self.APPS):

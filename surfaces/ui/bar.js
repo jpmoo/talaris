@@ -264,10 +264,10 @@ function dateText(now, style) {
   }
 }
 let portrait = false;
-/** The date's badge (bar.todayBadge): the tasks pinned today, and the musings not yet looked at. They are over with the day, whether or not anything said so. */
+/** The date's badge (bar.todayBadge): the tasks pinned today and the musings not yet answered, or those alone (todayCounts). They are over with the day, whether or not anything said so. */
 function drawPinned(now = new Date()) {
-  const l = (state || {}).live || {}, n = l.on ? [...(l.pins || []).map((p) => p.at), ...(l.musings || [])].filter((at) => Kit.sameDay(new Date(at), now)).length : 0;
-  const badge = ((state || {}).look || {}).todayBadge || "dot", c = $("clock");
+  const look = (state || {}).look || {}, l = (state || {}).live || {}, n = l.on ? [...(look.todayCounts === "new" ? [] : l.pins || []).map((p) => p.at), ...(l.musings || [])].filter((at) => Kit.sameDay(new Date(at), now)).length : 0;
+  const badge = look.todayBadge || "dot", c = $("clock");
   c.classList.toggle("unread", n > 0);
   c.dataset.badge = badge;
   c.classList.toggle("pictured", l.pictured === true);

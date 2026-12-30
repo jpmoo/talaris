@@ -167,6 +167,8 @@ def _checked(c: dict) -> str:
         return "The weekly review's badge is a dot, a dot and a number, or none"
     if c["bar"].get("todayBadge", "dot") not in ("dot", "count", "none"):
         return "The date's badge is a dot, a dot and a number, or none"
+    if c["bar"].get("todayCounts", "all") not in ("all", "new"):
+        return "The date's badge counts what is pinned and new musings, or new musings alone"
     if c["bar"].get("newsBadge", "dot") not in ("dot", "count", "none") or c["bar"].get("newsCounts", "major") not in ("all", "major", "breaking"):
         return "The news's badge is a dot, a dot and a number, or none, for all, major or breaking stories"
     # The order of each region (ui/barlist.js): only its own items, each once.

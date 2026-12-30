@@ -36,7 +36,7 @@ def menu(item, morgan=("idle", False), sensor=True, **look):
     b.desktop.news.any_unread = lambda: False
     b.desktop.morgan_link = types.SimpleNamespace(now=morgan[0], muted=morgan[1], set_muted=kept.append)
     b.desktop.settings.apply = lambda change: kept.append(change) or ""
-    for name in ("ITEM_NAMES", "OPT_IN", "REGROUP", "PERCENT", "BADGES", "NEWS_COUNTS", "WEATHER", "UNITS", "STAYS", "REVIEW", "TRAY", "APPS"):
+    for name in ("ITEM_NAMES", "OPT_IN", "REGROUP", "PERCENT", "BADGES", "TODAY_COUNTS", "NEWS_COUNTS", "WEATHER", "UNITS", "STAYS", "REVIEW", "TRAY", "APPS"):
         setattr(b, name, getattr(bar.Bar, name))
     b._asked_for = types.MethodType(bar.Bar._asked_for, b)
     b._shown = types.MethodType(bar.Bar._shown, b)
@@ -63,7 +63,7 @@ class ItemMenus(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)), item)
 
     def test_their_choices(self):
-        for item, look, entry, change in (("review", {}, 91, {"reviewShows": "open"}), ("review", {}, 121, {"reviewBadge": "count"}), ("clock", {}, 141, {"todayBadge": "count"}), ("clock", {}, 142, {"todayBadge": "none"}), ("tray", {}, 101, {"trayFold": True}), ("tray", {}, 1, {"tray": False}),
+        for item, look, entry, change in (("review", {}, 91, {"reviewShows": "open"}), ("review", {}, 121, {"reviewBadge": "count"}), ("clock", {}, 141, {"todayBadge": "count"}), ("clock", {}, 142, {"todayBadge": "none"}), ("clock", {}, 151, {"todayCounts": "new"}), ("tray", {}, 101, {"trayFold": True}), ("tray", {}, 1, {"tray": False}),
                                           ("apps", {"shown": ["apps"]}, 111, {"appsShow": "here"}), ("apps", {"shown": ["apps"]}, 1, {"shown": []}), ("review", {}, 1, {"hidden": ["review"]})):
             said, choose = menu(item, **look)
             self.assertIn(entry, [e.get("id") for e in said["items"]])

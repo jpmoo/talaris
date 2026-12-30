@@ -63,7 +63,7 @@ class LivePill(unittest.TestCase):
         self.assertEqual(([m["id"] for m in said], self.live.muse), (["b"], None))
         self.live._held.stop()
 
-    def test_a_musing_is_said_once_then_a_dot_until_today_is_opened(self):
+    def test_a_musing_is_said_once_then_a_dot_until_it_is_answered(self):
         import json
         row = lambda i: {"id": i, "kind": "task", "name": "Draft", "title": "Page", "at": 1}  # noqa: E731
         self.live._got_musings(json.dumps([row("a")]))
@@ -76,9 +76,9 @@ class LivePill(unittest.TestCase):
         self.live._no_muse()
         self.assertEqual((self.live.describe()["muse"], len(self.live.describe()["musings"])), (None, 2))
         self.live.today_opened()
-        self.assertEqual(self.live.describe()["musings"], [])
+        self.assertEqual(len(self.live.describe()["musings"]), 2, "looked at, and not answered")
         self.live._got_musings(json.dumps([row("c"), row("a")]))
-        self.assertEqual((self.live.muse["id"], len(self.live.describe()["musings"])), ("c", 1))
+        self.assertEqual((self.live.muse["id"], len(self.live.describe()["musings"])), ("c", 2))
         self.live._got_musings(json.dumps([row("a")]))
         self.assertIsNone(self.live.muse, "answered: not said any more")
 

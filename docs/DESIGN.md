@@ -506,7 +506,8 @@ date and the time hidden or shown, each by itself, its badge, and the pill moved
 
 **Pinned tasks** (2026-12-30; the first step of docs/MUSINGS.md). A task pinned is said on the pill by its name, last of
 all the pill says and once, long enough for a long name to scroll by; then the date is back, with a badge for how many
-are pinned: a dot, a dot and number, or none (`bar.todayBadge`, in the right-click menu and Settings › Bar). They stand
+are pinned: a dot, a dot and number, or none (`bar.todayBadge`, in the right-click menu and Settings › Bar), counting the
+musings not yet answered too, or those alone (`bar.todayCounts`). They stand
 at the top of Today, each with its box and *Unpin*. Pinned from the right-click of a task wherever one is shown
 (`Kit.taskMenu`: Tasks, its board, matrix, table and calendar views, the calendar, the Library's collections and
 connections, Glance and its graph, the desktop's widgets, search, a canvas's card, a task named by @ in a note), and by
