@@ -571,6 +571,8 @@ export interface Heard {
   live?: string;
   here?: string[];
   away?: string[];
+  /** Projects you said it is for, as it went. */
+  projects?: string[];
   /** The meeting you said it was: `<its id>@<start>`, "none" for none of them. */
   event?: string;
   /** Or gathered already: the lines by voice, and the voices. */
@@ -655,6 +657,8 @@ export function takeHeard(h: Heard) {
     title: candidates[at]?.title ?? "Meeting", summary: "", outcome: "", decisions: [], todos: [],
     speakers: fresh.map(({ settled: _s, ...s }: Speaker & { settled?: boolean }) => s), candidates, event: at, makeEvent: false, ...ofPage(h), ...(h.lost ? { lost: Math.round(h.lost) } : {}),
   };
+  // Said to be for, as it went: with its event's own.
+  if (h.projects?.length) d.projects = [...new Set([...cardProjects(d), ...h.projects])];
   // Said up front how many were in the room: gathered now, before the words are distilled, so they name the groups.
   // Not said: guessed from who was invited.
   if (h.room) d.roomSaid = true;
@@ -678,11 +682,11 @@ const laterAgenda = (was: AgendaMark[] = [], now: AgendaMark[] = []): AgendaMark
 };
 
 /** Nothing was heard, but notes were taken: a draft of them alone. */
-export function takeNotes(h: Pick<Heard, "from" | "to" | "notes" | "live" | "here" | "away" | "event" | "agenda">) {
+export function takeNotes(h: Pick<Heard, "from" | "to" | "notes" | "live" | "here" | "away" | "event" | "agenda" | "projects">) {
   const candidates = meetingsAround(h.from, h.to), at = whichEvent(candidates, h.event);
   const d: Draft = { id: newId("lis"), state: "ready", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }], title: candidates[at]?.title ?? "Meeting",
     summary: "", outcome: "", decisions: [], todos: [], speakers: [], candidates, event: at, makeEvent: false, ...ofPage(h) };
-  d.projects = cardProjects(d);
+  d.projects = [...new Set([...cardProjects(d), ...(h.projects ?? [])])];
   d.ideas = projectIdeas(d, taskProjects().filter((p) => !p.archived), []);
   save(d);
   return shown(d);
@@ -728,6 +732,7 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
   d.parts = [...(d.parts ?? [{ from: d.from, to: d.to }]), { from: h.from, to: h.to }];
   d.to = Math.max(d.to, h.to);
   if (h.lost) d.lost = Math.round((d.lost ?? 0) + h.lost);
+  if (h.projects?.length) d.projects = [...new Set([...(d.projects ?? cardProjects(d)), ...h.projects])];
   const page = ofPage(h);
   Object.assign(d, page, { ...(d.notes && page.notes ? { notes: `${d.notes.trimEnd()}\n\n${page.notes}` } : {}), here: [...new Set([...(d.here ?? []), ...(h.here ?? [])])],
     ...(d.agenda || h.agenda ? { agenda: laterAgenda(d.agenda, h.agenda) } : {}) });
@@ -770,8 +775,9 @@ function inSeries(e: EventRef | undefined): boolean {
 }
 
 /** The projects the chosen event's card is in already: the meeting's, unless you say otherwise. */
-function cardProjects(d: Draft): string[] {
-  const id = d.event >= 0 ? d.candidates[d.event]?.entity : undefined;
+const cardProjects = (d: Draft): string[] => eventProjects(d.event >= 0 ? d.candidates[d.event]?.entity : undefined);
+/** The projects an event's card is in. */
+export function eventProjects(id: string | undefined): string[] {
   if (!id) return [];
   try {
     const o = getEntity(id), key = typeFor("event")?.profiles?.event?.project;

@@ -194,6 +194,22 @@ export function meetingsAround(from: number, to: number): Meeting[] {
     .slice(0, 6).map(({ m }) => m);
 }
 
+/** Where the notes are of the last time a meeting was listened to: its own event's, or one of the same name in the last two months (a series the calendar has as many). */
+export function lastTime(m: Meeting, now: number): { at: number; project: string; where: string } | null {
+  const name = plainTitle(m.title);
+  const ids = new Set([m.entity, ...(name && name !== "busy" ? found(now - 60 * 24 * HOUR, now).filter((e) => plainTitle(e.title) === name).map((e) => e.entity) : [])].filter((x): x is string => Boolean(x)));
+  let last: { at: number; project: string; where: string } | null = null;
+  for (const id of ids) {
+    try {
+      const had = (getEntity(id) as unknown as Record<string, unknown>)["talaris:meetings"];
+      for (const x of Array.isArray(had) ? had as { at?: number; project?: string; where?: string }[] : []) {
+        if (typeof x?.at === "number" && x.at < now && x.project && x.where && (!last || x.at > last.at)) last = { at: x.at, project: x.project, where: x.where };
+      }
+    } catch { /* gone */ }
+  }
+  return last;
+}
+
 // ------------------------------------------------------------ what is known of it
 
 const ABOUT_MOST = 12_000, FILE_MOST = 4_000;

@@ -19,11 +19,16 @@ import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from core import get_json, written
+import followers
+from core import call, get_json, written
 
 #: How long a level shows after the last press of its key (as osd.py's own display), and a sign-in code.
 LEVEL_MS = 1400
 CODE_MS = 60_000
+#: How long the pill is marked after a window was read by a picture; how near a meeting is asked about; and those musings
+#: that are for later as much as now, and how long between two said.
+PICTURE_MS, COMING_MS = 4000, 10 * 60_000
+EXTRA, EXTRA_S = ("promise", "earlier", "belongs"), 600
 #: How long a task just pinned is said by name: at least this, and for a long name long enough to scroll by once (bar.js,
 #: scrollLive: 45 pixels a second, about 6 characters, and a pause at each end). At most half a minute.
 PIN_MS, PIN_LETTER_MS, PIN_MOST_MS = 8000, 170, 40_000
@@ -79,6 +84,14 @@ class Live(QObject):
         self._held = self._timer(1000, self._say_muse)
         self._musings_read.connect(self._got_musings)
         self._muse_off = self._timer(PIN_MS, self._no_muse)
+        self._extra_at = -EXTRA_S
+        self._asked: set[int] = set()  # the meetings coming that the core has been asked about, by when they start
+        self.seen_by_picture = False
+        self._picture_off = self._timer(PICTURE_MS, self._no_picture)
+        self._each_minute = QTimer(self)
+        self._each_minute.setInterval(60_000)
+        self._each_minute.timeout.connect(self.notice)
+        self._each_minute.start()
         self._pins_read.connect(self._got_pins)
         self._pin_off = self._timer(PIN_MS, self._no_pin)
         self._pins_soon = self._timer(300, self.read_pins)
@@ -192,7 +205,7 @@ class Live(QObject):
         def run() -> None:
             rows = get_json("/musings", None, timeout=10)
             if isinstance(rows, list):
-                self._musings_read.emit(json.dumps([{k: r.get(k) for k in ("id", "kind", "name", "title", "app", "at")} for r in rows]))
+                self._musings_read.emit(json.dumps([{k: r.get(k) for k in ("id", "kind", "name", "title", "app", "at", "why", "due", "quiet")} for r in rows]))
         threading.Thread(target=run, daemon=True).start()
 
     def _got_musings(self, text: str) -> None:
@@ -203,12 +216,61 @@ class Live(QObject):
         # Said once, as it is made. Not those found as Talaris starts, nor one Today, already open, is showing.
         new = [m for m in now if had is not None and m["id"] not in {x["id"] for x in had} | self._seen]
         if new:
-            self.muse = new[0]
-            self._say_muse()
+            said = next((m for m in new if self._may_say(m)), None)
+            if said:
+                if said["kind"] in EXTRA:
+                    self._extra_at = time.monotonic()
+                self.muse = said
+                self._say_muse()
         elif self.muse and self.muse["id"] not in {m["id"] for m in now}:
             self._muse_off.stop()
             self._held.stop()
             self.muse = None
+        self.bar.changed()
+
+    def _may_say(self, m: dict) -> bool:
+        """Whether one is said, or only waits in Today: in a meeting, that meeting's own alone; and those that are more for
+        later than for now no oftener than every ten minutes."""
+        if m.get("quiet") or (m.get("kind") != "meeting" and getattr(getattr(self.desktop, "listener", None), "up", False)):
+            return False
+        return m.get("kind") not in EXTRA or time.monotonic() - self._extra_at > EXTRA_S
+
+    def notice(self) -> None:
+        """Each minute: what the meeting being listened to is about, and what to look at before the next. The core's to say
+        (musings.ts); not while the screen is shared."""
+        on = self.desktop.config.get("musings", {})
+        if not followers.reads(self.desktop):
+            return
+        ask, now = [], int(time.time() * 1000)
+        if on.get("meetings", True) is True and getattr(getattr(self.desktop, "listener", None), "up", False):
+            ask.append("meeting")
+        near = {e["start"] for e in self.events if not e["allDay"] and not e["declined"] and now < e["start"] <= now + COMING_MS} - self._asked
+        if on.get("coming", True) is True and near:
+            self._asked = near | {s for s in self._asked if s > now}
+            ask.append("coming")
+        if not ask:
+            return
+
+        def run() -> None:
+            made = False
+            for what in ask:
+                try:
+                    status, text = call("POST", f"/musings/{what}", "{}", timeout=150)
+                    made = (status < 400 and json.loads(text).get("made") is True) or made
+                except (OSError, ValueError):
+                    continue
+            if made:
+                self.read_musings()
+        threading.Thread(target=run, daemon=True).start()
+
+    def pictured(self) -> None:
+        """A window read from a picture of it, just now (musings.py): marked on the pill."""
+        self.seen_by_picture = True
+        self._picture_off.start()
+        self.bar.changed()
+
+    def _no_picture(self) -> None:
+        self.seen_by_picture = False
         self.bar.changed()
 
     def _say_muse(self) -> None:
@@ -226,7 +288,7 @@ class Live(QObject):
             else:
                 self._held.start()
             return
-        self._muse_off.start(said_for(f"“{(self.muse.get('title') or '')[:40]}” in {self.muse.get('app') or ''} looks like part of {self.muse['name']}"))
+        self._muse_off.start(said_for(f"“{(self.muse.get('title') or '')[:40]}” in {self.muse.get('app') or ''} looks like part of {self.muse['name']}{self.muse.get('why') or '' if self.muse['kind'] == 'coming' else ''}"))
         self.bar.changed()
 
     def _no_muse(self) -> None:
@@ -247,6 +309,6 @@ class Live(QObject):
                 # Not while notifications are held back: a code on a shared screen is everyone's.
                 "code": None if by else self.code,
                 # The screen shared: what is coming, not what it is.
-                "private": by == "sharing", "events": self.events, "pins": self.pins or [], "pin": self.pin,
+                "private": by == "sharing", "pictured": self.seen_by_picture, "events": self.events, "pins": self.pins or [], "pin": self.pin,
                 # Snoozed, a musing is only its dot.
                 "muse": None if by else self.muse, "musings": [m["at"] for m in self.musings or [] if m["id"] not in self._seen]}

@@ -1,6 +1,6 @@
 # Morgan's Musings
 
-**Status (2026-12-30): built so far, pinned tasks, pages in Firefox and Chrome matched to tasks and projects, and documents, notes and canvases matched to tasks, shown on the pill and in Today. Off until turned on** (Settings, Activity)**.** The rest is a spec.
+**Status (2026-12-30): built**, but for what is marked *Not built*. **Off until turned on** (Settings, Activity), each kind with its own switch.
 
 Morgan notices that what you are doing is connected to something you keep, says so once, quietly, and offers the one
 thing that would help:
@@ -43,7 +43,9 @@ has it:
 5. **Its title and the program's name**, for any other: matched only to a task that shares two words with it. Never a
    terminal's or a password manager's. *Built.*
 6. **A picture of that one window**, its words read on this machine (Tesseract) and the picture let go at once. The last
-   resort, off by default, for the applications you name.
+   resort, off by default, for the applications you name (`pictured`, musings.py). *Built.* None is taken with anything over the
+   window, while a meeting is listened to, with the screen shared or locked, or in an encrypted project: then its title is
+   what there is. The date is underlined for a moment when one is.
 
 ## How she decides
 
@@ -66,15 +68,25 @@ is to write or answer it.
 
 Two alike and neither plainly the one: nothing is said. A wrong musing costs more than a missed one.
 
-## The first musings
+## The musings
 
-| Musing | Offers |
-|---|---|
-| This meeting is about a project | File it there: chosen already in the review |
-| What you are writing is a task you have | Pins the task (below) |
-| What you have open belongs to a project it is not in | Save the page, or a shortcut to the file, there |
-| Someone was there who has no card, or an open task with them | Open it |
-| The next meeting has last time's notes | Open them |
+One at most from any one look, the first of these that there is. In brackets, its switch (`musings` in config.py); the first
+two are Musings itself.
+
+| Musing | Known from | Offers |
+|---|---|---|
+| What you are at is a task you have | its words, against your tasks | Pin it (below) |
+| The page you have open belongs to a project | the same, against your projects | Save it there |
+| A note in Home, or a file in no project, belongs to one (`belongs`) | the same | Move the note; a shortcut to the file |
+| A task's work looks finished (`finished`) | Morgan, of what was matched to a task or is the work of one you pinned; said once it has been left alone for five minutes. An email's, when it is sent | Check it off |
+| Something you said you would do (`promises`) | your own notes, canvases and emails, never a page read or a document; not a line with a box, nor what is a task already | Make it a task, with the day if you said one |
+| Something you wrote before (`earlier`) | your notes, canvases, files and conversations alike by meaning, then Morgan; once a day for each thing you write | Open it |
+| The meeting listened to is about a project (`meetings`) | Morgan's running notes of it, never the words; asked as they grow, unless it is in a project already | File it there: chosen already in the review |
+| A meeting begins within ten minutes (`coming`) | no AI: the notes of last time (or of one of the same name in two months), and your open tasks with who is coming. Nothing, where there is neither | Open them |
+
+An email is known to be sent by Gmail's own word for it, once the one being written closes (`settle.js`). So not a reply inside
+its thread, nor one sent within twenty seconds of being begun: those are read as any page. *Someone was there who has no card*:
+*Not built*, as the review of a meeting says it.
 
 New kinds are rows here, each with its own switch, not new machinery.
 
@@ -109,21 +121,22 @@ the pill while you work. Pinning is hers to do, not a chore of yours:
 - there until you check it off, unpin it, or the day ends; leaving the document only dims it;
 - three at most, the latest first. You can pin any task yourself too: right-click it wherever it is shown, or *Pin* on its card.
 
-Morgan never checks one off herself. She may ask, once, when the document has been closed: *Done with this?*
+Morgan never checks one off herself. She asks, once, when it looks finished.
 
 ## When she says nothing
 
 No bubble, only the dot, while: the screen is shared or a second display is in (snooze.py knows both), something is full
 screen, notifications are snoozed, or you are typing. In a meeting, only that meeting's own musings, and none while it is
-*Quiet*. At most three bubbles an hour, ten minutes apart.
+*Quiet*. Promises, things written before and notes to move are for later as much as now: at least ten minutes between two
+said, the rest only in Today. *Built* (live.py, `_may_say`); full screen and typing are *Not built*.
 
 **Turned down**: *Not this* is never said again of that pair. Three of one kind turned down in a row, and that kind goes
-to Today only, and says so. A project can be left out altogether.
+to Today only (*Built*). A project left out altogether: *Not built*.
 
 ## Privacy
 
-- **Off until turned on**, on each machine by itself, apart from the activity log's own switch. Two switches so far: pages
-  in the browser, words and all, and what you write anywhere else; each other row of the first table gets its own as it is built.
+- **Off until turned on**, on each machine by itself, apart from the activity log's own switch. Pages
+  in the browser are one switch, what you write anywhere else another, and each kind of musing its own.
 - **Nothing noticed is kept.** What is kept, sealed, on this machine alone: the musings made (a page's title and address), for
   a week, and what you turned down, for a year. The words are held while they are judged, and let go of.
 - **This computer, the home server and the AI server only. Never the Oracle**, as with the activity log.
@@ -139,21 +152,9 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 - `browser/addon/settle.js`, for both browsers: the 20 seconds, and what is never read. followers.py says whether pages are
   read at all (`reads`, in seconds), and host.py refuses one while they are not. *Built.*
 - `surfaces/musings.py`: what is in front that is not a page (hypr.py's events, docs.py). *Built.* The bubble's quiet rules go
-  here too. *Not built.* Today is today.js's.
+  are live.py's. Today is today.js's; what each kind says and offers, livepill.js's.
 - `packages/core/src/musings.ts`: the likeness, what Morgan is asked, what was made and turned down; routes under `/musings`. *Built.*
-- heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out (protocol 1.28). *Built.* Morgan down means
+- heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out (protocol 1.28); and `notice`, for
+  what is finished, promised or written before (1.29). *Built.* Morgan down means
   no new musings; what is pinned still works.
 - The web version shows what is pinned. It notices nothing.
-
-## In what order
-
-1. **Pinned tasks, in the pill and Today**, pinned by you. *Built.* It is what the rest needs to stand on.
-2. **Meetings.** Morgan hears it already; this is asking during the meeting what the review asks after it.
-3. **Documents and pages, by title and words.** *Built.* A week on the pill and in Today only, no bubbles, to see how often she is right.
-4. **Bubbles**, once more than about four in five are right.
-5. **Other applications' words**, pictures last; then the other musings.
-
-## To decide
-
-1. **Bubbles, or Today alone, to begin with?** Suggested: Today for a week, then bubbles.
-2. **At work, on which machines?** Suggested: this laptop and the Chuwi, each with its own switch.

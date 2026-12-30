@@ -86,12 +86,16 @@ const Today = (() => {
     const reply = (m, yes) => asked.call("POST", `/musings/${m.id}`, { yes }).then((left) => {
       muses = left || [];
       drawMusings();
-      if (yes) Kit.say(box("td-msg"), m.kind === "task" ? "Pinned" : `Saved to ${m.name}`);
+      const does = LivePill.museDoes(m);
+      if (yes) Kit.say(box("td-msg"), does.did);
+      if (yes && does.opens) bridge.file();
       refit();
     }).catch(failedTo);
-    box("td-musings").replaceChildren(...muses.slice(0, 3).map((m) => el("div", { class: "td-muse" },
-      el("p", {}, `“${m.title || "This page"}”${m.app ? ` in ${m.app}` : ""}`, m.kind === "task" ? " looks like " : " looks like part of ", el("b", {}, m.name), ...(m.why ? [el("small", {}, m.why)] : [])),
-      el("div", {}, btn(m.kind === "task" ? "Pin task" : "Save page there", () => reply(m, true)), btn("Not this", () => reply(m, false))))));
+    box("td-musings").replaceChildren(...muses.slice(0, 3).map((m) => {
+      const [before, name, after] = LivePill.museParts(m), does = LivePill.museDoes(m);
+      return el("div", { class: "td-muse" }, el("p", {}, before, el("b", {}, name), after, ...(m.why && !after.includes(m.why) ? [el("small", {}, m.why)] : [])),
+        el("div", {}, btn(does.yes, () => reply(m, true)), btn(does.no, () => reply(m, false))));
+    }));
     refit();
   }
   async function readTasks() {

@@ -151,7 +151,7 @@ def follow() -> None:
                     now = json.loads(said)
                     if "project" not in now:
                         break  # a Talaris from before it could be followed
-                    _now.update(reads=now.get("reads") or 0, project=str(now["project"].get("id") or ""))
+                    _now.update(reads=now.get("reads") or 0, also=now.get("also") or [], project=str(now["project"].get("id") or ""))
                     send({"event": "desktop", "reads": _now["reads"], "never": now.get("never") or [], "project": now["project"], "oneDesktop": bool(now.get("oneDesktop")), "look": look(now.get("theme") or {})})
         except (OSError, ValueError):
             pass
@@ -163,8 +163,9 @@ def follow() -> None:
 
 
 _watching = threading.Event()
-#: What the desktop said last: whether pages are read by themselves (0: no), and the project in front.
-_now: dict = {"reads": 0, "project": ""}
+#: What the desktop said last: whether pages are read by themselves (0: no), what else to notice in them, and
+#: the project in front.
+_now: dict = {"reads": 0, "project": "", "also": []}
 
 
 def watch() -> None:
@@ -339,7 +340,8 @@ def looked(req: dict) -> dict:
     """The page you have settled on, for Musings (the core's musings.ts): only while the desktop says pages are read."""
     if not _now["reads"]:
         raise Refused("Musings are off")
-    made = core("POST", "/musings/looked", {"title": str(req.get("title") or "")[:300], "url": one(req, "url"), "text": str(req.get("text") or "")[:20_000], "project": _now["project"]},
+    made = core("POST", "/musings/looked", {"title": str(req.get("title") or "")[:300], "url": one(req, "url"), "text": str(req.get("text") or "")[:20_000], "project": _now["project"], "also": _now["also"],
+                                             **{k: True for k in ("writing", "sent") if req.get(k) is True}},
                 timeout=300)
     if made.get("made"):
         # Something came of it: the date pill says so.

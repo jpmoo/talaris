@@ -59,6 +59,13 @@ test("a musing is said last of all, by its title and what it is in, and not by n
   const muse = { id: "m1", kind: "task", name: "Draft the narrative", title: "Document1", app: "WordCraft" };
   assert.equal(pick({ live: { muse } }).text, "“Document1” in WordCraft looks like Draft the narrative");
   assert.equal(pick({ live: { muse: { ...muse, kind: "project" } } }).text, "“Document1” in WordCraft looks like part of Draft the narrative");
+  const said = (more) => pick({ live: { muse: { ...muse, ...more } } }).text;
+  assert.equal(said({ kind: "finished" }), "Looks finished: Draft the narrative");
+  assert.equal(said({ kind: "promise", name: "Send Dana the lease", due: "2027-01-08" }), "You said you would: Send Dana the lease (by Fri, Jan 8)");
+  assert.equal(said({ kind: "earlier" }), "“Document1” in WordCraft is like something you wrote before: Draft the narrative");
+  assert.equal(said({ kind: "belongs" }), "“Document1” in WordCraft looks like part of Draft the narrative");
+  assert.equal(said({ kind: "meeting", name: "Harbor" }), "This meeting seems to be about Harbor");
+  assert.equal(said({ kind: "coming", name: "Staff", why: "Last time's notes, Dec 23" }), "Before Staff: Last time's notes, Dec 23");
   assert.ok(!JSON.stringify(pick({ live: { muse, private: true } })).includes("narrative"));
   assert.equal(pick({ live: { muse, pin: { id: "t1", title: "x" } } }).kind, "pin");
 });

@@ -22,6 +22,12 @@ def reads(desktop) -> int:
     return SETTLED_S if desktop.config.get("musings", {}).get("enabled") is True and not (sharing and sharing.on) else 0
 
 
+def also(desktop) -> list[str]:
+    """What else is noticed of what you are at, besides which task or project it is: each by its own switch."""
+    on = desktop.config.get("musings", {})
+    return [k for k in ("finished", "promises", "earlier", "belongs") if on.get(k, True) is True]
+
+
 def said(desktop) -> dict:
     """What a follower is told."""
     p, theme = desktop.project, desktop.config["theme"]
@@ -29,6 +35,7 @@ def said(desktop) -> dict:
         "project": {"id": p.get("id", ""), "name": p.get("name", ""), "home": bool(p.get("home"))},
         "oneDesktop": desktop.one_desktop(),
         "reads": reads(desktop),
+        "also": also(desktop),
         "never": list(desktop.config.get("musings", {}).get("never", [])),
         "theme": {k: theme.get(k) for k in ("mode", "accent", "font")},
     }

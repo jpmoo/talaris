@@ -20,7 +20,11 @@ terminal's or a password manager's.
 core leaves out any task it only lists. Settings, the launcher and the clipboard are none of these, and never read:
 keys and codes are shown there.
 
-No key is seen, and no picture is taken.
+**A picture**, last of all and off until turned on: of that one window, and only of the programs you name, where nothing
+but a title can be had. Read here (Tesseract) and let go of at once, never on the disk; not while a meeting is listened
+to, the screen is shared or anything is over the window.
+
+No key is seen.
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ import core
 import docs
 import followers
 import hypr
+import machine
 from views import log
 
 #: Read again this often, in seconds, while it stays in front and its words change; as long away, and it starts over.
@@ -55,6 +60,9 @@ DAY = re.compile(r"^page:[^/]+/Daily(/|$)")
 PAUSE_S, WRITING_S, GAP_S = 5, 20, 30
 #: It is being written in once it has been saved this long after it first was: a box ticked is saved once.
 WRITTEN_S = 2
+#: Talaris's own that are beside a window or see-through, never over it: any other is.
+BESIDE = ("talaris-bar", "talaris-dock", "talaris-edge-bar", "talaris-edge-dock", "talaris-dim", "talaris-winfx",
+          *(f"talaris-corner-{y}-{x}" for y in ("top", "bottom") for x in ("left", "right")))
 OFFICE = re.compile(r"^(?P<name>.+?) [—–-] (?P<app>LibreOffice (?P<kind>Writer|Calc|Impress))$")
 #: Titles never used: terminals (a command is not a document), password managers, and Talaris's own windows.
 NEVER = re.compile(r"ghostty|kitty|foot|alacritty|terminal|console|konsole|ptyxis|wezterm|xterm|1password|keepass|bitwarden|enpass|dashlane|lastpass|seahorse|secrets|talaris", re.I)
@@ -160,8 +168,21 @@ def in_front(window: dict, app: dict) -> dict | None:
     return {"doc": found["target"]}
 
 
+def pictured(window: dict) -> str:
+    """What a window says, read from a picture of where it is on the screen; the picture is in memory alone, and gone with this."""
+    (x, y), (w, h) = window["at"], window["size"]
+    shot = subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"], capture_output=True, timeout=10).stdout
+    if not shot:
+        return ""
+    read = subprocess.run(["nice", "tesseract", "stdin", "stdout"], input=shot, capture_output=True, timeout=40, env={**os.environ, "OMP_THREAD_LIMIT": "2"})
+    # What it takes for words in a toolbar and an icon is not: a line with a word of some length in it.
+    lines = [t.strip() for t in read.stdout.decode("utf-8", "replace").splitlines()]
+    return "\n".join(t for t in lines if re.search(r"[^\W\d_]{3,}", t))
+
+
 class Musings(QObject):
     _made = Signal()
+    _pictured = Signal()
 
     def __init__(self, desktop) -> None:
         super().__init__(desktop)
@@ -182,6 +203,7 @@ class Musings(QObject):
         self._step.setInterval(STEP_S * 1000)
         self._step.timeout.connect(self.step)
         self._made.connect(lambda: desktop.bar.live.read_musings())
+        self._pictured.connect(lambda: desktop.bar.live.pictured())
         #: The note or canvas being written in: which, since when, and when it is next read.
         self.note, self.note_from, self.note_last = "", 0.0, 0.0
         self.note_read = ""  # the one last read: a word more in it is enough to read it again
@@ -214,6 +236,9 @@ class Musings(QObject):
         self.front = in_front(w, self.desktop.apps.lookup(w.get("class", "")) or {}) if w.get("class") else None
         if self.front:
             self.front["app"] = self.front.get("app") or (self.desktop.apps.lookup(w["class"]) or {}).get("name") or w["class"]
+            on = self.desktop.config["musings"]
+            if self.front.get("bare") and on.get("pictures") is True and self.front["app"].casefold() in {a.strip().casefold() for a in on.get("pictureApps", [])}:
+                self.front = {"doc": f"draft:picture/{self.front['app']}/{self.front['title']}", "title": self.front["title"], "app": self.front["app"], "address": w.get("address"), "titled": self.front["doc"]}
 
     def panel(self) -> dict | None:
         """Talaris's own that you are at: the panel out, which covers everything; else its window, where that is in front."""
@@ -227,6 +252,26 @@ class Musings(QObject):
         if not at:
             return None
         return {"doc": f"panel:{at.NAME}", "title": at.TITLE, "app": "Talaris", "page": view, "unread": at.NAME in UNREAD}
+
+    def clear(self, address: str) -> dict | None:
+        """The window to take a picture of, if it is in front with nothing over it, and this is no time to be looking; else None."""
+        w = self.window()
+        listener = getattr(self.desktop, "listener", None)
+        if w.get("address") != address or not self.on() or (listener and listener.up) or machine.locked():
+            return None
+        try:
+            over = [x["namespace"] for m in json.loads(hypr.ask("j/layers") or "{}").values() for x in m["levels"].get("3", []) + m["levels"].get("2", [])]
+        except (OSError, ValueError, KeyError, AttributeError):
+            return None
+        return None if any(n not in BESIDE for n in over) or self.sealed() else w
+
+    def sealed(self) -> bool:
+        """Whether the project you are in is an encrypted one; not known is as if it were."""
+        try:
+            status, text = core.call("GET", "/vault")
+            return status >= 400 or self.desktop.project.get("id", "") in json.loads(text)["encryptedProjects"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return True
 
     def step(self) -> None:
         """Counted only while there is one in front, or lately was."""
@@ -298,6 +343,7 @@ class Musings(QObject):
     def send(self, fill, body: dict, done=None) -> None:
         """On a thread of its own: `fill` puts in its words, or says there is nothing new to send."""
         body["project"] = self.desktop.project.get("id", "")
+        body["also"] = followers.also(self.desktop)
 
         def run() -> None:
             try:
@@ -320,6 +366,15 @@ class Musings(QObject):
 
         def fill(body: dict) -> bool:
             text = onscreen(front["ask"]) if "ask" in front else ""
+            if "address" in front:
+                w = self.clear(front["address"])
+                text = pictured(w) if w else ""
+                if w:
+                    self._pictured.emit()
+                if not text:
+                    # No time for one, or no words in it: by its title, as any other.
+                    body["doc"] = front["titled"]
+                    return True
             if "path" in front:
                 # A later copy may have taken this one's place since.
                 folder = os.path.dirname(front["path"])

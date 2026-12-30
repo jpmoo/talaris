@@ -1010,6 +1010,8 @@ route("GET", "/tasks/pinned", () => lists.pinnedRows());
 route("POST", "/tasks/:id/pin", async (req, [id]) => { tasks.pinTask(id!, (await json<{ on?: boolean }>(req)).on !== false); return lists.pinnedRows(); });
 // Morgan's Musings (musings.ts): a page you are at, answered once it is judged; those waiting in Today; and your answer to one.
 route("POST", "/musings/looked", async (req) => musings.looked(await json<musings.Looked>(req)));
+route("POST", "/musings/meeting", () => musings.meetingNow());
+route("POST", "/musings/coming", () => musings.comingUp());
 route("GET", "/musings", () => musings.musings());
 route("POST", "/musings/:id", async (req, [id]) => musings.answerMusing(id!, (await json<{ yes?: boolean }>(req)).yes === true));
 route("POST", "/tasks/:id/shift", async (req, [id]) => tasks.shiftTask(id!, Number((await json<{ days?: number }>(req)).days)));

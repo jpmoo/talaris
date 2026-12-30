@@ -272,6 +272,8 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
 #where .dot { background: var(--on-accent) !important; box-shadow: none !important; color: var(--accent) !important; }
 /* The date's: how many tasks are pinned today, at the end of the date and time, whichever of them shows. */
 #clock .dot { right: 1px; letter-spacing: 0; }
+/* A window has just been read from a picture of it (musings.py): said under the date for a moment. */
+#clock.pictured::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; border-radius: var(--radius-pill); background: var(--accent); }
 #clock[data-badge="count"].unread { margin-right: 6px; }
 #clock[data-badge="count"] .dot { right: -5px; }
 /* Any of Morgan's timers or reminders set: a dot at the other shoulder that

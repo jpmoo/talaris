@@ -65,9 +65,9 @@ test("a document's words tidied; a page to sign in, a refusal and no answer are 
 /** Settling, on a clock of the test's own: `pass(seconds)`. */
 function settling(tab) {
   let at = 0, due = [];
-  const it = { tab, text: "words", sent: [], reads: 0 };
+  const it = { tab, text: "words", sent: [], reads: 0, more: {} };
   const idle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-  it.s = S.make({ front: async () => it.tab, may: (t) => !t.url.includes("bank"), read: async () => { it.reads++; return { text: it.text }; }, send: (p) => { it.sent.push(p); }, now: () => at,
+  it.s = S.make({ front: async () => it.tab, may: (t) => !t.url.includes("bank"), read: async () => { it.reads++; return { text: it.text, ...it.more }; }, send: (p) => { it.sent.push(p); }, now: () => at,
     later: (f, ms) => { const d = { f, t: at + ms }; due.push(d); return d; }, never: (d) => { due = due.filter((x) => x !== d); } });
   it.pass = async (s) => { const end = at + s * 1000; for (;;) { const d = due.filter((x) => x.t <= end).sort((a, b) => a.t - b.t)[0]; if (!d) break; due = due.filter((x) => x !== d); at = d.t; d.f(); await idle(); } at = end; };
   it.go = async (t) => { it.tab = t; it.s.look(); await idle(); };
@@ -122,4 +122,31 @@ test("of Gmail, a message open or being written, never the list", () => {
   assert.ok(!S.onlyMail(`${g}#inbox/FMfcgzQcqtXyLmNoPqRsTuVw`) && !S.onlyMail(`${g}#inbox?compose=new`));
   assert.equal(S.pageOf(`${g}#inbox?compose=new`), S.pageOf(`${g}#inbox?compose=CllgCJ`));
   assert.notEqual(S.pageOf(`${g}#inbox/A`), S.pageOf(`${g}#inbox/B`));
+});
+test("an email sent is told with its last words; one put away is not", async () => {
+  const g = "https://mail.google.com/mail/u/0/", letter = (c) => ({ id: 7, url: `${g}#inbox?compose=${c}`, title: "Gmail" }), it = settling(letter("new"));
+  it.more = { title: "Mooring", writing: true };
+  await it.told(20);
+  await it.pass(21);
+  assert.deepEqual([it.sent.length, it.sent[0].writing], [1, true]);
+  it.text = "words, and more";
+  await it.go(letter("CllgCJ"));
+  await it.pass(30);
+  assert.equal(it.sent.length, 1, "read again as it is written, but not told each time");
+  it.more = { title: "Inbox", mailed: true };
+  it.text = "a list of mail";
+  await it.go({ id: 7, url: `${g}#inbox`, title: "Inbox" });
+  await it.pass(5);
+  assert.deepEqual(plain(it.sent.slice(1)), [{ title: "Mooring", url: letter("CllgCJ").url, text: "words, and more", sent: true }]);
+  await it.pass(300);
+  assert.equal(it.sent.length, 2, "once, and the list never");
+
+  const away = settling(letter("new"));
+  away.more = { title: "Mooring", writing: true };
+  await away.told(20);
+  await away.pass(21);
+  away.more = { title: "Inbox", mailed: false };
+  await away.go({ id: 7, url: `${g}#inbox`, title: "Inbox" });
+  await away.pass(60);
+  assert.equal(away.sent.length, 1);
 });

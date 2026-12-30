@@ -17,7 +17,7 @@ async function read(tab, never = []) {
   const [got] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["read.js"] }).catch(() => []);
   if (!got || !got.result) return { refused: "Chrome does not let this page be read" };
   if (got.result.refused) return { refused: "Not read: it asks for a password or a card" };
-  return { title: got.result.title, text: got.result.text, from: "the page" };
+  return { title: got.result.title, text: got.result.text, from: "the page", writing: got.result.writing, mailed: got.result.mailed };
 }
 
 /** Talaris (browser/host.py): what it says unasked, to `onSaid`; what is asked of it, by name; and `onGone`, when it goes. */

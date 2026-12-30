@@ -24,8 +24,9 @@ import { listPeople } from "./entities.js";
 import { spokenName } from "./names.js";
 import { aboutMeeting, meetingsAround, type Meeting } from "./meeting-about.js";
 import { gather, similarTurns, turnId, type Named, type Turn, type Voice } from "./voices.js";
-import { NEW, draftNotes, guessVoices, keepNotes, makePerson, personName, takeHeard, takeNotes, type AgendaMark } from "./listen.js";
+import { NEW, draftNotes, eventProjects, guessVoices, keepNotes, makePerson, personName, takeHeard, takeNotes, type AgendaMark } from "./listen.js";
 import { morganCommand } from "./morgan-describe.js";
+import { taskProjects } from "./tasks.js";
 
 const DIR = () => join(DATA_DIR, "listenings", "live");
 const ABOUT = () => join(DIR(), "meeting");
@@ -61,6 +62,8 @@ interface Live {
   marks?: Record<string, Mark>;
   /** Morgan's side of the page; let go of with the rest when the meeting stops, and never in the daily note. */
   panel?: Panel;
+  /** Projects you said it is for as it went (Morgan's Musings, musings.ts), besides its event's: the draft's. */
+  projects?: string[];
   /** Stopped while sound was still held for Morgan (ms): the draft is made when the last of it has been heard. */
   waiting?: number;
 }
@@ -178,7 +181,7 @@ export function stopLive(b: { id?: string; to?: number; lost?: number; continues
   const to = Number(b.to) || Math.round(last);
   const all = meetingsAround(l.from, to), chosen = chosenOf(l, all);
   const agenda = agendaMarks(l);
-  const there = { notes: l.notes, live: l.id, here: whoHere(l), away: Object.keys(l.here).filter((id) => l.here[id] === false), ...(agenda.length ? { agenda } : {}),
+  const there = { notes: l.notes, live: l.id, here: whoHere(l), away: Object.keys(l.here).filter((id) => l.here[id] === false), ...(agenda.length ? { agenda } : {}), ...(l.projects?.length ? { projects: l.projects } : {}),
     event: l.event ? (chosen ? keyOf(chosen) : "none") : undefined };
   if (!said.length) {
     if (!l.notes.trim()) { forget(); throw new Conflict("nothing was heard"); }
@@ -205,10 +208,10 @@ export function discardLive(q: { id?: string; keep?: boolean; again?: boolean })
     const c = chosenOf(l, around(l));
     day = keepNotes({ from: l.from, notes: l.notes, eventId: c?.entity ?? "", title: c?.title ?? "Meeting" });
   }
-  const { notes, times, here, event, room, marks } = l;
+  const { notes, times, here, event, room, marks, projects } = l;
   forget();
   if (q.again) {
-    now = { id: newId("live"), from: Date.now(), pauses: [], notes, times, here, named: [], ...(event ? { event } : {}), ...(room ? { room } : {}), ...(marks ? { marks } : {}) };
+    now = { id: newId("live"), from: Date.now(), pauses: [], notes, times, here, named: [], ...(event ? { event } : {}), ...(room ? { room } : {}), ...(marks ? { marks } : {}), ...(projects ? { projects } : {}) };
     save(now);
     return { ok: true, id: now.id };
   }
@@ -313,6 +316,22 @@ export function liveBrief() {
   const l = current();
   return l ? { on: true, id: l.id, from: l.from, turns: said.length, seconds: Math.round(said.reduce((s, t) => s + t.seconds, 0)), notes: Boolean(l.notes.trim()), last: Math.round(said.reduce((m, t) => Math.max(m, (t.t + t.seconds) * 1000), 0)),
     paused: Boolean(l.pauses.at(-1) && l.pauses.at(-1)!.to === undefined), held: heldKeys(l.id).length, ...(l.waiting ? { waiting: l.waiting } : {}) } : { on: false };
+}
+
+/** The meeting as Morgan's running notes have it, for the musings: what it is called, the points of the notes, and the projects it is in. Never what was said. */
+export function liveSoFar(): { page: string; title: string; points: string[]; projects: string[] } | null {
+  const l = current();
+  if (!l || l.waiting) return null;
+  const m = chosenOf(l, around(l));
+  return { page: `live:${l.id}`, title: m?.title ?? "This meeting", points: panelOf(l).sections.flatMap((s) => s.points.map((p) => `${s.title}: ${p}`)),
+    projects: [...new Set([...(l.projects ?? []), ...eventProjects(m?.entity)])] };
+}
+/** The meeting filed under a project, by its folder's id: its draft's when it stops. */
+export function fileLive(id: string, workspace: string): void {
+  const l = the(id), card = taskProjects().find((p) => p.workspace === workspace)?.id;
+  if (!card) throw new NotFound("no such project");
+  l.projects = [...new Set([...(l.projects ?? []), card])];
+  save(l);
 }
 
 /** Changed on its page: the notes, which meeting it is, who is there, who a voice is (by its number). */

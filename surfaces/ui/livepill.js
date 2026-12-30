@@ -80,9 +80,34 @@ const LivePill = (() => {
   }
 
   /** A musing in words: “Draft” in Google Docs looks like …; `most`, the longest its title may be. */
-  function museSaid(m, most = 300) {
-    const title = m.title || "This page";
-    return `“${title.length > most ? `${title.slice(0, most - 1).trimEnd()}…` : title}”${m.app ? ` in ${m.app}` : ""} looks like ${m.kind === "task" ? "" : "part of "}${m.name}`;
+  const dayOf = (d) => new Date(`${d}T12:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); // look: put into panels alone, without the kit (overlay.py); worded as Kit.day
+  const museSaid = (m, most = 300) => museParts(m, most).join("");
+  /** The same in three: what is before the name, the name, and after. */
+  function museParts(m, most = 300) {
+    const title = m.title || "This page", at = `“${title.length > most ? `${title.slice(0, most - 1).trimEnd()}…` : title}”${m.app ? ` in ${m.app}` : ""}`;
+    switch (m.kind) {
+      case "task": return [`${at} looks like `, m.name, ""];
+      case "finished": return ["Looks finished: ", m.name, ""];
+      case "promise": return ["You said you would: ", m.name, m.due ? ` (by ${dayOf(m.due)})` : ""];
+      case "earlier": return [`${at} is like something you wrote before: `, m.name, ""];
+      case "meeting": return ["This meeting seems to be about ", m.name, ""];
+      case "coming": return ["Before ", m.name, m.why ? `: ${m.why}` : ""];
+      default: return [`${at} looks like part of `, m.name, ""];
+    }
+  }
+  /** Its two buttons, and what is said once the first has been pressed. */
+  function museDoes(m) {
+    const no = "Not this";
+    switch (m.kind) {
+      case "task": return { yes: "Pin task", no, did: "Pinned" };
+      case "finished": return { yes: "Check off", no: "Not yet", did: "Checked off" };
+      case "promise": return { yes: "Make a task", no, did: "Task made" };
+      case "earlier": return { yes: "Open it", no, did: "", opens: true };
+      case "meeting": return { yes: "File it there", no, did: `Filed under ${m.name}` };
+      case "coming": return { yes: "Open", no: "Dismiss", did: "", opens: true };
+      case "belongs": return m.app === "Notes" ? { yes: "Move it there", no, did: `Moved to ${m.name}`, opens: true } : { yes: "Add a shortcut there", no, did: `Shortcut in ${m.name}` };
+      default: return { yes: "Save page there", no, did: `Saved to ${m.name}` };
+    }
   }
 
   /** The address a meeting is joined at, from its place and its notes; "" if there is none. */
@@ -91,5 +116,5 @@ const LivePill = (() => {
     return urls.find((u) => /^https:\/\/([\w-]+\.)*(zoom\.us\/(j|my|w|s)\/|zoomgov\.com\/j\/|meet\.google\.com\/[a-z]|teams\.microsoft\.com\/(l\/meetup-join|meet)|teams\.live\.com\/meet|webex\.com\/)/i.test(u)) || "";
   }
 
-  return { pick, museSaid, nearEvent, nearTimer, span, joinUrl, LEAD, AFTER, PRESSING };
+  return { pick, museSaid, museParts, museDoes, nearEvent, nearTimer, span, joinUrl, LEAD, AFTER, PRESSING };
 })();

@@ -15,6 +15,7 @@ process.env.TALARIS_CONFIG_DIR = join(sandbox, "config");
 process.env.TALARIS_STATE_DIR = join(sandbox, "state");
 process.env.TALARIS_KEY = randomBytes(32).toString("base64");
 process.env.TALARIS_NO_MORGAN = "1";
+process.env.TALARIS_NO_NOTIFY = "1";
 
 const muse = await import("../src/musings.js");
 const projects = await import("../src/projects.js");
@@ -85,7 +86,7 @@ test("a task: said once, pinned, and its words not kept", async () => {
   const [m] = muse.musings();
   assert.deepEqual([m!.kind, m!.name, m!.target, m!.why], ["task", "Draft the ferry safety narrative", draft.id, "It says so"]);
   assert.ok(!readFileSync(join(sandbox, "data", "musings.sealed")).includes("ferry"), "sealed");
-  assert.deepEqual(muse.answerMusing(m!.id, true), []);
+  assert.deepEqual(await muse.answerMusing(m!.id, true), []);
   assert.equal(tasks.pinnedTasks()[0]?.id, draft.id);
 });
 
@@ -93,13 +94,13 @@ test("not this: never again of that pair, though of another", async () => {
   tasks.pinTask(draft.id, false);
   const other = { ...page, url: "https://example.org/plan" };
   assert.ok(await muse.lookAt(other));
-  assert.deepEqual(muse.answerMusing(muse.musings()[0]!.id, false), []);
+  assert.deepEqual(await muse.answerMusing(muse.musings()[0]!.id, false), []);
   await muse.lookAt(other);
   assert.ok(!given.some((c) => c.target === draft.id));
   says = pick("Harbor grants");
   const m = await muse.lookAt(other);
   assert.equal(m?.target, harbor.id);
-  muse.answerMusing(m!.id, true);
+  await muse.answerMusing(m!.id, true);
   assert.equal(web.projectLinks(harbor.id)[0]?.url, "https://example.org/plan");
   // Saved there already: not offered tomorrow.
   assert.equal(await muse.lookAt(other, Date.now() + 86_400_000), null);
@@ -115,7 +116,7 @@ test("pages judged one at a time, the latest of those waiting", async () => {
   assert.deepEqual(got, [{ made: false }, { made: false }, { made: false }]);
   says = pick("Boat rebuild");
   assert.deepEqual(await muse.looked({ url: "https://example.org/sloop", title: "Boat rebuild", text: "Everything there is to do for the boat rebuild before the spring, in order and with who does it.", project: "" }), { made: true });
-  muse.answerMusing(muse.musings()[0]!.id, false);
+  await muse.answerMusing(muse.musings()[0]!.id, false);
 });
 
 test("a document in a program: a file as saved, or a draft; matched to tasks alone", async () => {
@@ -130,7 +131,7 @@ test("a document in a program: a file as saved, or a draft; matched to tasks alo
   assert.deepEqual([made?.kind, made?.title, made?.url, made?.page], ["task", "Untitled document", "", "draft:wordcraft/ab12"]);
   assert.equal(await muse.lookAt({ doc: "draft:wordcraft/ab12", app: "WordCraft", text: page.text }), null, "once a day");
   assert.equal(muse.musings().find((m) => m.id === made!.id)?.app, "WordCraft");
-  muse.answerMusing(made!.id, false);
+  await muse.answerMusing(made!.id, false);
   assert.equal(muse.fileForm("/x/Budget.XLSX"), "spreadsheet");
   assert.throws(() => muse.looked({ doc: "/x/id_ed25519" }));
   await assert.rejects(muse.lookAt({ doc: "notes.md" }), "a whole path");
@@ -141,13 +142,13 @@ test("a page and a canvas of Talaris's: by its own words, not a day's page, and 
   pages.writePage(harbor.id, "Notes/Crossing", page.text);
   const made = await muse.lookAt({ doc: `page:${harbor.id}/Notes/Crossing`, app: "Notes" });
   assert.deepEqual([made?.title, made?.app, made?.kind], ["Crossing", "Notes", "task"]);
-  muse.answerMusing(made!.id, false);
+  await muse.answerMusing(made!.id, false);
   pages.writePage(harbor.id, "Daily/2026-12-30", page.text);
   const daily = { doc: `page:${harbor.id}/Daily/2026-12-30`, app: "Notes" };
   assert.equal(await muse.lookAt(daily), null, "never the whole day");
   const part = await muse.lookAt({ ...daily, text: "Finish the ferry safety narrative tonight" });
   assert.equal(part?.title, "Daily note");
-  muse.answerMusing(part!.id, true);
+  await muse.answerMusing(part!.id, true);
   given = [] as Given;
   await muse.lookAt({ ...daily, text: "Work out what the weekly review needs" });
   assert.ok(!given.some((c) => c.title.startsWith("Draft the ferry")), "that one is said and done; the day goes on");
@@ -179,7 +180,7 @@ test("a program whose words can't be had: by its title, where two of its words a
   says = (c) => (c.length ? 1 : 0);
   const made = await at("ferry-safety-cover.png");
   assert.deepEqual([made?.kind, made?.title, made?.app], ["task", "ferry-safety-cover.png", "PhotoCraft"]);
-  muse.answerMusing(made!.id, false);
+  await muse.answerMusing(made!.id, false);
 });
 
 test("a panel of Talaris's: what it is about, never a task it only lists", async () => {
@@ -195,7 +196,7 @@ test("a panel of Talaris's: what it is about, never a task it only lists", async
   given = [] as Given;
   await muse.lookAt({ ...look, text: `${page.text} More of it.` });
   assert.ok(!given.some((c) => c.title.startsWith("Draft the ferry")), "that task once a day");
-  for (const m of muse.musings()) muse.answerMusing(m.id, false);
+  for (const m of muse.musings()) await muse.answerMusing(m.id, false);
 });
 
 test("gone with the day, and from what is kept after a week", async () => {
@@ -206,6 +207,100 @@ test("gone with the day, and from what is kept after a week", async () => {
   assert.equal(muse.musings(now + 86_400_000).length, 0);
   tasks.setDone(draft.id, true);
   assert.equal(muse.musings(now).length, 0, "done: nothing to pin");
-  assert.throws(() => muse.answerMusing("mu_0000000000000000", true));
+  await assert.rejects(muse.answerMusing("mu_0000000000000000", true));
   assert.ok(boat.id);
+});
+
+type Ask = { op: string } & Record<string, unknown>;
+let asks: Ask[] = [], replies: Record<string, Record<string, unknown>> = {};
+muse.setNotice(async (a) => { asks.push(a as Ask); return replies[a.op] ?? null; });
+const HOME = projects.ensureHome().id;
+
+test("a task's work that reads as finished: said once left alone, and checked off", async () => {
+  const report = tasks.createTask({ title: "Write the lighthouse report" });
+  const doc = { title: "Lighthouse report", url: "https://docs.google.com/document/d/zzzzzzzzzzzzzzzzzzzzzzzz/edit", text: "The lighthouse report. The lamp was replaced in May, and the keeper's house was painted. It is all in good order.", project: "", also: ["finished"] };
+  muse.patience.ms = 30;
+  says = pick("Write the lighthouse report");
+  // Pinned by you: nothing said of its being that, but known for it.
+  tasks.pinTask(report.id, true);
+  asks = []; replies = { finished: { finished: false } };
+  assert.equal(await muse.lookAt(doc), null);
+  assert.deepEqual([asks.length, asks[0]?.task], [1, "Write the lighthouse report"]);
+  replies = { finished: { finished: true, why: "It has an ending" } };
+  await muse.lookAt({ ...doc, text: `${doc.text} The end.` });
+  assert.ok(!muse.musings().some((m) => m.kind === "finished"), "not at once");
+  await new Promise((r) => setTimeout(r, 60));
+  const m = muse.musings().find((x) => x.kind === "finished");
+  assert.deepEqual([m?.name, m?.why], ["Write the lighthouse report", "It has an ending"]);
+  await muse.answerMusing(m!.id, true);
+  assert.ok(tasks.isComplete((await import("../src/entities.js")).getEntity(report.id)));
+});
+
+test("an email sent: its task looks finished, and what it promises is offered", async () => {
+  const mail = tasks.createTask({ title: "Email Robin about mooring" });
+  const at = { title: "Mooring", url: "https://mail.google.com/mail/u/0/#inbox?compose=new", text: "To: Robin\nSubject: Mooring\n\nHi Robin, the mooring is yours from May. I'll send you the lease on Friday.", project: "", also: ["finished", "promises"], app: undefined as never };
+  delete (at as { app?: unknown }).app;
+  says = pick("Email Robin about mooring");
+  const seen = await muse.lookAt(at);
+  assert.equal(seen?.kind, "task");
+  await muse.answerMusing(seen!.id, true);
+  asks = []; replies = { promises: { promises: [{ text: "Email Robin about the mooring", due: "" }, { text: "Send Robin the lease", due: "2099-01-02" }] } };
+  assert.equal(await muse.lookAt({ ...at, text: `${at.text} Thanks!` }), null);
+  assert.equal(asks.length, 0, "being written: not finished, and nothing promised yet");
+  assert.equal((await muse.lookAt({ ...at, url: "https://mail.google.com/mail/u/0/#inbox?compose=abc", sent: true }))?.kind, "finished");
+  const rows = muse.musings(), p = rows.find((m) => m.kind === "promise");
+  assert.deepEqual([p?.name, p?.due], ["Send Robin the lease", "2099-01-02"], "not the one that is a task already");
+  await muse.answerMusing(p!.id, true);
+  assert.ok((await import("../src/lists.js")).findTasks({ status: "open", limit: 1000 }).some((t) => (t as { title?: string }).title === "Send Robin the lease"));
+  await muse.answerMusing(rows.find((m) => m.kind === "finished")!.id, false);
+  assert.equal(await muse.lookAt({ ...at, sent: true, also: ["finished"] }), null, "asked once");
+  tasks.setDone(mail.id, true);
+});
+
+test("a promise in a note, but not of a box already there; and only where asked for", async () => {
+  says = () => 0;
+  const page = pages.createPage(HOME, null, "Talk with Robin");
+  const doc = { doc: `page:${HOME}/${page.path}`, app: "Notes" };
+  pages.writePage(HOME, page.path, "- [ ] ask about the paint for the dinghy\n- [x] and the oars, and the sails too");
+  asks = []; replies = {};
+  await muse.lookAt({ ...doc, also: ["promises"] });
+  assert.equal(asks.length, 0);
+  pages.writePage(HOME, page.path, "I told Robin I would find out what the paint costs.");
+  await muse.lookAt(doc);
+  assert.equal(asks.length, 0, "its switch is off");
+  pages.writePage(HOME, page.path, "I told Robin I would find out what the paint costs now.");
+  replies = { promises: { promises: [{ text: "Find out paint cost for Robin", due: "2001-01-01" }] } };
+  const m = await muse.lookAt({ ...doc, also: ["promises"] });
+  assert.deepEqual([m?.kind, m?.due, muse.musings()[0]?.app], ["promise", undefined, "Notes"], "a day gone by is no day for it");
+  await muse.answerMusing(m!.id, false);
+  pages.writePage(HOME, page.path, "I told Robin I would find out what the paint costs, soon.");
+  replies = { promises: { promises: [{ text: "Find out the cost of paint for Robin", due: "" }] } };
+  assert.equal(await muse.lookAt({ ...doc, also: ["promises"] }), null, "turned down, however it is said");
+});
+
+test("a note of Home's that belongs to a project: moved there, and one of a project left where it is", async () => {
+  const page = pages.createPage(HOME, null, "Keel bolts");
+  pages.writePage(HOME, page.path, "The keel bolts of the boat are rusted: the rebuild needs twelve new ones.");
+  const doc = { doc: `page:${HOME}/${page.path}`, app: "Notes" };
+  says = pick("Boat rebuild");
+  assert.equal(await muse.lookAt(doc), null, "its switch is off");
+  pages.writePage(HOME, page.path, "The keel bolts of the boat are rusted: the rebuild needs twelve new ones, soon.");
+  // The project the desktop is on is as likely as any.
+  const m = await muse.lookAt({ ...doc, project: boat.id, also: ["belongs"] });
+  assert.deepEqual([m?.kind, m?.target], ["belongs", boat.id]);
+  assert.ok(!given.some((c) => c.target === HOME));
+  await muse.answerMusing(m!.id, true);
+  assert.match(pages.readPage(boat.id, "Keel bolts"), /twelve new ones, soon/);
+  assert.throws(() => pages.readPage(HOME, page.path));
+  given = [] as Given;
+  await muse.lookAt({ doc: `page:${boat.id}/Keel bolts`, app: "Notes", also: ["belongs"] });
+  assert.ok(!given.some((c) => c.kind === "project"));
+});
+
+test("a kind turned down three times running is only listed", async () => {
+  says = pick("Boat rebuild");
+  const go = async (n: number) => (await muse.lookAt({ url: `https://example.org/tired/${n}`, title: "Boat rebuild", text: `Everything there is to do for the boat rebuild before the spring, in order and with who does it, ${n}.`, project: "" }))!;
+  for (const n of [1, 2, 3]) await muse.answerMusing((await go(n)).id, false);
+  await go(4);
+  assert.equal(muse.musings().find((m) => m.kind === "project")?.quiet, true);
 });

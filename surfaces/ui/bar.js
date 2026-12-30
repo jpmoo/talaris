@@ -270,6 +270,7 @@ function drawPinned(now = new Date()) {
   const badge = ((state || {}).look || {}).todayBadge || "dot", c = $("clock");
   c.classList.toggle("unread", n > 0);
   c.dataset.badge = badge;
+  c.classList.toggle("pictured", l.pictured === true);
   c.querySelector(".dot").textContent = badge === "count" && n ? String(n) : "";
 }
 function tick() {

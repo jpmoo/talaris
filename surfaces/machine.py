@@ -124,6 +124,11 @@ def _play_opening() -> None:
 _open_on_unlock = False
 
 
+def locked() -> bool:
+    """Whether the lock screen is up now."""
+    return _hyprlock() is not None
+
+
 def _hyprlock() -> int | None:
     """The lock screen's process (hyprlock), if it is up: read from /proc, nothing started to ask."""
     try:

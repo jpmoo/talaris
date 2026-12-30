@@ -82,6 +82,50 @@ class LivePill(unittest.TestCase):
         self.live._got_musings(json.dumps([row("a")]))
         self.assertIsNone(self.live.muse, "answered: not said any more")
 
+    def test_some_only_wait_in_today(self):
+        import json
+        row = lambda i, kind, **more: {"id": i, "kind": kind, "name": "Draft", "title": "Page", "at": 1, **more}  # noqa: E731
+        rows = []
+
+        def come(r):
+            self.live._no_muse()
+            rows.insert(0, r)
+            self.live._got_musings(json.dumps(rows))
+            return self.live.muse and self.live.muse["id"]
+        self.live._got_musings("[]")
+        self.assertEqual(come(row("a", "earlier")), "a")
+        self.assertIsNone(come(row("b", "promise")), "another so soon")
+        self.assertEqual(come(row("c", "finished")), "c", "but of what you are at now")
+        self.assertIsNone(come(row("d", "task", quiet=True)), "turned down three times running")
+        self.bar.desktop.listener = NS(up=True)
+        self.assertIsNone(come(row("e", "task")), "in a meeting")
+        self.assertEqual(come(row("f", "meeting")), "f", "but that meeting's own")
+        self.assertEqual(len(self.live.describe()["musings"]), 6, "all of them in Today")
+
+    def test_meetings_are_asked_about_only_when_there_is_one(self):
+        import time
+        asked, now = [], int(time.time() * 1000)
+        was = live_mod.call, live_mod.threading
+        self.addCleanup(lambda: (setattr(live_mod, "call", was[0]), setattr(live_mod, "threading", was[1])))
+        live_mod.call = lambda _m, path, _b, timeout=0: (asked.append(path), (200, '{"made": false}'))[1]
+        live_mod.threading = NS(Thread=lambda target, daemon: NS(start=target))
+        cfg = self.bar.desktop.config
+        event = lambda mins, **more: {"start": now + mins * 60_000, "allDay": False, "declined": False, **more}  # noqa: E731
+        self.live.events = [event(5), event(30)]
+        self.live.notice()
+        self.assertEqual(asked, [], "off")
+        cfg["musings"] = {"enabled": True}
+        self.live.notice()
+        self.live.notice()
+        self.assertEqual(asked, ["/musings/coming"], "once for each")
+        self.bar.desktop.listener = NS(up=True)
+        self.live.notice()
+        self.assertEqual(asked[1:], ["/musings/meeting"])
+        cfg["musings"] = {"enabled": True, "meetings": False, "coming": False}
+        self.live._asked = set()
+        self.live.notice()
+        self.assertEqual(len(asked), 2)
+
     def test_a_task_pinned_is_said_once_and_long_enough(self):
         import json
         row = lambda i, title="Short": {"id": i, "title": title, "at": "2026-12-30T10:00:00Z"}  # noqa: E731

@@ -97,7 +97,12 @@ DEFAULTS = {
     # Morgan's Musings (docs/MUSINGS.md): the page you have settled on in the browser read by itself, and matched to your
     # tasks and projects. Off until turned on, on this machine; never: sites not read, besides those that never are.
     # documents: those in other programs too (musings.py).
-    "musings": {"enabled": False, "never": [], "documents": False},
+    # Each other kind of thing noticed, by itself, while they are on: finished (a task's work looks done), promises (what
+    # you wrote you will do), earlier (something written before), belongs (a note in no project), meetings (what the one
+    # listened to is about), coming (what to look at before the next). pictures: a window whose words can't be had read
+    # from a picture of it, for the programs named in pictureApps alone, and only ever if turned on.
+    "musings": {"enabled": False, "never": [], "documents": False, "finished": True, "promises": True, "earlier": True, "belongs": True,
+                "meetings": True, "coming": True, "pictures": False, "pictureApps": []},
     # Health from a tracker (the core's fitness.ts, Settings › Health): what the bar's Health item shows — steps,
     # sleep, heart (resting heart rate) or icon. The Google client and its sign-in are in the keyring, never here.
     "health": {"shows": "steps"},

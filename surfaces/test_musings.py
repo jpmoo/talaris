@@ -5,6 +5,7 @@
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -35,7 +36,8 @@ class Desk(QObject):
         self.apps = NS(lookup=lambda _c: {"id": "x", "name": "WordCraft"})
         self.told = 0
         self.panels = []
-        self.bar = NS(live=NS(read_musings=self._tell))
+        self.marked = 0
+        self.bar = NS(live=NS(read_musings=self._tell, pictured=self._mark))
         self.sharing = NS(on=False)
         self.notifications = NS(sharing=self.sharing)
 
@@ -44,6 +46,9 @@ class Desk(QObject):
 
     def _tell(self):
         self.told += 1
+
+    def _mark(self):
+        self.marked += 1
 
 
 class Documents(unittest.TestCase):
@@ -131,6 +136,81 @@ class Documents(unittest.TestCase):
         for title, app_, cls in (("PhotoCraft", "PhotoCraft", "x"), ("Untitled 2", "Paint", "x"), ("Document1 \u2022", "Paint", "x"), ("vim plan.md", "Ghostty", "com.mitchellh.ghostty"),
                                  ("Harbor bank", "1Password", "1password"), ("Claude", "Claude", "com.anthropic.Claude"), ("Crossing plan", "Notes", "talaris")):
             self.assertIsNone(t(title, app_, cls), title)
+
+    def test_by_picture_only_where_asked_and_never_over_a_window_or_in_a_meeting(self):
+        desk = Desk()
+        desk.listener, desk.apps = NS(up=False), NS(lookup=lambda _c: {"id": "x", "name": "Obsidian"})
+        m = musings.Musings(desk)
+        window = {"address": "0x9", "class": "obsidian", "title": "Harbor plan - Obsidian", "pid": 1, "at": [0, 0], "size": [800, 600]}
+        m.window = lambda: window
+        over, vault, shots = ["talaris-bar", "talaris-corner-top-left"], [200, '{"encryptedProjects": []}'], []
+        ask, locked, pic, call = musings.hypr.ask, musings.machine.locked, musings.pictured, musings.core.call
+        self.addCleanup(lambda: (setattr(musings.hypr, "ask", ask), setattr(musings.machine, "locked", locked), setattr(musings, "pictured", pic)))
+        musings.hypr.ask = lambda _q: json.dumps({"eDP-1": {"levels": {"1": [{"namespace": "talaris-desk"}], "2": [{"namespace": n} for n in over]}}})
+        musings.machine.locked = lambda: False
+        musings.pictured = lambda w: (shots.append(w["address"]), "What the harbor needs")[1]
+        musings.core.call = lambda how, path, *a, **k: tuple(vault) if path == "/vault" else call(how, path, *a, **k)
+
+        def read():
+            m._was, m.sent = (), None
+            m.look()
+            before = len(self.sent)
+            m.read(m.front)
+            until = time.monotonic() + 1
+            while (m._busy or len(self.sent) == before) and time.monotonic() < until:
+                time.sleep(0.005)
+            return self.sent[-1]["doc"], self.sent[-1].get("text"), len(shots)
+        titled = "title:Obsidian/Harbor plan"
+        self.assertEqual(read(), (titled, None, 0), "off")
+        desk.config["musings"].update(pictures=True, pictureApps=["Slack"])
+        self.assertEqual(read(), (titled, None, 0), "not one named")
+        desk.config["musings"]["pictureApps"] = ["obsidian"]
+        self.assertEqual(read(), ("draft:picture/Obsidian/Harbor plan", "What the harbor needs", 1))
+        app.processEvents()
+        self.assertEqual(desk.marked, 1, "and said on the pill")
+        over.append("talaris-notify")
+        self.assertEqual(read(), (titled, None, 1), "something over it")
+        over.pop()
+        desk.listener.up = True
+        self.assertEqual(read(), (titled, None, 1), "in a meeting")
+        desk.listener.up = False
+        vault[1] = '{"encryptedProjects": ["p1"]}'
+        self.assertEqual(read(), (titled, None, 1), "in an encrypted project")
+        vault[:] = [500, ""]
+        self.assertEqual(read(), (titled, None, 1), "not known whether it is")
+        vault[:] = [200, '{"encryptedProjects": []}']
+        self.assertEqual(read()[2], 2)
+
+    def test_a_pictures_words_and_nothing_on_the_disk(self):
+        import shutil
+        if not shutil.which("tesseract"):
+            self.skipTest("no tesseract")
+        os.makedirs(os.path.join(self.dir, "bin"))
+        draw = """
+import sys
+from PySide6.QtGui import QFont, QGuiApplication, QImage, QPainter
+app = QGuiApplication([])
+img = QImage(900, 300, QImage.Format.Format_RGB32)
+img.fill(0xFFFFFFFF)
+p = QPainter(img)
+p.setPen(0)
+p.setFont(QFont("DejaVu Sans", 26))
+p.drawText(40, 90, "The ferry slip needs new pilings")
+p.drawText(40, 180, "12 x 4")
+p.end()
+img.save(sys.argv[1], "PPM")
+"""
+        subprocess.run([sys.executable, "-c", draw, os.path.join(self.dir, "page.ppm")], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"}, check=True, timeout=30)
+        fake = os.path.join(self.dir, "bin", "grim")
+        with open(fake, "w") as f:
+            f.write(f'#!/bin/sh\necho "$@" > "{self.dir}/asked"\ncat "{self.dir}/page.ppm"\n')
+        os.chmod(fake, 0o755)
+        was = os.environ["PATH"]
+        os.environ["PATH"] = f"{self.dir}/bin:{was}"
+        self.addCleanup(lambda: os.environ.__setitem__("PATH", was))
+        self.assertEqual(musings.pictured({"at": [5, 6], "size": [900, 300]}), "The ferry slip needs new pilings")
+        with open(f"{self.dir}/asked") as f:
+            self.assertEqual(f.read().strip(), "-t ppm -g 5,6 900x300 -", "that window alone, to nowhere but here")
 
     def test_libreoffice_as_it_is_on_the_screen(self):
         was, musings.docs._file_in = musings.docs._file_in, lambda _t, _p: None

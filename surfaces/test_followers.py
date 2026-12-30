@@ -43,7 +43,7 @@ class Told(unittest.TestCase):
             c.readyRead.connect(lambda: got.extend(json.loads(x) for x in bytes(c.readAll()).decode().splitlines()))
             c.connectToServer(server.fullServerName())
             until(lambda: got)
-            self.assertEqual(got, [{"project": {"id": "p1", "name": "Boat", "home": False}, "oneDesktop": False, "reads": 0, "never": [],
+            self.assertEqual(got, [{"project": {"id": "p1", "name": "Boat", "home": False}, "oneDesktop": False, "reads": 0, "also": ["finished", "promises", "earlier", "belongs"], "never": [],
                                     "theme": {"mode": "dark", "accent": "#9fb094", "font": "Exo 2"}}])
             f.tell()
             f.tell()
@@ -53,11 +53,11 @@ class Told(unittest.TestCase):
             self.assertEqual(got[-1]["project"]["name"], "Shed")
             self.assertLessEqual(len(got), 3)
             # Musings turned on, and the screen then shared.
-            desk.config["musings"] = {"enabled": True, "never": ["x.org"]}
+            desk.config["musings"] = {"enabled": True, "never": ["x.org"], "promises": False}
             desk.notifications = SimpleNamespace(sharing=SimpleNamespace(on=False))
             f.tell()
             until(lambda: got[-1]["reads"] == 20)
-            self.assertEqual((got[-1]["reads"], got[-1]["never"]), (20, ["x.org"]))
+            self.assertEqual((got[-1]["reads"], got[-1]["never"], got[-1]["also"]), (20, ["x.org"], ["finished", "earlier", "belongs"]))
             desk.notifications.sharing.on = True
             f.tell()
             until(lambda: got[-1]["reads"] == 0)
