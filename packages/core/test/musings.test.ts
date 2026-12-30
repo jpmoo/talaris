@@ -317,3 +317,15 @@ test("a kind turned down three times running is only listed", async () => {
   await go(4);
   assert.equal(muse.musings().find((m) => m.kind === "project")?.quiet, true);
 });
+
+test("but a task you are at is said however many were turned down", async () => {
+  const [one, two, three, four] = ["Varnish the oars", "Mend the mainsail", "Paint the dinghy", "Splice the anchor rope"];
+  for (const title of [one!, two!, three!, four!]) {
+    const t = tasks.createTask({ title });
+    says = pick(title);
+    const m = await muse.lookAt({ url: `https://example.org/${encodeURIComponent(title)}`, title, text: `${title}: how it is done, step by step, with what is wanted for it and how long each part of it takes.`, project: "" });
+    assert.equal(m?.target, t.id);
+    if (title !== four) await muse.answerMusing(m!.id, false);
+  }
+  assert.equal(muse.musings().find((m) => m.name === four)?.quiet, undefined);
+});

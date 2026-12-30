@@ -495,7 +495,8 @@ export function looked(look: Looked): Promise<{ made: boolean }> {
 export function musings(now = Date.now()): MusingRow[] {
   const day = localDate(new Date(now)), projects = new Map(taskProjects().filter((p) => p.workspace && !p.archived).map((p) => [p.workspace!, p.title]));
   const seen = new Set<string>(), all = kept(now);
-  // Three of a kind running turned down: not said any more, only here.
+  // Three of a kind running turned down: not said any more, only here. But for a task, which is what Musings are for: a no
+  // there is of that one guess.
   const tired = (kind: Kind) => { const last = all.filter((m) => m.kind === kind && m.answer).sort((a, b) => (b.answered ?? b.at) - (a.answered ?? a.at)).slice(0, 3); return last.length === 3 && last.every((m) => m.answer === "no"); };
   return all.filter((m) => !m.answer && localDate(new Date(m.at)) === day && !over(m, now)).sort((a, b) => b.at - a.at).flatMap((m) => {
     let name = m.name ?? projects.get(m.target);
@@ -510,7 +511,7 @@ export function musings(now = Date.now()): MusingRow[] {
     if (seen.has(key)) return [];
     seen.add(key);
     const app = m.app ?? appOf(m.url);
-    return name ? [{ id: m.id, kind: m.kind, target: m.target, at: m.at, name, title: plainTitle(m.title, app), app, url: m.url, why: m.why, ...(m.due ? { due: m.due } : {}), ...(tired(m.kind) ? { quiet: true } : {}) }] : [];
+    return name ? [{ id: m.id, kind: m.kind, target: m.target, at: m.at, name, title: plainTitle(m.title, app), app, url: m.url, why: m.why, ...(m.due ? { due: m.due } : {}), ...(m.kind !== "task" && tired(m.kind) ? { quiet: true } : {}) }] : [];
   });
 }
 

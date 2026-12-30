@@ -132,7 +132,7 @@ screen, notifications are snoozed, or you are typing. In a meeting, only that me
 said, the rest only in Today. *Built* (live.py, `_may_say`); full screen and typing are *Not built*.
 
 **Turned down**: *Not this* is never said again of that pair. Three of one kind turned down in a row, and that kind goes
-to Today only (*Built*). A project left out altogether: *Not built*.
+to Today only (*Built*); but never a task you are at, which is what this is for. A project left out altogether: *Not built*.
 
 ## Privacy
 
