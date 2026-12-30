@@ -174,6 +174,22 @@ test("a program whose words can't be had: by its title, where two of its words a
   muse.answerMusing(made!.id, false);
 });
 
+test("a panel of Talaris's: what it is about, never a task it only lists", async () => {
+  tasks.createTask({ title: "Do the weekly review" });
+  given = [] as Given;
+  says = () => 0;
+  await muse.lookAt({ doc: "panel:review", title: "Weekly review", app: "Talaris", text: `Weekly review\n3 of 9 done\nDraft the ferry safety narrative\nDo the weekly review\n${page.text}` });
+  assert.deepEqual(given.map((c) => c.title), ["Do the weekly review"]);
+  says = pick("Draft the ferry safety narrative");
+  const look = { doc: "panel:news", title: "News", app: "Talaris", text: page.text };
+  assert.equal((await muse.lookAt(look))?.app, "Talaris");
+  says = (c) => (c.length ? 1 : 0);
+  given = [] as Given;
+  await muse.lookAt({ ...look, text: `${page.text} More of it.` });
+  assert.ok(!given.some((c) => c.title.startsWith("Draft the ferry")), "that task once a day");
+  for (const m of muse.musings()) muse.answerMusing(m.id, false);
+});
+
 test("gone with the day, and from what is kept after a week", async () => {
   says = pick("Draft the ferry safety narrative");
   const now = Date.now();

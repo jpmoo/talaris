@@ -212,7 +212,7 @@ class Live(QObject):
         self.bar.changed()
 
     def _say_muse(self) -> None:
-        """On the pill; or, a panel being over it, in a thought bubble above a note or a canvas (drawer.js), and by the pill after any other."""
+        """On the pill; or, a panel being over it, in a thought bubble above that (thought.js); by the pill once it is gone, where it cannot be."""
         if not self.muse:
             return
         up = [p for p in self.desktop.overlays() if getattr(p, "up", False)]

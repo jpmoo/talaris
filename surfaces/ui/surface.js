@@ -19,7 +19,8 @@ const Surface = (() => {
   // box (Settings' window, the launcher's box, a drawer's panel), and the button — drawn over the page, in no box —
   // was one: a tap on it closed the panel it was for. Heard first, on the window as it goes down, and kept from the
   // page; and kept from `pressedAt`, the same press as Qt saw it (sensor.py, Presses), whenever the page sets it.
-  const onKeyboardButton = (el) => Boolean(el && el.closest && el.closest(".kb-btn"));
+  // So is a musing's bubble (thought.js), which is over the panel and not in it.
+  const onKeyboardButton = (el) => Boolean(el && el.closest && el.closest(".kb-btn, #muse"));
   for (const type of ["pointerdown", "mousedown", "touchstart"]) {
     addEventListener(type, (e) => {
       if (!onKeyboardButton(e.target)) return;
@@ -124,6 +125,8 @@ const Surface = (() => {
     }, true);
   }
 
+  /** A musing's bubble answered (thought.js). */
+  const muses = (bridge) => { if (bridge.answerMuse) window.talarisMuse = (id, yes) => bridge.answerMuse(id, yes); };
   function connect({ onState, onMachine } = {}) {
     return new Promise((ok) => {
       new QWebChannel(qt.webChannelTransport, (channel) => {
@@ -145,6 +148,7 @@ const Surface = (() => {
         bridge.current(state);
         if (bridge.browsers && bridge.openUrlWith) browserMenu(bridge);
         if (bridge.keyboard) keyboardButton(bridge);
+        muses(bridge);
         if (window.Peek && bridge.glanceAt) Peek.glanceThrough((key) => bridge.glanceAt(key));
         if (window.Peek && bridge.libraryAt) Peek.cardThrough((key) => bridge.libraryAt(key));
         ok(bridge);
@@ -225,5 +229,5 @@ const Surface = (() => {
 
   // What connect() installs, for a page with its own channel (Morgan's): the keyboard's button, the links' menu.
   return { connect, applyTheme, outside, keyboard: (bridge) => { if (bridge && bridge.keyboard) keyboardButton(bridge); },
-    links: (bridge) => { if (bridge && bridge.browsers && bridge.openUrlWith) browserMenu(bridge); } };
+    links: (bridge) => { if (bridge) muses(bridge); if (bridge && bridge.browsers && bridge.openUrlWith) browserMenu(bridge); } };
 })();

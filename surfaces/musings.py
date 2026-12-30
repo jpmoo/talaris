@@ -16,6 +16,10 @@ in front (a panel is never the window in front). Written in for a while, not tou
 **Any other program**: its window's title and its name, and nothing more; never a browser's (it has its own way), a
 terminal's or a password manager's.
 
+**Every panel and window of Talaris's own** but Tasks (which is the list itself): what it says, asked of its page. The
+core leaves out any task it only lists. Settings, the launcher and the clipboard are none of these, and never read:
+keys and codes are shown there.
+
 No key is seen, and no picture is taken.
 """
 
@@ -40,6 +44,11 @@ from views import log
 #: Read again this often, in seconds, while it stays in front and its words change; as long away, and it starts over.
 AGAIN_S, AWAY_S = 120, 60
 STEP_S = 5
+#: Talaris's own never read: the tasks themselves, and the screenshot's, which has no words.
+UNREAD = ("tasks", "shot")
+#: Asked of a panel's page: what is open in it, where it is a note or a canvas; else what it says.
+SAYS_JS = """JSON.stringify(window.talarisOpen ? {doc: window.talarisOpen()}
+  : {text: (document.querySelector("[data-arrives]") || document.body).innerText.slice(0, 20000)})"""
 #: A note is being written in once it has been saved this long after it first was.
 WRITTEN_S = 10
 OFFICE = re.compile(r"^(?P<name>.+?) [—–-] (?P<app>LibreOffice (?P<kind>Writer|Calc|Impress))$")
@@ -153,12 +162,13 @@ class Musings(QObject):
     def __init__(self, desktop) -> None:
         super().__init__(desktop)
         self.desktop = desktop
-        self.front: dict | None = None  # what is in front now
+        self.front: dict | None = None  # the window in front, where it is something to read
         self.at = ""  # the document being counted, and for how long; how long since it was in front
         self.for_s = self.away_s = 0
         self.due = followers.SETTLED_S
         self.sent: object = None
         self._was: tuple = ()
+        self._ours = False  # the window in front is Talaris's own
         self._busy = False
         self._soon = QTimer(self)
         self._soon.setSingleShot(True)
@@ -176,6 +186,8 @@ class Musings(QObject):
         self._note_due.timeout.connect(self.read_note)
         core.written.writing.connect(self.writing)
         desktop.events.windows.connect(lambda: self._soon.start() if self.on() and not self._soon.isActive() else None)
+        # A panel comes and goes with no window event: looked for at each step.
+        self._step.start()
 
     def on(self) -> bool:
         return self.desktop.config.get("musings", {}).get("documents") is True and followers.reads(self.desktop) > 0
@@ -193,31 +205,60 @@ class Musings(QObject):
         if now == self._was and self.front:
             return
         self._was = now
+        self._ours = w.get("pid") == os.getpid()
         self.front = in_front(w, self.desktop.apps.lookup(w.get("class", "")) or {}) if w.get("class") else None
         if self.front:
             self.front["app"] = self.front.get("app") or (self.desktop.apps.lookup(w["class"]) or {}).get("name") or w["class"]
-            if self.front["doc"] != self.at:
-                self.at, self.for_s, self.due, self.sent = self.front["doc"], 0, followers.SETTLED_S, None
-            self.away_s = 0
-            if not self._step.isActive():
-                self._step.start()
+
+    def panel(self) -> dict | None:
+        """Talaris's own that you are at: the panel out, which covers everything; else its window, where that is in front."""
+        ours = self.desktop.overlays()
+        address, title = self._was or (None, None)
+        at = next((p for p in reversed(ours) if getattr(p, "up", False) and not getattr(p, "_aside", False)), None)
+        view = at.view if at else None
+        if not at and address and self._ours:
+            at = next((p for p in ours if getattr(p, "windowed", False) and p.window is not None and p.window.windowTitle() == title), None)
+            view = at.window if at else None
+        if not at:
+            return None
+        return {"doc": f"panel:{at.NAME}", "title": at.TITLE, "app": "Talaris", "page": view, "unread": at.NAME in UNREAD}
 
     def step(self) -> None:
         """Counted only while there is one in front, or lately was."""
         if not self.on():
             self.front, self.at, self._was = None, "", ()
-            self._step.stop()
             return
-        if not self.front:
+        front = self.panel() or self.front
+        if not front or front.get("unread"):
             self.away_s += STEP_S
             if self.away_s >= AWAY_S:
                 self.at = ""
-                self._step.stop()
             return
+        if front["doc"] != self.at:
+            self.at, self.for_s, self.due, self.sent = front["doc"], 0, followers.SETTLED_S, None
+        self.away_s = 0
         self.for_s += STEP_S
         if self.for_s >= self.due and not self._busy:
             self.for_s, self.due = 0, AGAIN_S
-            self.read()
+            if "page" in front:
+                self.read_panel(front)
+            else:
+                self.read(front)
+
+    def read_panel(self, front: dict) -> None:
+        def got(text) -> None:
+            try:
+                said = json.loads(text or "{}")
+            except ValueError:
+                return
+            if "doc" in said:
+                # A list of notes, and none open: nothing to know it by.
+                if said["doc"]:
+                    self.send(lambda body: True, {"doc": said["doc"], "app": front["title"]})
+            elif said.get("text") and said["text"] != self.sent:
+                self.sent = said["text"]
+                self.send(lambda body: True, {"doc": front["doc"], "title": front["title"], "app": front["app"], "text": said["text"]})
+        front["page"].page().runJavaScript(SAYS_JS, 0, got)
 
     # ------------------------------------------------------------ Talaris's own
 
@@ -259,8 +300,8 @@ class Musings(QObject):
                     done()
         threading.Thread(target=run, daemon=True).start()
 
-    def read(self) -> None:
-        front = dict(self.front or {})
+    def read(self, front: dict) -> None:
+        front = dict(front)
         self._busy = True
 
         def fill(body: dict) -> bool:

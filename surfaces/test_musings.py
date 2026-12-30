@@ -34,9 +34,13 @@ class Desk(QObject):
         self.events, self.project = Events(), {"id": "p1"}
         self.apps = NS(lookup=lambda _c: {"id": "x", "name": "WordCraft"})
         self.told = 0
+        self.panels = []
         self.bar = NS(live=NS(read_musings=self._tell))
         self.sharing = NS(on=False)
         self.notifications = NS(sharing=self.sharing)
+
+    def overlays(self):
+        return self.panels
 
     def _tell(self):
         self.told += 1
@@ -85,6 +89,28 @@ class Documents(unittest.TestCase):
         self.assertIsNone(musings.in_front(w("Budget.odt", "firefox"), {}), "the browser has its own")
         found.update(target="/home/x/id.key", name="id.key")
         self.assertTrue(musings.in_front(w("id.key"), {})["bare"], "its words never read")
+
+    def test_a_panel_is_read_and_tasks_is_not(self):
+        desk = Desk()
+        m = musings.Musings(desk)
+        says = {"news": {"text": "Ferries stopped"}, "tasks": {"text": "All of them"}, "writing": {"doc": "page:p/Ferry"}, "canvas": {"doc": ""}}
+
+        def panel(name):
+            page = NS(runJavaScript=lambda _js, _w, got: got(json.dumps(says[name])))
+            return NS(NAME=name, TITLE=name.title(), up=True, windowed=False, window=None, view=NS(page=lambda: page))
+        for name in says:
+            desk.panels = [panel(name)]
+            for _ in range(musings.followers.SETTLED_S // musings.STEP_S):
+                m.step()
+        until = time.monotonic() + 1
+        while len(self.sent) < 2 and time.monotonic() < until:
+            time.sleep(0.005)
+        self.assertEqual(sorted((s["doc"], s.get("text", ""), s["app"]) for s in self.sent), [("page:p/Ferry", "", "Writing"), ("panel:news", "Ferries stopped", "Talaris")])
+        desk.panels = [NS(NAME="news", TITLE="News", up=False, windowed=True, window=NS(windowTitle=lambda: "News"), view=None)]
+        m._was, m._ours = ("0x3", "News"), False
+        self.assertIsNone(m.panel(), "another program's window called News")
+        m._ours = True
+        self.assertEqual(m.panel()["doc"], "panel:news")
 
     def test_any_other_program_by_its_title(self):
         t = musings.titled

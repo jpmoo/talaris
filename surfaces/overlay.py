@@ -176,6 +176,16 @@ class Overlay(QObject):
         self.surface.apply(self.placement())
         self.bridge.state.emit(json.dumps(self.describe()))
 
+    def mused(self, muse: dict) -> None:
+        """A musing made while this panel covers the bar: said in a thought bubble above it (thought.js, live.py)."""
+        ui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
+        parts = []
+        for name in ("livepill.js", "thought.js"):
+            with open(os.path.join(ui, name), encoding="utf-8") as f:
+                parts.append(f.read())
+        # In a function: a page that has livepill.js of its own would refuse it twice.
+        self.view.page().runJavaScript("(() => {" + "\n".join(parts) + f"\nThought.show({json.dumps(muse)});}})()", 0)
+
     # What a subclass adds to coming and going.
     def opened(self) -> None:
         pass

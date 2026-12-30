@@ -35,7 +35,7 @@ import { projectLinks, saveLink } from "./weblinks.js";
  * (surfaces/musings.py), something being written: `doc` a file's path, its words as `text` or else read here as saved; a
  * draft's own name ("draft:wordcraft/…") with its `text`; or a page or canvas of Talaris's ("page:<project>/<path>",
  * "canvas:<project>/<id>"), read here; or, where a program's words can't be had, "title:<program>/<title>", judged by
- * that alone. `app`, the program.
+ * that alone; or one of Talaris's panels ("panel:<name>"), with what it says. `app`, the program.
  */
 export interface Looked { title?: string; url?: string; text?: string; project?: string; doc?: string; app?: string }
 /** One as it is judged. */
@@ -75,7 +75,7 @@ const words = (text: string) => new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+
 /** What sort of thing a page is, by its address, in the word a task would use for it; and the others it goes by. */
 const FORMS = {
   document: [], presentation: ["slides", "slide deck", "slideshow", "powerpoint"], spreadsheet: ["sheet", "excel", "workbook"],
-  form: ["survey", "questionnaire"], email: ["mail", "message", "letter"], drawing: ["diagram"], "web page": [],
+  form: ["survey", "questionnaire"], email: ["mail", "message", "letter"], drawing: ["diagram"], "web page": [], panel: [],
 } as const;
 type Form = keyof typeof FORMS;
 export function formOf(url: string): Form {
@@ -102,6 +102,7 @@ export const plainTitle = (title: string, app: string): string =>
 /** The same of a file, by its name; a draft is by its name's too, or a document. Undefined: not something written, and never read. */
 export function fileForm(doc: string): Form | undefined {
   if (/^(page|canvas):[^/]+\/./.test(doc)) return "document";
+  if (/^panel:\w+$/.test(doc)) return "panel";
   const e = extname(doc).toLowerCase();
   if (/^(draft|title):/.test(doc) && !/^\.(ods|odp)$/.test(e)) return "document";
   return /^\.(odt|docx?|rtf|md|markdown|txt|pdf|tex)$/.test(e) ? "document" : /^\.(ods|xlsx?|csv)$/.test(e) ? "spreadsheet" : /^\.(odp|pptx?)$/.test(e) ? "presentation" : undefined;
@@ -156,13 +157,18 @@ async function mayBe(look: Look, no: Set<string>): Promise<Choice[]> {
     const where = (r.projects ?? []).map((p) => nameOf.get(p.id)).filter(Boolean).join(", ");
     all.push({ kind: "task", target: r.id, title: r.title, about: [where && `in ${where}`, r.due && `due ${r.due.slice(0, 10)}`].filter(Boolean).join(", ") });
   }
+  // A panel lists tasks, and cards that are tasks: one only named there is no news. The panel's own name is what you are doing.
+  if (form === "panel") {
+    const flat = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `, text = flat(look.text), title = flat(look.title);
+    for (let i = all.length; i--;) { const t = flat(all[i]!.title); if (text.includes(t) && !title.includes(t) && !t.includes(title)) all.splice(i, 1); }
+  }
   // A document is matched to tasks alone: there is no page to save to a project.
   for (const p of look.doc ? [] : projects) {
     if (!p.workspace || p.workspace === look.project || no.has(p.workspace)) continue;
     all.push({ kind: "project", target: p.workspace, title: p.title, about: p.description?.replace(/\s+/g, " ").trim().slice(0, 300) ?? "" });
   }
   if (!all.length) return [];
-  const here = words(`${look.title} ${look.text} ${form === "web page" ? "" : [form, ...FORMS[form]].join(" ")}`);
+  const here = words(`${look.title} ${look.text} ${form === "web page" || form === "panel" ? "" : [form, ...FORMS[form]].join(" ")}`);
   for (const s of initials(`${look.title}\n${look.text}`)) here.add(s);
   // The page by its name, by its beginning, and by both: a document begun has only one, and a name may say nothing.
   const said = [`${form}: ${look.title}`, look.text.slice(0, 1200), `${look.title}. ${look.text.slice(0, 400)}`].filter((t) => t.trim());
@@ -207,7 +213,7 @@ async function lookOf(asked: Looked): Promise<Look> {
     const url = String(asked.url ?? ""), page = pageKey(url, title);
     return { title, url, text: words(asked.text), project, page, form: formOf(url), site: new URL(url).hostname, doc: false };
   }
-  const doc = String(asked.doc), form = fileForm(doc), draft = /^(draft|title):/.test(doc), own = ours(doc);
+  const doc = String(asked.doc), form = fileForm(doc), draft = /^(draft|title|panel):/.test(doc), own = ours(doc);
   if (!form || !(draft || own || isAbsolute(doc))) throw new BadRequest("a document is a file, or a draft");
   return { title: own?.title || title || (draft ? "Untitled document" : basename(doc)), url: "", text: words(own ? own.text : draft || asked.text ? asked.text : await textOf(doc)), project,
     page: draft || own ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true };
@@ -222,9 +228,10 @@ export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | 
   const digest = createHash("sha256").update(`${look.title}\n${look.text}`).digest("hex");
   if (look.doc && judged.get(page) === digest) return null;
   const mine = kept(now).filter((m) => m.page === page);
-  // Said once a day of a page, whatever you made of it.
-  if (mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) { tell("said today already"); return null; }
-  const choices = await mayBe(look, new Set(mine.filter((m) => m.answer === "no").map((m) => m.target)));
+  // Said once a day of a page, whatever you made of it. A panel shows one thing and then another: once a day of each task.
+  const today = look.form === "panel" ? mine.filter((m) => localDate(new Date(m.at)) === localDate(new Date(now))).map((m) => m.target) : [];
+  if (look.form !== "panel" && mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) { tell("said today already"); return null; }
+  const choices = await mayBe(look, new Set([...today, ...mine.filter((m) => m.answer === "no").map((m) => m.target)]));
   if (!choices.length) { tell("nothing alike"); return null; }
   const said = await judge(look, choices);
   if (said && look.doc) judged.set(page, digest);

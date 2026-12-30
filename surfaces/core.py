@@ -640,6 +640,12 @@ class Bridge(QObject):
         if real.startswith(root + os.sep) and os.path.isfile(real):
             spawn.open_url(real)
 
+    @Slot(str, bool)
+    def answerMuse(self, ident: str, yes: bool) -> None:  # noqa: N802 — called from the page by this name
+        """A musing's bubble over this panel, answered (thought.js): that task pinned, or not this."""
+        if re.fullmatch(r"mu_[0-9a-f]{16}", ident):
+            _in_thread(lambda: call("POST", f"/musings/{ident}", json.dumps({"yes": bool(yes)})))
+
     @Slot(result=str)
     def current(self) -> str:
         return json.dumps(self.owner.describe())

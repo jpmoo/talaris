@@ -30,7 +30,9 @@ What a document **says** is wanted from anything (decided 2026-12-30), with its 
 has it:
 
 1. **Talaris's own notes and canvases**, directly, once written in for a while (a canvas by its notes, not its cards; never a
-   day's page, which is about the whole day). *Built.*
+   day's page, which is about the whole day). *Built.* **Every other panel and window of Talaris's** but Tasks, by what it
+   says: never matched to a task it only lists, unless that is what the panel is for (the weekly review). Settings, the
+   launcher and the clipboard are never read. *Built.*
 2. **A web page**: the add-on in Firefox, the extension in Chrome (`browser/chrome`), only the tab in front and only once
    settled on, never one on the never-read list. A Google document's from Google itself (`docs.js`; tried and works).
 3. **A file**: as saved, read as search reads it. *Built.* **A draft never saved, in WordCraft**: from the copy it keeps in case it
@@ -89,8 +91,9 @@ thing happening where the date is, and pressed, opens **Today**: what is on now,
   action, *Not now* and *Not this*.
 - **By right-click**: *Quiet for an hour*, in the pill's one menu.
 
-**Over a note or a canvas in a panel**, which covers the bar: a thought bubble in the dim above it, trailing up to the pill,
-with *Pin task* and *Not this*. It takes neither the keyboard nor any of the page, and goes after twenty seconds. *Built.*
+**Over a panel**, which covers the bar: a thought bubble in the dim above it, trailing up to the pill, with *Pin task* and
+*Not this* (`thought.js`, put into whichever panel is out). It takes neither the keyboard nor any of the panel, and goes
+after twenty seconds. *Built.*
 
 **The bubble**, anywhere else: a small thought bubble under the pill, one at a time, in Talaris's own look. It never takes the keyboard,
 never covers what you are typing in, and goes by itself after twelve seconds; the musing stays in Today. Pointed at, it

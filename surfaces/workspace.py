@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 
-from PySide6.QtCore import Signal, Slot
+from PySide6.QtCore import Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWidgets import QApplication
 
@@ -53,12 +53,7 @@ class DrawerBridge(Bridge):
         # The day's measures with the calendar's suggested effort (scores.ts): what the gauges draw.
         r"|^/health/days\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$"
         # Recent (drawer.js): the pages or canvases written in last, in any project.
-        r"|^/recent\?kind=(page|canvas)&limit=\d+$"
-        # A musing's bubble (drawer.js), answered.
-        r"|^/musings/mu_[0-9a-f]{16}$")
-
-    #: What Morgan matched the page you are writing in to, as it is made: the bubble's.
-    muse = Signal(str)
+        r"|^/recent\?kind=(page|canvas)&limit=\d+$")
 
     @Slot(str)
     def openListening(self, ident: str) -> None:  # noqa: N802 — called from the page by this name
@@ -146,10 +141,6 @@ class Workspace(Overlay):
         self.zen = False
         self.zen_was = None
         self.desktop.bar.changed()
-
-    def mused(self, muse: dict) -> None:
-        """A musing made while this panel is over the bar: said above it (live.py)."""
-        self.bridge.muse.emit(json.dumps(muse))
 
     def show_target(self, target: dict) -> None:
         """Open on one canvas or one page (the launcher asked)."""
