@@ -41,6 +41,13 @@ test("a page is itself at any of its addresses, and a Gmail message is its own",
   assert.throws(() => muse.pageKey("file:///etc/passwd"));
 });
 
+test("said by its title and what it is in", () => {
+  assert.equal(muse.appOf(DOC), "Google Docs");
+  assert.equal(muse.appOf("https://www.example.org/a"), "example.org");
+  assert.equal(muse.plainTitle("Slip fees - me@example.org - Gmail", "Gmail"), "Slip fees");
+  assert.equal(muse.plainTitle("Draft - 2 - Google Docs", "Google Docs"), "Draft - 2");
+});
+
 test("only what is alike is asked about, and none is nothing", async () => {
   says = () => 0;
   assert.equal(await muse.lookAt(page), null);
@@ -120,6 +127,7 @@ test("a document in a program: a file as saved, or a draft; matched to tasks alo
   const made = await muse.lookAt({ doc: "draft:wordcraft/ab12", app: "WordCraft", text: page.text });
   assert.deepEqual([made?.kind, made?.title, made?.url, made?.page], ["task", "Untitled document", "", "draft:wordcraft/ab12"]);
   assert.equal(await muse.lookAt({ doc: "draft:wordcraft/ab12", app: "WordCraft", text: page.text }), null, "once a day");
+  assert.equal(muse.musings().find((m) => m.id === made!.id)?.app, "WordCraft");
   muse.answerMusing(made!.id, false);
   assert.equal(muse.fileForm("/x/Budget.XLSX"), "spreadsheet");
   assert.throws(() => muse.looked({ doc: "/x/id_ed25519" }));

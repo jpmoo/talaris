@@ -90,7 +90,7 @@ const Today = (() => {
       refit();
     }).catch(failedTo);
     box("td-musings").replaceChildren(...muses.slice(0, 3).map((m) => el("div", { class: "td-muse" },
-      el("p", {}, m.title || "This page", m.kind === "task" ? " looks like " : " looks like part of ", el("b", {}, m.name), ...(m.why ? [el("small", {}, m.why)] : [])),
+      el("p", {}, `“${m.title || "This page"}”${m.app ? ` in ${m.app}` : ""}`, m.kind === "task" ? " looks like " : " looks like part of ", el("b", {}, m.name), ...(m.why ? [el("small", {}, m.why)] : [])),
       el("div", {}, btn(m.kind === "task" ? "Pin task" : "Save page there", () => reply(m, true)), btn("Not this", () => reply(m, false))))));
     refit();
   }

@@ -55,10 +55,10 @@ test("where a meeting is joined", () => {
   assert.equal(P.joinUrl("https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
   assert.equal(P.joinUrl("https://example.com/zoom.us/j/1 https://zoom.us.evil.test/j/1"), "");
 });
-test("a musing is said last of all, as a question, and not by name on a shared screen", () => {
-  const muse = { id: "m1", kind: "task", name: "Draft the narrative", title: "Untitled" };
-  assert.equal(pick({ live: { muse } }).text, "Working on Draft the narrative?");
-  assert.equal(pick({ live: { muse: { ...muse, kind: "project" } } }).text, "Part of Draft the narrative?");
+test("a musing is said last of all, by its title and what it is in, and not by name on a shared screen", () => {
+  const muse = { id: "m1", kind: "task", name: "Draft the narrative", title: "Document1", app: "WordCraft" };
+  assert.equal(pick({ live: { muse } }).text, "“Document1” in WordCraft looks like Draft the narrative");
+  assert.equal(pick({ live: { muse: { ...muse, kind: "project" } } }).text, "“Document1” in WordCraft looks like part of Draft the narrative");
   assert.ok(!JSON.stringify(pick({ live: { muse, private: true } })).includes("narrative"));
   assert.equal(pick({ live: { muse, pin: { id: "t1", title: "x" } } }).kind, "pin");
 });

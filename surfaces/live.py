@@ -26,7 +26,7 @@ LEVEL_MS = 1400
 CODE_MS = 60_000
 #: How long a task just pinned is said by name: at least this, and for a long name long enough to scroll by once (bar.js,
 #: scrollLive: 45 pixels a second, about 6 characters, and a pause at each end). At most half a minute.
-PIN_MS, PIN_LETTER_MS, PIN_MOST_MS = 8000, 170, 30_000
+PIN_MS, PIN_LETTER_MS, PIN_MOST_MS = 8000, 170, 40_000
 #: How far ahead events are read, and how often if nothing says they changed.
 AHEAD_MS = 36 * 3_600_000
 AGAIN_MS = 6 * 3_600_000
@@ -190,7 +190,7 @@ class Live(QObject):
         def run() -> None:
             rows = get_json("/musings", None, timeout=10)
             if isinstance(rows, list):
-                self._musings_read.emit(json.dumps([{k: r.get(k) for k in ("id", "kind", "name", "title", "at")} for r in rows]))
+                self._musings_read.emit(json.dumps([{k: r.get(k) for k in ("id", "kind", "name", "title", "app", "at")} for r in rows]))
         threading.Thread(target=run, daemon=True).start()
 
     def _got_musings(self, text: str) -> None:
@@ -202,7 +202,7 @@ class Live(QObject):
         new = [m for m in now if had is not None and m["id"] not in {x["id"] for x in had} | self._seen]
         if new:
             self.muse = new[0]
-            self._muse_off.start(said_for(f"Working on {self.muse['name']}?"))
+            self._muse_off.start(said_for(f"“{(self.muse.get('title') or '')[:40]}” in {self.muse.get('app') or ''} looks like part of {self.muse['name']}"))
         elif self.muse and self.muse["id"] not in {m["id"] for m in now}:
             self._muse_off.stop()
             self.muse = None

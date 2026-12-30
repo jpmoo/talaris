@@ -37,9 +37,9 @@ export interface Looked { title?: string; url?: string; text?: string; project?:
 /** One as it is judged. */
 export interface Look { title: string; url: string; text: string; project: string; page: string; form: Form; site: string; doc: boolean }
 /** One musing. `target` is a task's id, or a project's (its workspace, where a page is saved). */
-export interface Musing { id: string; at: number; page: string; url: string; title: string; kind: "task" | "project"; target: string; why: string; answer?: "yes" | "no" }
+export interface Musing { id: string; at: number; page: string; url: string; title: string; kind: "task" | "project"; target: string; why: string; app?: string; answer?: "yes" | "no" }
 /** As Today shows it. */
-export interface MusingRow { id: string; kind: "task" | "project"; target: string; at: number; name: string; title: string; url: string; why: string }
+export interface MusingRow { id: string; kind: "task" | "project"; target: string; at: number; name: string; title: string; app: string; url: string; why: string }
 
 const FILE = () => join(DATA_DIR, "musings.sealed");
 const DAY = 86_400_000;
@@ -83,6 +83,18 @@ export function formOf(url: string): Form {
   const office = /\/:([wxp]):\//.exec(u.pathname)?.[1] ?? /^(word|excel|powerpoint)[\w-]*\.(?:cloud\.microsoft|officeapps\.live\.com)/.exec(at)?.[1]?.replace("powerpoint", "p").replace("excel", "x").replace("word", "w");
   return office === "w" ? "document" : office === "x" ? "spreadsheet" : office === "p" ? "presentation" : "web page";
 }
+/** What a page is in, as you would say it: Gmail, Google Docs; else its site. */
+export function appOf(url: string): string {
+  if (!url) return "";
+  const u = new URL(url), google = /^\/(?:a\/[^/]+\/)?(document|presentation|spreadsheets|forms|drawings)\//.exec(u.pathname)?.[1];
+  if (u.hostname === "mail.google.com") return "Gmail";
+  if (u.hostname === "docs.google.com" && google) return `Google ${{ document: "Docs", presentation: "Slides", spreadsheets: "Sheets", forms: "Forms", drawings: "Drawings" }[google]}`;
+  return u.hostname.replace(/^www\./, "");
+}
+/** A page's title without what its site adds to it: whose mail it is, and what it is in, which is said beside it. */
+export const plainTitle = (title: string, app: string): string =>
+  (app === "Gmail" ? title.replace(/ - \S+@\S+ - .*$/, "") : title.replace(/ - Google (Docs|Slides|Sheets|Forms|Drawings)$/, "")).trim();
+
 /** The same of a file, by its name; a draft is a document. Undefined: not something written, and never read. */
 export function fileForm(doc: string): Form | undefined {
   if (doc.startsWith("draft:")) return "document";
@@ -198,7 +210,7 @@ export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | 
   if (!it) return null;
   // The project has it already: nothing to offer.
   if (it.kind === "project" && projectLinks(it.target).some((l) => { try { return pageKey(l.url) === page; } catch { return false; } })) return null;
-  const m: Musing = { id: idOf(page, it.target), at: now, page, url: look.url, title: look.title, kind: it.kind, target: it.target, why: said.why.slice(0, 160) };
+  const m: Musing = { id: idOf(page, it.target), at: now, page, url: look.url, title: look.title, kind: it.kind, target: it.target, why: said.why.slice(0, 160), ...(look.doc && look.site ? { app: look.site } : {}) };
   keep(m, now);
   return m;
 }
@@ -234,7 +246,8 @@ export function musings(now = Date.now()): MusingRow[] {
     // The same thing from two pages (an email written, then read as sent) is one.
     if (seen.has(m.target)) return [];
     seen.add(m.target);
-    return name ? [{ id: m.id, kind: m.kind, target: m.target, at: m.at, name, title: m.title, url: m.url, why: m.why }] : [];
+    const app = m.app ?? appOf(m.url);
+    return name ? [{ id: m.id, kind: m.kind, target: m.target, at: m.at, name, title: plainTitle(m.title, app), app, url: m.url, why: m.why }] : [];
   });
 }
 

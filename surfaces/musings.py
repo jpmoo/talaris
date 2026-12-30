@@ -47,7 +47,7 @@ def words_of(blocks: object) -> list[str]:
 
 
 def draft_of(pid: int, title: str) -> dict | None:
-    """The unsaved document a WordCraft window shows, `{doc, path}`; None where it is not one, or could be either of two."""
+    """The unsaved document a WordCraft window shows, `{doc, path, title}`; None where it is not one, or could be either of two."""
     if not re.match(r"Document\s?\d+\b", title):
         return None
     held = set()
@@ -64,7 +64,7 @@ def draft_of(pid: int, title: str) -> dict | None:
     # The latest of each: numbered, so the last by name.
     kept = [max((os.path.join(d, f) for f in os.listdir(d) if f.startswith("snapshot-") and f.endswith(".json")), default="") for d in mine if os.path.isdir(d)]
     kept = [p for p in kept if p]
-    return {"doc": f"draft:wordcraft/{os.path.basename(os.path.dirname(kept[0]))}", "path": kept[0]} if len(kept) == 1 else None
+    return {"doc": f"draft:wordcraft/{os.path.basename(os.path.dirname(kept[0]))}", "path": kept[0], "title": re.match(r"Document\s?\d+", title)[0]} if len(kept) == 1 else None
 
 
 def draft_text(path: str) -> str:
@@ -157,7 +157,7 @@ class Musings(QObject):
 
         def run() -> None:
             try:
-                body = {"doc": front["doc"], "app": front["app"], "project": project}
+                body = {"doc": front["doc"], "app": front["app"], "project": project, "title": front.get("title", "")}
                 if "path" in front:
                     # A later copy may have taken this one's place since.
                     folder = os.path.dirname(front["path"])

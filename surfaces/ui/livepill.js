@@ -72,11 +72,17 @@ const LivePill = (() => {
       // A task just pinned, by its name, once (live.py says for how long); then the date again, with its badge.
       if (live.pin) { const title = live.private ? "Task pinned" : live.pin.title; return { kind: "pin", key: `pin ${live.pin.id}`, text: title, title: live.private ? title : `Pinned: ${title}`, next: 0 }; }
       // What Morgan matched to what you are at, once, the same way (docs/MUSINGS.md); then it waits in Today.
-      if (live.muse) { const m = live.muse, text = live.private ? "Morgan noticed something" : m.kind === "task" ? `Working on ${m.name}?` : `Part of ${m.name}?`; return { kind: "muse", key: `muse ${m.id}`, text, title: live.private ? text : `${m.title || "This page"} looks like ${m.kind === "task" ? "" : "part of "}${m.name}`, next: 0 }; }
+      if (live.muse) { const m = live.muse, text = live.private ? "Morgan noticed something" : museSaid(m, 40); return { kind: "muse", key: `muse ${m.id}`, text, title: live.private ? text : museSaid(m), next: 0 }; }
       return { kind: "", text: "", title: "", next: 0 };
     })();
     const next = [said.next, wake].filter((ms) => ms > 0);
     return { key: said.kind, ...said, hearing, next: next.length ? Math.min(...next) : 0 };
+  }
+
+  /** A musing in words: “Draft” in Google Docs looks like …; `most`, the longest its title may be. */
+  function museSaid(m, most = 300) {
+    const title = m.title || "This page";
+    return `“${title.length > most ? `${title.slice(0, most - 1).trimEnd()}…` : title}”${m.app ? ` in ${m.app}` : ""} looks like ${m.kind === "task" ? "" : "part of "}${m.name}`;
   }
 
   /** The address a meeting is joined at, from its place and its notes; "" if there is none. */

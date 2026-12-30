@@ -69,7 +69,7 @@ class Documents(unittest.TestCase):
         self.draft("mine", "First")
         self.draft("mine", "Second")
         got = musings.in_front({**CRAFT, "title": "Document1 \u2022 - WordCraft"}, {})
-        self.assertEqual(got["doc"], "draft:wordcraft/mine")
+        self.assertEqual((got["doc"], got["title"]), ("draft:wordcraft/mine", "Document1"))
         self.assertEqual(musings.draft_text(got["path"]), "Second\nIn a table")
         self.assertIsNone(musings.in_front({**CRAFT, "title": "WordCraft"}, {}))
         self.draft("other", "Another")
