@@ -10,6 +10,7 @@ open); a few milliseconds a reading.
 """
 
 import os
+import shutil
 
 CLK = os.sysconf("SC_CLK_TCK")
 PAGE = os.sysconf("SC_PAGE_SIZE")
@@ -51,6 +52,15 @@ def _programs() -> dict[str, tuple[int, int, str]]:
     return out
 
 
+def _disk() -> dict | None:
+    """The disk your files are on: what is free for them (not what is held back for the system), of all of it."""
+    try:
+        d = shutil.disk_usage(os.path.expanduser("~"))
+    except OSError:
+        return None
+    return {"free": d.free, "total": d.total}
+
+
 class SysMon:
     def __init__(self) -> None:
         self._cpu: tuple[int, int] | None = None
@@ -85,6 +95,7 @@ class SysMon:
             "load": [round(x, 2) for x in os.getloadavg()],
             "mem": {"used": mem_total - mem_free, "total": mem_total},
             "swap": {"used": swap_total - swap_free, "total": swap_total},
+            "disk": _disk(),
             "top": [{"name": n, "cpu": round(c, 1), "mem": int(r)} for n, (c, r) in top],
             # Temperature, thrashing, and what is a concern now: the menu's rows marked by it.
             "health": health(),

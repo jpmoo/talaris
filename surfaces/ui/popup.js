@@ -241,6 +241,9 @@ function drawSys(r) {
   $("sys-mem-v").textContent = `${gb(r.mem.used)} used of ${gb(r.mem.total)}`;
   $("sys-mem-v").title = `${gb(r.mem.total - r.mem.used)} free`;
   $("sys-swap-v").textContent = r.swap.total ? `${mb(r.swap.used)} used of ${gb(r.swap.total)}` : "None";
+  // The disk by what is left on it, which is what is asked of a disk; whole numbers, as the bar's own has.
+  const room = (b) => (b >= 2 ** 40 ? `${(b / 2 ** 40).toFixed(1)} TB` : `${Math.round(b / 2 ** 30)} GB`);
+  $("sys-disk-v").textContent = r.disk ? `${room(r.disk.free)} free of ${room(r.disk.total)}` : "Can't read";
   // The load beside the cores it is shared among: above that, things wait.
   $("sys-load-v").textContent = `${r.load[0].toFixed(2)} · ${r.cores} cores`;
   $("sys-load-v").title = `Over 1, 5 and 15 minutes: ${r.load.join(", ")}`;
