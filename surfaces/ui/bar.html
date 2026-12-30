@@ -195,11 +195,12 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
 #clock { font-size: var(--t-md); letter-spacing: 1px; color: var(--text); padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #clock .day { color: var(--muted); margin-right: 8px; }
 /* The live pill (livepill.js): what is happening, over the date's own place and as wide as the date, so nothing on the
-   bar moves for it. Words too long for it scroll by once, and again under the pointer. */
+   bar moves for it unless the date is a short one. Words too long for it scroll by once, and again under the pointer. */
 /* Over `#clock span`, which would lay it out as a block and leave the date at its top. */
 #clock #slot { position: relative; display: flex; align-items: center; }
-/* The same width with something said and without, so the time beside it stays put. */
-#slot.room, #slot.live { min-width: 92px; min-height: 20px; }
+/* As wide as the date, which may be short (12/29); room for words only while there are some. The height is kept either way. */
+#slot.room, #slot.live { min-height: 20px; }
+#slot.live { min-width: 92px; }
 #slot.live .day { visibility: hidden; }
 #live { position: absolute; inset: 0 8px 0 0; display: flex !important; align-items: center; gap: 6px; color: var(--accent-text); }
 #live[hidden] { display: none !important; }
