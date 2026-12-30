@@ -564,8 +564,10 @@ then, it stays off for that display or that sharing; the next snoozes again. Wha
   the level.
 - **The theme**: one palette every surface reads. Written out for Ghostty too
   (2026-12-27, `ghostty.py`): a theme called `talaris`, read again as the look
-  changes, used where the user's own config says `theme = talaris`. GTK is a
-  later nicety.
+  changes, used where the user's own config says `theme = talaris`. And for
+  Luciole, the files app and the open and save dialogs (2026-12-29,
+  `luciole.py`): its `colors.toml`, followed where its theme is Automatic. GTK
+  is a later nicety.
 
 ### Settings
 
