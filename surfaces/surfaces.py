@@ -92,6 +92,7 @@ from pins import Pins
 from tip import Tip
 import desktop_api
 from followers import Followers
+from musings import Musings
 import ghostty
 import luciole
 from tokens import colors
@@ -662,6 +663,8 @@ class Desktop(QObject):
             signal.connect(lambda *_: self._outputs_soon.start(1000))
         # What is done through Talaris, kept as Settings says (activity.py); off until turned on.
         self.activity = Activity(self)
+        # A document in a program, for Morgan's Musings; off until turned on, by its own switch.
+        self.musings = Musings(self)
         self._go_by_desktop()
         self._bind()
 

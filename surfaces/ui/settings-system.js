@@ -97,6 +97,8 @@ const System = (() => {
     needs(["ac-grain", "ac-keep", "ac-suggest", "ac-share"], a.enabled);
     const mu = shared.cfg.musings || {};
     $("mu-on").classList.toggle("on", mu.enabled === true);
+    $("mu-docs").classList.toggle("on", mu.documents === true);
+    needs(["mu-docs", "mu-never"], mu.enabled === true);
     if (document.activeElement !== $("mu-never")) $("mu-never").value = (mu.never || []).join(", ");
     if (shared.bridge && shared.bridge.activityRead) shared.bridge.activityRead();
   }
@@ -114,6 +116,7 @@ const System = (() => {
       : [Kit.empty(ac().enabled ? "None yet" : "Turned off")]));
   }
   $("mu-on").addEventListener("click", () => save({ musings: { enabled: (shared.cfg.musings || {}).enabled !== true } }));
+  $("mu-docs").addEventListener("click", () => save({ musings: { documents: (shared.cfg.musings || {}).documents !== true } }));
   $("mu-never").addEventListener("change", () => save({ musings: { never: $("mu-never").value.split(/[\s,]+/).filter(Boolean) } }));
   $("ac-on").addEventListener("click", () => save({ activity: { enabled: !ac().enabled } }));
   // ---------------------------------------------------------------- location

@@ -8,15 +8,16 @@
  * none, as usual. What comes of it waits in Today: pin that task, or save the page to that project.
  *
  * **The words are not kept**, here or by Morgan: held while the page is judged, and let go of. Kept, sealed: the
- * musing (the page's title and address, what it was matched to and why) for a week; and what you turned down, for a
+ * musing (the page's title, or the document's, and address, what it was matched to and why) for a week; and what you turned down, for a
  * year, so that it is not said again. On this machine alone: it is no part of what syncs.
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, extname, isAbsolute, join } from "node:path";
 import { BadRequest, NotFound } from "./errors.js";
 import { getEntity, titleOf } from "./entities.js";
+import { textOf } from "./filetext.js";
 import { localDate } from "./localtime.js";
 import { findTasks } from "./lists.js";
 import { likeness } from "./meaning.js";
@@ -27,8 +28,14 @@ import { isComplete, pinTask, pinnedAt, taskProjects } from "./tasks.js";
 import { DATA_DIR, storeKey } from "./vault.js";
 import { projectLinks, saveLink } from "./weblinks.js";
 
-/** A page in front of you, as the browser's helper sends it; `project`, the one the desktop is on. */
-export interface Looked { title?: string; url?: string; text?: string; project?: string }
+/**
+ * A page in front of you, as the browser's helper sends it; `project`, the one the desktop is on. Or, from the desktop
+ * (surfaces/musings.py), a document in a program: `doc` a file's path, read here as saved, or a draft's own name
+ * ("draft:wordcraft/…") with its `text`; `app`, the program.
+ */
+export interface Looked { title?: string; url?: string; text?: string; project?: string; doc?: string; app?: string }
+/** One as it is judged. */
+export interface Look { title: string; url: string; text: string; project: string; page: string; form: Form; site: string; doc: boolean }
 /** One musing. `target` is a task's id, or a project's (its workspace, where a page is saved). */
 export interface Musing { id: string; at: number; page: string; url: string; title: string; kind: "task" | "project"; target: string; why: string; answer?: "yes" | "no" }
 /** As Today shows it. */
@@ -76,6 +83,12 @@ export function formOf(url: string): Form {
   const office = /\/:([wxp]):\//.exec(u.pathname)?.[1] ?? /^(word|excel|powerpoint)[\w-]*\.(?:cloud\.microsoft|officeapps\.live\.com)/.exec(at)?.[1]?.replace("powerpoint", "p").replace("excel", "x").replace("word", "w");
   return office === "w" ? "document" : office === "x" ? "spreadsheet" : office === "p" ? "presentation" : "web page";
 }
+/** The same of a file, by its name; a draft is a document. Undefined: not something written, and never read. */
+export function fileForm(doc: string): Form | undefined {
+  if (doc.startsWith("draft:")) return "document";
+  const e = extname(doc).toLowerCase();
+  return /^\.(odt|docx?|rtf|md|markdown|txt|pdf|tex)$/.test(e) ? "document" : /^\.(ods|xlsx?|csv)$/.test(e) ? "spreadsheet" : /^\.(odp|pptx?)$/.test(e) ? "presentation" : undefined;
+}
 /** A task that names a sort of thing is not done in another: slides are no spreadsheet. A document may be the draft of any. */
 export function wrongForm(task: string, form: Form): boolean {
   if (form !== "presentation" && form !== "spreadsheet" && form !== "form") return false;
@@ -117,16 +130,17 @@ function keep(m: Musing, now: number): void {
 
 interface Choice { kind: "task" | "project"; target: string; title: string; about: string }
 /** What the page may be, the likeliest first of each kind: never one turned down for it, one pinned already, or the project you are in. */
-async function mayBe(look: Required<Looked>, no: Set<string>): Promise<Choice[]> {
+async function mayBe(look: Look, no: Set<string>): Promise<Choice[]> {
   const projects = taskProjects().filter((p) => !p.archived);
   const nameOf = new Map(projects.map((p) => [p.id, p.title]));
-  const all: Choice[] = [], form = formOf(look.url);
+  const all: Choice[] = [], form = look.form;
   for (const r of findTasks({ status: "open", limit: 100_000 }) as unknown as { id: string; title?: string; due?: string; projects?: { id: string }[] }[]) {
     if (!r.title?.trim() || no.has(r.id) || wrongForm(r.title, form) || pinnedAt(getEntity(r.id))) continue;
     const where = (r.projects ?? []).map((p) => nameOf.get(p.id)).filter(Boolean).join(", ");
     all.push({ kind: "task", target: r.id, title: r.title, about: [where && `in ${where}`, r.due && `due ${r.due.slice(0, 10)}`].filter(Boolean).join(", ") });
   }
-  for (const p of projects) {
+  // A document is matched to tasks alone: there is no page to save to a project.
+  for (const p of look.doc ? [] : projects) {
     if (!p.workspace || p.workspace === look.project || no.has(p.workspace)) continue;
     all.push({ kind: "project", target: p.workspace, title: p.title, about: p.description?.replace(/\s+/g, " ").trim().slice(0, 300) ?? "" });
   }
@@ -145,20 +159,33 @@ async function mayBe(look: Required<Looked>, no: Set<string>): Promise<Choice[]>
 }
 
 /** Morgan's to answer; a test puts its own here. */
-export let judge = async (look: Required<Looked>, choices: Choice[]): Promise<{ which: number; why: string } | null> => {
-  const got = await morganCommand(`muse ${JSON.stringify({ title: look.title, what: formOf(look.url), site: new URL(look.url).hostname, text: look.text.slice(0, 6000),
+export let judge = async (look: Look, choices: Choice[]): Promise<{ which: number; why: string } | null> => {
+  const got = await morganCommand(`muse ${JSON.stringify({ title: look.title, what: look.form, site: look.site, text: look.text.slice(0, 6000),
     choices: choices.map(({ kind, title, about }) => ({ kind, title, ...(about ? { about } : {}) })) })}`, 130_000);
   // Away, or from before it could muse: nothing is noticed.
   return got?.ok === true ? { which: Number(got.which) || 0, why: String(got.why ?? "") } : null;
 };
 export function setJudge(f: typeof judge): void { judge = f; }
 
-/** One page judged; the musing made of it, or null. */
+/** What was sent, as it is judged: a file's words read here, as saved. */
+async function lookOf(asked: Looked): Promise<Look> {
+  const title = String(asked.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300), project = String(asked.project ?? "");
+  const words = (t: unknown) => String(t ?? "").trim().slice(0, 20_000);
+  if (asked.doc === undefined) {
+    const url = String(asked.url ?? ""), page = pageKey(url, title);
+    return { title, url, text: words(asked.text), project, page, form: formOf(url), site: new URL(url).hostname, doc: false };
+  }
+  const doc = String(asked.doc), form = fileForm(doc), draft = doc.startsWith("draft:");
+  if (!form || !(draft || isAbsolute(doc))) throw new BadRequest("a document is a file, or a draft");
+  return { title: title || (draft ? "Untitled document" : basename(doc)), url: "", text: words(draft ? asked.text : await textOf(doc)), project,
+    page: draft ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true };
+}
+
+/** One page or document judged; the musing made of it, or null. */
 export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | null> {
-  const look = { title: String(asked.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300), url: String(asked.url ?? ""), text: String(asked.text ?? "").trim().slice(0, 20_000), project: String(asked.project ?? "") };
-  const page = pageKey(look.url, look.title);
+  const look = await lookOf(asked), page = look.page;
   // What came of it, for when nothing shows: never what the page is, or what it was matched to.
-  const tell = (what: string) => console.log(`musings: ${formOf(look.url)}: ${what}`);
+  const tell = (what: string) => console.log(`musings: ${look.doc ? "a program's " : ""}${look.form}: ${what}`);
   if (`${look.title} ${look.text}`.split(/\s+/).length < FEWEST) { tell("too few words"); return null; }
   const mine = kept(now).filter((m) => m.page === page);
   // Said once a day of a page, whatever you made of it.
@@ -180,7 +207,8 @@ let line: Promise<unknown> = Promise.resolve();
 let latest = 0;
 /** A page to be judged, when the one before it has been; one overtaken while it waited is let go of. Whether it made a musing. */
 export function looked(look: Looked): Promise<{ made: boolean }> {
-  pageKey(String(look.url ?? ""));
+  if (look.doc === undefined) pageKey(String(look.url ?? ""));
+  else if (!fileForm(String(look.doc))) throw new BadRequest("a document is a file, or a draft");
   const mine = ++latest;
   const done = line.then(async () => {
     if (mine !== latest) return { made: false };

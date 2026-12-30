@@ -1,6 +1,6 @@
 # Morgan's Musings
 
-**Status (2026-12-30): built so far, pinned tasks, and pages in Firefox and Chrome matched to tasks and projects, shown in Today. Off until turned on** (Settings, Activity)**.** The rest is a spec.
+**Status (2026-12-30): built so far, pinned tasks, pages in Firefox and Chrome matched to tasks and projects, and documents in programs matched to tasks, shown on the pill and in Today. Off until turned on** (Settings, Activity)**.** The rest is a spec.
 
 Morgan notices that what you are doing is connected to something you keep, says so once, quietly, and offers the one
 thing that would help:
@@ -22,7 +22,7 @@ busy" is never a musing.
 |---|---|---|
 | A meeting being listened to | Morgan's running notes (live.ts), who is there, the event | yes |
 | A page in Firefox or Chrome | its title, address and words, from the add-on or the extension | yes, once settled on |
-| A document in an application | its window's title, and the file where it is known (docs.py) | yes |
+| A document in a program | the file its window's title names (docs.py), as saved; a WordCraft draft | yes, once settled on |
 | A note or canvas in Talaris | the page itself | yes |
 | What is coming | the calendar, and what is tied to each event | yes |
 
@@ -32,7 +32,8 @@ has it:
 1. **Talaris's own pages**, directly.
 2. **A web page**: the add-on in Firefox, the extension in Chrome (`browser/chrome`), only the tab in front and only once
    settled on, never one on the never-read list. A Google document's from Google itself (`docs.js`; tried and works).
-3. **A file**: as saved, read as search reads it.
+3. **A file**: as saved, read as search reads it. *Built.* **A draft never saved, in WordCraft**: from the copy it keeps in case it
+   stops, some seconds behind the screen (`surfaces/musings.py`). *Built.* A draft in any other program is not read yet.
 4. **Another application**: the desktop's accessibility service (AT-SPI), where it answers. Not tried yet.
 5. **A picture of that one window**, its words read on this machine (Tesseract) and the picture let go at once. The last
    resort, off by default, for the applications you name.
@@ -110,8 +111,8 @@ to Today only, and says so. A project can be left out altogether.
 
 ## Privacy
 
-- **Off until turned on**, on each machine by itself, apart from the activity log's own switch. One switch so far, for pages
-  in the browser, words and all; each other row of the first table gets its own as it is built.
+- **Off until turned on**, on each machine by itself, apart from the activity log's own switch. Two switches so far: pages
+  in the browser, words and all, and documents in programs; each other row of the first table gets its own as it is built.
 - **Nothing noticed is kept.** What is kept, sealed, on this machine alone: the musings made (a page's title and address), for
   a week, and what you turned down, for a year. The words are held while they are judged, and let go of.
 - **This computer, the home server and the AI server only. Never the Oracle**, as with the activity log.
@@ -126,8 +127,8 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 - `browser/addon/settle.js`, for both browsers: the 45 seconds, and what is never read. followers.py says whether pages are
   read at all (`reads`, in seconds), and host.py refuses one while they are not. *Built.*
-- `surfaces/musings.py`, for the bubble: the quiet rules, and what is in front that is not a page (hypr.py's events, docs.py).
-  Today is today.js's. *Not built.*
+- `surfaces/musings.py`: what is in front that is not a page (hypr.py's events, docs.py). *Built.* The bubble's quiet rules go
+  here too. *Not built.* Today is today.js's.
 - `packages/core/src/musings.ts`: the likeness, what Morgan is asked, what was made and turned down; routes under `/musings`. *Built.*
 - heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out (protocol 1.28). *Built.* Morgan down means
   no new musings; what is pinned still works.
@@ -137,7 +138,7 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 1. **Pinned tasks, in the pill and Today**, pinned by you. *Built.* It is what the rest needs to stand on.
 2. **Meetings.** Morgan hears it already; this is asking during the meeting what the review asks after it.
-3. **Documents and pages, by title and words.** *Built*, for pages. A week on the pill and in Today only, no bubbles, to see how often she is right.
+3. **Documents and pages, by title and words.** *Built.* A week on the pill and in Today only, no bubbles, to see how often she is right.
 4. **Bubbles**, once more than about four in five are right.
 5. **Other applications' words**, pictures last; then the other musings.
 

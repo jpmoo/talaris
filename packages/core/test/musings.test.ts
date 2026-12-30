@@ -3,7 +3,7 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -107,6 +107,23 @@ test("pages judged one at a time, the latest of those waiting", async () => {
   says = pick("Boat rebuild");
   assert.deepEqual(await muse.looked({ url: "https://example.org/sloop", title: "Boat rebuild", text: "Everything there is to do for the boat rebuild before the spring, in order and with who does it.", project: "" }), { made: true });
   muse.answerMusing(muse.musings()[0]!.id, false);
+});
+
+test("a document in a program: a file as saved, or a draft; matched to tasks alone", async () => {
+  given = [] as Given;
+  says = () => 0;
+  const file = join(sandbox, "ferry.md");
+  writeFileSync(file, `${page.text} Harbor grants pay for it, and the ferry safety narrative says why.`);
+  await muse.lookAt({ doc: file, app: "Editor" });
+  assert.ok(given.length > 0 && given.every((c) => c.kind === "task"));
+  says = (c) => (c.length ? 1 : 0);
+  const made = await muse.lookAt({ doc: "draft:wordcraft/ab12", app: "WordCraft", text: page.text });
+  assert.deepEqual([made?.kind, made?.title, made?.url, made?.page], ["task", "Untitled document", "", "draft:wordcraft/ab12"]);
+  assert.equal(await muse.lookAt({ doc: "draft:wordcraft/ab12", app: "WordCraft", text: page.text }), null, "once a day");
+  muse.answerMusing(made!.id, false);
+  assert.equal(muse.fileForm("/x/Budget.XLSX"), "spreadsheet");
+  assert.throws(() => muse.looked({ doc: "/x/id_ed25519" }));
+  await assert.rejects(muse.lookAt({ doc: "notes.md" }), "a whole path");
 });
 
 test("gone with the day, and from what is kept after a week", async () => {
