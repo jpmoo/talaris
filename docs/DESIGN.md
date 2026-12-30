@@ -369,6 +369,10 @@ never has them, so with the meeting filling the screen the bar was drawn over
 it and lay under it, and every click went to the meeting. While an X window
 floats, Talaris puts X's pile in the order drawn (`xstack.py`), moving only
 what no window manager looks after: menus, and bars like Zoom's.
+Zoom also calls that bar a tooltip, and Hyprland gives a tooltip's clicks to
+whatever window has the keys, so with any other application in use they went
+through it. A window kept on every desktop is there to be used: X is told it is
+an ordinary one.
 
 **Health, after the weather** (2026-12-15): a tracker's day — a Fitbit Air, or
 anything that syncs to Google Health — through the Google Health API (the

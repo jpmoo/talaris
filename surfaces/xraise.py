@@ -4,14 +4,17 @@
 """
 X's own pile of windows, put in the order they are drawn in (xstack.py says which, and why).
 
-    xraise.py '[["zoom", "Meeting"], ["zoom", "as_toolbar"], …]'      class and title of each window, the lowest first
+    xraise.py '[["zoom", "Meeting"], ["zoom", "as_toolbar"], …]' '[["zoom", "as_toolbar"]]'
+
+The first is the class and title of each window, the lowest first; the second, those kept on every desktop, which are to
+be given the pointer whatever their application calls them (`pointable`).
 
 Only the windows no window manager looks after (menus, Zoom's sharing bar) are moved: Hyprland takes a request to move
 any other and does nothing with it, and puts those on top itself when they are given the keys. Each goes just over the
 highest of what it is drawn over, not to the very top, so a dialog drawn over it stays over it.
 
 A process of its own, gone in a moment, and never part of Talaris's: Xlib ends the program it is in when the X server
-goes. Standard library only. Prints how many it moved.
+goes. Standard library only. Prints how many it moved, and how many it renamed the kind of.
 """
 
 from __future__ import annotations
@@ -23,6 +26,14 @@ import sys
 VIEWABLE = 2
 SIBLING, STACK_MODE = 1 << 5, 1 << 6
 ABOVE = 0
+ATOM, REPLACE = 4, 0
+
+#: The kinds of window Hyprland (0.53, `CXWaylandSurface::wantsFocus`) never gives the pointer, where no window manager
+#: looks after them: it goes to whichever window has the keys instead.
+KIND = "_NET_WM_WINDOW_TYPE"
+PASSED_OVER = tuple(f"{KIND}_{k}" for k in ("COMBO", "DND", "DROPDOWN_MENU", "MENU", "NOTIFICATION", "POPUP_MENU", "SPLASH",
+                                          "DESKTOP", "TOOLTIP", "UTILITY"))
+NORMAL = f"{KIND}_NORMAL"
 
 
 class Attributes(ctypes.Structure):
@@ -65,8 +76,17 @@ def moves(pile: list[tuple[int, str, str, bool]], drawn: list[tuple[str, str]]) 
     return out
 
 
+def pointable(kinds: list[str]) -> list[str] | None:
+    """What a window says it is, without what keeps the pointer from it; None where nothing does."""
+    left = [k for k in kinds if k not in PASSED_OVER]
+    if len(left) == len(kinds):
+        return None
+    return left if NORMAL in left else [*left, NORMAL]
+
+
 def main() -> int:
     drawn = [tuple(x) for x in json.loads(sys.argv[1])]
+    kept = {tuple(x) for x in json.loads(sys.argv[2])} if len(sys.argv) > 2 else set()
     x = ctypes.CDLL("libX11.so.6")
     x.XOpenDisplay.restype = ctypes.c_void_p
     display = x.XOpenDisplay(None)
@@ -88,6 +108,19 @@ def main() -> int:
             x.XFetchName(d, w, ctypes.byref(data))
         return ctypes.string_at(data.value).decode("utf-8", "replace") if data.value else ""
 
+    kind_atom = x.XInternAtom(d, KIND.encode(), 0)
+    x.XGetAtomName.restype = ctypes.c_void_p
+
+    def named(atom: int) -> str:
+        at = x.XGetAtomName(d, ctypes.c_ulong(atom))
+        return ctypes.string_at(at).decode("utf-8", "replace") if at else ""
+
+    def kinds(w) -> list[str]:
+        kind, fmt, n, after, data = ctypes.c_ulong(), ctypes.c_int(), ctypes.c_ulong(), ctypes.c_ulong(), ctypes.POINTER(ctypes.c_ulong)()
+        x.XGetWindowProperty(d, w, ctypes.c_ulong(kind_atom), ctypes.c_long(0), ctypes.c_long(32), 0, ctypes.c_ulong(ATOM),
+                             ctypes.byref(kind), ctypes.byref(fmt), ctypes.byref(n), ctypes.byref(after), ctypes.byref(data))
+        return [named(data[i]) for i in range(n.value)] if data and fmt.value == 32 else []
+
     root, parent, kids, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
     x.XQueryTree(d, ctypes.c_ulong(x.XDefaultRootWindow(d)), ctypes.byref(root), ctypes.byref(parent), ctypes.byref(kids), ctypes.byref(count))
     pile = []
@@ -101,9 +134,16 @@ def main() -> int:
     wanted = moves(pile, drawn)
     for w, over in wanted:
         x.XConfigureWindow(d, ctypes.c_ulong(w), SIBLING | STACK_MODE, ctypes.byref(Changes(sibling=over, stack_mode=ABOVE)))
+    renamed = 0
+    for w, cls, name, free in pile:
+        now = pointable(kinds(ctypes.c_ulong(w))) if free and (cls, name) in kept else None
+        if now:
+            atoms = (ctypes.c_ulong * len(now))(*(x.XInternAtom(d, k.encode(), 0) for k in now))
+            x.XChangeProperty(d, ctypes.c_ulong(w), ctypes.c_ulong(kind_atom), ctypes.c_ulong(ATOM), 32, REPLACE, atoms, len(now))
+            renamed += 1
     x.XSync(d, 0)
     x.XCloseDisplay(d)
-    print(len(wanted))
+    print(len(wanted), renamed)
     return 0
 
 

@@ -54,6 +54,8 @@ class Pins(QObject):
         self._ours.add(address)
         self.carried.add(address)
         hypr.toggle_pin(address)
+        # One of X's may be called something Hyprland never gives the pointer (xstack.py).
+        self.desktop.xstack.soon()
         log(f"pins: {address} carried rather than pinned")
 
     def sweep(self) -> None:

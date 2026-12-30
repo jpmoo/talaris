@@ -12,8 +12,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from xraise import moves  # noqa: E402
-from xstack import drawn  # noqa: E402
+from xraise import moves, pointable  # noqa: E402
+from xstack import drawn, kept  # noqa: E402
 
 MEETING, BAR, VIDEO, MENU, DIALOG = (("zoom", t) for t in ("Meeting", "as_toolbar", "video", "menu", "Security"))
 
@@ -56,6 +56,25 @@ class Moves(unittest.TestCase):
 
     def test_one_hyprland_has_not_named_is_left_alone(self) -> None:
         self.assertEqual(moves([(1, *BAR, True), (9, "zoom", "new menu", True)], [MEETING, BAR]), [])
+
+
+class Pointable(unittest.TestCase):
+    def test_zooms_bar_is_no_longer_a_tooltip(self) -> None:
+        kde = "_KDE_NET_WM_WINDOW_TYPE_OVERRIDE"
+        now = pointable(["_NET_WM_WINDOW_TYPE_TOOLTIP", kde, "_NET_WM_WINDOW_TYPE_NORMAL"])
+        self.assertEqual(now, [kde, "_NET_WM_WINDOW_TYPE_NORMAL"])
+        self.assertIsNone(pointable(now))
+
+    def test_one_that_is_only_a_tooltip_is_a_window_after(self) -> None:
+        self.assertEqual(pointable(["_NET_WM_WINDOW_TYPE_TOOLTIP"]), ["_NET_WM_WINDOW_TYPE_NORMAL"])
+
+    def test_one_that_says_nothing_is_left(self) -> None:
+        self.assertIsNone(pointable([]))
+
+    def test_only_x_windows_carried_are_told(self) -> None:
+        bar = {"xwayland": True, "class": "zoom", "title": "as_toolbar", "address": "0x1"}
+        self.assertEqual(kept([bar, {**bar, "title": "tip", "address": "0x2"}, {**bar, "xwayland": False, "address": "0x3"}],
+                              {"0x1", "0x3"}), [["zoom", "as_toolbar"]])
 
 
 class Drawn(unittest.TestCase):
