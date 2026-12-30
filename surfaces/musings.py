@@ -182,7 +182,7 @@ class Musings(QObject):
         self._made.connect(lambda: desktop.bar.live.read_musings())
         #: The note or canvas being written in: which, since when, and when it is next read.
         self.note, self.note_from, self.note_last = "", 0.0, 0.0
-        self.note_read: dict[str, float] = {}
+        self.note_read = ""  # the one last read: a word more in it is enough to read it again
         self._note_due = QTimer(self)
         self._note_due.setSingleShot(True)
         self._note_due.timeout.connect(self.read_note)
@@ -271,20 +271,19 @@ class Musings(QObject):
         now = time.monotonic()
         if doc != self.note or not self._note_due.isActive():
             self.note, self.note_from = doc, now
-            read = self.note_read.get(doc)
-            self._note_due.start(int(1000 * max(followers.SETTLED_S, AGAIN_S - (now - read) if read is not None else 0)))
+            # Every time, not every other minute: what was read first may be half of it, and the panel gone before the rest.
+            self._note_due.start(1000 * followers.SETTLED_S)
         self.note_last = now
 
     def read_note(self) -> None:
-        if not self.on() or self.note_last - self.note_from < WRITTEN_S:
+        if not self.on() or (self.note != self.note_read and self.note_last - self.note_from < WRITTEN_S):
             return
-        self.note_read = {self.note: time.monotonic()}
+        self.note_read = self.note
         if DAY.search(self.note):
             # A day's page: only the part being written in, which its own page knows.
             p = self.desktop.workspaces["writing"]
-            view = p.window if p.windowed else p.view if p.up else None
-            if view is not None:
-                self.read_panel({"page": view, "title": p.TITLE})
+            # Put away or not: its page still knows, and the date pill says what comes of it.
+            self.read_panel({"page": p.window if p.windowed else p.view, "title": p.TITLE})
             return
         self.send(lambda body: True, {"doc": self.note, "app": "Canvas" if self.note.startswith("canvas:") else "Notes"})
 

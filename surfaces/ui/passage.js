@@ -14,10 +14,11 @@ const Passage = (() => {
     while (start < most && was[start] === now[start]) start++;
     return Math.max(Math.min(start, now.length), now.length - end);
   }
-  /** Too short to know a thing by, in words: the paragraph before is read with it. */
-  const SHORT = 12;
+  /** Too short to know a thing by, in words: what is before it is read with it, as far as this. A message written out is
+      a greeting, a line or two, thanks and a PS, each a paragraph: the last of them alone says nothing (2026-12-30). */
+  const SHORT = 40;
   const count = (t) => t.split(/\s+/).filter(Boolean).length;
-  /** The paragraph there; the one before it too, where it is short; never past a heading. `most` letters of it, its end kept. */
+  /** The paragraph there, and those before it until there is enough to go by; never past a heading. `most` letters of it, its end kept. */
   function around(text, at, most = 1500) {
     const lines = text.split("\n");
     let n = 0;
@@ -31,10 +32,12 @@ const Passage = (() => {
     const up = () => { while (from > 0 && !blank(from - 1) && !heading(from)) from--; };
     up();
     const said = () => lines.slice(from, to + 1).join("\n").trim();
-    if (count(said()) < SHORT && !heading(from)) {
+    while (from > 0 && !heading(from) && count(said()) < SHORT) {
       let k = from - 1;
       while (k > 0 && blank(k)) k--;
-      if (k >= 0 && !blank(k)) { from = k; up(); }
+      if (blank(k)) break;
+      from = k;
+      up();
     }
     return said().slice(-most);
   }

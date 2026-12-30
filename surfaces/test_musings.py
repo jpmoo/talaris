@@ -117,6 +117,7 @@ class Documents(unittest.TestCase):
         m = musings.Musings(desk)
         page = NS(runJavaScript=lambda _js, _w, got: got('{"doc": "page:h/Daily/2026-12-30", "text": "Ask Dana about slip fees"}'))
         desk.workspaces = {"writing": NS(TITLE="Notes", up=True, windowed=False, window=None, view=NS(page=lambda: page))}
+        desk.workspaces["writing"].up = False  # put away before it was due
         m.note, m.note_from, m.note_last = "page:h/Daily/2026-12-30", 1.0, 30.0
         m.read_note()
         until = time.monotonic() + 1
@@ -177,7 +178,12 @@ class Documents(unittest.TestCase):
         self.assertEqual([(s["doc"], s["app"]) for s in self.sent], [("page:p/Plans/Ferry", "Notes")])
         now[0] += 10
         musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true, "path": "Plans/Ferry"}')
-        self.assertEqual(m._note_due.interval(), 110_000, "again no sooner than two minutes after")
+        self.assertEqual(m._note_due.interval(), 45_000)
+        fire()
+        until = was() + 0.5
+        while len(self.sent) < 2 and was() < until:
+            time.sleep(0.005)
+        self.assertEqual(len(self.sent), 2, "a word more, in the one being written")
         musings.core.told_writing("PUT", "/projects/p/canvases/cv_1", 200, "{}")
         self.assertEqual(m.note, "canvas:p/cv_1")
         m._note_due.stop()
