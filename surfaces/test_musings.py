@@ -112,6 +112,18 @@ class Documents(unittest.TestCase):
         m._ours = True
         self.assertEqual(m.panel()["doc"], "panel:news")
 
+    def test_a_days_page_by_the_part_written_in(self):
+        desk = Desk()
+        m = musings.Musings(desk)
+        page = NS(runJavaScript=lambda _js, _w, got: got('{"doc": "page:h/Daily/2026-12-30", "text": "Ask Dana about slip fees"}'))
+        desk.workspaces = {"writing": NS(TITLE="Notes", up=True, windowed=False, window=None, view=NS(page=lambda: page))}
+        m.note, m.note_from, m.note_last = "page:h/Daily/2026-12-30", 1.0, 30.0
+        m.read_note()
+        until = time.monotonic() + 1
+        while not self.sent and time.monotonic() < until:
+            time.sleep(0.005)
+        self.assertEqual([(s["doc"], s["text"], s["app"]) for s in self.sent], [("page:h/Daily/2026-12-30", "Ask Dana about slip fees", "Notes")])
+
     def test_any_other_program_by_its_title(self):
         t = musings.titled
         self.assertEqual(t("Harbor poster.png \u2022 - PhotoCraft", "PhotoCraft", "ai.storyteller.photocraft")["doc"], "title:PhotoCraft/Harbor poster.png")

@@ -54,6 +54,8 @@ const TASKS = 8, PROJECTS = 4;
 const ALIKE = 0.55;
 /** Too few words to know a page by. */
 const FEWEST = 12;
+/** …of what you wrote yourself: a note is short, and says what it means. */
+const FEWEST_NOTED = 5;
 
 /** A page's own name for itself: the same Google document at any of its addresses, and no page's place within it. */
 export function pageKey(url: string, title = ""): string {
@@ -192,13 +194,14 @@ export let judge = async (look: Look, choices: Choice[]): Promise<{ which: numbe
 };
 export function setJudge(f: typeof judge): void { judge = f; }
 
+const isDay = (doc: string) => new RegExp(`^page:[^/]+/${DAILY}(/|$)`).test(doc);
 /** A page or a canvas of Talaris's: its name and its words. A canvas's cards are what it is about, not what you are writing: its notes alone. */
-function ours(doc: string): { title: string; text: string } | null {
+function ours(doc: string, part: string): { title: string; text: string } | null {
   const m = /^(page|canvas):([^/]+)\/(.+)$/.exec(doc);
   if (!m) return null;
   const [, kind, project, at] = m as unknown as [string, string, string, string];
-  // A day's page is about the whole day: like a dozen tasks, and none of them.
-  if (kind === "page") return at === DAILY || at.startsWith(`${DAILY}/`) ? { title: "", text: "" } : { title: at.split("/").pop()!, text: readPage(project, at) };
+  // A day's page is about the whole day, like a dozen tasks and none of them: only the part being written in, which comes with it.
+  if (kind === "page") return isDay(doc) ? { title: "Daily note", text: part } : { title: at.split("/").pop()!, text: readPage(project, at) };
   const c = readCanvas(project, at);
   return { title: canvasName(project, c), text: canvasWords({ ...c, items: (c.items ?? []).filter((i) => (i.kind ?? "note") === "note") }, false) };
 }
@@ -213,7 +216,7 @@ async function lookOf(asked: Looked): Promise<Look> {
     const url = String(asked.url ?? ""), page = pageKey(url, title);
     return { title, url, text: words(asked.text), project, page, form: formOf(url), site: new URL(url).hostname, doc: false };
   }
-  const doc = String(asked.doc), form = fileForm(doc), draft = /^(draft|title|panel):/.test(doc), own = ours(doc);
+  const doc = String(asked.doc), form = fileForm(doc), draft = /^(draft|title|panel):/.test(doc), own = ours(doc, String(asked.text ?? ""));
   if (!form || !(draft || own || isAbsolute(doc))) throw new BadRequest("a document is a file, or a draft");
   return { title: own?.title || title || (draft ? "Untitled document" : basename(doc)), url: "", text: words(own ? own.text : draft || asked.text ? asked.text : await textOf(doc)), project,
     page: draft || own ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true };
@@ -223,14 +226,15 @@ async function lookOf(asked: Looked): Promise<Look> {
 export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | null> {
   const look = await lookOf(asked), page = look.page;
   // What came of it, for when nothing shows: never what the page is, or what it was matched to.
-  const tell = (what: string) => console.log(`musings: ${look.doc ? "a program's " : ""}${look.form}: ${what}`);
-  if (!page.startsWith("title:") && `${look.title} ${look.text}`.split(/\s+/).length < FEWEST) { tell("too few words"); return null; }
+  const tell = (what: string) => console.log(`musings: ${/^(page|canvas):/.test(page) ? "a note or canvas" : look.form}: ${what}`);
+  if (!page.startsWith("title:") && `${look.title} ${look.text}`.split(/\s+/).length < (/^(page|canvas):/.test(page) ? FEWEST_NOTED : FEWEST)) { tell("too few words"); return null; }
   const digest = createHash("sha256").update(`${look.title}\n${look.text}`).digest("hex");
   if (look.doc && judged.get(page) === digest) return null;
   const mine = kept(now).filter((m) => m.page === page);
-  // Said once a day of a page, whatever you made of it. A panel shows one thing and then another: once a day of each task.
-  const today = look.form === "panel" ? mine.filter((m) => localDate(new Date(m.at)) === localDate(new Date(now))).map((m) => m.target) : [];
-  if (look.form !== "panel" && mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) { tell("said today already"); return null; }
+  // Said once a day of a page, whatever you made of it. A panel shows one thing and then another, and so does a day's page: once a day of each task.
+  const several = look.form === "panel" || isDay(page);
+  const today = several ? mine.filter((m) => localDate(new Date(m.at)) === localDate(new Date(now))).map((m) => m.target) : [];
+  if (!several && mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) { tell("said today already"); return null; }
   const choices = await mayBe(look, new Set([...today, ...mine.filter((m) => m.answer === "no").map((m) => m.target)]));
   if (!choices.length) { tell("nothing alike"); return null; }
   const said = await judge(look, choices);

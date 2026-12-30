@@ -802,6 +802,7 @@
 
   function changed(next) {
     writing.edits++;
+    writing.wrote = { page: writing.open, at: Passage.where(writing.text || "", next) };
     writing.text = next;
     // The page's map, drawn again on a pause (drawEditor).
     clearTimeout(changed.mapTimer);
@@ -1995,8 +1996,16 @@
   // Its menus and dialogs, drawn outside the panel's box, are the panel's too.
   const offPanel = (target) => !WINDOW && state.mode === "expanded" && target && !target.closest("#panel, .kit-pop, .kit-scrim, .menu");
   document.addEventListener("pointerdown", (e) => { if (bridge && offPanel(e.target)) { if (writing.saveTimer) save(); bridge.file(); } });
-  // What is open in it, for the musings (musings.py): `page:<project>/<path>` or `canvas:<project>/<id>`.
-  window.talarisOpen = () => (state.drawer === "writing" ? (writing.open ? `page:${wpid()}/${writing.open}` : "") : canvas.viewing ? `canvas:${here().id}/${canvas.viewing}` : "");
+  // What is open in it, for the musings (musings.py): `doc`, `page:<project>/<path>` or `canvas:<project>/<id>`. A day's
+  // page is about the whole day: with it, as `text`, the part you last wrote in, or nothing said where you have not.
+  window.talarisOpen = () => {
+    if (state.drawer !== "writing") return { doc: canvas.viewing ? `canvas:${here().id}/${canvas.viewing}` : "" };
+    if (!writing.open) return { doc: "" };
+    const doc = `page:${wpid()}/${writing.open}`;
+    if (!isDaily(writing.open)) return { doc };
+    const text = writing.wrote && writing.wrote.page === writing.open ? Passage.around(writing.text, writing.wrote.at) : "";
+    return text ? { doc, text } : { doc: "" };
+  };
   window.pressedAt = (x, y) => { if (bridge && offPanel(document.elementFromPoint(x, y))) { if (writing.saveTimer) save(); bridge.file(); } };
   // The colors words may take: Google's and Outlook's own, and the accents (as calendars).
   const TEXT_COLORS = Palette.COLORS;

@@ -11,7 +11,7 @@ what is on the screen. That folder says whose it is by the lock WordCraft holds 
 saved or not: as it is on the screen, from the accessibility service (onscreen.py).
 
 **A note or a canvas of Talaris's**, as you write in it: it is saved as you go, so writing is what is counted, not what is
-in front (a panel is never the window in front). Written in for a while, not touched once: a box ticked is not writing.
+in front (a panel is never the window in front). Of a day's page, only the part last written in (ui/passage.js). Written in for a while, not touched once: a box ticked is not writing.
 
 **Any other program**: its window's title and its name, and nothing more; never a browser's (it has its own way), a
 terminal's or a password manager's.
@@ -47,8 +47,10 @@ STEP_S = 5
 #: Talaris's own never read: the tasks themselves, and the screenshot's, which has no words.
 UNREAD = ("tasks", "shot")
 #: Asked of a panel's page: what is open in it, where it is a note or a canvas; else what it says.
-SAYS_JS = """JSON.stringify(window.talarisOpen ? {doc: window.talarisOpen()}
+SAYS_JS = """JSON.stringify(window.talarisOpen ? window.talarisOpen()
   : {text: (document.querySelector("[data-arrives]") || document.body).innerText.slice(0, 20000)})"""
+#: A day's page, among the notes.
+DAY = re.compile(r"^page:[^/]+/Daily(/|$)")
 #: A note is being written in once it has been saved this long after it first was.
 WRITTEN_S = 10
 OFFICE = re.compile(r"^(?P<name>.+?) [—–-] (?P<app>LibreOffice (?P<kind>Writer|Calc|Impress))$")
@@ -254,7 +256,7 @@ class Musings(QObject):
             if "doc" in said:
                 # A list of notes, and none open: nothing to know it by.
                 if said["doc"]:
-                    self.send(lambda body: True, {"doc": said["doc"], "app": front["title"]})
+                    self.send(lambda body: True, {"doc": said["doc"], "app": front["title"], **({"text": said["text"]} if said.get("text") else {})})
             elif said.get("text") and said["text"] != self.sent:
                 self.sent = said["text"]
                 self.send(lambda body: True, {"doc": front["doc"], "title": front["title"], "app": front["app"], "text": said["text"]})
@@ -277,6 +279,13 @@ class Musings(QObject):
         if not self.on() or self.note_last - self.note_from < WRITTEN_S:
             return
         self.note_read = {self.note: time.monotonic()}
+        if DAY.search(self.note):
+            # A day's page: only the part being written in, which its own page knows.
+            p = self.desktop.workspaces["writing"]
+            view = p.window if p.windowed else p.view if p.up else None
+            if view is not None:
+                self.read_panel({"page": view, "title": p.TITLE})
+            return
         self.send(lambda body: True, {"doc": self.note, "app": "Canvas" if self.note.startswith("canvas:") else "Notes"})
 
     # ------------------------------------------------------------ told to the core

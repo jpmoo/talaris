@@ -143,7 +143,15 @@ test("a page and a canvas of Talaris's: by its own words, not a day's page, and 
   assert.deepEqual([made?.title, made?.app, made?.kind], ["Crossing", "Notes", "task"]);
   muse.answerMusing(made!.id, false);
   pages.writePage(harbor.id, "Daily/2026-12-30", page.text);
-  assert.equal(await muse.lookAt({ doc: `page:${harbor.id}/Daily/2026-12-30`, app: "Notes" }), null);
+  const daily = { doc: `page:${harbor.id}/Daily/2026-12-30`, app: "Notes" };
+  assert.equal(await muse.lookAt(daily), null, "never the whole day");
+  const part = await muse.lookAt({ ...daily, text: "Finish the ferry safety narrative tonight" });
+  assert.equal(part?.title, "Daily note");
+  muse.answerMusing(part!.id, true);
+  given = [] as Given;
+  await muse.lookAt({ ...daily, text: "Work out what the weekly review needs" });
+  assert.ok(!given.some((c) => c.title.startsWith("Draft the ferry")), "that one is said and done; the day goes on");
+  tasks.pinTask(draft.id, false);
   const c = canvases.createChild(harbor.id, null, "Plan").canvas;
   const at = { x: 0, y: 0, w: 200, h: 80 };
   const put = (items: object[]) => canvases.writeCanvas(harbor.id, { ...canvases.readCanvas(harbor.id, c.id), items } as never);

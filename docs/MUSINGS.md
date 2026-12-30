@@ -29,8 +29,8 @@ busy" is never a musing.
 What a document **says** is wanted from anything (decided 2026-12-30), with its own switch, by the first of these that
 has it:
 
-1. **Talaris's own notes and canvases**, directly, once written in for a while (a canvas by its notes, not its cards; never a
-   day's page, which is about the whole day). *Built.* **Every other panel and window of Talaris's** but Tasks, by what it
+1. **Talaris's own notes and canvases**, directly, once written in for a while (a canvas by its notes, not its cards; and of a
+   day's page, which is about the whole day, only the part last written in: `passage.js`). *Built.* **Every other panel and window of Talaris's** but Tasks, by what it
    says: never matched to a task it only lists, unless that is what the panel is for (the weekly review). Settings, the
    launcher and the clipboard are never read. *Built.*
 2. **A web page**: the add-on in Firefox, the extension in Chrome (`browser/chrome`), only the tab in front and only once
