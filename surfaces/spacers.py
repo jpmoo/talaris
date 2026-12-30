@@ -59,3 +59,8 @@ def hold(gaps: dict[str, int]) -> None:
         if gap <= 0 and edge not in _spacers:
             continue
         _spacers.setdefault(edge, _Spacer(edge)).set(gap)
+
+
+def held(edge: str) -> int:
+    """The gap a spacer is reserving along an edge just now (Qt's units); 0 where there is none."""
+    return _spacers[edge].gap if edge in _spacers else 0

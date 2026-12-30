@@ -12,6 +12,7 @@ wallpaper shows through it.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import threading
@@ -130,7 +131,7 @@ class Desk(QObject):
     def describe(self) -> dict:
         here = self.desktop.project
         self._insets = self.insets()
-        return {"up": self.up, "insets": self._insets, "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
+        return {"up": self.up, "insets": self._insets, "beyond": self.kept(), "theme": self.desktop.config["theme"], "clock": self.desktop.config["clock"],
                 "project": here.get("id", ""), "name": here.get("name", ""),
                 "home": bool(here.get("home")), "own": wallpaper.for_project(self.desktop.config, here.get("id", ""))["own"],
                 "board": self.board(), "arrangeAsk": self.arrange_ask,
@@ -143,9 +144,16 @@ class Desk(QObject):
         in it, so it is one thing on Home's desktop and another on the next, and widgets laid out in it moved and
         changed size at every switch between them. None while over the windows, where the surface itself keeps clear.
         """
-        edges = {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
         if self.arrange or self.showing:
-            return edges
+            return {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
+        return Desk.kept(self)
+
+    def kept(self) -> dict:
+        """
+        What the bar and the dock themselves take at each edge (the page's pixels). Over the windows the surface stops
+        there, and its wallpaper is drawn that much beyond it, so it lies exactly over the real one.
+        """
+        edges = {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
         desktop, z = self.desktop, self.view.zoomFactor() or 1
         if not desktop.hides("bar"):
             edges[desktop.bar.edge] += desktop.bar.depth() / z
@@ -158,13 +166,30 @@ class Desk(QObject):
         if self.up and self.insets() != self._insets:
             self.changed()
 
+    def reach(self) -> tuple[int, int, int, int]:
+        """
+        How far the surface reaches past what is reserved, over the windows (left, top, right, bottom; negative, as
+        margins): the carousel's gaps, which the spacers and the bar and the dock hold for the windows. Kept clear of,
+        the windows' edges and shadows showed in them, a faint frame round the desktop (2026-12-29).
+        """
+        import spacers  # noqa: PLC0415
+        desktop, out = self.desktop, {}
+        for edge in ("left", "top", "right", "bottom"):
+            out[edge] = spacers.held(edge)
+        if not desktop.hides("bar"):
+            out[desktop.bar.edge] += desktop.edge_gap("bar")
+        if desktop.config["dock"].get("enabled", True) and not desktop.hides("dock") and not desktop.dock.empty:
+            out[desktop.dock.edge] += desktop.edge_gap("dock")
+        return tuple(-out[edge] for edge in ("left", "top", "right", "bottom"))
+
     def place(self) -> None:
-        """The whole screen, under the windows — over them, clear of what the bar and the dock keep, while arranged."""
+        """The whole screen, under the windows — over them, clear of the bar and the dock, while arranged or shown."""
         over = self.arrange or self.showing
         # Shown, it holds the keys, so Escape puts it back; arranging, when a field is pressed (a card's own color);
         # under the windows, never.
         keys = KEYBOARD_ON_DEMAND if self.arrange else KEYBOARD_EXCLUSIVE if self.showing else KEYBOARD_NONE
-        self.surface.apply(full_screen(keys, layer=TOP if over else BOTTOM, exclusive=0 if over else -1))
+        at = full_screen(keys, layer=TOP if over else BOTTOM, exclusive=0 if over else -1)
+        self.surface.apply(dataclasses.replace(at, margins=self.reach()) if over else at)
         self.up = True
         self.changed()
 

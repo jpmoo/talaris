@@ -18,6 +18,10 @@ def desk(carousel=False, empty=False, hidden=(), dock=True, over=False, zoom=1.0
     return types.SimpleNamespace(desktop=desktop, arrange=over, showing=False, view=types.SimpleNamespace(zoomFactor=lambda: zoom))
 
 
+def insets_of(d):
+    return Desk.insets(d)
+
+
 def insets(**k):
     e = Desk.insets(desk(**k))
     return (e["top"], e["right"], e["bottom"], e["left"])
@@ -31,6 +35,15 @@ assert insets(hidden=("bar", "dock")) == (0, 0, 0, 0)
 assert insets(dock=False) == (34, 0, 0, 0)
 assert insets(zoom=2.0) == (17, 0, 23, 0), "in the page's own pixels"
 assert insets(over=True) == (0, 0, 0, 0), "over the windows, the surface keeps clear by itself"
+
+# Over the windows: out past the carousel's gaps to the bar and the screen's edges, nothing of a window left in them.
+import spacers  # noqa: E402
+
+for carousel, gaps, wanted in ((False, {}, (0, 0, 0, 0)), (True, {"left": 10, "right": 10}, (-10, -8, -10, -8)),
+                               (True, {"left": 10, "right": 10, "bottom": 10}, (-10, -8, -10, -10))):
+    spacers.held = lambda edge, gaps=gaps: gaps.get(edge, 0)
+    assert Desk.reach(desk(carousel=carousel, dock="bottom" not in gaps)) == wanted, (carousel, gaps)
+assert Desk.kept(desk(over=True)) == insets_of(desk()), "its wallpaper is drawn over the real one, as the widgets keep in from it"
 
 # The widgets slide in only where no window does (surfaces.py, `_slide_toward`), and not while shown over the windows.
 import hypr  # noqa: E402
