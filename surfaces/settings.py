@@ -43,6 +43,7 @@ import bluebubbles
 import power
 import settings_io
 import rotation
+import spawn
 import wallpaper
 from power import LID_ACTIONS
 from config import DEFAULTS, PACE, settle_accent, settle_opacity, single_window
@@ -830,7 +831,10 @@ class Settings(Overlay):
         if getattr(self, "_adder", None) or not shutil.which(accounts.ADDER):
             return
         adder = QProcess(self)
-        adder.setProgram(accounts.ADDER)
+        # In a place of its own: the browser it opens to sign in is its child, and Talaris restarted would close it.
+        program, *rest = spawn.scoped(accounts.ADDER)
+        adder.setProgram(program)
+        adder.setArguments(rest)
 
         def done(_code: int, _status) -> None:
             # Ended as Talaris itself shuts down: Settings may be gone already.

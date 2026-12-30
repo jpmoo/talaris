@@ -30,15 +30,18 @@ def _scopes() -> bool:
     return bool(shutil.which("systemd-run")) and os.path.exists(os.path.join(run, "systemd", "private"))
 
 
+def scoped(*cmd: str) -> list[str]:
+    """The command that runs `cmd` in a scope of its own, and is it from then on: waited for, it ends as `cmd` does."""
+    if not _scopes():
+        return list(cmd)
+    name = re.sub(r"[^A-Za-z0-9_-]", "-", os.path.basename(cmd[0]))[:40] or "app"
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit=app-talaris-{name}-{secrets.token_hex(4)}", "--", *cmd]
+
+
 def start(*cmd: str) -> None:
     """Started and let go, in a scope of its own — or plainly, where there is no user manager to make one."""
-    args = list(cmd)
-    if _scopes():
-        name = re.sub(r"[^A-Za-z0-9_-]", "-", os.path.basename(cmd[0]))[:40] or "app"
-        args = ["systemd-run", "--user", "--scope", "--quiet", "--collect",
-                f"--unit=app-talaris-{name}-{secrets.token_hex(4)}", "--", *cmd]
     try:
-        subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen(scoped(*cmd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         pass
