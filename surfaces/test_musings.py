@@ -137,6 +137,27 @@ class Documents(unittest.TestCase):
                                  ("Harbor bank", "1Password", "1password"), ("Claude", "Claude", "com.anthropic.Claude"), ("Crossing plan", "Notes", "talaris")):
             self.assertIsNone(t(title, app_, cls), title)
 
+    def test_a_program_by_what_you_say_it_is_for(self):
+        desk = Desk()
+        desk.apps = NS(lookup=lambda c: {"id": c, "name": "1Password" if c == "1password" else "Artisan"})
+        m = musings.Musings(desk)
+
+        def front(title, cls="artisan"):
+            m._was, m.window = (), lambda: {"address": "0x9", "class": cls, "title": title, "pid": 1}
+            m.look()
+            return m.front
+        self.assertIsNone(front("Artisan"), "a title that says nothing")
+        desk.config["musings"]["keywords"] = ["artisan: coffee, roasting", "1Password: coffee"]
+        self.assertEqual(front("Artisan"), {"doc": "title:Artisan/Artisan", "title": "Artisan", "app": "Artisan", "bare": True, "keywords": "coffee, roasting"})
+        self.assertEqual((front("Ethiopia 12 - Artisan")["title"], m.front["keywords"]), ("Ethiopia 12", "coffee, roasting"))
+        self.assertIsNone(front("Vault", "1password"), "never, whatever is said of it")
+        front("Artisan")
+        m.read(m.front)
+        until = time.monotonic() + 1
+        while not self.sent and time.monotonic() < until:
+            time.sleep(0.005)
+        self.assertEqual((self.sent[0]["doc"], self.sent[0]["keywords"]), ("title:Artisan/Artisan", "coffee, roasting"))
+
     def test_by_picture_only_where_asked_and_never_over_a_window_or_in_a_meeting(self):
         desk = Desk()
         desk.listener, desk.apps = NS(up=False), NS(lookup=lambda _c: {"id": "x", "name": "Obsidian"})

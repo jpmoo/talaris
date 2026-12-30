@@ -150,6 +150,15 @@ def titled(title: str, app: str, cls: str) -> dict | None:
     return {"doc": f"title:{app}/{name}", "title": name, "app": app, "bare": True}
 
 
+def keywords(config: dict, app: str) -> str:
+    """What you say a program is for: the words after its name, in `musings.keywords`."""
+    for line in config.get("musings", {}).get("keywords", []):
+        name, _, says = line.partition(":")
+        if name.strip().casefold() == app.strip().casefold():
+            return says.strip()
+    return ""
+
+
 def in_front(window: dict, app: dict) -> dict | None:
     """The document a window shows, `{doc}`, with the `path` of its words where it is a draft; else its title alone."""
     title, cls = window.get("title", ""), window.get("class", "")
@@ -234,11 +243,20 @@ class Musings(QObject):
         self._was = now
         self._ours = w.get("pid") == os.getpid()
         self.front = in_front(w, self.desktop.apps.lookup(w.get("class", "")) or {}) if w.get("class") else None
+        if w.get("class") and not self._ours:
+            name = (self.desktop.apps.lookup(w["class"]) or {}).get("name") or w["class"]
+            says = keywords(self.desktop.config, name)
+            if says and not self.front and not NEVER.search(w["class"]) and not NEVER.search(name):
+                # A title that says nothing, but you have said what it is for.
+                self.front = {"doc": f"title:{name}/{name}", "title": name, "app": name, "bare": True}
+            if says and self.front:
+                self.front["keywords"] = says
         if self.front:
             self.front["app"] = self.front.get("app") or (self.desktop.apps.lookup(w["class"]) or {}).get("name") or w["class"]
             on = self.desktop.config["musings"]
             if self.front.get("bare") and on.get("pictures") is True and self.front["app"].casefold() in {a.strip().casefold() for a in on.get("pictureApps", [])}:
-                self.front = {"doc": f"draft:picture/{self.front['app']}/{self.front['title']}", "title": self.front["title"], "app": self.front["app"], "address": w.get("address"), "titled": self.front["doc"]}
+                self.front = {"doc": f"draft:picture/{self.front['app']}/{self.front['title']}", "title": self.front["title"], "app": self.front["app"], "address": w.get("address"), "titled": self.front["doc"],
+                              **({"keywords": self.front["keywords"]} if "keywords" in self.front else {})}
 
     def panel(self) -> dict | None:
         """Talaris's own that you are at: the panel out, which covers everything; else its window, where that is in front."""
@@ -393,4 +411,4 @@ class Musings(QObject):
 
         def done() -> None:
             self._busy = False
-        self.send(fill, {"doc": front["doc"], "app": front["app"], "title": front.get("title", "")}, done)
+        self.send(fill, {"doc": front["doc"], "app": front["app"], "title": front.get("title", ""), **({"keywords": front["keywords"]} if "keywords" in front else {})}, done)

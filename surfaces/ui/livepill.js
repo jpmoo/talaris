@@ -84,7 +84,7 @@ const LivePill = (() => {
   const museSaid = (m, most = 300) => museParts(m, most).join("");
   /** The same in three: what is before the name, the name, and after. */
   function museParts(m, most = 300) {
-    const title = m.title || "This page", at = `“${title.length > most ? `${title.slice(0, most - 1).trimEnd()}…` : title}”${m.app ? ` in ${m.app}` : ""}`;
+    const title = m.title || "This page", at = title === m.app ? title : `“${title.length > most ? `${title.slice(0, most - 1).trimEnd()}…` : title}”${m.app ? ` in ${m.app}` : ""}`;
     switch (m.kind) {
       case "task": return [`${at} looks like `, m.name, ""];
       case "finished": return ["Looks finished: ", m.name, ""];

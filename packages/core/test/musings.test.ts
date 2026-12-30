@@ -171,6 +171,19 @@ test("a page and a canvas of Talaris's: by its own words, not a day's page, and 
   assert.equal(muse.fileForm(words.doc), "spreadsheet");
 });
 
+test("a program by what you say it is for: one of those words in a task is enough to ask", async () => {
+  const roast = tasks.createTask({ title: "Roast coffee" });
+  const at = { doc: "title:Artisan/Artisan", title: "Artisan", app: "Artisan" };
+  given = [] as Given;
+  says = pick("Roast coffee");
+  assert.equal(await muse.lookAt(at), null);
+  assert.equal(given.length, 0, "nothing said of it");
+  const m = await muse.lookAt({ ...at, keywords: "coffee, roasting" });
+  assert.deepEqual(given.map((c) => c.title), ["Roast coffee"]);
+  assert.equal(m?.target, roast.id);
+  tasks.setDone(roast.id, true);
+});
+
 test("a program whose words can't be had: by its title, where two of its words are a task's", async () => {
   const at = (title: string) => muse.lookAt({ doc: `title:PhotoCraft/${title}`, title, app: "PhotoCraft" });
   given = [] as Given;

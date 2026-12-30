@@ -46,11 +46,13 @@ export interface Looked {
   title?: string; url?: string; text?: string; project?: string; doc?: string; app?: string;
   /** What else to notice of it (Settings, Activity: a switch each): `finished`, `promises`, `earlier`, `belongs`. */
   also?: string[];
+  /** What you say the program is for (Settings, Activity): "coffee, roasting". */
+  keywords?: string;
   /** Mail: being written in the thread it answers; and just sent, with the words it was last read with. */
   writing?: boolean; sent?: boolean;
 }
 /** One as it is judged. */
-export interface Look { title: string; url: string; text: string; project: string; page: string; form: Form; site: string; doc: boolean; belongs?: boolean; pinned?: boolean }
+export interface Look { title: string; url: string; text: string; project: string; page: string; form: Form; site: string; doc: boolean; belongs?: boolean; pinned?: boolean; keywords?: string }
 /**
  * What sort of thing was noticed: what you are at is a task (`task`), or a page of a project (`project`), or a note or
  * file that a project should have (`belongs`); a task's work looks finished (`finished`); something said you will do
@@ -197,22 +199,26 @@ async function mayBe(look: Look, no: Set<string>): Promise<Choice[]> {
   if (!all.length) return [];
   const here = words(`${look.title} ${look.text} ${form === "web page" || form === "panel" ? "" : [form, ...FORMS[form]].join(" ")}`);
   for (const s of initials(`${look.title}\n${look.text}`)) here.add(s);
+  // What its program is for, as you put it: one word of that in a task's name is enough to ask.
+  const meant = words(look.keywords ?? ""), means = (c: Choice) => meant.size > 0 && c.kind === "task" && [...words(c.title)].some((w) => meant.has(w));
+  for (const w of meant) here.add(w);
   // The page by its name, by its beginning, and by both: a document begun has only one, and a name may say nothing.
   const said = [`${form}: ${look.title}`, look.text.slice(0, 1200), `${look.title}. ${look.text.slice(0, 400)}`].filter((t) => t.trim());
   const alike = await likeness(said, all.map((c) => (c.kind === "project" && c.about ? `${c.title}: ${c.about}` : c.title)));
   const scored = all.map((c, i) => {
     const sense = alike ? Math.max(...alike.map((row) => row[i] ?? 0)) : 0, name = named(c.title, here);
-    return { c, ok: sense >= ALIKE || name >= 0.5 || look.page.startsWith("title:"), score: sense + name * 0.4 };
+    return { c, ok: sense >= ALIKE || name >= 0.5 || look.page.startsWith("title:") || means(c), score: sense + name * 0.4 };
   }).filter((x) => x.ok).sort((a, b) => b.score - a.score);
   // A title alone is little to go on: only what shares two words with it.
-  if (look.page.startsWith("title:")) return scored.filter((x) => [...words(x.c.title)].filter((w) => here.has(w)).length > 1).slice(0, TASKS).map((x) => x.c);
+  if (look.page.startsWith("title:")) return scored.filter((x) => means(x.c) || [...words(x.c.title)].filter((w) => here.has(w)).length > 1).slice(0, TASKS).map((x) => x.c);
   const best = (kind: Choice["kind"], most: number) => scored.filter((x) => x.c.kind === kind).slice(0, most).map((x) => x.c);
   return [...best("task", TASKS), ...best("project", PROJECTS)];
 }
 
 /** Morgan's to answer; a test puts its own here. */
 export let judge = async (look: Look, choices: Choice[]): Promise<{ which: number; why: string } | null> => {
-  const got = await morganCommand(`muse ${JSON.stringify({ title: look.title, what: look.form, site: look.site, text: look.page.startsWith("title:") ? "(Its words can't be read. Only the title and the program are known.)" : look.text.slice(0, 6000),
+  const got = await morganCommand(`muse ${JSON.stringify({ title: look.title, what: look.form, site: look.site, text: [look.page.startsWith("title:") ? "(Its words can't be read: only the title and the program are known.)" : look.text.slice(0, 6000),
+    look.keywords && `The user says ${look.site} is what they use for: ${look.keywords}. So a task whose work is done by using ${look.site} is this one, even if the title does not name it. A task done away from the computer, or in another program, is 0.`].filter(Boolean).join("\n"),
     choices: choices.map(({ kind, title, about }) => ({ kind, title, ...(about ? { about } : {}) })) })}`, 130_000);
   // Away, or from before it could muse: nothing is noticed.
   return got?.ok === true ? { which: Number(got.which) || 0, why: String(got.why ?? "") } : null;
@@ -244,7 +250,7 @@ async function lookOf(asked: Looked): Promise<Look> {
   const doc = String(asked.doc), form = fileForm(doc), draft = /^(draft|title|panel):/.test(doc), own = ours(doc, String(asked.text ?? ""));
   if (!form || !(draft || own || isAbsolute(doc))) throw new BadRequest("a document is a file, or a draft");
   return { title: own?.title || title || (draft ? "Untitled document" : basename(doc)), url: "", text: words(own ? own.text : draft || asked.text ? asked.text : await textOf(doc)), project,
-    page: draft || own ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true };
+    page: draft || own ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true, ...(asked.keywords ? { keywords: String(asked.keywords).replace(/\s+/g, " ").trim().slice(0, 200) } : {}) };
 }
 
 /** Whether a musing shown is over: a meeting begun, or done with. */
@@ -258,7 +264,7 @@ export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | 
   if (asked.sent) return sent(look, also, now);
   look.pinned = also.has("finished");
   look.belongs = also.has("belongs") && look.doc && loose(look.page);
-  const digest = createHash("sha256").update(`${look.title}\n${look.text}`).digest("hex");
+  const digest = createHash("sha256").update(`${look.title}\n${look.text}\n${look.keywords ?? ""}`).digest("hex");
   if (look.doc && judged.get(look.page) === digest) return null;
   letFinish(look.page);
   const m = await matched(look, now);

@@ -101,6 +101,8 @@ const System = (() => {
     for (const k of KINDS) $(`mu-${k}`).classList.toggle("on", mu[k] !== false);
     $("mu-pictures").classList.toggle("on", mu.pictures === true);
     needs(["mu-docs", "mu-never", ...KINDS.map((k) => `mu-${k}`)], mu.enabled === true);
+    needs(["mu-words"], mu.enabled === true && mu.documents === true);
+    if (document.activeElement !== $("mu-words")) $("mu-words").value = (mu.keywords || []).join("\n");
     needs(["mu-pictures"], mu.enabled === true && mu.documents === true);
     needs(["mu-apps"], mu.enabled === true && mu.documents === true && mu.pictures === true);
     if (document.activeElement !== $("mu-apps")) $("mu-apps").value = (mu.pictureApps || []).join(", ");
@@ -126,6 +128,7 @@ const System = (() => {
   $("mu-docs").addEventListener("click", () => save({ musings: { documents: (shared.cfg.musings || {}).documents !== true } }));
   for (const k of KINDS) $(`mu-${k}`).addEventListener("click", () => save({ musings: { [k]: (shared.cfg.musings || {})[k] === false } }));
   $("mu-pictures").addEventListener("click", () => save({ musings: { pictures: (shared.cfg.musings || {}).pictures !== true } }));
+  $("mu-words").addEventListener("change", () => save({ musings: { keywords: $("mu-words").value.split("\n").map((l) => l.trim().slice(0, 200)).filter((l) => /^[^:]+:.*\S/.test(l)) } }));
   $("mu-apps").addEventListener("change", () => save({ musings: { pictureApps: $("mu-apps").value.split(",").map((a) => a.trim()).filter(Boolean) } }));
   $("mu-never").addEventListener("change", () => save({ musings: { never: $("mu-never").value.split(/[\s,]+/).filter(Boolean) } }));
   $("ac-on").addEventListener("click", () => save({ activity: { enabled: !ac().enabled } }));

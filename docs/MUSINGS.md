@@ -41,7 +41,8 @@ has it:
 4. **Another application**: the desktop's accessibility service (AT-SPI), where it answers. *Built* for LibreOffice (`onscreen.py`): Writer,
    Calc's first corner and Impress, saved or not.
 5. **Its title and the program's name**, for any other: matched only to a task that shares two words with it. Never a
-   terminal's or a password manager's. *Built.*
+   terminal's or a password manager's. *Built.* Where a title does not say what the program is for, you can (*What programs are
+   for*: `Artisan: coffee, roasting`): then one of those words in a task's name is enough to ask Morgan, whatever the title.
 6. **A picture of that one window**, its words read on this machine (Tesseract) and the picture let go at once. The last
    resort, off by default, for the applications you name (`pictured`, musings.py). *Built.* None is taken with anything over the
    window, while a meeting is listened to, with the screen shared or locked, or in an encrypted project: then its title is

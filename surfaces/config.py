@@ -102,7 +102,9 @@ DEFAULTS = {
     # listened to is about), coming (what to look at before the next). pictures: a window whose words can't be had read
     # from a picture of it, for the programs named in pictureApps alone, and only ever if turned on.
     "musings": {"enabled": False, "never": [], "documents": False, "finished": True, "promises": True, "earlier": True, "belongs": True,
-                "meetings": True, "coming": True, "pictures": False, "pictureApps": []},
+                "meetings": True, "coming": True, "pictures": False, "pictureApps": [],
+                # What a program is for, where its title does not say: "Artisan: coffee, roasting".
+                "keywords": []},
     # Health from a tracker (the core's fitness.ts, Settings › Health): what the bar's Health item shows — steps,
     # sleep, heart (resting heart rate) or icon. The Google client and its sign-in are in the keyring, never here.
     "health": {"shows": "steps"},

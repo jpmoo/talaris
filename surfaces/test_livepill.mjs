@@ -60,6 +60,7 @@ test("a musing is said last of all, by its title and what it is in, and not by n
   assert.equal(pick({ live: { muse } }).text, "“Document1” in WordCraft looks like Draft the narrative");
   assert.equal(pick({ live: { muse: { ...muse, kind: "project" } } }).text, "“Document1” in WordCraft looks like part of Draft the narrative");
   const said = (more) => pick({ live: { muse: { ...muse, ...more } } }).text;
+  assert.equal(said({ title: "Artisan", app: "Artisan", name: "Roast coffee" }), "Artisan looks like Roast coffee");
   assert.equal(said({ kind: "finished" }), "Looks finished: Draft the narrative");
   assert.equal(said({ kind: "promise", name: "Send Dana the lease", due: "2027-01-08" }), "You said you would: Send Dana the lease (by Fri, Jan 8)");
   assert.equal(said({ kind: "earlier" }), "“Document1” in WordCraft is like something you wrote before: Draft the narrative");
