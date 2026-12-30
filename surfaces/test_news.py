@@ -8,6 +8,7 @@ import json
 import sys
 import tempfile
 import time
+import types
 import unittest
 from email.utils import formatdate
 from pathlib import Path
@@ -15,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import newsread  # noqa: E402
 import news  # noqa: E402
+import news_panel  # noqa: E402
 import newsplaces  # noqa: E402
 from newsplaces import CITIES, COUNTRIES, _REGION, region, where  # noqa: E402
 
@@ -342,6 +344,13 @@ class Stories(unittest.TestCase):
             self.assertEqual((got["missing"], "BBC" in got["sources"]), ([], False))
         finally:
             news._get = was
+
+    def test_unread_is_counted_wherever_its_badge_is(self) -> None:
+        def badged(one: bool = False, **bar) -> bool:
+            desktop = types.SimpleNamespace(config={"bar": bar}, one_desktop=lambda: one)
+            return news_panel.News._badged(types.SimpleNamespace(desktop=desktop))
+        self.assertEqual([badged(shown=["news"]), badged(shown=["talaris"]), badged(one=True)], [True] * 3)
+        self.assertEqual([badged(shown=["apps"]), badged(), badged(shown=["talaris"], newsBadge="none")], [False] * 3)
 
 
 if __name__ == "__main__":

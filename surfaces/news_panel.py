@@ -147,8 +147,10 @@ class News(Overlay):
             self.share()
 
     def _badged(self) -> bool:
+        """Whether the bar shows News's badge: on its own item, or on the Talaris menu it is a row of (on one desktop, always there)."""
         look = self.desktop.config["bar"]
-        return "news" in look.get("shown", []) and look.get("newsBadge", "dot") != "none"
+        there = bool({"news", "talaris"} & set(look.get("shown", []))) or self.desktop.one_desktop()
+        return there and look.get("newsBadge", "dot") != "none"
 
     def configured(self) -> None:
         """The bar as Settings has it: its badge needs the feeds read, or nothing does."""

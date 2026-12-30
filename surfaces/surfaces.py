@@ -1254,9 +1254,10 @@ class Desktop(QObject):
             self.bar.place()
         elif after["bar"] != before["bar"]:
             self.bar.changed()
+        if after["bar"] != before["bar"] or after.get("projects") != before.get("projects"):
+            self.news.configured()
         if after["bar"] != before["bar"]:
             self.bar.info.configured()
-            self.news.configured()
             # The open applications put on the bar, or taken off it: the dock's to say.
             if ("apps" in after["bar"].get("shown", [])) != ("apps" in before["bar"].get("shown", [])) or after["bar"].get("appsShow") != before["bar"].get("appsShow"):
                 self.dock.refresh()
