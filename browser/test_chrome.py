@@ -38,6 +38,11 @@ PAGES = {
     "/login": "<title>Sign in</title><p>Secret words</p><input type=password>",
 }
 
+#: Gmail, as far as it is read: the list behind, and an email being written over it.
+MAIL = """<title>Inbox (14) - me@example.org - Gmail</title><div role=main>Dana: Budget. Library: Your card.</div>
+<div role=dialog><span email="sam@example.org" name="Sam Ortiz">Sam</span><input name=subjectbox value="Slip fees">
+<div role=textbox contenteditable=true>Hi Sam, are the slip fees for next season settled?</div></div>"""
+
 
 class Web(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
@@ -76,6 +81,7 @@ class Chrome:
 
     def do(self, method: str, session: str | None = None, **params):
         self.n += 1
+        mine = self.n
         os.write(self.w, json.dumps({"id": self.n, "method": method, "params": params, **({"sessionId": session} if session else {})}).encode() + b"\0")
         while True:
             while b"\0" not in self.buf:
@@ -87,7 +93,13 @@ class Chrome:
                 self.buf += got
             one, self.buf = self.buf.split(b"\0", 1)
             m = json.loads(one)
-            if m.get("id") == self.n:
+            if m.get("method") == "Fetch.requestPaused":
+                # A site stood in for: its page is the test's, and nothing goes to it.
+                self.n += 1
+                os.write(self.w, json.dumps({"id": self.n, "method": "Fetch.fulfillRequest", "sessionId": m["sessionId"], "params": {
+                    "requestId": m["params"]["requestId"], "responseCode": 200, "responseHeaders": [{"name": "content-type", "value": "text/html"}],
+                    "body": base64.b64encode(MAIL.encode()).decode()}}).encode() + b"\0")
+            if m.get("id") == mine:
                 if "error" in m:
                     raise RuntimeError(f"{method}: {m['error']}")
                 return m["result"]
@@ -234,7 +246,20 @@ class InChrome(unittest.TestCase):
         go("/oak?again")
         time.sleep(2)
         self.assertEqual(len(self.seen), 1, "a page with a password, and a site never read")
-        turn(reads=0, never=[])
+        turn(never=[])
+        # Gmail, stood in for: the email being written, by its own subject, and nothing of the list; nor the list alone.
+        page = c.do("Target.createTarget", url="about:blank")["targetId"]
+        self.addCleanup(lambda: c.do("Target.closeTarget", targetId=page))
+        c.do("Target.activateTarget", targetId=page)
+        s = c.attach(page)
+        c.do("Fetch.enable", s, patterns=[{"urlPattern": "https://mail.google.com/*"}])
+        c.do("Page.navigate", s, url="https://mail.google.com/mail/u/0/#inbox")
+        time.sleep(2)
+        self.assertEqual(len(self.seen), 1, "a list of mail")
+        c.js(s, "location.hash = '#inbox?compose=new'")
+        until(lambda: c.js(s, "1") and len(self.seen) > 1)
+        self.assertEqual((self.seen[1]["title"], self.seen[1]["text"]), ("Slip fees", "To: Sam Ortiz\nSubject: Slip fees\n\nHi Sam, are the slip fees for next season settled?"))
+        turn(reads=0)
 
     @unittest.skipUnless(GOOGLE, "--google")
     def test_a_google_document(self) -> None:

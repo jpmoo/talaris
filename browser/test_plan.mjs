@@ -85,10 +85,10 @@ test("a page is read once settled on, and again only if its words changed; nothi
   assert.equal(it.sent.length, 0);
   await it.pass(2);
   assert.deepEqual(plain(it.sent), [{ url: "https://a.org/x", title: "https://a.org/x", text: "words" }]);
-  await it.pass(1000);
+  await it.pass(119);
   assert.deepEqual([it.reads, it.sent.length], [2, 1]);
   it.text = "more words";
-  await it.pass(1000);
+  await it.pass(120);
   assert.equal(it.sent.length, 2);
   await it.told(0);
   await it.pass(5000);
@@ -120,5 +120,6 @@ test("of Gmail, a message open or being written, never the list", () => {
   const g = "https://mail.google.com/mail/u/0/";
   assert.ok(S.onlyMail(g) && S.onlyMail(`${g}#inbox`) && S.onlyMail(`${g}#label/Work`) && !S.onlyMail("https://a.org/#inbox"));
   assert.ok(!S.onlyMail(`${g}#inbox/FMfcgzQcqtXyLmNoPqRsTuVw`) && !S.onlyMail(`${g}#inbox?compose=new`));
+  assert.equal(S.pageOf(`${g}#inbox?compose=new`), S.pageOf(`${g}#inbox?compose=CllgCJ`));
   assert.notEqual(S.pageOf(`${g}#inbox/A`), S.pageOf(`${g}#inbox/B`));
 });

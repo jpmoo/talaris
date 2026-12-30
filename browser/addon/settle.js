@@ -3,19 +3,20 @@
 //
 // Morgan's Musings, in the browser (docs/MUSINGS.md): the page you have settled on, read and handed to Talaris with no
 // press. Only the tab in front of the window in front; only after `wait` seconds there, which Talaris says, and only
-// while it says to; again every quarter of an hour it stays in front, if its words have changed. A look away of under a
+// while it says to; again every two minutes it stays in front, if its words have changed. A look away of under a
 // minute does not start the count over. The same for Firefox and Chrome: what they do differently is given to `make`.
 
 "use strict";
 
 const Settle = (() => {
-  const AGAIN_S = 15 * 60, AWAY_MS = 60_000;
+  const AGAIN_S = 2 * 60, AWAY_MS = 60_000;
 
   /** Which page a tab shows: its address, but for the place in it. Gmail and its like say which message after the #. */
   function pageOf(url) {
     try {
       const u = new URL(url);
-      return u.hostname === "mail.google.com" ? url : u.href.slice(0, u.href.length - u.hash.length);
+      // Being written, it is the same one before and after Gmail saves it, which changes its address.
+      return u.hostname === "mail.google.com" ? url.replace(/([?&]compose=).*$/, "$1") : u.href.slice(0, u.href.length - u.hash.length);
     } catch { return url || ""; }
   }
   /** A list of mail, no message open or being written: not read by itself. */
@@ -49,7 +50,7 @@ const Settle = (() => {
       const text = got && !got.refused ? String(got.text || "").slice(0, 20_000) : "";
       if (text && (sent.key !== mine.key || sent.text !== text)) {
         sent = { key: mine.key, text };
-        await Promise.resolve(send({ title: tab.title || "", url: tab.url, text })).catch(() => {});
+        await Promise.resolve(send({ title: got.title || tab.title || "", url: tab.url, text })).catch(() => {});
       }
       if (mine === at) arm(AGAIN_S);
     }

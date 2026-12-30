@@ -45,11 +45,12 @@ const ALIKE = 0.55;
 const FEWEST = 12;
 
 /** A page's own name for itself: the same Google document at any of its addresses, and no page's place within it. */
-export function pageKey(url: string): string {
+export function pageKey(url: string, title = ""): string {
   let u: URL;
   try { u = new URL(url); } catch { throw new BadRequest("a page has a web address"); }
   if (!/^https?:$/.test(u.protocol)) throw new BadRequest("a page has a web address");
   // Gmail says which message is open after the #.
+  if (u.hostname === "mail.google.com" && /[?&]compose=/.test(u.hash)) return `mail.google.com/writing/${title.toLowerCase()}`; // its address changes as it is saved
   if (u.hostname === "mail.google.com") return `mail.google.com/${u.hash.replace(/^#/, "").split("/").pop() || ""}`;
   const doc = u.hostname === "docs.google.com" ? /\/d\/([\w-]+)/.exec(u.pathname)?.[1] : undefined;
   return doc ? `docs.google.com/${doc}` : `${u.hostname}${u.pathname}${u.search}`;
@@ -155,18 +156,18 @@ export function setJudge(f: typeof judge): void { judge = f; }
 /** One page judged; the musing made of it, or null. */
 export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | null> {
   const look = { title: String(asked.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300), url: String(asked.url ?? ""), text: String(asked.text ?? "").trim().slice(0, 20_000), project: String(asked.project ?? "") };
-  const page = pageKey(look.url);
-  if (`${look.title} ${look.text}`.split(/\s+/).length < FEWEST) return null;
+  const page = pageKey(look.url, look.title);
+  // What came of it, for when nothing shows: never what the page is, or what it was matched to.
+  const tell = (what: string) => console.log(`musings: ${formOf(look.url)}: ${what}`);
+  if (`${look.title} ${look.text}`.split(/\s+/).length < FEWEST) { tell("too few words"); return null; }
   const mine = kept(now).filter((m) => m.page === page);
   // Said once a day of a page, whatever you made of it.
-  if (mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) return null;
+  if (mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) { tell("said today already"); return null; }
   const choices = await mayBe(look, new Set(mine.filter((m) => m.answer === "no").map((m) => m.target)));
-  // What came of it, for when nothing shows: never what the page is, or what it was matched to.
-  const tell = (what: string) => console.log(`musings: ${formOf(look.url)}, ${choices.length} alike: ${what}`);
-  if (!choices.length) { tell("Morgan not asked"); return null; }
+  if (!choices.length) { tell("nothing alike"); return null; }
   const said = await judge(look, choices);
   const it = said && choices[said.which - 1];
-  tell(!said ? "Morgan did not answer" : it ? `a ${it.kind}` : "none of them");
+  tell(`${choices.length} alike, ` + (!said ? "Morgan did not answer" : it ? `a ${it.kind}` : "none of them"));
   if (!it) return null;
   // The project has it already: nothing to offer.
   if (it.kind === "project" && projectLinks(it.target).some((l) => { try { return pageKey(l.url) === page; } catch { return false; } })) return null;
@@ -197,6 +198,7 @@ export function looked(look: Looked): void {
 /** Today's, not yet answered, the latest first: what each was matched to by its name now; one done, pinned or gone left out. */
 export function musings(now = Date.now()): MusingRow[] {
   const day = localDate(new Date(now)), projects = new Map(taskProjects().filter((p) => p.workspace && !p.archived).map((p) => [p.workspace!, p.title]));
+  const seen = new Set<string>();
   return kept(now).filter((m) => !m.answer && localDate(new Date(m.at)) === day).sort((a, b) => b.at - a.at).flatMap((m) => {
     let name = projects.get(m.target);
     if (m.kind === "task") {
@@ -205,6 +207,9 @@ export function musings(now = Date.now()): MusingRow[] {
         name = isComplete(o) || pinnedAt(o, new Date(now)) || o.archived ? undefined : titleOf(o);
       } catch { name = undefined; }
     }
+    // The same thing from two pages (an email written, then read as sent) is one.
+    if (seen.has(m.target)) return [];
+    seen.add(m.target);
     return name ? [{ id: m.id, kind: m.kind, target: m.target, name, title: m.title, url: m.url, why: m.why }] : [];
   });
 }

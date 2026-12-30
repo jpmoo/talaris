@@ -42,7 +42,7 @@ has it:
 Three sieves, the cheap ones first, so that the AI server is asked rarely:
 
 1. **Settled.** The same document, page or subject for 45 seconds (two minutes at first: too long to wait for); a look away of under a minute does not start it over.
-   Passing through is not doing. Read again each quarter of an hour it stays in front, if its words changed.
+   Passing through is not doing. Read again every two minutes it stays in front, if its words changed.
 2. **Alike.** Its title (and words, if allowed) against your open tasks, projects and coming events: by meaning
    (`likeness`, meaning.ts) and by shared words, as a listened todo is matched to tasks now. The project you are in,
    the people named and a near due date count for it. Most things stop here.

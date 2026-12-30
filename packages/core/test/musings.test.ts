@@ -35,6 +35,9 @@ const pick = (title: string) => (c: Given) => c.findIndex((x) => x.title === tit
 test("a page is itself at any of its addresses, and a Gmail message is its own", () => {
   assert.equal(muse.pageKey(DOC), muse.pageKey("https://docs.google.com/document/u/1/d/1234567890abcdefghijklmn/preview?x=1"));
   assert.notEqual(muse.pageKey("https://mail.google.com/mail/u/0/#inbox/AAA"), muse.pageKey("https://mail.google.com/mail/u/0/#inbox/BBB"));
+  const g = "https://mail.google.com/mail/u/0/#inbox?compose=";
+  assert.equal(muse.pageKey(`${g}new`, "Slip fees"), muse.pageKey(`${g}CllgCJ`, "Slip fees"));
+  assert.notEqual(muse.pageKey(`${g}new`, "Slip fees"), muse.pageKey(`${g}new`, "Lunch"));
   assert.throws(() => muse.pageKey("file:///etc/passwd"));
 });
 
