@@ -101,9 +101,21 @@ window.ThingCard = (() => {
   /** Its editors let go of: before it is drawn again, or anything else is put in its place. */
   function putAway() { for (const ed of editors) { try { ed.destroy(); } catch { /* gone */ } } editors = []; }
   const keepEditor = (ed) => editors.push(ed);
-  /** The editor, made in `host` once the card is on the page: a task later, so whatever draws the card has put it there. */
+  let editorIs = null; // editor.js, once loaded
+  /** The editor, made in `host` once the card is on the page; never before this returns. */
   function withEditor(host, make) {
-    import("./editor.js").then((m) => setTimeout(() => { if (host.isConnected) make(m); }, 0)).catch((e) => console.error(e));
+    const go = (m) => {
+      if (host.isConnected) { queueMicrotask(() => make(m)); return; }
+      // Told as the card is put on the page, before that is drawn: made any later, each field was an empty line for a
+      // moment, and the card jumped as its title came. A card given up before then is let go of.
+      const seen = new MutationObserver(() => { if (host.isConnected) { stop(); make(m); } });
+      const stop = () => { clearTimeout(late); seen.disconnect(); };
+      const late = setTimeout(stop, 5000);
+      seen.observe(document, { childList: true, subtree: true });
+    };
+    // Loaded once: after the first card there is no waiting for it.
+    if (editorIs) go(editorIs);
+    else import("./editor.js").then((m) => { editorIs = m; go(m); }).catch((e) => console.error(e));
   }
 
   // ---------------------------------------------------------------- what it is connected to
