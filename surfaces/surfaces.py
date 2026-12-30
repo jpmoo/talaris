@@ -105,6 +105,7 @@ from rotation import Rotation
 from keyboard import Keyboard
 import prefsync
 from workspace import Workspace
+from xstack import XStack
 import sensor as sensor_module
 import settings as settings_module
 from settings import Settings
@@ -585,6 +586,8 @@ class Desktop(QObject):
         self.events.workspace.connect(self._workspace_changed)
         # Pinned windows carried from desktop to desktop instead, so they take clicks (pins.py).
         self.pins = Pins(self)
+        # X's windows piled as they are drawn, so what is on top takes the clicks: Zoom's sharing bar (xstack.py).
+        self.xstack = XStack(self)
         # A window fullscreen in front: logged, and the bar brought out over it from the edge (fullscreen.py).
         self.fullscreen = Fullscreen(self)
         # The main thread held for seconds, written down with where it was (stall.py).

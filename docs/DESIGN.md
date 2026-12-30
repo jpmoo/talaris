@@ -361,6 +361,14 @@ not always reach the window that is fullscreen. Super+Escape, which puts
 everything away and which Talaris binds itself, now also puts a fullscreen
 window back in its tile and tells it so.
 
+**What is drawn on top takes the clicks** (2026-12-29). An X application's
+windows are drawn in Hyprland's order but clicked in Xwayland's own, and
+Hyprland raises one there only when it gives it the keys. Zoom's sharing bar
+never has them, so with the meeting filling the screen the bar was drawn over
+it and lay under it, and every click went to the meeting. While an X window
+floats, Talaris puts X's pile in the order drawn (`xstack.py`), moving only
+what no window manager looks after: menus, and bars like Zoom's.
+
 **Health, after the weather** (2026-12-15): a tracker's day — a Fitbit Air, or
 anything that syncs to Google Health — through the Google Health API (the
 Fitbit Web API was switched off 2026-11-02), by the core's `fitness.ts`. The
