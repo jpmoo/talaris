@@ -70,6 +70,13 @@ class NewsBridge(Bridge):
         """The names to write on the map: countries, then cities."""
         return json.dumps([[p["name"], p["lat"], p["lon"], int(p["city"])] for p in PLACES.values()])
 
+    @Slot(result=str)
+    def here(self) -> str:
+        """Where you are (location.py), for the globe to face as it opens; "" with location off, or not known."""
+        location = getattr(self.owner.desktop, "location", None)
+        at = location.last() if location and location.on() else None
+        return json.dumps([at["lat"], at["lon"]]) if at else ""
+
 
 class News(Overlay):
     NAME = "news"

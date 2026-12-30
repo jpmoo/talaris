@@ -2215,7 +2215,8 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
 **A map or a globe** (2026-12-28), chosen beside the looks and kept. The globe is the same view seen from space: dragged,
 it turns; at its smallest all of it is in sight, and the stories round the back are in the list, one pressed turning it
 to them. Drawn in the page's plain canvas as the map is, from the same outlines and tiles (`NewsMap.globe`), so there is
-no 3D library and no graphics card asked for.
+no 3D library and no graphics card asked for. It opens facing where you are (`location.py`, if location is on), and *All of
+it* comes back to that; one left closer in stays where it was.
 
 Stories out of view stand at the edge, on either, each pointing the way to its place (`beyond`); on the globe, those
 behind it stand about its rim, by the side they are soonest reached over. Near ones share a marker. A press goes there

@@ -50,6 +50,19 @@
   /** The world as it is shown: flat, or a globe (newsmap.js). */
   const world = () => (shows.shape === "globe" ? NewsMap.globe : NewsMap.flat);
   const WHOLE = { x: .54, y: .4, scale: 1 };
+  let here = null, turned = false; // where you are, [lat, lon]; whether the map has been moved by hand since it opened
+  /** All of it: a globe with you in the middle, where that is known. */
+  const home = () => (here && shows.shape === "globe" ? { x: NewsMap.across(here[1]), y: NewsMap.down(here[0]), scale: 1 } : WHOLE);
+  /** Opened: a globe seen whole turns to face where you are; one left closer in, or moved meanwhile, stays. */
+  function faceHere() {
+    turned = false;
+    if (!bridge.here) return;
+    bridge.here((text) => {
+      try { here = JSON.parse(text); } catch { here = null; }
+      if (!Array.isArray(here) || !here.every(Number.isFinite)) here = null;
+      if (here && shows.shape === "globe" && !turned && !chosen && (!view || isWhole())) { view = home(); drawMap(); }
+    });
+  }
   /** Whether all of it is in sight. */
   const isWhole = () => !!view && view.scale <= world().kept(WHOLE, ...size()).scale * 1.05;
   /** A phone's page on the web (modules.js): the list, and the map over it when asked for; until then, as if it had the screen. */
@@ -330,7 +343,7 @@
   function drawMap() {
     const [w, h] = size();
     if (!w || !h) return;
-    view = world().kept(view || WHOLE, w, h);
+    view = world().kept(view || home(), w, h);
     const all = showing();
     marks = world().markers(all, view, w, h);
     // Clear of the buttons in the corners.
@@ -415,6 +428,7 @@
   map.addEventListener("pointermove", (e) => {
     const was = fingers.get(e.pointerId);
     if (!was) return;
+    turned = true;
     const other = [...fingers].find(([id]) => id !== e.pointerId);
     if (other) {
       // Two fingers: closer or farther, about the one that stands.
@@ -426,10 +440,10 @@
   const lifted = (e) => { fingers.delete(e.pointerId); if (!fingers.size) map.classList.remove("moving"); };
   map.addEventListener("pointerup", lifted);
   map.addEventListener("pointercancel", lifted);
-  const all = () => { under = null; go(WHOLE); };
+  const all = () => { under = null; go(home()); };
   map.addEventListener("keydown", (e) => {
     const by = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[e.key];
-    if (by) go(world().moved(view, ...size(), ...by));
+    if (by) { turned = true; go(world().moved(view, ...size(), ...by)); }
     else if (e.key === "+" || e.key === "=") closer(1.6);
     else if (e.key === "-") closer(1 / 1.6);
     else if (e.key === "0") all();
@@ -645,7 +659,7 @@
     $("list").replaceChildren(...top.map(headlined), ...(rest.length ? rows(rest) : list.length ? [] : [Kit.empty(stories.length ? (shows.state === "unread" ? "Nothing unread" : "Nothing here") : mutedAll ? "Every source is muted" : "Reading the news…")]));
     $("list").scrollTop = was;
   }
-  $("sback").addEventListener("click", () => { if (!under) view = WHOLE; under = null; chosen = null; $("list").scrollTop = 0; drawMap(); drawList(); });
+  $("sback").addEventListener("click", () => { if (!under) view = home(); under = null; chosen = null; $("list").scrollTop = 0; drawMap(); drawList(); });
 
   // ---------------------------------------------------------------- what is shown
 
@@ -657,7 +671,7 @@
       const whole = isWhole();
       cancelAnimationFrame(gliding);
       shows.shape = shape; keep(); drawLook();
-      if (view) go(whole ? { ...view, scale: 1 } : view);
+      if (view) go(!whole ? view : here && !turned ? home() : { ...view, scale: 1 });
     });
     $("credit").textContent = "";
     Kit.seg($("look"), [["line", "Lines"], ["crt", "CRT"], ["satellite", "Satellite"]], shows.look, (look) => { shows.look = look; keep(); drawLook(); if (view) moved(); });
@@ -739,7 +753,7 @@
     const whole = isWhole(), s = stories.find((x) => x.id === chosen);
     map.classList.add("out");
     // From the story open, to its place.
-    go(s && s.place ? { x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: Math.max(view.scale, world().one) } : whole || !view ? WHOLE : view);
+    go(s && s.place ? { x: NewsMap.across(s.place.lon), y: NewsMap.down(s.place.lat), scale: Math.max(view.scale, world().one) } : whole || !view ? home() : view);
   });
   $("tolist").addEventListener("click", () => { map.classList.remove("out"); $("list").scrollTop = 0; const on = document.querySelector(".st.on"); if (on) on.scrollIntoView({ block: "nearest" }); });
   const who = (on) => { $("againbox").classList.toggle("open", on); $("who").setAttribute("aria-expanded", String(on)); };
@@ -775,7 +789,7 @@
     surface = s;
     if (view) requestAnimationFrame(drawMap); // the theme may have changed under the canvas
     if (WINDOW) return;
-    if (s.up && !was.up) { Motion.arrive(document.body, how()); load(); }
+    if (s.up && !was.up) { Motion.arrive(document.body, how()); faceHere(); load(); }
   }
   drawLook();
   drawControls();
@@ -789,6 +803,6 @@
       const going = Motion.leave(document.body, how());
       if (going) going.onfinish = () => bridge.left(); else bridge.left();
     });
-    if (WINDOW || surface.up) load();
+    if (WINDOW || surface.up) { faceHere(); load(); }
   });
 })();

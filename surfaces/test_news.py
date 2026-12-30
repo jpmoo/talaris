@@ -363,6 +363,17 @@ class Stories(unittest.TestCase):
         finally:
             news._get = was
 
+    def test_the_globe_is_told_where_you_are(self) -> None:
+        def here(location) -> str:
+            owner = types.SimpleNamespace(desktop=types.SimpleNamespace(location=location))
+            return news_panel.NewsBridge.here(types.SimpleNamespace(owner=owner))
+        at = {"lat": 51.5, "lon": -0.12, "accuracy": 1000}
+        self.assertEqual(json.loads(here(types.SimpleNamespace(on=lambda: True, last=lambda: at))), [51.5, -0.12])
+        # Off, not known yet, or no location at all.
+        self.assertEqual(here(types.SimpleNamespace(on=lambda: False, last=lambda: at)), "")
+        self.assertEqual(here(types.SimpleNamespace(on=lambda: True, last=lambda: None)), "")
+        self.assertEqual(here(None), "")
+
     def test_unread_is_counted_wherever_its_badge_is(self) -> None:
         def badged(one: bool = False, **bar) -> bool:
             desktop = types.SimpleNamespace(config={"bar": bar}, one_desktop=lambda: one)
