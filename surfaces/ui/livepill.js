@@ -97,7 +97,7 @@ const LivePill = (() => {
   }
   /** Its two buttons, and what is said once the first has been pressed. */
   function museDoes(m) {
-    const no = "Not this";
+    const no = "Ignore";
     switch (m.kind) {
       case "task": return { yes: "Pin task", no, did: "Pinned" };
       case "finished": return { yes: "Check off", no: "Not yet", did: "Checked off" };

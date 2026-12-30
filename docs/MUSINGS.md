@@ -101,11 +101,11 @@ thing happening where the date is, and pressed, opens **Today**: what is on now,
   the date is back, with a badge for as long as a task is pinned: a dot, a dot and number, or none, as you choose. It comes last of all the pill
   says: a meeting, a timer and listening are ahead of it, and the time never gives way.
 - **In Today**: pinned tasks at the very top, over what is on now, each with its box; then today's musings, each with its
-  action, *Not now* and *Not this*.
+  action, *Not now* and *Ignore*.
 - **By right-click**: *Quiet for an hour*, in the pill's one menu.
 
 **Over a panel**, which covers the bar: a thought bubble in the dim above it, trailing up to the pill, with *Pin task* and
-*Not this* (`thought.js`, put into whichever panel is out). It takes neither the keyboard nor any of the panel, and goes
+*Ignore* (`thought.js`, put into whichever panel is out). It takes neither the keyboard nor any of the panel, and goes
 after twenty seconds. *Built.*
 
 **The bubble**, anywhere else: a small thought bubble under the pill, one at a time, in Talaris's own look. It never takes the keyboard,
@@ -131,7 +131,7 @@ screen, notifications are snoozed, or you are typing. In a meeting, only that me
 *Quiet*. Promises, things written before and notes to move are for later as much as now: at least ten minutes between two
 said, the rest only in Today. *Built* (live.py, `_may_say`); full screen and typing are *Not built*.
 
-**Turned down**: *Not this* is never said again of that pair. Three of one kind turned down in a row, and that kind goes
+**Turned down**: *Ignore* is never said again of that pair. Three of one kind turned down in a row, and that kind goes
 to Today only (*Built*); but never a task you are at, which is what this is for. A project left out altogether: *Not built*.
 
 ## Privacy

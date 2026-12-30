@@ -29,7 +29,7 @@ html[data-motion="none"] #muse { animation: none; }`;
     box = document.createElement("div");
     box.id = "muse";
     box.setAttribute("role", "status");
-    box.innerHTML = '<span class="m-t"></span><button class="t-btn small primary"></button><button class="t-btn small">Not this</button><i></i><i></i><i></i>';
+    box.innerHTML = '<span class="m-t"></span><button class="t-btn small primary"></button><button class="t-btn small">Ignore</button><i></i><i></i><i></i>';
     box.onmouseenter = () => clearTimeout(timer);
     box.onmouseleave = wait;
     // Not in the body: in most pages that is the panel, and moves as it comes and goes.
