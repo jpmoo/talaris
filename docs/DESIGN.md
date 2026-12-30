@@ -236,6 +236,7 @@ of the same Talaris, not a second one: nothing else is pruned.
   Under them, the open applications. On desktops of their own it is an item of
   the bar's library, "Talaris menu", beside the project's name (2026-12-27),
   and each open application there says which project it is in.
+  It wears the badge of what is in it (2026-12-29): News's, as News has it set.
 - **What only a desktop could do is gone:** the project switcher
   (Super+Tab), sending a window to a project (Super+G, the dock's Send to…),
   and each project's likeness, which shows its wallpaper instead.

@@ -37,6 +37,16 @@ const BarItems = (() => {
   }
 
   /**
+   * The Talaris menu's badge: what its rows' own would say between them, `{how, n, says}`, each as its item's settings
+   * have it, so one told to show none adds nothing. A number while any that has something counts, else a dot.
+   */
+  function menuBadge({ look = {}, news = 0 } = {}) {
+    const which = { all: "", breaking: "breaking " }[look.newsCounts] ?? "major ";
+    const rows = [{ how: look.newsBadge || "dot", n: news || 0, says: `${news} ${which}unread in News` }].filter((r) => r.how !== "none" && r.n > 0);
+    return { how: rows.some((r) => r.how === "count") ? "count" : "dot", n: rows.reduce((sum, r) => sum + r.n, 0), says: rows.map((r) => r.says).join(", ") };
+  }
+
+  /**
    * What `id` says: `{icon, text, title}`, `icon` one of Icons' names or an svg (or `sky`, a weather icon's), or null with nothing to say (no
    * timer set, nothing playing), when it is not on the bar. `every` is how soon it should be asked again, in ms, if
    * sooner than the next minute.
@@ -103,7 +113,10 @@ const BarItems = (() => {
         const today = next && new Date(next.start).toDateString() === new Date(now).toDateString();
         return { icon: "event", text: today ? `Free ${span(next.start - now)}` : "Free today", title: today ? `Until ${at(next.start, clock.hours)}` : "Nothing more today" };
       }
-      case "talaris": return { icon: "talaris", text: "", title: "Talaris: its panels, and what is open" };
+      case "talaris": {
+        const badge = menuBadge({ look, news });
+        return { icon: "talaris", text: "", badge, title: `Talaris: ${badge.says || "its panels, and what is open"}` };
+      }
       case "news": {
         const n = news || 0, which = { all: "", breaking: "breaking " }[look.newsCounts] ?? "major ";
         return { icon: "news", text: "", badge: { how: look.newsBadge || "dot", n }, warn: answering === "some", bad: answering === "none",
@@ -144,6 +157,6 @@ const BarItems = (() => {
       default: return null;
     }
   }
-  return { say, daysTo, moonAt, phase };
+  return { say, menuBadge, daysTo, moonAt, phase };
 })();
 if (typeof module !== "undefined") module.exports = BarItems;

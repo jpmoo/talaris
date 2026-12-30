@@ -169,6 +169,14 @@ function onState(s) {
   requestAnimationFrame(tellOsk);
   // In portrait, the project by its name alone.
   drawWhere(s, p, portrait ? "name" : shows);
+  // On one desktop the mark is the Talaris menu's button, and wears its badge.
+  const menu = s.oneDesktop ? BarItems.menuBadge({ look: s.look, news: s.newsUnread }) : { how: "none", n: 0 };
+  $("where").dataset.badge = menu.how;
+  $("where").classList.toggle("unread", menu.n > 0);
+  if (s.oneDesktop) {
+    $("where").querySelector(".dot").textContent = menu.how === "count" && menu.n ? (menu.n > 99 ? "99+" : String(menu.n)) : "";
+    $("where").title = `Talaris: ${menu.says || p.name || "Home"}`;
+  }
   // Morgan's button wears what Morgan is doing: listening, thinking, speaking.
   const now = s.morgan || "absent";
   $("morgan").dataset.state = now;
@@ -299,8 +307,7 @@ function drawWhere(s, p, shows) {
   $("where").classList.toggle("mark", !!s.oneDesktop);
   if (s.oneDesktop) {
     // One desktop: Talaris's mark, its menu the panels and the project they show.
-    $("where").innerHTML = Icons.talaris();
-    $("where").title = `Talaris — ${p.name || "Home"}`;
+    $("where").innerHTML = `${Icons.talaris()}<span class="dot"></span>`;
     return;
   }
   if (shows !== "code" || !p.code) {

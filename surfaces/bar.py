@@ -678,8 +678,14 @@ class Popup(QObject):
                 "snoozed": self.desktop.notifications.snooze.by,
                 # Listening's menu: which earlier meeting this continues, and the recent ones it could (listen.py).
                 "listening": self.desktop.listener.menu() if self.kind == "listen" else None,
+                # The Talaris menu's: how many its News row says are unread, unless News is told to show no badge.
+                "newsUnread": self._news_unread() if self.kind == "talaris" else 0,
                 # The live pill's panel: all of what is on, the pill showing one of them.
                 "live": self.bar.live_now() if self.kind == "today" else None}
+
+    def _news_unread(self) -> int:
+        news = getattr(self.desktop, "news", None)
+        return news.unread() if news and self.desktop.config["bar"].get("newsBadge", "dot") != "none" else 0
 
     def show(self, kind: str) -> None:
         self.kind = kind

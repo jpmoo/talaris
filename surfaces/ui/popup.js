@@ -282,6 +282,12 @@ function onState(s) {
   }
   // Drawn afresh each time it is shown: opened again on its own kind, it is not "opening" by kind,
   // and a list kept from before marks the project that was current then.
+  if (s.popup === "talaris") {
+    // What the menu's badge is of, on the row it is from.
+    const row = document.querySelector('#talaris-panels [data-panel="news"]');
+    row.querySelector(".count")?.remove();
+    if (s.newsUnread) row.append(Object.assign(document.createElement("span"), { className: "count", textContent: String(s.newsUnread) }));
+  }
   if (s.popup === "talaris" && bridge && bridge.openApps && s.shown !== talarisShown) { talarisShown = s.shown; drawOpenApps(); }
   if (s.popup === "projects" && bridge && s.shown !== projectsShown) { projectsShown = s.shown; drawProjects(); }
   if (s.popup === "clipboard" && bridge && s.shown !== clipsShown) { clipsShown = s.shown; document.body.dataset.popup = s.popup; Clips.open(); }

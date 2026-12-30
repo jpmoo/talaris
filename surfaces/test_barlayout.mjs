@@ -121,3 +121,13 @@ test("the keyboard's button, in a bar saved before it had a place, is beside the
   const p = L.pills({ pills: { start: [["where"]], middle: [["vol", "bright", "rotate"], ["apps", "fill1-left"]], end: [["bell"]] } });
   assert.equal(L.holding(p, "osk").pill, L.holding(p, "rotate").pill);
 });
+
+test("the Talaris menu wears the badge of what is in it, as that has its own", () => {
+  const badge = (look, news) => B.say("talaris", { look, news }).badge;
+  assert.deepEqual([badge({}, 3).how, badge({}, 3).n], ["dot", 3]);
+  assert.deepEqual([badge({ newsBadge: "count" }, 3).how, badge({ newsBadge: "count" }, 3).n], ["count", 3]);
+  assert.equal(badge({ newsBadge: "none" }, 3).n, 0);
+  assert.equal(badge({ newsBadge: "count" }, 0).n, 0);
+  assert.equal(B.say("talaris", { look: { newsCounts: "breaking" }, news: 2 }).title, "Talaris: 2 breaking unread in News");
+  assert.equal(B.say("talaris", {}).title, "Talaris: its panels, and what is open");
+});
