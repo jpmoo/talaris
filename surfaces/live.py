@@ -32,6 +32,11 @@ AHEAD_MS = 36 * 3_600_000
 AGAIN_MS = 6 * 3_600_000
 
 
+def said_for(text: str) -> int:
+    """How long a name is said, in milliseconds: long enough to scroll by once."""
+    return min(PIN_MOST_MS, max(PIN_MS, 3500 + PIN_LETTER_MS * len(text)))
+
+
 def trimmed(items: list) -> list:
     """The events the pill and its panel show, soonest first, each once: what they need of it, and no more."""
     seen, out = set(), []
@@ -51,6 +56,7 @@ def trimmed(items: list) -> list:
 class Live(QObject):
     _events_read = Signal(str)
     _pins_read = Signal(str)
+    _musings_read = Signal(str)
 
     def __init__(self, bar) -> None:
         super().__init__(bar)
@@ -64,10 +70,20 @@ class Live(QObject):
         self._events_read.connect(self._got_events)
         self._level_off = self._timer(LEVEL_MS, self._no_level)
         self._code_off = self._timer(CODE_MS, self.forget_code)
+        #: Morgan's Musings waiting in Today (the core's musings.ts), None until first read; the one just made, while it is
+        #: said; and those there when Today was last opened, which the badge no longer counts.
+        self.musings: list[dict] | None = None
+        self.muse: dict | None = None
+        self._seen: set[str] = set()
+        self._musings_read.connect(self._got_musings)
+        self._muse_off = self._timer(PIN_MS, self._no_muse)
         self._pins_read.connect(self._got_pins)
         self._pin_off = self._timer(PIN_MS, self._no_pin)
         self._pins_soon = self._timer(300, self.read_pins)
         written.tasks.connect(self._pins_soon.start)
+        # Answered in Today, or its task done elsewhere: only while there are any.
+        self._musings_soon = self._timer(300, self.read_musings)
+        written.tasks.connect(lambda: self._musings_soon.start() if self.musings else None)
         self._again = self._timer(AGAIN_MS, self.read_events)
         # Several changes at once (a sync, a calendar read whole) are one reading.
         self._soon = self._timer(2500, self.read_events)
@@ -127,6 +143,7 @@ class Live(QObject):
     def read_events(self) -> None:
         self._again.start()
         self.read_pins()
+        self.read_musings()
         # From the start of today: the panel shows a meeting still on.
         lt = time.localtime()
         day = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000)
@@ -159,7 +176,7 @@ class Live(QObject):
         new = [p for p in pins if had is not None and p["id"] not in {x["id"] for x in had}]
         if new:
             self.pin = new[0]
-            self._pin_off.start(min(PIN_MOST_MS, max(PIN_MS, 3500 + PIN_LETTER_MS * len(self.pin["title"]))))
+            self._pin_off.start(said_for(self.pin["title"]))
         elif self.pin and self.pin["id"] not in {p["id"] for p in pins}:
             self._pin_off.stop()
             self.pin = None
@@ -169,6 +186,38 @@ class Live(QObject):
         self.pin = None
         self.bar.changed()
 
+    def read_musings(self) -> None:
+        def run() -> None:
+            rows = get_json("/musings", None, timeout=10)
+            if isinstance(rows, list):
+                self._musings_read.emit(json.dumps([{k: r.get(k) for k in ("id", "kind", "name", "title", "at")} for r in rows]))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _got_musings(self, text: str) -> None:
+        now, had = json.loads(text), self.musings
+        if now == had:
+            return
+        self.musings = now
+        # Said once, as it is made. Not those found as Talaris starts, nor one Today, already open, is showing.
+        new = [m for m in now if had is not None and m["id"] not in {x["id"] for x in had} | self._seen]
+        if new:
+            self.muse = new[0]
+            self._muse_off.start(said_for(f"Working on {self.muse['name']}?"))
+        elif self.muse and self.muse["id"] not in {m["id"] for m in now}:
+            self._muse_off.stop()
+            self.muse = None
+        self.bar.changed()
+
+    def _no_muse(self) -> None:
+        self.muse = None
+        self.bar.changed()
+
+    def today_opened(self) -> None:
+        """Today shows them all: none is new any more."""
+        self._seen = {m["id"] for m in self.musings or []}
+        self._muse_off.stop()
+        self.muse = None
+
     def describe(self) -> dict:
         snooze = getattr(getattr(self.desktop, "notifications", None), "snooze", None)
         by = snooze.by if snooze else ""
@@ -176,4 +225,6 @@ class Live(QObject):
                 # Not while notifications are held back: a code on a shared screen is everyone's.
                 "code": None if by else self.code,
                 # The screen shared: what is coming, not what it is.
-                "private": by == "sharing", "events": self.events, "pins": self.pins or [], "pin": self.pin}
+                "private": by == "sharing", "events": self.events, "pins": self.pins or [], "pin": self.pin,
+                # Snoozed, a musing is only its dot.
+                "muse": None if by else self.muse, "musings": [m["at"] for m in self.musings or [] if m["id"] not in self._seen]}

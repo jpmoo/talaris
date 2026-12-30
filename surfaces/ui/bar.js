@@ -264,9 +264,9 @@ function dateText(now, style) {
   }
 }
 let portrait = false;
-/** The date's badge (bar.todayBadge): the tasks pinned today. They are over with the day, whether or not anything said so. */
+/** The date's badge (bar.todayBadge): the tasks pinned today, and the musings not yet looked at. They are over with the day, whether or not anything said so. */
 function drawPinned(now = new Date()) {
-  const n = state && (state.live || {}).on ? (state.live.pins || []).filter((p) => Kit.sameDay(new Date(p.at), now)).length : 0;
+  const l = (state || {}).live || {}, n = l.on ? [...(l.pins || []).map((p) => p.at), ...(l.musings || [])].filter((at) => Kit.sameDay(new Date(at), now)).length : 0;
   const badge = ((state || {}).look || {}).todayBadge || "dot", c = $("clock");
   c.classList.toggle("unread", n > 0);
   c.dataset.badge = badge;
@@ -426,7 +426,7 @@ function drawLive() {
     $("live-t").querySelector("i").style.width = `${Math.min(100, v.level)}%`;
     $("live-t").querySelector(".lvn").textContent = String(v.level);
   } else {
-    drawn($("live-ic"), { code: Icons.lock, event: Icons.event, timer: Icons.timer, pin: Icons.pin }[p.kind]?.() || "");
+    drawn($("live-ic"), { code: Icons.lock, event: Icons.event, timer: Icons.timer, pin: Icons.pin, muse: Icons.morgan }[p.kind]?.() || "");
     if ($("live-t").textContent !== p.text || $("live-t").firstElementChild) $("live-t").textContent = p.text;
   }
   // As wide as the date, or as the least a word needs: told by the page's own layout, once it is laid out.

@@ -84,8 +84,8 @@ class _Core(http.client.HTTPConnection):
         self.sock.connect(CORE)
 
 
-def core(method: str, path: str, body: dict | None = None):
-    link = _Core("talaris", timeout=15)
+def core(method: str, path: str, body: dict | None = None, timeout: float = 15):
+    link = _Core("talaris", timeout=timeout)
     try:
         link.request(method, path, body=None if body is None else json.dumps(body), headers={"content-type": "application/json"})
         res = link.getresponse()
@@ -339,7 +339,11 @@ def looked(req: dict) -> dict:
     """The page you have settled on, for Musings (the core's musings.ts): only while the desktop says pages are read."""
     if not _now["reads"]:
         raise Refused("Musings are off")
-    core("POST", "/musings/looked", {"title": str(req.get("title") or "")[:300], "url": one(req, "url"), "text": str(req.get("text") or "")[:20_000], "project": _now["project"]})
+    made = core("POST", "/musings/looked", {"title": str(req.get("title") or "")[:300], "url": one(req, "url"), "text": str(req.get("text") or "")[:20_000], "project": _now["project"]},
+                timeout=300)
+    if made.get("made"):
+        # Something came of it: the date pill says so.
+        desktop("mused")
     return {}
 
 

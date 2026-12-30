@@ -32,7 +32,7 @@ export interface Looked { title?: string; url?: string; text?: string; project?:
 /** One musing. `target` is a task's id, or a project's (its workspace, where a page is saved). */
 export interface Musing { id: string; at: number; page: string; url: string; title: string; kind: "task" | "project"; target: string; why: string; answer?: "yes" | "no" }
 /** As Today shows it. */
-export interface MusingRow { id: string; kind: "task" | "project"; target: string; name: string; title: string; url: string; why: string }
+export interface MusingRow { id: string; kind: "task" | "project"; target: string; at: number; name: string; title: string; url: string; why: string }
 
 const FILE = () => join(DATA_DIR, "musings.sealed");
 const DAY = 86_400_000;
@@ -176,23 +176,19 @@ export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | 
   return m;
 }
 
-let busy = false;
-let next: Looked | null = null;
-/** A page to be judged, when the one before it has been: the latest waits, and any it overtakes is let go of. */
-export function looked(look: Looked): void {
+let line: Promise<unknown> = Promise.resolve();
+let latest = 0;
+/** A page to be judged, when the one before it has been; one overtaken while it waited is let go of. Whether it made a musing. */
+export function looked(look: Looked): Promise<{ made: boolean }> {
   pageKey(String(look.url ?? ""));
-  next = look;
-  if (busy) return;
-  busy = true;
-  void (async () => {
-    while (next) {
-      const now = next;
-      next = null;
-      // Never the page's name or words in the log.
-      await lookAt(now).catch((e: Error) => console.error(`musings: ${e.message.slice(0, 120)}`));
-    }
-    busy = false;
-  })();
+  const mine = ++latest;
+  const done = line.then(async () => {
+    if (mine !== latest) return { made: false };
+    // Never the page's name or words in the log.
+    try { return { made: Boolean(await lookAt(look)) }; } catch (e) { console.error(`musings: ${(e as Error).message.slice(0, 120)}`); return { made: false }; }
+  });
+  line = done;
+  return done;
 }
 
 /** Today's, not yet answered, the latest first: what each was matched to by its name now; one done, pinned or gone left out. */
@@ -210,7 +206,7 @@ export function musings(now = Date.now()): MusingRow[] {
     // The same thing from two pages (an email written, then read as sent) is one.
     if (seen.has(m.target)) return [];
     seen.add(m.target);
-    return name ? [{ id: m.id, kind: m.kind, target: m.target, name, title: m.title, url: m.url, why: m.why }] : [];
+    return name ? [{ id: m.id, kind: m.kind, target: m.target, at: m.at, name, title: m.title, url: m.url, why: m.why }] : [];
   });
 }
 

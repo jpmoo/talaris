@@ -47,6 +47,25 @@ class LivePill(unittest.TestCase):
         self.assertIsNone(self.live.describe()["level"])
         self.assertEqual(self.bar.told, 2)
 
+    def test_a_musing_is_said_once_then_a_dot_until_today_is_opened(self):
+        import json
+        row = lambda i: {"id": i, "kind": "task", "name": "Draft", "title": "Page", "at": 1}  # noqa: E731
+        self.live._got_musings(json.dumps([row("a")]))
+        self.assertEqual((self.live.muse, self.live.describe()["musings"]), (None, [1]), "found as Talaris starts: the dot alone")
+        self.live._got_musings(json.dumps([row("b"), row("a")]))
+        self.assertEqual(self.live.describe()["muse"]["id"], "b")
+        self.bar.desktop.notifications.snooze.by = "you"
+        self.assertEqual((self.live.describe()["muse"], len(self.live.describe()["musings"])), (None, 2))
+        self.bar.desktop.notifications.snooze.by = ""
+        self.live._no_muse()
+        self.assertEqual((self.live.describe()["muse"], len(self.live.describe()["musings"])), (None, 2))
+        self.live.today_opened()
+        self.assertEqual(self.live.describe()["musings"], [])
+        self.live._got_musings(json.dumps([row("c"), row("a")]))
+        self.assertEqual((self.live.muse["id"], len(self.live.describe()["musings"])), ("c", 1))
+        self.live._got_musings(json.dumps([row("a")]))
+        self.assertIsNone(self.live.muse, "answered: not said any more")
+
     def test_a_task_pinned_is_said_once_and_long_enough(self):
         import json
         row = lambda i, title="Short": {"id": i, "title": title, "at": "2026-12-30T10:00:00Z"}  # noqa: E731

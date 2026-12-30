@@ -128,6 +128,7 @@ class InChrome(unittest.TestCase):
         (home / ".config/google-chrome").mkdir(parents=True)
         cls.saves: list = []
         cls.seen: list = []
+        cls.mused = 0
         cls.reads = {"reads": 0, "never": []}
         cls.lines: list = []
 
@@ -136,9 +137,9 @@ class InChrome(unittest.TestCase):
                 if self.path == "/musings/looked":
                     cls.seen.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
                     self.send_response(200)
-                    self.send_header("content-length", "2")
+                    self.send_header("content-length", "13")
                     self.end_headers()
-                    self.wfile.write(b"{}")
+                    self.wfile.write(b'{"made":true}')
                     return
                 cls.saves.append((self.path, json.loads(self.rfile.read(int(self.headers["content-length"])))))
                 body = json.dumps({"kind": "bookmark", "project": "boat", "where": "x", "title": "Bookmarks"}).encode()
@@ -155,7 +156,10 @@ class InChrome(unittest.TestCase):
 
         class Desk(socketserver.StreamRequestHandler):
             def handle(self) -> None:
-                self.rfile.readline()
+                if json.loads(self.rfile.readline()).get("do") == "mused":
+                    cls.mused += 1
+                    self.wfile.write(b'{"ok": true}\n')
+                    return
                 cls.lines.append(self)
                 self.tell()
                 time.sleep(60)
@@ -240,6 +244,7 @@ class InChrome(unittest.TestCase):
         until(lambda: self.seen)
         self.assertEqual({k: self.seen[0][k] for k in ("url", "title", "project")}, {"url": f"{self.web}/oak", "title": "Oak", "project": "boat"})
         self.assertIn("Oak is a hard wood.", self.seen[0]["text"])
+        until(lambda: self.mused == 1)  # and the desktop told that something came of it
         go("/login")
         time.sleep(2)
         turn(never=["127.0.0.1"])

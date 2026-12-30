@@ -1478,6 +1478,7 @@ class Bar(QObject):
         self.popup.at = int(x * zoom_of("bar")) if x is not None else -1
         self.popup.show(kind)
         if kind == "today":
+            self.live.today_opened()
             self.live.read_events()
         # Fresh as it opens, not as of the last idle reading.
         self.desktop.machine.refresh()

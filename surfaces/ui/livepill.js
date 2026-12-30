@@ -71,6 +71,8 @@ const LivePill = (() => {
       if (l.busy) return { kind: "listening", text: l.held ? "Waiting for Morgan" : "Distilling…", title: l.held ? "What was said is held in memory until Morgan is in reach again" : "What was heard is being distilled into a draft for your review", next: 0 };
       // A task just pinned, by its name, once (live.py says for how long); then the date again, with its badge.
       if (live.pin) { const title = live.private ? "Task pinned" : live.pin.title; return { kind: "pin", key: `pin ${live.pin.id}`, text: title, title: live.private ? title : `Pinned: ${title}`, next: 0 }; }
+      // What Morgan matched to what you are at, once, the same way (docs/MUSINGS.md); then it waits in Today.
+      if (live.muse) { const m = live.muse, text = live.private ? "Morgan noticed something" : m.kind === "task" ? `Working on ${m.name}?` : `Part of ${m.name}?`; return { kind: "muse", key: `muse ${m.id}`, text, title: live.private ? text : `${m.title || "This page"} looks like ${m.kind === "task" ? "" : "part of "}${m.name}`, next: 0 }; }
       return { kind: "", text: "", title: "", next: 0 };
     })();
     const next = [said.next, wake].filter((ms) => ms > 0);

@@ -63,6 +63,10 @@ def answer(desktop, req: dict) -> dict:
             # A page or a canvas changed outside its drawer: the drawer showing it reads it again.
             changed(desktop, str(req.get("kind", "")), str(req.get("project", "")), str(req.get("where", "")))
             return {"ok": True}
+        if do == "mused":
+            # The core matched what you are at to something you keep (musings.ts): the date pill's to say.
+            desktop.bar.live.read_musings()
+            return {"ok": True}
     except Exception as e:  # noqa: BLE001 — a verb that fails says why, and the process carries on
         return {"ok": False, "error": str(e)}
     return {"ok": False, "error": f"no such thing to do: {do}"}

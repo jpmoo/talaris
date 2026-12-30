@@ -69,7 +69,7 @@ def call(method: str, path: str, body: str | None = None, timeout: float = 10) -
         # A project made, renamed, archived or brought back, by whoever asked: the list held (`projects`) is old.
         if method.upper() != "GET" and path.startswith("/projects"):
             forget_projects()
-        if method.upper() != "GET" and path.startswith(("/tasks", "/entities")):
+        if method.upper() != "GET" and path.startswith(("/tasks", "/entities", "/musings/")):
             written.tasks.emit()
 
 

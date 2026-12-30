@@ -75,7 +75,8 @@ New kinds are rows here, each with its own switch, not new machinery.
 **The date pill** (*The live pill*, DESIGN.md; decided 2026-12-30, in place of a pill of their own). It already says the one
 thing happening where the date is, and pressed, opens **Today**: what is on now, the day's events, what is due.
 
-- **On the pill**: a new musing is a small dot. A task just pinned is said by name, once, as anything new there is; then
+- **On the pill**: a new musing is said once, as a question (*Working on Draft the narrative?*), scrolling by if it is long;
+  then the badge, until Today is opened. *Built.* With notifications snoozed, the badge alone. A task just pinned is said by name, once, as anything new there is; then
   the date is back, with a badge for as long as a task is pinned: a dot, a dot and number, or none, as you choose. It comes last of all the pill
   says: a meeting, a timer and listening are ahead of it, and the time never gives way.
 - **In Today**: pinned tasks at the very top, over what is on now, each with its box; then today's musings, each with its
@@ -136,7 +137,7 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 1. **Pinned tasks, in the pill and Today**, pinned by you. *Built.* It is what the rest needs to stand on.
 2. **Meetings.** Morgan hears it already; this is asking during the meeting what the review asks after it.
-3. **Documents and pages, by title and words.** *Built*, for pages. A week in Today only, no bubbles, to see how often she is right.
+3. **Documents and pages, by title and words.** *Built*, for pages. A week on the pill and in Today only, no bubbles, to see how often she is right.
 4. **Bubbles**, once more than about four in five are right.
 5. **Other applications' words**, pictures last; then the other musings.
 

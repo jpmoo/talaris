@@ -96,6 +96,19 @@ test("not this: never again of that pair, though of another", async () => {
   assert.equal(await muse.lookAt(other, Date.now() + 86_400_000), null);
 });
 
+test("pages judged one at a time, the latest of those waiting", async () => {
+  says = () => 0;
+  const n = (i: number) => muse.looked({ ...page, url: `https://example.org/wait/${i}` });
+  const first = n(1);
+  await Promise.resolve();
+  given = [] as Given;
+  const got = await Promise.all([first, n(2), n(3)]);
+  assert.deepEqual(got, [{ made: false }, { made: false }, { made: false }]);
+  says = pick("Boat rebuild");
+  assert.deepEqual(await muse.looked({ url: "https://example.org/sloop", title: "Boat rebuild", text: "Everything there is to do for the boat rebuild before the spring, in order and with who does it.", project: "" }), { made: true });
+  muse.answerMusing(muse.musings()[0]!.id, false);
+});
+
 test("gone with the day, and from what is kept after a week", async () => {
   says = pick("Draft the ferry safety narrative");
   const now = Date.now();
