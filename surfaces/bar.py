@@ -1278,7 +1278,7 @@ class Bar(QObject):
 
     #: What a bar item is called in its menu (Settings, Bar has the same names).
     ITEM_NAMES = {"where": "Project", "ask": "Launcher", "morgan": "Morgan", "new": "New", "tasks": "Tasks", "people": "People",
-                  "files": "Library", "canvas": "Canvas", "writing": "Notes", "day": "Date", "time": "Time", "weather": "Weather",
+                  "files": "Library", "canvas": "Canvas", "writing": "Notes", "day": "Date", "time": "Time", "clock": "Date and time", "weather": "Weather",
                   "loc": "Location in use", "shot": "Screenshot", "clipboard": "Clipboard", "theme": "Light/dark", "net": "Wi-Fi",
                   "bt": "Bluetooth", "vol": "Volume", "bat": "Battery", "bat-n": "Battery percent", "bell": "Notifications", "power": "Power",
                   "bright": "Brightness", "fitness": "Health", "review": "Weekly review", "rotate": "Turn the screen", "tray": "Tray",
@@ -1345,6 +1345,12 @@ class Bar(QObject):
             self.bridge.state.emit(json.dumps(self.describe()))
             return
         entries = [] if item in self.STAYS else [{"id": 1, "label": "Hide from the bar"}]
+        if item == "clock":
+            # One menu for both, pressed on either: each hidden or shown by itself, but never both from here, which would leave
+            # nothing to press for this.
+            day, time_ = self._shown("day"), self._shown("time")
+            entries = [{"id": 130, "label": "Hide date" if day else "Show date", "enabled": time_ or not day},
+                       {"id": 131, "label": "Hide time" if time_ else "Show time", "enabled": day or not time_}]
         look = self.desktop.config["bar"]
         for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("review", 120, self.BADGES, look.get("reviewBadge", "dot")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
                                           ("apps", 110, self.APPS, look.get("appsShow", "all"))):
@@ -1408,6 +1414,9 @@ class Bar(QObject):
             error = self.desktop.settings.apply({"bar": {"newsCounts": self.NEWS_COUNTS[entry - 80][0]}})
         elif entry == 23:
             self.bridge.rotateFollow()
+        elif entry in (130, 131):
+            part = "day" if entry == 130 else "time"
+            error = self._set_shown(part, not self._shown(part))
         elif entry == 24:
             self.desktop.morgan_link.set_muted(not self.desktop.morgan_link.muted)
         elif 90 <= entry < 90 + len(self.REVIEW):

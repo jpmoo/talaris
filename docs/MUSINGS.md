@@ -7,7 +7,7 @@ thing that would help:
 
 > You're meeting with Robert Hohn, and it seems to be about the Technology Plan. File this meeting there?
 
-> This looks like *Draft the ESSA narrative*. I'll keep it up here while you write.
+> This looks like *Draft the ESSA narrative*. I've pinned it up here while you write.
 
 A musing is not a notification (nothing happened) and not a chat (nothing is asked of you). Ignored, it goes away.
 
@@ -48,7 +48,7 @@ Two alike and neither plainly the one: nothing is said. A wrong musing costs mor
 | Musing | Offers |
 |---|---|
 | This meeting is about a project | File it there: chosen already in the review |
-| What you are writing is a task you have | Hold the task (below) |
+| What you are writing is a task you have | Pins the task (below) |
 | What you have open belongs to a project it is not in | Save the page, or a shortcut to the file, there |
 | Someone was there who has no card, or an open task with them | Open it |
 | The next meeting has last time's notes | Open them |
@@ -57,35 +57,40 @@ New kinds are rows here, each with its own switch, not new machinery.
 
 ## Where they appear
 
-**The pill** (*Musings*, in the bar's library of pills) is where they live. Empty, it is a small quiet mark. With a task
-held it shows the task's name and a box to check. A dot says something new is there.
+**The date pill** (*The live pill*, DESIGN.md; decided 2026-12-30, in place of a pill of their own). It already says the one
+thing happening where the date is, and pressed, opens **Today**: what is on now, the day's events, what is due.
 
-**Its menu**: what is held, on top; then today's musings, each with its action, *Not now* and *Not this*; then *Quiet for
-an hour* and *Settings*.
+- **On the pill**: a new musing is a small dot. A task just pinned is said by name, once, as anything new there is; then
+  the date is back, with a small check mark beside it for as long as a task is pinned. It comes last of all the pill
+  says: a meeting, a timer and listening are ahead of it, and the time never gives way.
+- **In Today**: pinned tasks at the very top, over what is on now, each with its box; then today's musings, each with its
+  action, *Not now* and *Not this*.
+- **By right-click**: *Quiet for an hour*, in the pill's one menu.
 
-**The bubble**: a small thought bubble by the pill, one at a time, in Talaris's own look. It never takes the keyboard,
-never covers what you are typing in, and goes by itself after twelve seconds; the musing stays in the menu. Pointed at,
-it stays.
+**The bubble**: a small thought bubble under the pill, one at a time, in Talaris's own look. It never takes the keyboard,
+never covers what you are typing in, and goes by itself after twelve seconds; the musing stays in Today. Pointed at, it
+stays.
 
-## The held task
+## The pinned task
 
-The part most worth having. A task taken from a musing sits in the pill while you work on it:
+The part most worth having. Morgan notices that what you are writing is a task you have, says so, and the task is there in
+the pill while you work. Pinning is hers to do, not a chore of yours:
 
-- **checked off** there, as anywhere (so the next one of a repeating task comes, and it can be undone);
+- **checked off** in Today, as anywhere (so the next one of a repeating task comes, and it can be undone);
 - pressed, it opens its card; its menu ties the document to it, so that the task knows where its work is;
-- held until you check it off, let it go, or the day ends; leaving the document only dims it;
-- one is shown and up to three are held. You can hold any task yourself, from its menu, with no musing at all.
+- there until you check it off, unpin it, or the day ends; leaving the document only dims it;
+- three at most, the latest first. You can pin any task yourself too, from its menu.
 
 Morgan never checks one off herself. She may ask, once, when the document has been closed: *Done with this?*
 
 ## When she says nothing
 
-No bubble, only the menu, while: the screen is shared or a second display is in (snooze.py knows both), something is full
+No bubble, only the dot, while: the screen is shared or a second display is in (snooze.py knows both), something is full
 screen, notifications are snoozed, or you are typing. In a meeting, only that meeting's own musings, and none while it is
 *Quiet*. At most three bubbles an hour, ten minutes apart.
 
 **Turned down**: *Not this* is never said again of that pair. Three of one kind turned down in a row, and that kind goes
-to the menu only, and says so. A project can be left out altogether.
+to Today only, and says so. A project can be left out altogether.
 
 ## Privacy
 
@@ -97,28 +102,28 @@ to the menu only, and says so. A project can be left out altogether.
   you name. Password managers are named from the start.
 - No screenshots and no keystrokes, ever.
 
-The bubble can be read over your shoulder: one about a person, or from a sealed project, shows only in the menu.
+The bubble can be read over your shoulder: one about a person, or from a sealed project, shows only in Today.
 
 ## How it is built
 
 - `surfaces/musings.py`: what is in front of you (hypr.py's events, docs.py, the browser's helper), the two minutes, the
-  quiet rules, the bubble and the pill.
-- `packages/core/src/musings.ts`: the likeness, what is held, what was turned down; routes under `/musings`.
+  quiet rules and the bubble. The pill is livepill.js's and Today is today.js's, each told a little more.
+- `packages/core/src/musings.ts`: the likeness, what is pinned, what was turned down; routes under `/musings`.
 - heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out. Morgan down means
-  no new musings; what is held still works.
-- The web version shows what is held. It notices nothing.
+  no new musings; what is pinned still works.
+- The web version shows what is pinned. It notices nothing.
 
 ## In what order
 
-1. **Held tasks and the pill.** Useful alone, and nothing is watched.
+1. **Pinned tasks, in the pill and Today**, pinned by you. Nothing is watched yet; it is what the rest needs to stand on.
 2. **Meetings.** Morgan hears it already; this is asking during the meeting what the review asks after it.
-3. **Documents and pages, by title.** A week in the menu only, no bubbles, to see how often she is right.
+3. **Documents and pages, by title.** A week in Today only, no bubbles, to see how often she is right.
 4. **Bubbles**, once more than about four in five are right.
 5. **Words**, if titles prove too little; then the other musings.
 
 ## To decide
 
-1. **Bubbles, or the menu alone, to begin with?** Suggested: the menu for a week, then bubbles.
+1. **Bubbles, or Today alone, to begin with?** Suggested: Today for a week, then bubbles.
 2. **Titles only, or words too?** Suggested: titles.
-3. **Does she hold a task by herself, or ask?** Suggested: ask, until she has been right about that kind for a while.
+3. **A task pinned: its name on the pill all the while, or the date with a check mark?** Suggested: the date.
 4. **At work, on which machines?** Suggested: this laptop and the Chuwi, each with its own switch.

@@ -501,6 +501,9 @@ unless it says. The calendar is a press further, or Super+Shift+K. *Live*, on th
 clock's row in Settings › Bar, turns it off: the date alone, and a press for the
 calendar, as before.
 
+The date, the time and what is on now have **one right-click menu** (2026-12-30; the date and the time had one each): the
+date and the time hidden or shown, each by itself, and the pill moved. Never both hidden from there.
+
 ### The dock
 
 Along the bottom: open applications, grouped by the project whose workspace

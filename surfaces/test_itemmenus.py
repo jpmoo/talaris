@@ -78,6 +78,17 @@ class ItemMenus(unittest.TestCase):
             self.assertTrue({1, 60, 61, 62, 2} <= set(ids), (item, ids))
             self.assertEqual(choose(1), {"bar": change})
 
+    def test_the_date_and_the_time_have_one_menu(self):
+        self.assertIn('e.target.closest("#slot, #time") || e.target.id === "clock" ? "clock"', PAGE)
+        said, choose = menu("clock")
+        self.assertEqual((said["title"], [(e["label"], e["enabled"]) for e in said["items"][:2]]), ("Date and time", [("Hide date", True), ("Hide time", True)]))
+        self.assertTrue({60, 61, 62, 2} <= {e.get("id") for e in said["items"]})
+        self.assertEqual((choose(130), choose(131)), ({"bar": {"hidden": ["day"]}}, {"bar": {"hidden": ["time"]}}))
+        # One hidden: shown again from the other, which stays.
+        said, choose = menu("clock", hidden=["day"])
+        self.assertEqual([(e["label"], e["enabled"]) for e in said["items"][:2]], [("Show date", True), ("Hide time", False)])
+        self.assertEqual(choose(130), {"bar": {"hidden": []}})
+
     def test_morgan_is_muted_and_back(self):
         for (now, muted), label, enabled in ((("idle", False), "Mute Morgan", True), (("idle", True), "Unmute Morgan", True), (("absent", False), "Mute Morgan", False)):
             said, choose = menu("morgan", (now, muted))

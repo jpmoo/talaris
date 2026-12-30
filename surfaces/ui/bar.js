@@ -846,14 +846,15 @@ function nearestItem(pill, x) {
   const off = (n) => { const r = n.getBoundingClientRect(); return Math.max(r.left - x, x - r.right, 0); };
   const items = pill ? [...pill.children].filter((c) => seen(c) && c.getBoundingClientRect().width > 0 && (c.id === "clock" || BAR_ITEMS.includes(c.id) || MENU_TOO.includes(c.id))) : [];
   const best = items.sort((a, b) => off(a) - off(b))[0];
-  return best ? (best.id === "clock" ? (BarLayout.isShown("day", state.look || {}) ? "day" : "time") : best.id) : "";
+  return best ? best.id : "";
 }
 addEventListener("contextmenu", (e) => {
   if (!bridge || e.target.closest(".tray-item:not(.tray-fold)")) return;
   const hit = e.target.closest("[id]");
   // A percentage is its item's: the menu is the item's, with the percentage in it.
   const part = { "net-n": "net", "vol-n": "vol", "bat-n": "bat", "bright-n": "bright" };
-  const item = e.target.closest("#slot") ? "day" : (hit && [hit.id, hit.parentElement && hit.parentElement.id].map((id) => part[id] || id).find((id) => BAR_ITEMS.includes(id) || MENU_TOO.includes(id)))
+  // The date, the time and what is on now, where the date is, are one thing, with one menu.
+  const item = e.target.closest("#slot, #time") || e.target.id === "clock" ? "clock" : (hit && [hit.id, hit.parentElement && hit.parentElement.id].map((id) => part[id] || id).find((id) => BAR_ITEMS.includes(id) || MENU_TOO.includes(id)))
     || ((state.look || {}).shape === "pills" ? nearestItem(e.target.closest(".pill"), e.clientX) : "");
   // Nowhere in particular (between the items): the bar's own menu — hide it for now, autohide, its settings.
   if (!item) {
