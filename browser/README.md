@@ -20,7 +20,8 @@ Your own Firefox, with its add-ons, bookmarks and logins as they are, and Talari
 ## What leaves Firefox
 
 Only to Talaris and Morgan on your own machines, never to Mozilla or the add-on's author: the address and title of a page
-you save, the words of a page you give Morgan, and what you type in the sidebar. Firefox says so when the add-on is
+you save, the words of a page you give Morgan, what you type in the sidebar, and, only while Musings are on (below), the
+title, address and words of a page you settle on. Firefox says so when the add-on is
 installed (*browsing activity*, *website content*), since Mozilla counts anything handed to another program. Morgan's
 brain may be on another of your machines, and uses whichever model you have given it.
 
