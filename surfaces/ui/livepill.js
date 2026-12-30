@@ -91,5 +91,5 @@ const LivePill = (() => {
     return urls.find((u) => /^https:\/\/([\w-]+\.)*(zoom\.us\/(j|my|w|s)\/|zoomgov\.com\/j\/|meet\.google\.com\/[a-z]|teams\.microsoft\.com\/(l\/meetup-join|meet)|teams\.live\.com\/meet|webex\.com\/)/i.test(u)) || "";
   }
 
-  return { pick, nearEvent, nearTimer, span, joinUrl, LEAD, AFTER, PRESSING };
+  return { pick, museSaid, nearEvent, nearTimer, span, joinUrl, LEAD, AFTER, PRESSING };
 })();

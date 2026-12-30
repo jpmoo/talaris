@@ -81,10 +81,17 @@ class Documents(unittest.TestCase):
         self.addCleanup(lambda: setattr(musings.docs, "_file_in", was))
         w = lambda title, cls="okular": {"class": cls, "title": title, "pid": 1}  # noqa: E731
         self.assertEqual(musings.in_front(w("Budget.odt - Okular"), {}), {"doc": "/home/x/Budget.odt"})
-        self.assertIsNone(musings.in_front(w("Budget talk"), {}))
+        self.assertEqual(musings.in_front(w("Budget talk"), {"name": "Okular"})["doc"], "title:Okular/Budget talk", "a file by its whole name; else the title alone")
         self.assertIsNone(musings.in_front(w("Budget.odt", "firefox"), {}), "the browser has its own")
         found.update(target="/home/x/id.key", name="id.key")
-        self.assertIsNone(musings.in_front(w("id.key"), {}))
+        self.assertTrue(musings.in_front(w("id.key"), {})["bare"], "its words never read")
+
+    def test_any_other_program_by_its_title(self):
+        t = musings.titled
+        self.assertEqual(t("Harbor poster.png \u2022 - PhotoCraft", "PhotoCraft", "ai.storyteller.photocraft")["doc"], "title:PhotoCraft/Harbor poster.png")
+        for title, app_, cls in (("PhotoCraft", "PhotoCraft", "x"), ("Untitled 2", "Paint", "x"), ("Document1 \u2022", "Paint", "x"), ("vim plan.md", "Ghostty", "com.mitchellh.ghostty"),
+                                 ("Harbor bank", "1Password", "1password"), ("Claude", "Claude", "com.anthropic.Claude"), ("Crossing plan", "Notes", "talaris")):
+            self.assertIsNone(t(title, app_, cls), title)
 
     def test_libreoffice_as_it_is_on_the_screen(self):
         was, musings.docs._file_in = musings.docs._file_in, lambda _t, _p: None
@@ -110,6 +117,15 @@ class Documents(unittest.TestCase):
             until = was() + 0.3
             while was() < until and not self.sent:
                 time.sleep(0.005)
+        was_call, musings.core.local_call = musings.core.local_call, lambda *_a: (200, '{"ok": true}')
+        self.addCleanup(lambda: setattr(musings.core, "local_call", was_call))
+        save = lambda by: musings.core.ask_core(musings.re.compile("^/projects/"), "PUT", "/projects/p/page?path=Review", "x", lambda *_a: None, start=lambda run: run(), by=by)  # noqa: E731
+        save("ReviewBridge")
+        self.assertEqual(m.note, "", "another panel's own page")
+        save("DrawerBridge")
+        self.assertEqual(m.note, "page:p/Review")
+        m._note_due.stop()
+        m.note = ""
         musings.core.told_writing("PUT", "/projects/p/page/star?path=A", 200, "{}")
         self.assertEqual(m.note, "", "a star is not writing")
         musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true}')

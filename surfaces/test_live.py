@@ -47,6 +47,22 @@ class LivePill(unittest.TestCase):
         self.assertIsNone(self.live.describe()["level"])
         self.assertEqual(self.bar.told, 2)
 
+    def test_a_musing_under_a_panel_is_a_bubble_over_a_note_or_waits(self):
+        import json
+        row = lambda i: {"id": i, "kind": "task", "name": "Draft", "title": "Page", "app": "Notes", "at": 1}  # noqa: E731
+        self.live._got_musings("[]")
+        self.bar.panel.up = True
+        self.live._got_musings(json.dumps([row("a")]))
+        self.assertTrue(self.live._held.isActive() and not self.live._muse_off.isActive(), "covered: kept until it can be seen")
+        self.bar.panel.up = False
+        self.live._say_muse()
+        self.assertTrue(self.live._muse_off.isActive())
+        said = []
+        self.bar.panel.up, self.bar.panel.mused = True, said.append
+        self.live._got_musings(json.dumps([row("b"), row("a")]))
+        self.assertEqual(([m["id"] for m in said], self.live.muse), (["b"], None))
+        self.live._held.stop()
+
     def test_a_musing_is_said_once_then_a_dot_until_today_is_opened(self):
         import json
         row = lambda i: {"id": i, "kind": "task", "name": "Draft", "title": "Page", "at": 1}  # noqa: E731

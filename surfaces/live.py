@@ -75,6 +75,8 @@ class Live(QObject):
         self.musings: list[dict] | None = None
         self.muse: dict | None = None
         self._seen: set[str] = set()
+        #: One made while a panel covers the bar, and has no bubble to say it in: said once the panel is gone.
+        self._held = self._timer(1000, self._say_muse)
         self._musings_read.connect(self._got_musings)
         self._muse_off = self._timer(PIN_MS, self._no_muse)
         self._pins_read.connect(self._got_pins)
@@ -202,10 +204,29 @@ class Live(QObject):
         new = [m for m in now if had is not None and m["id"] not in {x["id"] for x in had} | self._seen]
         if new:
             self.muse = new[0]
-            self._muse_off.start(said_for(f"“{(self.muse.get('title') or '')[:40]}” in {self.muse.get('app') or ''} looks like part of {self.muse['name']}"))
+            self._say_muse()
         elif self.muse and self.muse["id"] not in {m["id"] for m in now}:
             self._muse_off.stop()
+            self._held.stop()
             self.muse = None
+        self.bar.changed()
+
+    def _say_muse(self) -> None:
+        """On the pill; or, a panel being over it, in a thought bubble above a note or a canvas (drawer.js), and by the pill after any other."""
+        if not self.muse:
+            return
+        up = [p for p in self.desktop.overlays() if getattr(p, "up", False)]
+        snooze = getattr(getattr(self.desktop, "notifications", None), "snooze", None)
+        if up:
+            shown = next((p for p in up if hasattr(p, "mused")), None)
+            if shown and not (snooze and snooze.by):
+                shown.mused(self.muse)
+                self.muse = None
+                self.bar.changed()
+            else:
+                self._held.start()
+            return
+        self._muse_off.start(said_for(f"“{(self.muse.get('title') or '')[:40]}” in {self.muse.get('app') or ''} looks like part of {self.muse['name']}"))
         self.bar.changed()
 
     def _no_muse(self) -> None:
@@ -216,6 +237,7 @@ class Live(QObject):
         """Today shows them all: none is new any more."""
         self._seen = {m["id"] for m in self.musings or []}
         self._muse_off.stop()
+        self._held.stop()
         self.muse = None
 
     def describe(self) -> dict:

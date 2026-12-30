@@ -38,6 +38,17 @@ body[data-mode="expanded"] { background: var(--catch); }
 /* The dim is a button (a press there closes it); the panel is not. */
 html:not([data-window]) body[data-mode="expanded"] { cursor: pointer; }
 #panel { cursor: default; }
+/* A musing (docs/MUSINGS.md) as a thought: in the dim over the panel, trailing up to the date pill, so that nothing written is under it. */
+#muse { position: fixed; z-index: 5; left: 50%; bottom: calc(100% - var(--in-top, 60px) + 7px); transform: translateX(-50%); box-sizing: border-box; max-width: min(760px, 80vw); display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-pill); font-size: var(--t-md); cursor: default; box-shadow: var(--menu-shadow); animation: muse .25s ease-out; }
+#muse[hidden] { display: none; }
+#muse .m-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#muse button { flex: none; }
+#muse i { position: absolute; border-radius: 50%; background: var(--surface); border: 1px solid var(--accent); }
+#muse i:nth-of-type(1) { width: 11px; height: 11px; left: calc(50% - 12px); top: -10px; }
+#muse i:nth-of-type(2) { width: 7px; height: 7px; left: calc(50% - 3px); top: -18px; }
+#muse i:nth-of-type(3) { width: 4px; height: 4px; left: calc(50% + 3px); top: -24px; }
+@keyframes muse { from { opacity: 0; transform: translate(-50%, 6px); } }
+html[data-motion="none"] #muse { animation: none; }
 html[data-window] body { background: transparent; }
 html[data-window] body[data-mode="expanded"] #panel { inset: 0 !important; border: 0 !important; border-radius: 0 !important; }
 /* With click-outside on, a click off the drawer puts it away: no tab for it. */
@@ -314,6 +325,7 @@ body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !impor
 </head>
 <body data-mode="filed" data-edge="left">
 <div id="handle" title=""><div class="grip"></div></div>
+<div id="muse" role="status" hidden><span class="m-t"></span><button class="t-btn small primary"></button><button class="t-btn small">Not this</button><i></i><i></i><i></i></div>
 <div id="panel" data-arrives>
   <!-- The corners a drawn-in or connecting panel draws its edges between;
        sliding has no use for them, so they show only with those motions. -->
@@ -346,6 +358,7 @@ body[data-zen][data-typing], body[data-zen][data-typing] * { cursor: none !impor
 <script src="files.js"></script>
 <script src="surface.js"></script>
 <script src="gutcheck.js"></script>
+<script src="livepill.js"></script>
 <script src="drawer.js"></script>
 </body>
 </html>

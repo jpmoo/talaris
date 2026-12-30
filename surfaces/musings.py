@@ -13,6 +13,9 @@ saved or not: as it is on the screen, from the accessibility service (onscreen.p
 **A note or a canvas of Talaris's**, as you write in it: it is saved as you go, so writing is what is counted, not what is
 in front (a panel is never the window in front). Written in for a while, not touched once: a box ticked is not writing.
 
+**Any other program**: its window's title and its name, and nothing more; never a browser's (it has its own way), a
+terminal's or a password manager's.
+
 No key is seen, and no picture is taken.
 """
 
@@ -40,6 +43,10 @@ STEP_S = 5
 #: A note is being written in once it has been saved this long after it first was.
 WRITTEN_S = 10
 OFFICE = re.compile(r"^(?P<name>.+?) [—–-] (?P<app>LibreOffice (?P<kind>Writer|Calc|Impress))$")
+#: Titles never used: terminals (a command is not a document), password managers, and Talaris's own windows.
+NEVER = re.compile(r"ghostty|kitty|foot|alacritty|terminal|console|konsole|ptyxis|wezterm|xterm|1password|keepass|bitwarden|enpass|dashlane|lastpass|seahorse|secrets|talaris", re.I)
+#: A title that names nothing: a document not named yet.
+NAMELESS = re.compile(r"(untitled|unnamed|document|new|blank|home|loading|settings|preferences)[\s\d._-]*(document|file|image|page|tab)?[\s\d._-]*(\.\w+)?", re.I)
 ONSCREEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "onscreen.py")
 #: What is written in, by its name (the core's fileForm).
 WRITTEN = re.compile(r"\.(odt|docx?|rtf|md|markdown|txt|pdf|tex|ods|xlsx?|csv|odp|pptx?)$", re.I)
@@ -110,8 +117,20 @@ def onscreen(ask: list[str]) -> str:
         return ""
 
 
+def titled(title: str, app: str, cls: str) -> dict | None:
+    """A window by its title alone, the program's name and the mark of a change left out of it; None where that says nothing."""
+    if NEVER.search(cls) or NEVER.search(app):
+        return None
+    same = lambda a, b: re.sub(r"\W", "", a).lower() == re.sub(r"\W", "", b).lower()  # noqa: E731
+    parts = [p.strip(" \u2022*\u25cf") for p in re.split(r"\s[\u2014\u2013|-]\s", title)]
+    name = " - ".join(p for p in parts if p and not same(p, app) and not same(p, cls.rsplit(".", 1)[-1]))
+    if len(name) < 4 or NAMELESS.fullmatch(name):
+        return None
+    return {"doc": f"title:{app}/{name}", "title": name, "app": app, "bare": True}
+
+
 def in_front(window: dict, app: dict) -> dict | None:
-    """The document a window shows, `{doc}`, with the `path` of its words where it is a draft; None for anything else."""
+    """The document a window shows, `{doc}`, with the `path` of its words where it is a draft; else its title alone."""
     title, cls = window.get("title", ""), window.get("class", "")
     if not title or docs._family(app, cls):
         return None
@@ -119,10 +138,12 @@ def in_front(window: dict, app: dict) -> dict | None:
         return draft
     if "libreoffice" in cls.lower() or cls.lower().startswith("soffice"):
         return office_of(int(window.get("pid") or 0), title)
+    if cls == WORDCRAFT and re.match(r"Document\s?\d+\b", title):
+        return None
     found = docs._file_in(title, int(window.get("pid") or 0))
     # By its whole name: "Budget" in a title may be anything.
     if not found or found["name"] not in title or not WRITTEN.search(found["name"]):
-        return None
+        return titled(title, app.get("name") or cls, cls)
     return {"doc": found["target"]}
 
 
@@ -248,6 +269,8 @@ class Musings(QObject):
                 # A later copy may have taken this one's place since.
                 folder = os.path.dirname(front["path"])
                 text = draft_text(max(os.path.join(folder, f) for f in os.listdir(folder) if f.startswith("snapshot-") and f.endswith(".json")))
+            if front.get("bare"):
+                return True
             if not text and front["doc"].startswith("draft:"):
                 return False
             now: object = hash(text) if text else os.stat(front["doc"]).st_mtime_ns

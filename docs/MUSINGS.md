@@ -38,7 +38,9 @@ has it:
    program but LibreOffice is not read yet.
 4. **Another application**: the desktop's accessibility service (AT-SPI), where it answers. *Built* for LibreOffice (`onscreen.py`): Writer,
    Calc's first corner and Impress, saved or not.
-5. **A picture of that one window**, its words read on this machine (Tesseract) and the picture let go at once. The last
+5. **Its title and the program's name**, for any other: matched only to a task that shares two words with it. Never a
+   terminal's or a password manager's. *Built.*
+6. **A picture of that one window**, its words read on this machine (Tesseract) and the picture let go at once. The last
    resort, off by default, for the applications you name.
 
 ## How she decides
@@ -87,7 +89,10 @@ thing happening where the date is, and pressed, opens **Today**: what is on now,
   action, *Not now* and *Not this*.
 - **By right-click**: *Quiet for an hour*, in the pill's one menu.
 
-**The bubble**: a small thought bubble under the pill, one at a time, in Talaris's own look. It never takes the keyboard,
+**Over a note or a canvas in a panel**, which covers the bar: a thought bubble in the dim above it, trailing up to the pill,
+with *Pin task* and *Not this*. It takes neither the keyboard nor any of the page, and goes after twenty seconds. *Built.*
+
+**The bubble**, anywhere else: a small thought bubble under the pill, one at a time, in Talaris's own look. It never takes the keyboard,
 never covers what you are typing in, and goes by itself after twelve seconds; the musing stays in Today. Pointed at, it
 stays.
 

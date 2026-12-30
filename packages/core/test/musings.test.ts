@@ -162,6 +162,18 @@ test("a page and a canvas of Talaris's: by its own words, not a day's page, and 
   assert.equal(muse.fileForm(words.doc), "spreadsheet");
 });
 
+test("a program whose words can't be had: by its title, where two of its words are a task's", async () => {
+  const at = (title: string) => muse.lookAt({ doc: `title:PhotoCraft/${title}`, title, app: "PhotoCraft" });
+  given = [] as Given;
+  says = () => 0;
+  await at("Ferry at dawn.jpg");
+  assert.equal(given.length, 0, "one word is not enough");
+  says = (c) => (c.length ? 1 : 0);
+  const made = await at("ferry-safety-cover.png");
+  assert.deepEqual([made?.kind, made?.title, made?.app], ["task", "ferry-safety-cover.png", "PhotoCraft"]);
+  muse.answerMusing(made!.id, false);
+});
+
 test("gone with the day, and from what is kept after a week", async () => {
   says = pick("Draft the ferry safety narrative");
   const now = Date.now();

@@ -215,7 +215,9 @@ def ask_core(routes, method: str, path: str, body: str, answer, timeout: float |
         return
     def run() -> None:
         status, text = local_call(method, path, body or None, timeout)
-        told_writing(method, path, status, text)
+        # The notes' and the canvas's own panels: another that keeps something in a page is not you writing in it.
+        if by == "DrawerBridge":
+            told_writing(method, path, status, text)
         answer(status, text)
     start(run)
 

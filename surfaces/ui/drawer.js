@@ -79,6 +79,26 @@
     };
   }
 
+  /** What Morgan matched the page to, as a thought over the panel: never the keyboard's, and gone by itself. It waits in Today. */
+  let thought = 0;
+  function think(m) {
+    const box = $("muse"), [yes, no] = box.querySelectorAll("button");
+    const gone = () => { box.hidden = true; };
+    const reply = (ok) => { gone(); core("POST", `/musings/${m.id}`, { yes: ok }).catch((e) => status(e.message, true)); };
+    const wait = () => { clearTimeout(thought); thought = setTimeout(gone, 20000); };
+    box.querySelector(".m-t").textContent = LivePill.museSaid(m, 40);
+    yes.textContent = m.kind === "task" ? "Pin task" : "Save page there";
+    yes.onclick = () => reply(true);
+    no.onclick = () => reply(false);
+    // Pressed without taking the page's caret; pointed at, it stays.
+    box.onpointerdown = (e) => e.preventDefault();
+    box.onmousedown = (e) => e.preventDefault();
+    box.onmouseenter = () => clearTimeout(thought);
+    box.onmouseleave = wait;
+    box.hidden = false;
+    wait();
+  }
+
   function arrive() {
     Motion.arrive($("panel"), how());
   }
@@ -89,6 +109,7 @@
    * drawn out. Then the process is told, and moves the surface to its handle.
    */
   function leave() {
+    $("muse").hidden = true;
     unzen();
     if (writing.saveTimer) save();
     // The panel's leaving; a window is not going anywhere.
@@ -1993,7 +2014,7 @@
   $("grow").addEventListener("click", () => { if (writing.saveTimer) save(); if (bridge) (WINDOW ? bridge.closeWindow() : bridge.grow()); });
   // A press on the dim, off the panel, puts it away (and from Qt, which hears every press).
   // Its menus and dialogs, drawn outside the panel's box, are the panel's too.
-  const offPanel = (target) => !WINDOW && state.mode === "expanded" && target && !target.closest("#panel, .kit-pop, .kit-scrim, .menu");
+  const offPanel = (target) => !WINDOW && state.mode === "expanded" && target && !target.closest("#panel, #muse, .kit-pop, .kit-scrim, .menu");
   document.addEventListener("pointerdown", (e) => { if (bridge && offPanel(e.target)) { if (writing.saveTimer) save(); bridge.file(); } });
   window.pressedAt = (x, y) => { if (bridge && offPanel(document.elementFromPoint(x, y))) { if (writing.saveTimer) save(); bridge.file(); } };
   // The colors words may take: Google's and Outlook's own, and the accents (as calendars).
@@ -2214,5 +2235,7 @@
     // The launcher found a canvas or a page: open on it. If the drawer is on its
     // way out, arriving will load it; if it is already out, load it now.
     bridge.show.connect((json) => showTarget(JSON.parse(json)));
+    // The panel's alone: beside a window there is the bar, and its date pill says it.
+    if (!WINDOW) bridge.muse.connect((json) => think(JSON.parse(json)));
   });
 })();

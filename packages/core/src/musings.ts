@@ -34,7 +34,8 @@ import { projectLinks, saveLink } from "./weblinks.js";
  * A page in front of you, as the browser's helper sends it; `project`, the one the desktop is on. Or, from the desktop
  * (surfaces/musings.py), something being written: `doc` a file's path, its words as `text` or else read here as saved; a
  * draft's own name ("draft:wordcraft/…") with its `text`; or a page or canvas of Talaris's ("page:<project>/<path>",
- * "canvas:<project>/<id>"), read here. `app`, the program.
+ * "canvas:<project>/<id>"), read here; or, where a program's words can't be had, "title:<program>/<title>", judged by
+ * that alone. `app`, the program.
  */
 export interface Looked { title?: string; url?: string; text?: string; project?: string; doc?: string; app?: string }
 /** One as it is judged. */
@@ -102,7 +103,7 @@ export const plainTitle = (title: string, app: string): string =>
 export function fileForm(doc: string): Form | undefined {
   if (/^(page|canvas):[^/]+\/./.test(doc)) return "document";
   const e = extname(doc).toLowerCase();
-  if (doc.startsWith("draft:") && !/^\.(ods|odp)$/.test(e)) return "document";
+  if (/^(draft|title):/.test(doc) && !/^\.(ods|odp)$/.test(e)) return "document";
   return /^\.(odt|docx?|rtf|md|markdown|txt|pdf|tex)$/.test(e) ? "document" : /^\.(ods|xlsx?|csv)$/.test(e) ? "spreadsheet" : /^\.(odp|pptx?)$/.test(e) ? "presentation" : undefined;
 }
 /** A task that names a sort of thing is not done in another: slides are no spreadsheet. A document may be the draft of any. */
@@ -168,15 +169,17 @@ async function mayBe(look: Look, no: Set<string>): Promise<Choice[]> {
   const alike = await likeness(said, all.map((c) => (c.kind === "project" && c.about ? `${c.title}: ${c.about}` : c.title)));
   const scored = all.map((c, i) => {
     const sense = alike ? Math.max(...alike.map((row) => row[i] ?? 0)) : 0, name = named(c.title, here);
-    return { c, ok: sense >= ALIKE || name >= 0.5, score: sense + name * 0.4 };
+    return { c, ok: sense >= ALIKE || name >= 0.5 || look.page.startsWith("title:"), score: sense + name * 0.4 };
   }).filter((x) => x.ok).sort((a, b) => b.score - a.score);
+  // A title alone is little to go on: only what shares two words with it.
+  if (look.page.startsWith("title:")) return scored.filter((x) => [...words(x.c.title)].filter((w) => here.has(w)).length > 1).slice(0, TASKS).map((x) => x.c);
   const best = (kind: Choice["kind"], most: number) => scored.filter((x) => x.c.kind === kind).slice(0, most).map((x) => x.c);
   return [...best("task", TASKS), ...best("project", PROJECTS)];
 }
 
 /** Morgan's to answer; a test puts its own here. */
 export let judge = async (look: Look, choices: Choice[]): Promise<{ which: number; why: string } | null> => {
-  const got = await morganCommand(`muse ${JSON.stringify({ title: look.title, what: look.form, site: look.site, text: look.text.slice(0, 6000),
+  const got = await morganCommand(`muse ${JSON.stringify({ title: look.title, what: look.form, site: look.site, text: look.page.startsWith("title:") ? "(Its words can't be read. Only the title and the program are known.)" : look.text.slice(0, 6000),
     choices: choices.map(({ kind, title, about }) => ({ kind, title, ...(about ? { about } : {}) })) })}`, 130_000);
   // Away, or from before it could muse: nothing is noticed.
   return got?.ok === true ? { which: Number(got.which) || 0, why: String(got.why ?? "") } : null;
@@ -204,7 +207,7 @@ async function lookOf(asked: Looked): Promise<Look> {
     const url = String(asked.url ?? ""), page = pageKey(url, title);
     return { title, url, text: words(asked.text), project, page, form: formOf(url), site: new URL(url).hostname, doc: false };
   }
-  const doc = String(asked.doc), form = fileForm(doc), draft = doc.startsWith("draft:"), own = ours(doc);
+  const doc = String(asked.doc), form = fileForm(doc), draft = /^(draft|title):/.test(doc), own = ours(doc);
   if (!form || !(draft || own || isAbsolute(doc))) throw new BadRequest("a document is a file, or a draft");
   return { title: own?.title || title || (draft ? "Untitled document" : basename(doc)), url: "", text: words(own ? own.text : draft || asked.text ? asked.text : await textOf(doc)), project,
     page: draft || own ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true };
@@ -215,7 +218,7 @@ export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | 
   const look = await lookOf(asked), page = look.page;
   // What came of it, for when nothing shows: never what the page is, or what it was matched to.
   const tell = (what: string) => console.log(`musings: ${look.doc ? "a program's " : ""}${look.form}: ${what}`);
-  if (`${look.title} ${look.text}`.split(/\s+/).length < FEWEST) { tell("too few words"); return null; }
+  if (!page.startsWith("title:") && `${look.title} ${look.text}`.split(/\s+/).length < FEWEST) { tell("too few words"); return null; }
   const digest = createHash("sha256").update(`${look.title}\n${look.text}`).digest("hex");
   if (look.doc && judged.get(page) === digest) return null;
   const mine = kept(now).filter((m) => m.page === page);
