@@ -56,8 +56,8 @@ class Told(unittest.TestCase):
             desk.config["musings"] = {"enabled": True, "never": ["x.org"]}
             desk.notifications = SimpleNamespace(sharing=SimpleNamespace(on=False))
             f.tell()
-            until(lambda: got[-1]["reads"] == 120)
-            self.assertEqual((got[-1]["reads"], got[-1]["never"]), (120, ["x.org"]))
+            until(lambda: got[-1]["reads"] == 45)
+            self.assertEqual((got[-1]["reads"], got[-1]["never"]), (45, ["x.org"]))
             desk.notifications.sharing.on = True
             f.tell()
             until(lambda: got[-1]["reads"] == 0)

@@ -161,9 +161,12 @@ export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | 
   // Said once a day of a page, whatever you made of it.
   if (mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) return null;
   const choices = await mayBe(look, new Set(mine.filter((m) => m.answer === "no").map((m) => m.target)));
-  if (!choices.length) return null;
+  // What came of it, for when nothing shows: never what the page is, or what it was matched to.
+  const tell = (what: string) => console.log(`musings: ${formOf(look.url)}, ${choices.length} alike: ${what}`);
+  if (!choices.length) { tell("Morgan not asked"); return null; }
   const said = await judge(look, choices);
   const it = said && choices[said.which - 1];
+  tell(!said ? "Morgan did not answer" : it ? `a ${it.kind}` : "none of them");
   if (!it) return null;
   // The project has it already: nothing to offer.
   if (it.kind === "project" && projectLinks(it.target).some((l) => { try { return pageKey(l.url) === page; } catch { return false; } })) return null;

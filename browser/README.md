@@ -54,7 +54,7 @@ press the extension's reload there.
 
 ## Musings
 
-Turned on in Talaris (Settings, Activity, *Notice what I'm working on*), the page you have been on for two minutes is
+Turned on in Talaris (Settings, Activity, *Notice what I'm working on*), the page you have been on for 45 seconds is
 handed to Talaris, in either browser, to be matched to your tasks and projects; what comes of it is in Today. Off, nothing
 is read by itself. docs/MUSINGS.md says what is never read, and what is kept (not the words).
 
