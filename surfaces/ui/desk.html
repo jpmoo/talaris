@@ -100,9 +100,13 @@ let wasShowing = false;
     if (!board.arranging && e.target === e.currentTarget && menu.hidden) putBack();
   });
 
+  const asked = Kit.core((id, method, path, body) => !!bridge && (bridge.request(Number(id), method, path, body), true));
   addEventListener("contextmenu", (e) => {
     e.preventDefault();
     if (!bridge || board.arranging) return;
+    // On a task of a widget's: the task's own.
+    const task = e.target.closest("[data-task]");
+    if (task && task.dataset.task) { menu.hidden = true; Kit.taskMenu(e, { id: task.dataset.task, ask: asked.call }); return; }
     // Home is a project like the rest: it has its own, or shows the default.
     menu.replaceChildren(
       head(`Wallpaper · ${s.name || "this project"}`),
@@ -143,6 +147,7 @@ let wasShowing = false;
     if (s.arrangeAsk && s.arrangeAsk !== askedAt) { askedAt = s.arrangeAsk; if (!board.arranging) board.arrange(true); }
   } }).then((b) => {
     bridge = b;
+    b.replied.connect((id, status, text) => asked.reply(id, status, text));
     // No window to slide as the project changes: the widgets do, from the side it sits on in the carousel.
     b.slid.connect((side) => {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;

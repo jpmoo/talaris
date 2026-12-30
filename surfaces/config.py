@@ -47,6 +47,8 @@ DEFAULTS = {
             "newsBadge": "dot", "newsCounts": "major", "weatherShows": "both", "reviewShows": "always", "spacing": 4,
             # The weekly review's badge, as the bell's; its number, the steps left.
             "reviewBadge": "dot",
+            # The date's: the tasks pinned today.
+            "todayBadge": "dot",
             # Which applications the Applications item has: "all", not other projects' ("here"), or only those "open".
             "appsShow": "all",
             # The live pill (ui/livepill.js): what is happening said where the date is; off, the date alone.

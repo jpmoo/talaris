@@ -7,7 +7,7 @@ import { newId } from "./store.js";
 import { filedUnder } from "./filing.js";
 import { addDays, isOverdue, localDate, localMinute } from "./localtime.js";
 import { readSlot, type Slot } from "./profile.js";
-import { isComplete, notesOf, shapeOf, spanOf, taskShape } from "./tasks.js";
+import { isComplete, notesOf, pinnedAt, pinnedTasks, shapeOf, spanOf, taskShape } from "./tasks.js";
 
 /**
  * Lists: the Tasks panel's saved views — `pkm-interchange` collections, kept
@@ -543,6 +543,8 @@ export interface Row {
   projects?: { id: string; title: string }[];
   tags?: string[];
   recurring?: boolean;
+  /** Pinned for today (tasks.ts, `pinTask`): when. */
+  pinned?: string;
   /** Files kept with it: their names, for a paperclip and a count. */
   files?: { filename: string; sha256: string; mediaType?: string }[];
   body?: string;
@@ -583,6 +585,7 @@ function rowOf(o: Entity, position: string, region: string | undefined, asOf: Da
     ...(projects.length ? { projects } : {}),
     ...(o.tags?.length ? { tags: o.tags } : {}),
     ...(o["talaris:series"] ? { recurring: true } : {}),
+    ...(pinnedAt(o, asOf) ? { pinned: pinnedAt(o, asOf)! } : {}),
     ...(filesOf(o).length ? { files: filesOf(o) } : {}),
     ...(notes ? { body: notes } : {}),
     ...(region !== undefined ? { region } : {}),
@@ -605,6 +608,9 @@ export function cardFields(id: string): Record<string, unknown> {
     modified: o.updated, words: text.split(/\s+/).filter(Boolean).length,
   };
 }
+
+/** The tasks pinned today, as rows, the latest first. */
+export const pinnedRows = (now = new Date()): Row[] => pinnedTasks(now).map((o) => rowOf(o, "", undefined, now));
 
 /**
  * Tasks on the days from `from` to `to` (dates; `to` not included), for the

@@ -47,6 +47,21 @@ class LivePill(unittest.TestCase):
         self.assertIsNone(self.live.describe()["level"])
         self.assertEqual(self.bar.told, 2)
 
+    def test_a_task_pinned_is_said_once_and_long_enough(self):
+        import json
+        row = lambda i, title="Short": {"id": i, "title": title, "at": "2026-12-30T10:00:00Z"}  # noqa: E731
+        self.live._got_pins(json.dumps([row("a")]))
+        self.assertIsNone(self.live.pin, "found as Talaris starts: not news")
+        self.live._got_pins(json.dumps([row("b", "x" * 60), row("a")]))
+        self.assertEqual(self.live.describe()["pin"]["id"], "b")
+        self.assertEqual(self.live._pin_off.interval(), 3500 + 170 * 60)
+        self.live._no_pin()
+        self.assertEqual((self.live.describe()["pin"], len(self.live.describe()["pins"])), (None, 2))
+        self.live._got_pins(json.dumps([row("c"), row("b", "x" * 60), row("a")]))
+        self.assertEqual(self.live._pin_off.interval(), live_mod.PIN_MS)
+        self.live._got_pins(json.dumps([row("a")]))
+        self.assertIsNone(self.live.describe()["pin"], "unpinned: not said any more")
+
     def test_not_on_a_bar_that_cannot_be_seen(self):
         self.bar.panel.up = True
         self.assertFalse(self.live.show_level({}))

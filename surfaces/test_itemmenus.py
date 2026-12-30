@@ -63,7 +63,7 @@ class ItemMenus(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)), item)
 
     def test_their_choices(self):
-        for item, look, entry, change in (("review", {}, 91, {"reviewShows": "open"}), ("review", {}, 121, {"reviewBadge": "count"}), ("tray", {}, 101, {"trayFold": True}), ("tray", {}, 1, {"tray": False}),
+        for item, look, entry, change in (("review", {}, 91, {"reviewShows": "open"}), ("review", {}, 121, {"reviewBadge": "count"}), ("clock", {}, 141, {"todayBadge": "count"}), ("clock", {}, 142, {"todayBadge": "none"}), ("tray", {}, 101, {"trayFold": True}), ("tray", {}, 1, {"tray": False}),
                                           ("apps", {"shown": ["apps"]}, 111, {"appsShow": "here"}), ("apps", {"shown": ["apps"]}, 1, {"shown": []}), ("review", {}, 1, {"hidden": ["review"]})):
             said, choose = menu(item, **look)
             self.assertIn(entry, [e.get("id") for e in said["items"]])

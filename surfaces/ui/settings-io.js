@@ -234,7 +234,9 @@ const IO = (() => {
       .flatMap((u) => (BarLayout.LIBRARY[u] ? [libraryRow(u)] : OPTIONS[u] ? [row(u, OPTIONS[u]()), ...(u === "tray" ? [trayItems] : [])] : [])).filter(Boolean);
     $("bar-shown").replaceChildren(...rows);
     $("bar-clock").replaceChildren(el("div", { class: "row bar-unit" }, el("span", { class: "name" }, "Shows"), el("span", { class: "what" },
-      ...part("day", "Date"), ...part("time", "Time"), ...sw("Live", bar.live !== false, () => ({ live: bar.live === false }), "Meetings, timers, listening, codes and volume, where the date is"))));
+      ...part("day", "Date"), ...part("time", "Time"), ...sw("Live", bar.live !== false, () => ({ live: bar.live === false }), "Meetings, timers, listening, codes and volume, where the date is"))),
+      ...(bar.live === false ? [] : [el("div", { class: "row bar-unit" }, el("span", { class: "name" }, "Pinned tasks"), el("span", { class: "what" },
+        segOf([["dot", "Dot"], ["count", "Dot and number"], ["none", "No badge"]], bar.todayBadge || "dot", (todayBadge) => save({ bar: { todayBadge } }))))]));
   }
 
   return { drawBarShown, drawPanelWays, drawExport, onPicked };

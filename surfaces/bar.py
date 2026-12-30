@@ -101,7 +101,7 @@ def _keyboard_state() -> dict:
 
 #: What the live pill's panel (today.js) may ask of the core: the day's events and tasks, one done, one made.
 TODAY_ROUTES = re.compile(r"^/calendar/view\?from=\d+&to=\d+$|^/tasks/days\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d&overdue=1$|"
-                          r"^/tasks/[A-Za-z0-9_.:-]+/done$|^/tasks$")
+                          r"^/tasks/pinned$|^/tasks/[A-Za-z0-9_.:-]+/(done|pin)$|^/tasks$")
 
 
 class BarBridge(Bridge):
@@ -1352,7 +1352,7 @@ class Bar(QObject):
             entries = [{"id": 130, "label": "Hide date" if day else "Show date", "enabled": time_ or not day},
                        {"id": 131, "label": "Hide time" if time_ else "Show time", "enabled": day or not time_}]
         look = self.desktop.config["bar"]
-        for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("review", 120, self.BADGES, look.get("reviewBadge", "dot")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
+        for name, first, choices, now in (("review", 90, self.REVIEW, look.get("reviewShows", "always")), ("review", 120, self.BADGES, look.get("reviewBadge", "dot")), ("clock", 140, self.BADGES, look.get("todayBadge", "dot")), ("tray", 100, self.TRAY, bool(look.get("trayFold"))),
                                           ("apps", 110, self.APPS, look.get("appsShow", "all"))):
             if item == name:
                 entries += [{"type": "separator"}] + [{"id": first + i, "label": label, "toggle": "radio", "state": 1 if now == k else 0}
@@ -1423,6 +1423,8 @@ class Bar(QObject):
             error = self.desktop.settings.apply({"bar": {"reviewShows": self.REVIEW[entry - 90][0]}})
         elif 120 <= entry < 120 + len(self.BADGES):
             error = self.desktop.settings.apply({"bar": {"reviewBadge": self.BADGES[entry - 120][0]}})
+        elif 140 <= entry < 140 + len(self.BADGES):
+            error = self.desktop.settings.apply({"bar": {"todayBadge": self.BADGES[entry - 140][0]}})
         elif 100 <= entry < 100 + len(self.TRAY):
             error = self.desktop.settings.apply({"bar": {"trayFold": self.TRAY[entry - 100][0]}})
         elif 110 <= entry < 110 + len(self.APPS):

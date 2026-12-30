@@ -55,3 +55,11 @@ test("where a meeting is joined", () => {
   assert.equal(P.joinUrl("https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
   assert.equal(P.joinUrl("https://example.com/zoom.us/j/1 https://zoom.us.evil.test/j/1"), "");
 });
+test("a task just pinned is said last of all, and not by name on a shared screen", () => {
+  const pin = { id: "t1", title: "Draft the narrative" };
+  assert.equal(pick({ live: { pin } }).text, "Draft the narrative");
+  assert.equal(pick({ live: { pin } }).kind, "pin");
+  assert.equal(pick({ live: { pin, private: true } }).text, "Task pinned");
+  assert.equal(pick({ live: { pin, events: [event(5)] } }).kind, "event");
+  assert.equal(pick({ live: { pin }, listening: { up: true, since: now } }).kind, "listening");
+});

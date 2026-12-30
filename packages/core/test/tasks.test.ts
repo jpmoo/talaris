@@ -326,3 +326,22 @@ test("a card's fields, for a canvas script: read as its type keeps them, done as
   tasks.setDone(t.id, true);
   assert.equal(lists.cardFields(t.id).done, true);
 });
+
+test("a task pinned is pinned for the day: three at most, gone when done or the day is over, and not on the next of a series", () => {
+  const made = ["one", "two", "three", "four"].map((x) => tasks.createTask({ title: `pin ${x}`, due: day(1) }));
+  const at = (min: number) => new Date(Date.now() - 1000 * 60 + min * 1000);
+  const said = (now?: Date) => lists.pinnedRows(now).map((r) => r.title);
+  made.forEach((t, i) => tasks.pinTask(t.id, true, at(i)));
+  assert.deepEqual(said(), ["pin four", "pin three", "pin two"], "the latest first, the oldest let go of");
+  assert.ok(lists.pinnedRows()[0]!.pinned);
+  assert.equal(entities.getEntity(made[0]!.id)["talaris:pinned"], undefined);
+  tasks.pinTask(made[2]!.id, false);
+  assert.deepEqual(said(), ["pin four", "pin two"]);
+  tasks.setRecurrence(made[1]!.id, { freq: "daily", interval: 1, anchor: "schedule" } as never);
+  tasks.setDone(made[1]!.id, true);
+  assert.deepEqual(said(), ["pin four"], "done, and the next of its series is not pinned");
+  assert.deepEqual(said(new Date(Date.now() + 86_400_000)), [], "over with the day");
+  assert.throws(() => tasks.pinTask(made[1]!.id, true), /done/);
+  const p = entities.createEntity({ role: "person", properties: { title: "Not A Task" } } as never);
+  assert.throws(() => tasks.pinTask(p.id, true), /not a task/);
+});

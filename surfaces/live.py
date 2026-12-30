@@ -4,7 +4,7 @@
 What the bar's live pill has to say, besides what the bar knows already.
 
 The pill (ui/livepill.js) shows one thing at a time where the date is: a level a key just changed, a sign-in code, a
-timer, listening, a meeting about to start. Which one is the page's to choose; here is what it chooses from that comes
+timer, listening, a meeting about to start, a task just pinned. Which one is the page's to choose; here is what it chooses from that comes
 from elsewhere: the level (osd.py), the code (surfaces.py, `_code_came`) and the events of the day and a half ahead.
 
 The events are read when they may have changed (the calendar shared again, another machine's changes in, the pill's panel
@@ -19,11 +19,14 @@ import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from core import get_json
+from core import get_json, written
 
 #: How long a level shows after the last press of its key (as osd.py's own display), and a sign-in code.
 LEVEL_MS = 1400
 CODE_MS = 60_000
+#: How long a task just pinned is said by name: at least this, and for a long name long enough to scroll by once (bar.js,
+#: scrollLive: 45 pixels a second, about 6 characters, and a pause at each end). At most half a minute.
+PIN_MS, PIN_LETTER_MS, PIN_MOST_MS = 8000, 170, 30_000
 #: How far ahead events are read, and how often if nothing says they changed.
 AHEAD_MS = 36 * 3_600_000
 AGAIN_MS = 6 * 3_600_000
@@ -47,6 +50,7 @@ def trimmed(items: list) -> list:
 
 class Live(QObject):
     _events_read = Signal(str)
+    _pins_read = Signal(str)
 
     def __init__(self, bar) -> None:
         super().__init__(bar)
@@ -54,9 +58,16 @@ class Live(QObject):
         self.level: dict | None = None
         self.code: dict | None = None
         self.events: list[dict] = []
+        #: The tasks pinned today, the latest first; None until first read. And the one just pinned, while it is said.
+        self.pins: list[dict] | None = None
+        self.pin: dict | None = None
         self._events_read.connect(self._got_events)
         self._level_off = self._timer(LEVEL_MS, self._no_level)
         self._code_off = self._timer(CODE_MS, self.forget_code)
+        self._pins_read.connect(self._got_pins)
+        self._pin_off = self._timer(PIN_MS, self._no_pin)
+        self._pins_soon = self._timer(300, self.read_pins)
+        written.tasks.connect(self._pins_soon.start)
         self._again = self._timer(AGAIN_MS, self.read_events)
         # Several changes at once (a sync, a calendar read whole) are one reading.
         self._soon = self._timer(2500, self.read_events)
@@ -115,6 +126,7 @@ class Live(QObject):
 
     def read_events(self) -> None:
         self._again.start()
+        self.read_pins()
         # From the start of today: the panel shows a meeting still on.
         lt = time.localtime()
         day = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000)
@@ -131,6 +143,32 @@ class Live(QObject):
             self.events = events
             self.bar.changed()
 
+    def read_pins(self) -> None:
+        def run() -> None:
+            rows = get_json("/tasks/pinned", None, timeout=10)
+            if isinstance(rows, list):
+                self._pins_read.emit(json.dumps([{"id": r.get("id"), "title": r.get("title") or "Untitled", "at": r.get("pinned") or ""} for r in rows]))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _got_pins(self, text: str) -> None:
+        pins, had = json.loads(text), self.pins
+        if pins == had:
+            return
+        self.pins = pins
+        # New since the last reading, whoever pinned it: said once. Not those found as Talaris starts.
+        new = [p for p in pins if had is not None and p["id"] not in {x["id"] for x in had}]
+        if new:
+            self.pin = new[0]
+            self._pin_off.start(min(PIN_MOST_MS, max(PIN_MS, 3500 + PIN_LETTER_MS * len(self.pin["title"]))))
+        elif self.pin and self.pin["id"] not in {p["id"] for p in pins}:
+            self._pin_off.stop()
+            self.pin = None
+        self.bar.changed()
+
+    def _no_pin(self) -> None:
+        self.pin = None
+        self.bar.changed()
+
     def describe(self) -> dict:
         snooze = getattr(getattr(self.desktop, "notifications", None), "snooze", None)
         by = snooze.by if snooze else ""
@@ -138,4 +176,4 @@ class Live(QObject):
                 # Not while notifications are held back: a code on a shared screen is everyone's.
                 "code": None if by else self.code,
                 # The screen shared: what is coming, not what it is.
-                "private": by == "sharing", "events": self.events}
+                "private": by == "sharing", "events": self.events, "pins": self.pins or [], "pin": self.pin}

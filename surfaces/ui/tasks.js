@@ -587,7 +587,7 @@
     const s = status(r.status);
     return el("button", { class: "tv-status", style: `--c:${s.color}`, title: `Press for ${status(nextStatus(r.status)).label}, right-click to choose`,
       onclick: (e) => { e.stopPropagation(); setStatus(r.id, nextStatus(r.status)).catch(failed); },
-      oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); menuAt(e.clientX, e.clientY, statusItems(r)); } }, el("span", { class: "tv-dot" }), s.label);
+      oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); taskMenu(e, r); } }, el("span", { class: "tv-dot" }), s.label);
   }
   function metaEl(r) {
     const bits = [];
@@ -612,7 +612,7 @@
       onclick: () => { if (task) openTask(r.id); else if (window.Peek) Peek.openCard(`e:${r.id}`); },
       // Twice: its own card, in the Library.
       ondblclick: () => { if (task && window.Peek) Peek.openCard(`e:${r.id}`); },
-      oncontextmenu: (e) => { if (!plain) { rowMenu(e, r); return; } e.preventDefault(); if (isTask(r)) menuAt(e.clientX, e.clientY, statusItems(r)); } },
+      oncontextmenu: (e) => { if (!plain) { rowMenu(e, r); return; } if (isTask(r)) taskMenu(e, r); else e.preventDefault(); } },
       fmt === "numbered" ? el("span", { class: "num" }, `${n}.`) : null,
       control,
       el("div", { class: "r-main" },
@@ -637,6 +637,8 @@
     return row;
   }
 
+  /** A task's menu: its statuses, and pinning it (kit.js). */
+  const taskMenu = (e, r) => Kit.taskMenu(e, { id: r.id, ask: api, done: r.complete, items: statusItems(r), after: refresh, failed });
   function rowMenu(e, r) {
     e.preventDefault();
     const items = isTask(r) ? statusItems(r) : [];
@@ -649,7 +651,8 @@
       if (items.length) items.push("sep");
       items.push({ label: "Back to by due date", act: () => api("PUT", `/tasks/projects/${enc(projectId)}/order`, { ids: null }).then(() => loadShown()).catch(failed) });
     }
-    if (items.length) menuAt(e.clientX, e.clientY, items);
+    if (isTask(r)) Kit.taskMenu(e, { id: r.id, ask: api, done: r.complete, items, after: refresh, failed });
+    else if (items.length) menuAt(e.clientX, e.clientY, items);
   }
 
   // ---------------------------------------------------------------- quick add

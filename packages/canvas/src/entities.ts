@@ -97,6 +97,10 @@ export const entityDetail = (id: string) => ask<Detail>("GET", `/entities/${enco
 /** The same, for listing its connections: with those Settings leaves out named. */
 export const entityConnections = (id: string) => ask<Detail>("GET", `/entities/${encodeURIComponent(id)}?shown=1`);
 
+/** Whether a task is pinned for today (the date pill and Today; core's tasks.ts), and pinning it. */
+export const isPinned = (id: string) => ask<{ id: string }[]>("GET", "/tasks/pinned").then((rows) => rows.some((r) => r.id === id));
+export const pinTask = (id: string, on: boolean) => ask<unknown>("POST", `/tasks/${encodeURIComponent(id)}/pin`, { on });
+
 export const connectEntities = (from: string, to: string) =>
   ask<Connection>("POST", `/entities/${encodeURIComponent(from)}/connect`, { to });
 

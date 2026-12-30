@@ -15,6 +15,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import threading
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
@@ -31,6 +32,9 @@ from views import log, make_view
 
 
 class DeskBridge(Bridge):
+    #: A task's right-click (kit.js, taskMenu): whether it is pinned, and pinning it.
+    ROUTES = re.compile(r"^/tasks/pinned$|^/tasks/[A-Za-z0-9_.:-]+/pin$")
+
     @Slot(float)
     def wantDay(self, start: float) -> None:  # noqa: N802 — called from the page by this name
         """An agenda paged to a day beyond what was read (its start, ms): that day read for it."""

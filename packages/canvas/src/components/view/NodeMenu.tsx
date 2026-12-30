@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { detach, goToPrototype, isPrototype, madeFrom, openScript, setPrototypeMark } from "../../scripts.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
 import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Image as ImageIcon } from "lucide-react";
 import { commit, document_, pictureAt } from "../../api.ts";
 import { addChild, addParent, addSibling, colorDescendants, flowOf, hasChildren, hasParent, mindOf, rootOf, setFlow, type Flow } from "../../mindmap.ts";
-import { ROLES, type Role, type Summary } from "../../entities.ts";
+import { ROLES, isPinned, pinTask, type Role, type Summary } from "../../entities.ts";
 import { runFieldClipboard, type FieldSelection } from "../../lib/field-clipboard.ts";
 import { signal } from "../../signals.ts";
 import { CustomColor } from "../CustomColor.tsx";
@@ -45,6 +46,20 @@ interface NodeMenuProps {
   setArmRemove: (id: string | null) => void;
   askRemove: (ids: string[]) => void;
   removeMany: (ids: string[]) => Promise<void>;
+}
+
+/** Pin for today, or Unpin, for a card that is a task. Nothing until it is known which. */
+function PinItem({ entity, close }: { entity: string; close: () => void }) {
+  const [pinned, setPinned] = useState<boolean | null>(null);
+  useEffect(() => { isPinned(entity).then(setPinned, () => {}); }, [entity]);
+  if (pinned === null) return null;
+  const said = (e: unknown) => (window.parent as unknown as { talarisStatus?: (s: string) => void }).talarisStatus?.(String((e as Error).message || e));
+  return (
+    <>
+      <div className="menu-sep" />
+      <button className="menu-item" onClick={() => { close(); pinTask(entity, !pinned).catch(said); }}>{pinned ? "Unpin" : "Pin for today"}</button>
+    </>
+  );
 }
 
 /** A node's own menu (a right-click on it): its clipboard, a mind map's moves, colors, pictures, border, shape, text, entity and removal. Moved out of CanvasView as it was. */
@@ -443,6 +458,7 @@ export function NodeMenu(p: NodeMenuProps) {
           </>
         );
       })()}
+      {menuNote?.entity && known[menuNote.entity]?.kinds.includes("task") && <PinItem entity={menuNote.entity} close={() => setNodeMenu(null)} />}
       {nodeMenu.id.startsWith("n:") && (
         <>
           <div className="menu-sep" />

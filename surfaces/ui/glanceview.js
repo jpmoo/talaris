@@ -433,6 +433,7 @@ window.GlanceView = (o) => {
     // A click opens its card in the Library; a double-click opens it where it lives (the page's `opener.place`).
     const c = el("div", { class: "gv-card" + (n.own ? " own" : "") + (n.key === marked ? " on" : "") + (n.done ? " done" : ""), style: `--kc: var(--k-${k})`,
       role: "button", tabindex: "0", onclick: () => open(n), ondblclick: () => { if (opener.place) opener.place(n); },
+      oncontextmenu: k === "task" && n.id ? (e) => taskMenu(e, n) : null,
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n); } } },
       n.own && !everyProject() ? el("span", { class: "mine", title: "In this project, not only connected to it" }) : null,
       el("span", { class: "top" }, kindIcon(k), el("span", { class: "t" }, n.title || "Untitled")),
@@ -441,10 +442,12 @@ window.GlanceView = (o) => {
     return c;
   }
 
+  const taskMenu = (e, n) => Kit.taskMenu(e, { id: n.id, ask: api, done: n.done, failed });
+
   // ---------------------------------------------------------------- the graph
 
   const Graph = GlanceGraph({
-    still, el, store, ui, GROUPS, KNOWN, groupOf, isRoot, query, matches, shown, things, walkTo, reset, open, suggestedShown,
+    still, el, store, ui, GROUPS, KNOWN, groupOf, isRoot, query, matches, shown, things, walkTo, reset, open, suggestedShown, taskMenu,
     data: () => data, kindOn, showSuggested: () => showSuggested,
   });
 

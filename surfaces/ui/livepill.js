@@ -69,6 +69,8 @@ const LivePill = (() => {
       if (timer) return timerSaid();
       if (event) return eventSaid();
       if (l.busy) return { kind: "listening", text: l.held ? "Waiting for Morgan" : "Distilling…", title: l.held ? "What was said is held in memory until Morgan is in reach again" : "What was heard is being distilled into a draft for your review", next: 0 };
+      // A task just pinned, by its name, once (live.py says for how long); then the date again, with its badge.
+      if (live.pin) { const title = live.private ? "Task pinned" : live.pin.title; return { kind: "pin", key: `pin ${live.pin.id}`, text: title, title: live.private ? title : `Pinned: ${title}`, next: 0 }; }
       return { kind: "", text: "", title: "", next: 0 };
     })();
     const next = [said.next, wake].filter((ms) => ms > 0);

@@ -1004,6 +1004,9 @@ route("GET", "/tasks/days", (_r, _p, q) => {
 // A task changed by what it means (title, notes, dates, status, projects, tags), written where its type keeps each.
 route("PATCH", "/tasks/:id", async (req, [id]) => tasks.updateTask(id!, await json<tasks.TaskPatch>(req)));
 route("POST", "/tasks/:id/done",async (req, [id]) => tasks.setDone(id!, (await json<{ done?: boolean }>(req)).done !== false));
+// Pinned for the day, for the date pill and Today: those that are, and one pinned or let go of.
+route("GET", "/tasks/pinned", () => lists.pinnedRows());
+route("POST", "/tasks/:id/pin", async (req, [id]) => { tasks.pinTask(id!, (await json<{ on?: boolean }>(req)).on !== false); return lists.pinnedRows(); });
 route("POST", "/tasks/:id/shift", async (req, [id]) => tasks.shiftTask(id!, Number((await json<{ days?: number }>(req)).days)));
 route("GET", "/tasks/find", (_r, _p, q) => lists.findTasks({
   status: q.get("status") ?? undefined, when: q.get("when") ?? undefined, project: q.get("project") ?? undefined,

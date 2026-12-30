@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 //
-// Today: what the live pill opens. All that is on now (the pill says one thing at a time), what is left of the day's
+// Today: what the live pill opens. The tasks pinned for the day, at the top. All that is on now (the pill says one thing at a time), what is left of the day's
 // events, and what is due, with a line to add a task. In the popup's page (popup.js), and drawn afresh each time.
 
 const Today = (() => {
@@ -59,7 +59,26 @@ const Today = (() => {
     }) : [Kit.empty("Nothing more today")]));
   }
 
-  // ------------------------------------------------------------ what is due
+  // ------------------------------------------------------------ what is pinned, and what is due
+  const failedTo = (err) => { Kit.say(box("td-msg"), err.message, true); refit(); };
+  const pinnedNow = () => (live.pins || []).filter((p) => Kit.sameDay(new Date(p.at), new Date()));
+  /** Its box: done as it is pressed, and `after`. */
+  function checkOf(t, after) {
+    const check = el("button", { class: "td-check", title: "Done", onclick: async (e) => {
+      e.stopPropagation();
+      check.classList.add("on");
+      try { await asked.call("POST", `/tasks/${encodeURIComponent(t.id)}/done`, { done: true }); after(); }
+      catch (err) { check.classList.remove("on"); failedTo(err); }
+    } }, "✓");
+    return check;
+  }
+  const taskMenu = (e, t) => Kit.taskMenu(e, { id: t.id, ask: asked.call, failed: failedTo });
+  function drawPinned() {
+    box("td-pinned").replaceChildren(...pinnedNow().map((t) => el("div", { class: "td-row press", title: t.title, onclick: () => go("task", { id: t.id }), oncontextmenu: (e) => taskMenu(e, t) },
+      checkOf(t, () => { live.pins = (live.pins || []).filter((x) => x.id !== t.id); drawPinned(); readTasks(); }), titled(t),
+      btn("Unpin", () => asked.call("POST", `/tasks/${encodeURIComponent(t.id)}/pin`, { on: false }).catch(failedTo)))));
+    refit();
+  }
   async function readTasks() {
     const day = Kit.isoDay(new Date());
     try {
@@ -72,17 +91,14 @@ const Today = (() => {
     drawTasks();
   }
   function drawTasks() {
-    const day = Kit.isoDay(new Date()), all = tasks || [];
+    // One pinned is at the top already.
+    const up = new Set(pinnedNow().map((p) => p.id));
+    const day = Kit.isoDay(new Date()), all = (tasks || []).filter((t) => !up.has(t.id));
     box("td-due").textContent = all.length ? String(all.length) : "";
     box("td-tasks").replaceChildren(...(failed && !all.length ? [Kit.empty(failed)] : !tasks ? [] : !all.length ? [Kit.empty("Nothing due")] : all.slice(0, MOST_TASKS).map((t) => {
-      const check = el("button", { class: "td-check", title: "Done", onclick: async (e) => {
-        e.stopPropagation();
-        check.classList.add("on");
-        try { await asked.call("POST", `/tasks/${encodeURIComponent(t.id)}/done`, { done: true }); tasks = tasks.filter((x) => x.id !== t.id); drawTasks(); }
-        catch (err) { check.classList.remove("on"); Kit.say(box("td-msg"), err.message, true); refit(); }
-      } }, "✓");
+      const check = checkOf(t, () => { tasks = tasks.filter((x) => x.id !== t.id); drawTasks(); });
       const late = t.due.slice(0, 10) < day;
-      return el("div", { class: "td-row press", onclick: () => go("task", { id: t.id }) }, check, titled(t),
+      return el("div", { class: "td-row press", onclick: () => go("task", { id: t.id }), oncontextmenu: (e) => taskMenu(e, t) }, check, titled(t),
         ...(late ? [el("span", { class: "td-n late" }, Kit.relDay(new Date(`${t.due.slice(0, 10)}T12:00`)))] : []));
     })));
     const more = all.length - MOST_TASKS;
@@ -104,7 +120,7 @@ const Today = (() => {
   }
 
   /** What is on, told again while the panel is out. */
-  function told(now) { live = now || {}; drawNow(); drawEvents(); }
+  function told(now) { live = now || {}; drawPinned(); drawNow(); drawEvents(); if (tasks) drawTasks(); }
   function open(now) {
     tasks = null;
     failed = "";

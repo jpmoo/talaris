@@ -158,7 +158,6 @@ const TaskViews = (() => {
     return Kit.pop(at, el("div", { class: "menu-list" }, ...content));
   }
 
-  const hint = (text) => el("div", { class: "hint" }, text);
   const item = (label, onclick, cls = "") => el("button", { class: `menu-item ${cls}`, onclick: (e) => { e.stopPropagation(); closePop(); onclick(); } }, label);
   /** The small × (controls.css .x-btn). */
   const xBtn = (attrs) => { const b = el("button", { type: "button", ...attrs }); b.innerHTML = Icons.close(); return b; };
@@ -169,6 +168,16 @@ const TaskViews = (() => {
       const s = ctx.status(v) || {};
       return item([dot(s.color), s.label || v], () => setStatus(ctx, row.id, v), v === row.status ? "on" : "");
     });
+  }
+  /** A card's or a row's own menu, by right-click: what is given (`more`), its statuses, and pinning it (kit.js). */
+  function taskMenu(e, ctx, sh, row, more = []) {
+    const statuses = row.status == null ? [] : sh.options.map((v) => {
+      const s = ctx.status(v) || {};
+      return { label: s.label || v, color: s.color || "var(--muted)", on: v === row.status, act: () => setStatus(ctx, row.id, v) };
+    });
+    const items = [...more, ...(more.length && statuses.length ? ["sep", { head: "Status" }] : []), ...statuses];
+    if (row.status === undefined) { if (items.length) { e.preventDefault(); Kit.menu({ x: e.clientX, y: e.clientY }, items); } return; }
+    Kit.taskMenu(e, { id: row.id, ask: ctx.api, done: row.complete, items, after: () => ctx.refresh(), failed: fail });
   }
   /** A press on a status: the next in its type's order, after the last the first again (two statuses, a toggle). */
   const nextStatus = (sh, v) => sh.options[(sh.options.indexOf(v) + 1) % sh.options.length];
@@ -261,7 +270,7 @@ const TaskViews = (() => {
         titled(row, "tv-title"),
         meta.length ? el("div", { class: "tv-meta" }, ...meta) : ""),
       opts.remove ? xBtn({ class: "x-btn tv-x", title: "To drawer", onclick: (e) => { e.stopPropagation(); opts.remove(); } }) : "");
-    if (opts.menu) node.addEventListener("contextmenu", (e) => { e.preventDefault(); openPop({ x: e.clientX, y: e.clientY }, ...opts.menu()); });
+    node.addEventListener("contextmenu", (e) => taskMenu(e, ctx, sh, row, opts.menu ? opts.menu() : []));
     // A press anywhere on the card opens the task — not on its buttons or its status dot, which do their own thing
     // (and the click that ends a drag never arrives: draggable swallows it).
     node.addEventListener("click", (e) => { if (!e.target.closest("button, input, .tv-sdot, .tv-nodrag")) ctx.openTask(row.id); });
@@ -395,6 +404,7 @@ const TaskViews = (() => {
       // opens its card: never a field turned into an editor by a press beside the words. A field is edited by a
       // double-click on it, the title by its pen.
       tr.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, .tv-in, .menu-list")) ctx.openTask(row.id); });
+      tr.addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .tv-in")) taskMenu(e, ctx, sh, row); });
       if (numbered) tr.append(el("td", { class: "tv-num" }, String(n)));
       for (const c of cols) tr.append(cell(ctx, sh, c, row, bare));
       tr.append(el("td"));
@@ -559,8 +569,8 @@ const TaskViews = (() => {
     for (const col of columns) {
       const rows = col.loose ? loose : shown.rows.filter((r) => r.region === col.name);
       const box = el("div", { class: "tv-col-list" });
-      const menu = (row) => () => [hint("Move to"), ...regions.map((r) => item([dot(r.color), r.label],
-        () => place(ctx, list, { object: row.id, region: r.name }), r.name === row.region ? "on" : ""))];
+      const menu = (row) => () => [{ head: "Move to" }, ...regions.map((r) => ({ label: r.label, color: r.color || "var(--muted)", on: r.name === row.region,
+        act: () => place(ctx, list, { object: row.id, region: r.name }) }))];
       for (const row of rows) box.append(card(ctx, sh, row, { from: "board", menu: menu(row) }));
       const plus = col.loose ? "" : el("button", { class: "icon-btn tv-small", title: "New task" }, ICON.plus());
       if (plus) plus.addEventListener("click", () => adder(box, (title) =>
@@ -620,10 +630,9 @@ const TaskViews = (() => {
 
     const toDrawer = (id) => unplace(ctx, list, id);
     const menu = (row) => () => [
-      hint("Move to"),
-      ...regions.map((r) => item([dot(r.color), r.label], () => place(ctx, list, { object: row.id, region: r.name }), r.name === row.region ? "on" : "")),
-      placedIds.has(row.id) ? item("Drawer", () => toDrawer(row.id)) : "",
-      ...(row.status != null && sh.options.length ? [el("div", { class: "menu-sep" }), hint("Status"), ...statusItems(ctx, sh, row)] : []),
+      { head: "Move to" },
+      ...regions.map((r) => ({ label: r.label, color: r.color || "var(--muted)", on: r.name === row.region, act: () => place(ctx, list, { object: row.id, region: r.name }) })),
+      ...(placedIds.has(row.id) ? [{ label: "Drawer", act: () => toDrawer(row.id) }] : []),
     ];
 
     const grid = el("div", { class: "tv-scroll tv-matrix-grid", style: `grid-template-columns:repeat(${n}, minmax(0, 1fr))` });
@@ -790,7 +799,7 @@ const TaskViews = (() => {
     const node = el("div", { class: "tv-chip" + (row.overdue ? " late" : "") + (row.complete ? " done" : ""), "data-card": row.id, title: row.title || "" },
       statusDot(ctx, sh, row),
       titled(row, "tv-title", { onclick: () => ctx.openTask(row.id), ondblclick: () => window.Peek && Peek.openCard(`e:${row.id}`) }));
-    if (s && sh.options.length) node.addEventListener("contextmenu", (e) => { e.preventDefault(); openPop({ x: e.clientX, y: e.clientY }, hint("Status"), ...statusItems(ctx, sh, row)); });
+    node.addEventListener("contextmenu", (e) => taskMenu(e, ctx, sh, row));
     return draggable(node, { id: row.id, row, day, from: "calendar" });
   }
 

@@ -401,10 +401,15 @@ window.TaskCard = (() => {
     const glance = ctx.glance || (bridge && bridge.glanceAt ? (k) => bridge.glanceAt(k) : null);
     // Where else it lives (a sync's way back), beside its own buttons; what plugins put on a task (Sync now), the task
     // read again when one is done, so what changed shows.
+    // Pinned for today (the date pill and Today): over with the day, so a pin of another day is none.
+    const at = entity()["talaris:pinned"], pinned = !!at && Kit.sameDay(new Date(at), new Date());
+    const pinButton = () => (stamp.day || entity().archived ? null : el("button", { class: "t-btn", title: pinned ? "Off the date and Today" : "On the date and at the top of Today, until it is done or the day ends",
+      onclick: () => api("POST", `/tasks/${enc(id)}/pin`, { on: !pinned }).then(after).catch(failed) }, pinned ? "Unpin" : "Pin"));
     const foot = el("div", { class: "s-foot" },
       el("span", { class: "t-done" }, stamp.day ? `Done ${Kit.day(stamp.day, { weekday: false })}${stamp.time != null ? ` · ${timeLabel(stamp.time)}` : ""}` : ""),
       el("span", { class: "spacer" }),
       window.Peek ? [...Peek.elsewhereButtons(entity(), (u) => bridge && bridge.openUrl(u), "t-btn", api), Peek.actionButtons("task", id, api, "t-btn", () => ctx.redraw()), Peek.glanceButton(`e:${id}`, glance)].filter(Boolean) : [],
+      pinButton(),
       el("button", { class: "t-btn", onclick: () => update({ archived: !entity().archived }) }, entity().archived ? "Unarchive" : "Archive"));
 
     // Its own buttons with what they act on; what it is connected to, and might be, after them.

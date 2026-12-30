@@ -226,6 +226,7 @@ function taskRow(days) {
     el("div", { class: "lbl", style: `grid-row:1 / ${lanes.length + 1}` }, "tasks"), ...bars);
 }
 
+const taskMenu = (ev, t) => Kit.taskMenu(ev, { id: t.id, ask: core, done: t.complete, failed: (x) => say(x.message, true) });
 function taskBar(t, s, e, lane, fromBefore, goesOn, cols) {
   const when = t.start && t.due && t.start.slice(0, 10) !== t.due.slice(0, 10) ? `available ${dayWord(t.start)}, due ${dayWord(t.due)}`
     : t.due ? `due ${dayWord(t.due)}` : `available ${dayWord(t.start)}`;
@@ -236,6 +237,7 @@ function taskBar(t, s, e, lane, fromBefore, goesOn, cols) {
   const bar = el("div", { class: "tbar" + (t.complete ? " done" : "") + (t.overdue ? " late" : "") + (fromBefore ? " from-before" : "") + (goesOn ? " goes-on" : ""),
     style: `grid-column:${s + 2} / ${e + 3};grid-row:${lane + 1}`, title: `${t.title} · ${when}` },
     tick, el("span", { class: "tt" }, t.title || "(untitled)"));
+  bar.addEventListener("contextmenu", (ev) => taskMenu(ev, t));
   // A press opens it in Tasks; a drag along the days moves its dates by as many.
   bar.addEventListener("pointerdown", (down) => {
     if (down.button !== 0 || tick.contains(down.target)) return;
@@ -301,7 +303,7 @@ function drawFound(view) {
     draw(); fetchRange();
     edit(e);
   } }, el("span", { class: "sw" }), el("span", { class: "when" }, whenWords(e)), el("span", { class: "what" }, e.title || "(no title)", e.location ? el("small", {}, e.location) : ""));
-  const taskHit = (t) => el("div", { class: "hit" + (t.complete ? " done" : ""), style: "--c:var(--accent)", title: t.title, onclick: () => bridge.openTask(t.id) },
+  const taskHit = (t) => el("div", { class: "hit" + (t.complete ? " done" : ""), style: "--c:var(--accent)", title: t.title, onclick: () => bridge.openTask(t.id), oncontextmenu: (ev) => taskMenu(ev, t) },
     el("span", { class: "sw" }), el("span", { class: "when" }, t.due ? `due ${dayWord(t.due)}` : t.start ? `available ${dayWord(t.start)}` : "no date"),
     el("span", { class: "what" }, t.title || "(untitled)"));
   const coming = events.filter((e) => e.end >= now), past = events.filter((e) => e.end < now);

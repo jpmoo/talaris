@@ -765,6 +765,23 @@ const Kit = (() => {
    * rather than left pending for ever.
    */
   const CORE_GIVE_UP_MS = 11 * 60 * 1000;
+  /**
+   * A task's right-click, wherever one is shown: what the page gives (`items`), then Pin or Unpin (the date pill and
+   * Today, core's tasks.ts). `ask` is the page's call to the core, asked first whether it is pinned, so no list has to know.
+   */
+  async function taskMenu(e, { id, ask, done = false, items = [], after = () => {}, failed = () => {} }) {
+    e.preventDefault();
+    e.stopPropagation();
+    const at = { x: e.clientX, y: e.clientY };
+    let pin = [];
+    try {
+      const pinned = (await ask("GET", "/tasks/pinned")).some((r) => r.id === id);
+      if (pinned || !done) pin = [{ label: pinned ? "Unpin" : "Pin for today", act: () => ask("POST", `/tasks/${encodeURIComponent(id)}/pin`, { on: !pinned }).then(after).catch(failed) }];
+    } catch { /* a core too old to pin, or away: the rest of the menu */ }
+    const all = [...items, ...(items.length && pin.length ? ["sep"] : []), ...pin];
+    if (all.length) menu(at, all);
+  }
+
   function core(send) {
     const waiting = new Map();
     let next = Math.floor(Math.random() * 1e9);
@@ -1033,7 +1050,7 @@ const Kit = (() => {
     links, linked, linkName,
     place, el, seg, store, setClock, clock, hour, minutes, day, fullDay, dayName, monthName, range, relDay, ago, stamp, future, left, month, startOfDay, addDays, sameDay, isoDay, weekDay, weekLetters, startOfWeek,
     parseDay, parseTime, quickTask, pop, popAway, isOpen, openedBy, menu, choice, monthPicker, timeList, DAY_CHIPS,
-    onClock, fromClock, core, draggable, dropZone, halves, carried, twice, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
+    onClock, fromClock, core, draggable, dropZone, halves, carried, twice, taskMenu, ask, asking, unask, ASK_MS, fold, matches, rank, searchBox, listNav, debounce, SEARCH_MS, say, plain, empty, caret, keepScroll,
   };
 })();
 // On `window` too: a `const` is not, and surface.js (the link menu, the clock) asks for `window.Kit`.

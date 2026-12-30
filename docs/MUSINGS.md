@@ -1,6 +1,6 @@
 # Morgan's Musings
 
-**Status: a spec, not built.** Asked for 2026-12-30. The decisions still to make are at the end.
+**Status: a spec. Its first step, pinned tasks, is built (2026-12-30); nothing is watched yet.** Asked for 2026-12-30. The decisions still to make are at the end.
 
 Morgan notices that what you are doing is connected to something you keep, says so once, quietly, and offers the one
 thing that would help:
@@ -61,7 +61,7 @@ New kinds are rows here, each with its own switch, not new machinery.
 thing happening where the date is, and pressed, opens **Today**: what is on now, the day's events, what is due.
 
 - **On the pill**: a new musing is a small dot. A task just pinned is said by name, once, as anything new there is; then
-  the date is back, with a small check mark beside it for as long as a task is pinned. It comes last of all the pill
+  the date is back, with a badge for as long as a task is pinned: a dot, a dot and number, or none, as you choose. It comes last of all the pill
   says: a meeting, a timer and listening are ahead of it, and the time never gives way.
 - **In Today**: pinned tasks at the very top, over what is on now, each with its box; then today's musings, each with its
   action, *Not now* and *Not this*.
@@ -79,7 +79,7 @@ the pill while you work. Pinning is hers to do, not a chore of yours:
 - **checked off** in Today, as anywhere (so the next one of a repeating task comes, and it can be undone);
 - pressed, it opens its card; its menu ties the document to it, so that the task knows where its work is;
 - there until you check it off, unpin it, or the day ends; leaving the document only dims it;
-- three at most, the latest first. You can pin any task yourself too, from its menu.
+- three at most, the latest first. You can pin any task yourself too: right-click it wherever it is shown, or *Pin* on its card.
 
 Morgan never checks one off herself. She may ask, once, when the document has been closed: *Done with this?*
 
@@ -115,7 +115,7 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 ## In what order
 
-1. **Pinned tasks, in the pill and Today**, pinned by you. Nothing is watched yet; it is what the rest needs to stand on.
+1. **Pinned tasks, in the pill and Today**, pinned by you. *Built.* Nothing is watched yet; it is what the rest needs to stand on.
 2. **Meetings.** Morgan hears it already; this is asking during the meeting what the review asks after it.
 3. **Documents and pages, by title.** A week in Today only, no bubbles, to see how often she is right.
 4. **Bubbles**, once more than about four in five are right.
@@ -125,5 +125,4 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 1. **Bubbles, or Today alone, to begin with?** Suggested: Today for a week, then bubbles.
 2. **Titles only, or words too?** Suggested: titles.
-3. **A task pinned: its name on the pill all the while, or the date with a check mark?** Suggested: the date.
-4. **At work, on which machines?** Suggested: this laptop and the Chuwi, each with its own switch.
+3. **At work, on which machines?** Suggested: this laptop and the Chuwi, each with its own switch.

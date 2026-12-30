@@ -116,7 +116,8 @@ window.ThingCard = (() => {
     const list = el("div", {});
     const more = el("div", { class: "c-more" });
     const draw = () => {
-      list.replaceChildren(...rows.slice(0, count).map((r) => el("div", { class: "c-row" },
+      list.replaceChildren(...rows.slice(0, count).map((r) => el("div", { class: "c-row",
+        oncontextmenu: (r.e.kinds || []).includes("task") ? (e) => Kit.taskMenu(e, { id: r.e.id, ask: ctx.api, done: r.e.done, failed: ctx.failed }) : null },
         el("button", { class: "c-item", onclick: () => ctx.open(`e:${r.e.id}`) },
           el("span", { class: "c-t" }, r.e.title || "Untitled"), el("span", { class: "c-how", title: r.ties.some((t) => t.fixed === "text") ? "It is written in the text: taken out there, this goes" : r.ties.some((t) => t.fixed === "calendar") ? "It is the calendar's: changed there" : null }, r.how.join(", "))),
         removeTie(r, ctx))));

@@ -2010,6 +2010,14 @@
     e.preventDefault();
     closeMenu();
     if (!e.target.closest || !e.target.closest(".editor .cm-editor")) return;
+    // On a thing named by @, a task: the task's own menu. Anything else named has the words'.
+    const named = e.target.closest('[data-url^="talaris:"]');
+    if (named) {
+      const id = named.dataset.url.slice("talaris:".length);
+      core("GET", `/entities/${encodeURIComponent(id)}`).then((got) => ((got.kinds || []).includes("task")
+        ? Kit.taskMenu(e, { id, ask: core, failed: (err) => status(err.message, true) }) : wordsMenu(e, null))).catch(() => wordsMenu(e, null));
+      return;
+    }
     // A misspelled word under the click: what it might have been, at the top (spelling.py, through the bridge).
     const word = writing.editor && writing.editor.wordAt ? writing.editor.wordAt(e.clientX, e.clientY) : null;
     if (word && bridge && typeof bridge.spelling === "function") {

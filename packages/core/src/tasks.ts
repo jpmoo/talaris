@@ -19,7 +19,7 @@ import { forgetFiles,
   type Entity,
   type EntityType } from "./entities.js";
 import { ensureProjectEntity, filedUnder, filingKey, filingPatch, projectEntity, projectIdOf, unfile } from "./filing.js";
-import { addDays, localMinute } from "./localtime.js";
+import { addDays, localDate, localMinute } from "./localtime.js";
 import { isCompleteBy, readSlot, slotOf, type Slot } from "./profile.js";
 import { createProject, listProjects } from "./projects.js";
 import { Conflict, BadRequest } from "./errors.js";
@@ -165,6 +165,30 @@ export function setDone(id: string, done: boolean): Entity {
     : shape.complete.includes(shape.defaultStatus) ? options.find((v) => !shape.complete.includes(v)) : shape.defaultStatus;
   if (!value) throw new Conflict(done ? "its type says no status is done" : "its type has no open status");
   return updateEntity(id, { properties: { [shape.statusKey]: value } });
+}
+
+/**
+ * A task pinned for the day (the date pill and Today, docs/MUSINGS.md): when, kept on it, so it is pinned on every machine.
+ * It is over with the day, or when the task is done, and nothing has to take it off: `pinnedAt` reads it so.
+ */
+const PINNED = "talaris:pinned";
+export const MOST_PINNED = 3;
+export function pinnedAt(o: Entity, now = new Date()): string | undefined {
+  const at = o[PINNED];
+  return typeof at === "string" && localDate(new Date(at)) === localDate(now) && !o.archived && !o.stub && !isComplete(o) ? at : undefined;
+}
+/** Those pinned today and still open, the latest first. */
+export function pinnedTasks(now = new Date()): Entity[] {
+  return allRecords().map((r) => r.object).filter((o) => pinnedAt(o, now)).sort((a, b) => String(b[PINNED]).localeCompare(String(a[PINNED])));
+}
+/** Pinned, or unpinned. One more than the most lets go of the one pinned longest. */
+export function pinTask(id: string, on: boolean, now = new Date()): Entity {
+  const o = getEntity(id);
+  if (!shapeOf(o)) throw new Conflict("not a task");
+  if (on && isComplete(o)) throw new Conflict("a task that is done is not pinned");
+  const next = updateEntity(id, { [PINNED]: on ? now.toISOString() : undefined });
+  if (on) for (const old of pinnedTasks(now).filter((x) => x.id !== id).slice(MOST_PINNED - 1)) updateEntity(old.id, { [PINNED]: undefined });
+  return next;
 }
 
 /** A task's dates moved by whole days, available and due together, each keeping its time of day. */

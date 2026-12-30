@@ -9,11 +9,11 @@
 
 /**
  * @param gv  from GlanceView: its parts (ui, el, store, still), the kinds (GROUPS, KNOWN, groupOf), what is shown
- *            (isRoot, query, matches, shown, things), what it does (walkTo, reset, open, suggestedShown), and, read as
+ *            (isRoot, query, matches, shown, things), what it does (walkTo, reset, open, suggestedShown, taskMenu), and, read as
  *            they are now, data(), kindOn() and showSuggested().
  */
 window.GlanceGraph = (gv) => {
-  const { still, el, store, ui, GROUPS, KNOWN, groupOf, isRoot, query, matches, shown, things, walkTo, reset, open, suggestedShown } = gv;
+  const { still, el, store, ui, GROUPS, KNOWN, groupOf, isRoot, query, matches, shown, things, walkTo, reset, open, suggestedShown, taskMenu } = gv;
   const cv = ui.cv;
   const ctx = cv.getContext("2d");
   let nodes = [], edges = [], byKey = new Map(), adj = new Map();
@@ -529,10 +529,11 @@ window.GlanceGraph = (gv) => {
   cv.addEventListener("pointerup", release);
   cv.addEventListener("pointercancel", release);
   cv.addEventListener("pointerleave", () => { if (!press) setHover(null); });
-  // Right-click on one set aside: let go, back into the flow.
+  // Right-click on a task: its menu, letting go of it there too. On anything else set aside: let go, back into the flow.
   cv.addEventListener("contextmenu", (e) => {
     const [x, y] = at(e);
     const n = hit(x, y);
+    if (n && groupOf(n) === "task" && n.id && n.fx == null) { taskMenu(e, n); return; }
     if (!n || isRoot(n) || n.fx == null) return;
     e.preventDefault();
     n.fx = null; n.fy = null;

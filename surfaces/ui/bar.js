@@ -21,7 +21,8 @@ let barLeaving = null; // the slide back into hiding, held until the bar is take
 let state = { popup: "" };
 // The live pill (drawLive, below), named here as the clock's first tick asks for its tip.
 let liveWait = null, liveKey = "", liveScroll = null, liveTip = "";
-const calendarTip = () => ((state.live || {}).on ? `${Kit.fullDay(new Date())}: today at a glance` : `${Kit.fullDay(new Date())} — calendar (Super+Shift+K)`);
+const pinnedSaid = () => { const n = (state.live.pins || []).filter((p) => Kit.sameDay(new Date(p.at), new Date())).length; return n ? ` · ${n} pinned` : ""; };
+const calendarTip = () => ((state.live || {}).on ? `${Kit.fullDay(new Date())}: today at a glance${pinnedSaid()}` : `${Kit.fullDay(new Date())} — calendar (Super+Shift+K)`);
 
 // What a button shows, written only when it changes: the bar's state and the machine's readings come often, and a
 // button's insides replaced between a press and its release lose that click.
@@ -263,6 +264,14 @@ function dateText(now, style) {
   }
 }
 let portrait = false;
+/** The date's badge (bar.todayBadge): the tasks pinned today. They are over with the day, whether or not anything said so. */
+function drawPinned(now = new Date()) {
+  const n = state && (state.live || {}).on ? (state.live.pins || []).filter((p) => Kit.sameDay(new Date(p.at), now)).length : 0;
+  const badge = ((state || {}).look || {}).todayBadge || "dot", c = $("clock");
+  c.classList.toggle("unread", n > 0);
+  c.dataset.badge = badge;
+  c.querySelector(".dot").textContent = badge === "count" && n ? String(n) : "";
+}
 function tick() {
   clearTimeout(ticking);
   const now = new Date();
@@ -275,6 +284,7 @@ function tick() {
       ...(clock.seconds ? { second: "2-digit" } : {}), hour12: clock.hours !== "24",
     });
   if (!liveTip) $("clock").title = calendarTip();
+  drawPinned(now);
   const wait = clock.seconds && !portrait ? 1000 - now.getMilliseconds() : 60000 - (now.getSeconds() * 1000 + now.getMilliseconds());
   ticking = setTimeout(tick, wait + 20);
 }
@@ -393,6 +403,7 @@ let liveSaid = "";
 function drawLive() {
   clearTimeout(liveWait);
   liveWait = null;
+  drawPinned();
   const live = state.live || {};
   const p = live.on ? LivePill.pick({ live, listening: state.listening, timers: state.timers || [] }) : { kind: "", next: 0 };
   if (p.next > 0) liveWait = setTimeout(drawLive, Math.min(p.next + 20, 6 * 3600000));
@@ -415,7 +426,7 @@ function drawLive() {
     $("live-t").querySelector("i").style.width = `${Math.min(100, v.level)}%`;
     $("live-t").querySelector(".lvn").textContent = String(v.level);
   } else {
-    drawn($("live-ic"), { code: Icons.lock, event: Icons.event, timer: Icons.timer }[p.kind]?.() || "");
+    drawn($("live-ic"), { code: Icons.lock, event: Icons.event, timer: Icons.timer, pin: Icons.pin }[p.kind]?.() || "");
     if ($("live-t").textContent !== p.text || $("live-t").firstElementChild) $("live-t").textContent = p.text;
   }
   // As wide as the date, or as the least a word needs: told by the page's own layout, once it is laid out.

@@ -106,7 +106,8 @@ function collRowEl(r, hand, orderable = false) {
   const when = r.due || r.start || "";
   const row = el("div", { class: `row crow${r.id === collOn ? " on" : ""}${r.complete ? " done" : ""}`, "data-id": r.id,
     onclick: () => { collOn = r.id; markColl(); showCard(`e:${r.id}`, "said").catch(failed); },
-    ondblclick: () => openEntity(r.id) },
+    ondblclick: () => openEntity(r.id),
+    oncontextmenu: k === "task" ? (e) => Kit.taskMenu(e, { id: r.id, ask: api, done: r.complete, failed }) : null },
     el("span", { class: "kdot", style: `background: var(--k-${k === "journal" ? "page" : k})` }),
     el("span", { class: "nm", title: r.title || "Untitled" }, r.title || "Untitled",
       r.projects && r.projects.length ? el("span", { class: "where" }, r.projects.map((p) => p.title).join(", ")) : null),

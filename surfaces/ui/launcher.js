@@ -421,6 +421,7 @@ function draw() {
     else row.append(kind);
     row.addEventListener("mousemove", () => { if (at !== i) { at = i; draw(); } });
     row.addEventListener("click", (e) => choose(i, e.shiftKey));
+    if (x.act && x.act.kind === "entity" && x.act.as === "task") row.addEventListener("contextmenu", (e) => Kit.taskMenu(e, { id: x.act.id, ask: asked.call, failed: (err) => say(err.message, true) }));
     if (glanceKey(x)) row.title = "Shift+Enter: in Glance";
     return row;
   }));
@@ -696,8 +697,10 @@ addEventListener("keydown", (e) => {
   $("q").dispatchEvent(new Event("input"));
 }, true);
 
+const asked = Kit.core((id, method, path, body) => !!bridge && (bridge.request(Number(id), method, path, body), true));
 Surface.connect({ onState: (s) => onState(s) }).then((b) => {
   bridge = b;
+  b.replied.connect((id, status, text) => asked.reply(id, status, text));
   // An answer for what is still typed is drawn; one for an older query is dropped.
   b.morganFound.connect((text) => {
     const found = JSON.parse(text);

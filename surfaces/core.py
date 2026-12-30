@@ -47,6 +47,14 @@ class _UnixConnection(http.client.HTTPConnection):
         self.sock.connect(SOCKET)
 
 
+class _Written(QObject):
+    """`tasks`: a task or another entity was written, by whichever page or panel. From any thread; heard on the listener's own."""
+    tasks = Signal()
+
+
+written = _Written()
+
+
 def call(method: str, path: str, body: str | None = None, timeout: float = 10) -> tuple[int, str]:
     conn = _UnixConnection(timeout)
     try:
@@ -61,6 +69,8 @@ def call(method: str, path: str, body: str | None = None, timeout: float = 10) -
         # A project made, renamed, archived or brought back, by whoever asked: the list held (`projects`) is old.
         if method.upper() != "GET" and path.startswith("/projects"):
             forget_projects()
+        if method.upper() != "GET" and path.startswith(("/tasks", "/entities")):
+            written.tasks.emit()
 
 
 def ask_json(method: str, path: str, body: str | None = None, timeout: float = 10) -> tuple:

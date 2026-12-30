@@ -27,6 +27,7 @@ import spawn
 import json
 import subprocess
 import os
+import re
 import signal
 
 from PySide6.QtCore import QRunnable, QThreadPool, QTimer, Signal, Slot
@@ -192,6 +193,9 @@ class _ThingSearch(QRunnable):
 
 
 class LauncherBridge(Bridge):
+    #: A task's right-click (kit.js, taskMenu): whether it is pinned, and pinning it.
+    ROUTES = re.compile(r"^/tasks/pinned$|^/tasks/[A-Za-z0-9_.:-]+/pin$")
+
     #: Pushed to the page: Morgan's past conversations for a query, `{query, results}`.
     morganFound = Signal(str)
     #: Pushed to the page: what is nearest a query in meaning, `{query, results}` (the core's meaning.ts).
