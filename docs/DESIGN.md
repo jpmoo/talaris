@@ -2153,7 +2153,7 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   nor breaking is *Regular*. All, or those picked: Major and Breaking together show what is either.
 - **Read and unread** (2026-12-27). Opening a story reads it; its row and marker are shaded (a shared marker once all
   under it are read). All, Unread or Read, within the time chosen; in Unread, what was just read stays until something else
-  is chosen. *Mark all read* marks what is listed, and can be undone; an open story can be marked unread. Kept by its
+  is chosen. *Mark all read* marks every story, listed or not (another kind, out of the map's view, older than the time shown), and can be undone; an open story can be marked unread. Kept by its
   tellings' links, so another outlet joining does not make it unread, for five days.
 - **The same on every machine** (2026-12-28). What is read, the outlets muted and the stories tracked are kept by the core
   (`newsstate.ts`, sealed) and carried by sync, link by link, the latest said winning; so a story read on the phone is read

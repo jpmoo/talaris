@@ -5,11 +5,13 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import time
 import types
 import unittest
+from unittest import mock
 from email.utils import formatdate
 from pathlib import Path
 
@@ -124,6 +126,22 @@ class Stories(unittest.TestCase):
             one = {**b, "told": [{"outlet": "A", "link": "x"}]}
             self.assertEqual([[t["outlet"] for t in s["told"]] for s in newsread.Read(r.path).heard([two, one])], [["B"]])
             self.assertEqual(count(), [2, 1, 2])
+
+    def test_mark_all_read_marks_every_story(self) -> None:
+        """From the bar: the time shown or not, so a longer one chosen after does not bring them back."""
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        import news_panel
+        story = lambda n, ago: {"id": n, "at": NOW - ago, "urgency": "breaking", "major": False, "told": [{"link": n}]}  # noqa: E731
+        panel = mock.MagicMock()
+        panel.kept = {"stories": [story("a", 60), story("b", 40 * 3600)]}
+        with tempfile.TemporaryDirectory() as d:
+            panel.read_state = newsread.Read(f"{d}/read.json")
+            panel.read_state.within(6)
+            self.assertTrue(news_panel.News.any_unread(panel))
+            news_panel.News.read_all(panel)
+            self.assertFalse(news_panel.News.any_unread(panel))
+            panel.read_state.within(48)
+            self.assertEqual(panel.read_state.unread(panel.kept["stories"], "all", NOW), [])
 
     def test_what_is_done_is_told_to_the_core_and_its_word_taken(self) -> None:
         with tempfile.TemporaryDirectory() as d:

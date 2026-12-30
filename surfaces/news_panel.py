@@ -170,11 +170,11 @@ class News(Overlay):
         return len(self.read_state.unread(self.kept.get("stories", []), self.desktop.config["bar"].get("newsCounts", "major"))) if self._badged() else 0
 
     def any_unread(self) -> bool:
-        return bool(self.read_state.unread(self.kept.get("stories", [])))
+        return any(not self.read_state.has(s) for s in self.kept.get("stories", []))
 
     def read_all(self) -> None:
-        """Every story of the time shown (the bar's menu)."""
-        self.read_state.mark([k for s in self.read_state.unread(self.kept.get("stories", [])) for k in newsread.links(s)], True)
+        """Every story there is, the time shown or not (the bar's menu), as the panel's own button."""
+        self.read_state.mark([k for s in self.kept.get("stories", []) if not self.read_state.has(s) for k in newsread.links(s)], True)
         self.marked()
 
     def mute(self, outlet: str, on: bool) -> None:

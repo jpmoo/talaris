@@ -605,11 +605,12 @@
     typing = setTimeout(() => { find = $("find").value.toLowerCase().split(/\s+/).filter(Boolean); under = undo = null; $("list").scrollTop = 0; drawAll(); }, 120);
   });
 
-  // What is listed, for the button that marks it; and what it marked last, to be put back.
-  let listed = [], undo = null;
+  // What Mark all read marked last, to be put back. All is every story there is, listed or not — of another kind, out of the
+  // map's view, older than the time shown — as the bar's own has it, whose badge counts them all the same.
+  let undo = null;
   $("sread").addEventListener("click", () => {
     if (undo) { mark(undo, false); undo = null; } else {
-      undo = listed.filter((s) => !isRead(s));
+      undo = stories.filter((s) => !isRead(s));
       mark(undo, true);
       lately = new Set();
       under = chosen = null;
@@ -629,10 +630,9 @@
       list = whole ? all : all.filter((s) => seen.has(s.id) || s.id === chosen);
       name = `${list.length} ${list.length === 1 ? "story" : "stories"}${whole ? "" : " in view"}`;
     }
-    listed = list;
     $("sname").textContent = name;
     $("sread").textContent = undo ? "Undo" : "Mark all read";
-    $("sread").hidden = !undo && list.every(isRead);
+    $("sread").hidden = !undo && stories.every(isRead);
     // With the map out of sight, the way back out of what it was left at is here too.
     const far = !under && !isWhole() && phone();
     $("sback").hidden = !under && !far;

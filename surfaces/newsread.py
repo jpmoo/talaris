@@ -149,4 +149,8 @@ class Read:
         """The stories of the time shown not read: all, the major, or the breaking."""
         since = (now or time.time()) - self.hours * 3600
         return [s for s in stories if s["at"] >= since and (counts == "all" or (s["major"] if counts == "major" else s["urgency"] == "breaking"))
-                and not any(k in self.links for k in links(s))]
+                and not self.has(s)]
+
+    def has(self, story: dict) -> bool:
+        """Whether it has been read."""
+        return any(k in self.links for k in links(story))
