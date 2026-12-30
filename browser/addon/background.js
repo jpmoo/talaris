@@ -272,6 +272,11 @@ async function readPage(windowId) {
   const tab = await active(windowId);
   if (!tab || !Plan.web(tab.url)) return { refused: "Nothing to read here" };
   if (Plan.kept(tab.url, settings.never)) return { refused: "Not read: a private site" };
+  // A Google document's words are not in its page. Its own logins (a container's) are not this request's, so not read there.
+  if (Docs.exportOf(tab.url)) {
+    const text = tab.cookieStoreId === "firefox-default" ? await Docs.read(tab.url) : null;
+    return text === null ? { refused: Docs.NOT_GIVEN } : { title: tab.title, url: tab.url, text, chosen: "" };
+  }
   const [got] = await browser.tabs.executeScript(tab.id, { file: "/read.js" }).catch(() => [null]);
   if (!got) return { refused: "Firefox does not let this page be read" };
   if (got.refused) return { refused: "Not read: it asks for a password or a card" };

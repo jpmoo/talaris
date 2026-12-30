@@ -9,6 +9,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 const P = vm.runInNewContext(`${readFileSync(new URL("./addon/plan.js", import.meta.url), "utf8")};Plan`, { URL });
+const D = vm.runInNewContext(`${readFileSync(new URL("./addon/docs.js", import.meta.url), "utf8")};Docs`, { URL, AbortSignal });
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const tab = (id, project, more = {}) => ({ id, project, active: false, hidden: false, pinned: false, used: id, ...more });
 
@@ -42,4 +43,20 @@ test("banks, health records, password managers, your own list and what is no web
   for (const u of ["https://purchase.example.com", "https://en.wikipedia.org/wiki/Bank", "https://example.com", "https://riverbanks.org"]) assert.equal(P.kept(u), false, u);
   assert.equal(P.kept("https://hr.example.com/me", ["https://example.com/"]), true);
   assert.equal(P.kept("https://notexample.com/", ["example.com"]), false);
+});
+test("where Google gives a document's words: its account kept, the sheet in front, and nothing else's address", () => {
+  const id = "195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE", g = "https://docs.google.com";
+  assert.equal(D.exportOf(`${g}/document/d/${id}/edit?tab=t.0#heading=h.1`), `${g}/document/d/${id}/export?format=txt`);
+  assert.equal(D.exportOf(`${g}/document/u/1/d/${id}/edit`), `${g}/document/u/1/d/${id}/export?format=txt`);
+  assert.equal(D.exportOf(`${g}/presentation/d/${id}/edit#slide=id.p`), `${g}/presentation/d/${id}/export/txt`);
+  assert.equal(D.exportOf(`${g}/spreadsheets/d/${id}/edit?gid=7#gid=42`), `${g}/spreadsheets/d/${id}/export?format=csv&gid=42`);
+  for (const u of [`${g}/document/u/0/`, `${g}/forms/d/${id}/edit`, `https://docs.google.com.evil.org/document/d/${id}/edit`, `http://docs.google.com/document/d/${id}`, "nonsense"]) assert.equal(D.exportOf(u), "", u);
+});
+test("a document's words tidied; a page to sign in, a refusal and no answer are none", async () => {
+  const at = "https://docs.google.com/document/d/195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE/edit";
+  const says = (type, body, ok = true) => async () => ({ ok, headers: new Map([["content-type", type]]), text: async () => body });
+  assert.equal(await D.read(at, says("text/plain; charset=utf-8", "\uFEFFTitle\r\n\r\n\r\n\r\nWords")), "Title\n\nWords");
+  assert.equal(await D.read(at, says("text/html", "<html>Sign in")), null);
+  assert.equal(await D.read(at, says("text/plain", "", false)), null);
+  assert.equal(await D.read(at, async () => { throw new Error("offline"); }), null);
 });

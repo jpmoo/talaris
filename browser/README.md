@@ -40,6 +40,17 @@ Leave out `--style` to keep Firefox's own window as it is. Then the add-on, from
 
 `browser/install.py --remove` takes the helper and the style out again.
 
+## In Chrome
+
+A button, for now (`Ctrl+Shift+Y`): it reads the page in front, shows what it read, and saves the page to the project.
+It reads only when pressed, and never what Firefox's never reads. A Google document's words are not in its page, so
+Google is asked for them, by the document's address and the sign-in you have there; not where its owner has turned off
+downloads. The words stay in Chrome.
+
+`browser/install.py` puts it together in `browser/dist/chrome`. In Chrome, `chrome://extensions`: *Developer mode* on,
+*Load unpacked*, and choose that folder. It stays from then on. After an update of Talaris, run `install.py` again and
+press the extension's reload there.
+
 ## The window's layout
 
 With `--style`, in `about:config` (each a boolean you add, `true` for on):
@@ -57,4 +68,5 @@ last tab in sight closes the window, and the other projects' tabs with it (they 
 
 ## Checking it
 
-`pnpm test:browser` runs it in a real Firefox, on a home, a profile and a Talaris made for the test.
+`pnpm test:browser` runs it in a real Firefox, on a home, a profile and a Talaris made for the test; `pnpm test:chrome`
+does the same in Chrome (with `--google`, on Google's own public sample document too).

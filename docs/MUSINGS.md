@@ -26,9 +26,16 @@ busy" is never a musing.
 | A note or canvas in Talaris | the page itself | yes |
 | What is coming | the calendar, and what is tied to each event | yes |
 
-What a document **says** is a further step, with its own switch. For a file in a project, the words read for search
-already do. For a web page, the add-on reads it only when asked today, and its list of pages never read stays as it is.
-Whether a Google Doc's words can be read at all is to be tried first; its title often is enough.
+What a document **says** is wanted from anything (decided 2026-12-30), with its own switch, by the first of these that
+has it:
+
+1. **Talaris's own pages**, directly.
+2. **A web page**: the add-on in Firefox, the extension in Chrome (`browser/chrome`), only the tab in front and only once
+   settled on, never one on the never-read list. A Google document's from Google itself (`docs.js`; tried and works).
+3. **A file**: as saved, read as search reads it.
+4. **Another application**: the desktop's accessibility service (AT-SPI), where it answers. Not tried yet.
+5. **A picture of that one window**, its words read on this machine (Tesseract) and the picture let go at once. The last
+   resort, off by default, for the applications you name.
 
 ## How she decides
 
@@ -95,12 +102,13 @@ to Today only, and says so. A project can be left out altogether.
 ## Privacy
 
 - **Off until turned on**, apart from the activity log's own switch, with a switch for each row of the first table.
-- **Titles by default**; words only with the further switch.
+- **Words only with their own switch**; without it, titles.
 - **Nothing noticed is kept.** What is kept: the musings made, for a week, sealed, and what you turned down.
 - **This computer, the home server and the AI server only. Never the Oracle**, as with the activity log.
 - **Never looked at**: private windows, the browser's never-read pages, sealed projects while locked, and any application
   you name. Password managers are named from the start.
-- No screenshots and no keystrokes, ever.
+- **No keystrokes, ever.** A picture of a window only as above: never the whole screen, never in a meeting or while the
+  screen is shared, never kept, never sent from this machine; the pill shows when one was read.
 
 The bubble can be read over your shoulder: one about a person, or from a sealed project, shows only in Today.
 
@@ -117,12 +125,11 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 1. **Pinned tasks, in the pill and Today**, pinned by you. *Built.* Nothing is watched yet; it is what the rest needs to stand on.
 2. **Meetings.** Morgan hears it already; this is asking during the meeting what the review asks after it.
-3. **Documents and pages, by title.** A week in Today only, no bubbles, to see how often she is right.
+3. **Documents and pages, by title and words.** The reading in Chrome comes first, being the least certain: *begun*. A week in Today only, no bubbles, to see how often she is right.
 4. **Bubbles**, once more than about four in five are right.
-5. **Words**, if titles prove too little; then the other musings.
+5. **Other applications' words**, pictures last; then the other musings.
 
 ## To decide
 
 1. **Bubbles, or Today alone, to begin with?** Suggested: Today for a week, then bubbles.
-2. **Titles only, or words too?** Suggested: titles.
-3. **At work, on which machines?** Suggested: this laptop and the Chuwi, each with its own switch.
+2. **At work, on which machines?** Suggested: this laptop and the Chuwi, each with its own switch.

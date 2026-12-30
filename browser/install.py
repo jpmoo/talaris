@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (c) 2026 Jeff Moore
 """
-Talaris in Firefox, set up on this machine (browser/README.md).
+Talaris in Firefox and Chrome, set up on this machine (browser/README.md).
 
-  browser/install.py            the helper Firefox starts to reach Talaris, and the add-on packed to browser/dist
+  browser/install.py            the helper they start to reach Talaris, the add-on packed to browser/dist, and Chrome's
+                                extension put together in browser/dist/chrome
   browser/install.py --style    Talaris's shape for Firefox's own window as well, in the profile Firefox opens
   browser/install.py --remove   both taken out again, and nothing of yours with them
 
@@ -29,6 +30,12 @@ HOME = os.path.expanduser("~")
 ADDON = "talaris@jpmoo.github.io"
 #: Firefox's own folders: the old one, and where one begun since it follows the desktop's rules keeps its profiles.
 ROOTS = (os.path.join(HOME, ".config", "mozilla"), os.path.join(HOME, ".mozilla"))
+#: Chrome's extension, by the key in its manifest; and where Chrome, and Chromium, look for a helper.
+CHROME_ID = "fpbdokjaecngpabbmmagdhahdmdegfnp"
+CHROMES = tuple(os.path.join(HOME, ".config", n) for n in ("google-chrome", "chromium"))
+CHROME_MANIFEST = os.path.join("NativeMessagingHosts", "talaris.json")
+#: What Chrome's extension shares with Firefox's add-on.
+SHARED = ("plan.js", "look.js", "docs.js", "read.js", "sidebar.css")
 MANIFEST = os.path.join("native-messaging-hosts", "talaris.json")
 CONFIG = os.path.join(os.environ.get("TALARIS_CONFIG_DIR") or os.path.join(HOME, ".config", "talaris"), "config.json")
 
@@ -72,14 +79,31 @@ def pack(out: str = os.path.join(HERE, "dist")) -> str:
     return path
 
 
+def chrome(out: str = os.path.join(HERE, "dist", "chrome")) -> str:
+    """Chrome's extension as a folder it can load: its own files, those it shares with the add-on, and the fonts."""
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(os.path.join(out, "fonts"))
+    own = os.path.join(HERE, "chrome")
+    for f in [os.path.join(own, n) for n in sorted(os.listdir(own)) if not n.startswith(".")] + [os.path.join(HERE, "addon", n) for n in SHARED]:
+        shutil.copy(f, out)
+    for f in fonts():
+        shutil.copy(f, os.path.join(out, "fonts"))
+    return out
+
+
 def helper() -> list[str]:
-    """The helper named to Firefox, and to this add-on alone."""
+    """The helper named to each browser, and to Talaris's own add-on in it alone."""
     text = json.dumps({"name": "talaris", "description": "Talaris, for its add-on", "path": os.path.join(HERE, "host.py"),
                        "type": "stdio", "allowed_extensions": [ADDON]}, indent=2) + "\n"
     # Which of the two Firefox reads depends on where it began; ~/.mozilla always is.
     places = [os.path.join(r, MANIFEST) for r in ROOTS if r.endswith(".mozilla") or os.path.isdir(r)]
     for p in places:
         write(p, text)
+    for r in CHROMES:
+        if os.path.isdir(r):
+            write(p := os.path.join(r, CHROME_MANIFEST), json.dumps({"name": "talaris", "description": "Talaris, for its extension", "path": os.path.join(HERE, "host.py"),
+                                                                    "type": "stdio", "allowed_origins": [f"chrome-extension://{CHROME_ID}/"]}, indent=2) + "\n")
+            places.append(p)
     return places
 
 
@@ -152,13 +176,17 @@ def main() -> int:
         for r in ROOTS:
             if os.path.exists(os.path.join(r, MANIFEST)):
                 os.remove(os.path.join(r, MANIFEST))
+        for r in CHROMES:
+            if os.path.exists(os.path.join(r, CHROME_MANIFEST)):
+                os.remove(os.path.join(r, CHROME_MANIFEST))
         if into:
             unstyle(into)
-        print("Taken out. The add-on itself is removed in Firefox, under Add-ons.")
+        print("Taken out. The add-on itself is removed in Firefox, under Add-ons; and in Chrome, under Extensions.")
         return 0
     for p in helper():
         print(f"Helper: {p}")
     print(f"Add-on: {pack()}")
+    print(f"Chrome: {chrome()}")
     if a.style:
         if not into:
             print("No Firefox profile found: open Firefox once, or say --profile", file=sys.stderr)

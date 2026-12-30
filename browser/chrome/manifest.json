@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Talaris",
+  "version": "0.1.0",
+  "description": "Reads the page in front for Talaris, Google documents included, and saves it to the project. Only when pressed.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0ZsUilEpxVDGNtkOhH3MHBDfUWbbhphYA/XkSLKeFWuqdsb1wQe+5ebXX5jhFNdxmucvdixI65Xb1qOmI9gYmUMRGKr2AifXVpZ9xWMseyawn7MuPQTj701efn0O0QdLaGqKXltaUC4oiPZ7ZfzeRWFshS/XkKjVAlf7sNLfjv+nMbbmKrkh2ouvqQdJMLafiX46x318imk/nLxWJOOyspw4OVEx/lA08Q3Bnfk0rv3mVePHkquoUSfponmhBYdUB/FLQ7u0A8Ol5d2Humnclpl5HEogkNjR+eLgJBWCPUVszpP7XxccodYzU/7Bfj96OJIyOn4JqzU6bwiM9z61KQIDAQAB",
+  "minimum_chrome_version": "120",
+  "incognito": "not_allowed",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "host_permissions": ["https://docs.google.com/*", "https://*.googleusercontent.com/*"],
+  "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
+  "action": { "default_title": "Talaris", "default_popup": "popup.html", "default_icon": { "16": "icon-16.png", "32": "icon-32.png" } },
+  "commands": { "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y" }, "description": "Read this page" } }
+}

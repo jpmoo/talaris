@@ -2255,6 +2255,11 @@ window is already on its project's, and turning it would change what another des
 `kept`; `read.js`), and one given is marked as the page's words, not the person's, since Morgan has tools and a page
 can say anything.
 
+**In Chrome** (2026-12-30; `browser/chrome`): a button that reads the page in front and saves it, the first step of
+Musings' reading. It shares the add-on's `plan.js`, `read.js`, `look.js` and `docs.js`, and the same helper, which
+answers only it and the add-on. `docs.js` has the words of a **Google document**: Google draws them as a picture, but
+gives them as text at the document's `export` address, to whoever is signed in and may download it. Used in both.
+
 ## Listening to a meeting
 
 For finding what a meeting came to — action items, mostly — without keeping the meeting. Decided 2026-12-01.
