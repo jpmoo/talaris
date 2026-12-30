@@ -51,15 +51,15 @@ body.bar-drag-on, body.bar-drag-on * { cursor: grabbing !important; }
 
 
 /* Where you are: the project, letter-spaced like every label, with its code —
-   on a pill of the accent, the bar's whole height, so it reads at a glance. The accent itself, as the main button
-   has it, and never see-through: a wash of it was lost on a see-through bar. */
+   on a pill of the accent, the bar's whole height, so it reads at a glance. The accent, a touch toward the
+   bar's own color, and never see-through: a wash of it was lost on a see-through bar. */
 /* Out over the bar's padding and its frame, so the project's pill (its first item) is the bar's own edge: on the
    region rather than the pill, since a region that scrolls clips what reaches out of it. */
 .side:first-child { align-self: stretch; }
 body.where-first .side:first-child { margin: -1px 0 -1px -9px; }
 #where { cursor: pointer; align-self: stretch; display: flex; align-items: center; padding: 0 14px 0 16px;
   margin: 0; /* the region reaches over the bar's padding and frame (.side:first-child): the pill is the bar's own edge */
-  border: 1px solid transparent; background: var(--accent);
+  border: 1px solid transparent; background: color-mix(in srgb, var(--accent) 85%, var(--surface));
   /* Both ends the bar's own corner (none, for a strip): its left end is the bar's edge, its right end the same shape. */
   border-radius: var(--bar-r, 0px); transition: background var(--dur), border-color var(--dur); }
 /* A pill: what stands together (barlayout.js). Drawn only where the bar's shape is pills; elsewhere its items are the
@@ -133,7 +133,7 @@ body[data-shape="pills"][data-flex] .pill[data-fill="left"] { justify-content: f
 body[data-shape="pills"][data-flex] .pill[data-fill="right"] { justify-content: safe flex-end; }
 body[data-shape="pills"][data-flex] .pill[data-fill] .space { flex: 1 1 var(--even, 0px); min-width: 16px; }
 body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; }
-#where:hover, #where.on { background: color-mix(in srgb, var(--accent), var(--text) 12%); }
+#where:hover, #where.on { background: var(--accent); }
 #where.on { border-color: var(--text); }
 #osk.on { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-text); }
 #where { margin-right: 4px; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-sm); letter-spacing: 3px; text-transform: uppercase; color: var(--on-accent); white-space: nowrap; }
