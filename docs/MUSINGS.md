@@ -1,6 +1,6 @@
 # Morgan's Musings
 
-**Status (2026-12-30): built so far, pinned tasks, pages in Firefox and Chrome matched to tasks and projects, and documents in programs matched to tasks, shown on the pill and in Today. Off until turned on** (Settings, Activity)**.** The rest is a spec.
+**Status (2026-12-30): built so far, pinned tasks, pages in Firefox and Chrome matched to tasks and projects, and documents, notes and canvases matched to tasks, shown on the pill and in Today. Off until turned on** (Settings, Activity)**.** The rest is a spec.
 
 Morgan notices that what you are doing is connected to something you keep, says so once, quietly, and offers the one
 thing that would help:
@@ -23,18 +23,21 @@ busy" is never a musing.
 | A meeting being listened to | Morgan's running notes (live.ts), who is there, the event | yes |
 | A page in Firefox or Chrome | its title, address and words, from the add-on or the extension | yes, once settled on |
 | A document in a program | the file its window's title names (docs.py), as saved; a WordCraft draft | yes, once settled on |
-| A note or canvas in Talaris | the page itself | yes |
+| A note or canvas in Talaris | the page itself | yes, once written in |
 | What is coming | the calendar, and what is tied to each event | yes |
 
 What a document **says** is wanted from anything (decided 2026-12-30), with its own switch, by the first of these that
 has it:
 
-1. **Talaris's own pages**, directly.
+1. **Talaris's own notes and canvases**, directly, once written in for a while (a canvas by its notes, not its cards; never a
+   day's page, which is about the whole day). *Built.*
 2. **A web page**: the add-on in Firefox, the extension in Chrome (`browser/chrome`), only the tab in front and only once
    settled on, never one on the never-read list. A Google document's from Google itself (`docs.js`; tried and works).
 3. **A file**: as saved, read as search reads it. *Built.* **A draft never saved, in WordCraft**: from the copy it keeps in case it
-   stops, some seconds behind the screen (`surfaces/musings.py`). *Built.* A draft in any other program is not read yet.
-4. **Another application**: the desktop's accessibility service (AT-SPI), where it answers. Not tried yet.
+   stops, some seconds behind the screen (`surfaces/musings.py`). *Built.* A draft in any other
+   program but LibreOffice is not read yet.
+4. **Another application**: the desktop's accessibility service (AT-SPI), where it answers. *Built* for LibreOffice (`onscreen.py`): Writer,
+   Calc's first corner and Impress, saved or not.
 5. **A picture of that one window**, its words read on this machine (Tesseract) and the picture let go at once. The last
    resort, off by default, for the applications you name.
 
@@ -112,7 +115,7 @@ to Today only, and says so. A project can be left out altogether.
 ## Privacy
 
 - **Off until turned on**, on each machine by itself, apart from the activity log's own switch. Two switches so far: pages
-  in the browser, words and all, and documents in programs; each other row of the first table gets its own as it is built.
+  in the browser, words and all, and what you write anywhere else; each other row of the first table gets its own as it is built.
 - **Nothing noticed is kept.** What is kept, sealed, on this machine alone: the musings made (a page's title and address), for
   a week, and what you turned down, for a year. The words are held while they are judged, and let go of.
 - **This computer, the home server and the AI server only. Never the Oracle**, as with the activity log.

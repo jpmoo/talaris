@@ -48,6 +48,7 @@ REQUIRED=(
   "python3-pyside6.qtwebenginecore|Qt's web engine: every panel"
   "python3-pyside6.qtwebenginewidgets|Qt's web engine: every panel"
   "liblayershellqtinterface6|the bar, the dock and the panels as layer surfaces"
+  "gir1.2-atspi-2.0|LibreOffice's words as you write, for Morgan's Musings"
   "gir1.2-ecal-2.0|the calendar (Evolution Data Server)"
   "gir1.2-edataserver-1.2|the calendar (Evolution Data Server)"
   "gir1.2-ebook-1.2|contacts (Evolution Data Server)"

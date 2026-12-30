@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (c) 2026 Jeff Moore
 """
-What is in front that is not a page, for Morgan's Musings (docs/MUSINGS.md): a document in a program, once it has been
+What is in front that is not a web page, for Morgan's Musings (docs/MUSINGS.md): a document in a program, once it has been
 in front as long as a page would be (followers.SETTLED_S), sent to the core to be matched to your tasks. Off until
 turned on, by its own switch, and only while pages are read too (`followers.reads`: never while the screen is shared).
 
 **A file**, where the window's title says its whole name: read by the core, as last saved. **A draft never saved, in
 WordCraft**: from the copy WordCraft keeps of it in case it stops (`~/.config/wordcraft/recovery`), some seconds behind
-what is on the screen. That folder says whose it is by the lock WordCraft holds open in it. Nothing is asked of the
-program, no key is seen, and no picture is taken.
+what is on the screen. That folder says whose it is by the lock WordCraft holds open in it. **Anything in LibreOffice**,
+saved or not: as it is on the screen, from the accessibility service (onscreen.py).
+
+**A note or a canvas of Talaris's**, as you write in it: it is saved as you go, so writing is what is counted, not what is
+in front (a panel is never the window in front). Written in for a while, not touched once: a box ticked is not writing.
+
+No key is seen, and no picture is taken.
 """
 
 from __future__ import annotations
@@ -16,7 +21,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
+import sys
 import threading
+import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -29,6 +37,10 @@ from views import log
 #: Read again this often, in seconds, while it stays in front and its words change; as long away, and it starts over.
 AGAIN_S, AWAY_S = 120, 60
 STEP_S = 5
+#: A note is being written in once it has been saved this long after it first was.
+WRITTEN_S = 10
+OFFICE = re.compile(r"^(?P<name>.+?) [—–-] (?P<app>LibreOffice (?P<kind>Writer|Calc|Impress))$")
+ONSCREEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "onscreen.py")
 #: What is written in, by its name (the core's fileForm).
 WRITTEN = re.compile(r"\.(odt|docx?|rtf|md|markdown|txt|pdf|tex|ods|xlsx?|csv|odp|pptx?)$", re.I)
 WORDCRAFT = "ai.storyteller.wordcraft"
@@ -72,6 +84,32 @@ def draft_text(path: str) -> str:
         return "\n".join(words_of(json.load(f).get("document", {}).get("body")))
 
 
+def office_of(pid: int, title: str) -> dict | None:
+    """The document a LibreOffice window shows, `{doc, app, ask}`; `ask`, what onscreen.py is asked. None for its other windows."""
+    m = OFFICE.match(title)
+    if not m:
+        return None
+    ask = {"app": m["app"], "ask": [str(pid), title]}
+    found = docs._file_in(title, pid)
+    if found and found["name"] in title and WRITTEN.search(found["name"]):
+        return {"doc": found["target"], **ask}
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            began = f.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return None
+    # "Untitled 1" is another document each time LibreOffice is started.
+    end = {"Calc": ".ods", "Impress": ".odp"}.get(m["kind"], "")
+    return {"doc": f"draft:libreoffice/{pid}-{began}/{m['name']}{end}", "title": m["name"], **ask}
+
+
+def onscreen(ask: list[str]) -> str:
+    try:
+        return subprocess.run([sys.executable, ONSCREEN, *ask], capture_output=True, text=True, timeout=15).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
 def in_front(window: dict, app: dict) -> dict | None:
     """The document a window shows, `{doc}`, with the `path` of its words where it is a draft; None for anything else."""
     title, cls = window.get("title", ""), window.get("class", "")
@@ -79,6 +117,8 @@ def in_front(window: dict, app: dict) -> dict | None:
         return None
     if cls == WORDCRAFT and (draft := draft_of(int(window.get("pid") or 0), title)):
         return draft
+    if "libreoffice" in cls.lower() or cls.lower().startswith("soffice"):
+        return office_of(int(window.get("pid") or 0), title)
     found = docs._file_in(title, int(window.get("pid") or 0))
     # By its whole name: "Budget" in a title may be anything.
     if not found or found["name"] not in title or not WRITTEN.search(found["name"]):
@@ -107,6 +147,13 @@ class Musings(QObject):
         self._step.setInterval(STEP_S * 1000)
         self._step.timeout.connect(self.step)
         self._made.connect(lambda: desktop.bar.live.read_musings())
+        #: The note or canvas being written in: which, since when, and when it is next read.
+        self.note, self.note_from, self.note_last = "", 0.0, 0.0
+        self.note_read: dict[str, float] = {}
+        self._note_due = QTimer(self)
+        self._note_due.setSingleShot(True)
+        self._note_due.timeout.connect(self.read_note)
+        core.written.writing.connect(self.writing)
         desktop.events.windows.connect(lambda: self._soon.start() if self.on() and not self._soon.isActive() else None)
 
     def on(self) -> bool:
@@ -127,7 +174,7 @@ class Musings(QObject):
         self._was = now
         self.front = in_front(w, self.desktop.apps.lookup(w.get("class", "")) or {}) if w.get("class") else None
         if self.front:
-            self.front["app"] = (self.desktop.apps.lookup(w["class"]) or {}).get("name") or w["class"]
+            self.front["app"] = self.front.get("app") or (self.desktop.apps.lookup(w["class"]) or {}).get("name") or w["class"]
             if self.front["doc"] != self.at:
                 self.at, self.for_s, self.due, self.sent = self.front["doc"], 0, followers.SETTLED_S, None
             self.away_s = 0
@@ -151,23 +198,35 @@ class Musings(QObject):
             self.for_s, self.due = 0, AGAIN_S
             self.read()
 
-    def read(self) -> None:
-        front, project = dict(self.front or {}), self.desktop.project.get("id", "")
-        self._busy = True
+    # ------------------------------------------------------------ Talaris's own
+
+    def writing(self, doc: str) -> None:
+        """A note or a canvas saved: read once it has been written in for as long as a page is looked at."""
+        if not self.on():
+            return
+        now = time.monotonic()
+        if doc != self.note or not self._note_due.isActive():
+            self.note, self.note_from = doc, now
+            read = self.note_read.get(doc)
+            self._note_due.start(int(1000 * max(followers.SETTLED_S, AGAIN_S - (now - read) if read is not None else 0)))
+        self.note_last = now
+
+    def read_note(self) -> None:
+        if not self.on() or self.note_last - self.note_from < WRITTEN_S:
+            return
+        self.note_read = {self.note: time.monotonic()}
+        self.send(lambda body: True, {"doc": self.note, "app": "Canvas" if self.note.startswith("canvas:") else "Notes"})
+
+    # ------------------------------------------------------------ told to the core
+
+    def send(self, fill, body: dict, done=None) -> None:
+        """On a thread of its own: `fill` puts in its words, or says there is nothing new to send."""
+        body["project"] = self.desktop.project.get("id", "")
 
         def run() -> None:
             try:
-                body = {"doc": front["doc"], "app": front["app"], "project": project, "title": front.get("title", "")}
-                if "path" in front:
-                    # A later copy may have taken this one's place since.
-                    folder = os.path.dirname(front["path"])
-                    body["text"] = draft_text(max(os.path.join(folder, f) for f in os.listdir(folder) if f.startswith("snapshot-") and f.endswith(".json")))
-                    now: object = hash(body["text"])
-                else:
-                    now = os.stat(front["doc"]).st_mtime_ns
-                if now == self.sent:
+                if not fill(body):
                     return
-                self.sent = now
                 status, text = core.call("POST", "/musings/looked", json.dumps(body), timeout=300)
                 if status < 400 and json.loads(text).get("made"):
                     self._made.emit()
@@ -175,5 +234,30 @@ class Musings(QObject):
                 # Never its name in the log.
                 log(f"musings: a document not read ({type(e).__name__})")
             finally:
-                self._busy = False
+                if done:
+                    done()
         threading.Thread(target=run, daemon=True).start()
+
+    def read(self) -> None:
+        front = dict(self.front or {})
+        self._busy = True
+
+        def fill(body: dict) -> bool:
+            text = onscreen(front["ask"]) if "ask" in front else ""
+            if "path" in front:
+                # A later copy may have taken this one's place since.
+                folder = os.path.dirname(front["path"])
+                text = draft_text(max(os.path.join(folder, f) for f in os.listdir(folder) if f.startswith("snapshot-") and f.endswith(".json")))
+            if not text and front["doc"].startswith("draft:"):
+                return False
+            now: object = hash(text) if text else os.stat(front["doc"]).st_mtime_ns
+            if text:
+                body["text"] = text
+            if now == self.sent:
+                return False
+            self.sent = now
+            return True
+
+        def done() -> None:
+            self._busy = False
+        self.send(fill, {"doc": front["doc"], "app": front["app"], "title": front.get("title", "")}, done)

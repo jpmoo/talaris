@@ -20,6 +20,8 @@ const muse = await import("../src/musings.js");
 const projects = await import("../src/projects.js");
 const tasks = await import("../src/tasks.js");
 const web = await import("../src/weblinks.js");
+const pages = await import("../src/pages.js");
+const canvases = await import("../src/canvases.js");
 after(() => rmSync(sandbox, { recursive: true, force: true }));
 (await import("../src/start.js")).startCore();
 
@@ -132,6 +134,32 @@ test("a document in a program: a file as saved, or a draft; matched to tasks alo
   assert.equal(muse.fileForm("/x/Budget.XLSX"), "spreadsheet");
   assert.throws(() => muse.looked({ doc: "/x/id_ed25519" }));
   await assert.rejects(muse.lookAt({ doc: "notes.md" }), "a whole path");
+});
+
+test("a page and a canvas of Talaris's: by its own words, not a day's page, and not its cards", async () => {
+  says = (c) => (c.length ? 1 : 0);
+  pages.writePage(harbor.id, "Notes/Crossing", page.text);
+  const made = await muse.lookAt({ doc: `page:${harbor.id}/Notes/Crossing`, app: "Notes" });
+  assert.deepEqual([made?.title, made?.app, made?.kind], ["Crossing", "Notes", "task"]);
+  muse.answerMusing(made!.id, false);
+  pages.writePage(harbor.id, "Daily/2026-12-30", page.text);
+  assert.equal(await muse.lookAt({ doc: `page:${harbor.id}/Daily/2026-12-30`, app: "Notes" }), null);
+  const c = canvases.createChild(harbor.id, null, "Plan").canvas;
+  const at = { x: 0, y: 0, w: 200, h: 80 };
+  const put = (items: object[]) => canvases.writeCanvas(harbor.id, { ...canvases.readCanvas(harbor.id, c.id), items } as never);
+  put([{ id: "a", kind: "entity", ref: draft.id, seen: { title: page.text }, ...at }]);
+  assert.equal(await muse.lookAt({ doc: `canvas:${harbor.id}/${c.id}`, app: "Canvas" }), null, "cards alone");
+  put([{ id: "n", kind: "note", text: page.text, ...at }]);
+  assert.equal((await muse.lookAt({ doc: `canvas:${harbor.id}/${c.id}`, app: "Canvas" }))?.title, "Plan");
+  says = () => 0;
+  given = [] as Given;
+  const words = { doc: "draft:libreoffice/1/Untitled 1.ods", app: "LibreOffice Calc", text: page.text };
+  await muse.lookAt(words);
+  assert.ok(given.length > 0);
+  given = [] as Given;
+  await muse.lookAt(words);
+  assert.equal(given.length, 0, "the same words are not judged twice");
+  assert.equal(muse.fileForm(words.doc), "spreadsheet");
 });
 
 test("gone with the day, and from what is kept after a week", async () => {

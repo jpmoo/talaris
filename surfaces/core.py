@@ -24,7 +24,7 @@ import os
 import socket
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from PySide6.QtCore import QObject, QThreadPool, Signal, Slot
 
@@ -50,6 +50,8 @@ class _UnixConnection(http.client.HTTPConnection):
 class _Written(QObject):
     """`tasks`: a task or another entity was written, by whichever page or panel. From any thread; heard on the listener's own."""
     tasks = Signal()
+    #: A page or a canvas saved, by you: `page:<project>/<path>` or `canvas:<project>/<id>` (musings.py).
+    writing = Signal(str)
 
 
 written = _Written()
@@ -177,6 +179,25 @@ def _in_thread(job) -> None:
     threading.Thread(target=job, daemon=True).start()
 
 
+#: A page's or a canvas's words saved, and nothing else of it (its star, its order).
+_WRITING = re.compile(r"^/projects/([^/?]+)/(?:page\?path=([^&]+)|canvases/([^/?]+))(?:&.*|\?.*)?$")
+
+
+def told_writing(method: str, path: str, status: int, text: str) -> None:
+    """A page of ours saved what you are writing: said, under the name it has now."""
+    m = _WRITING.match(path) if method == "PUT" and status == 200 else None
+    if not m:
+        return
+    if m[3]:
+        written.writing.emit(f"canvas:{m[1]}/{m[3]}")
+        return
+    try:
+        renamed = json.loads(text).get("path")
+    except (ValueError, AttributeError):
+        renamed = None
+    written.writing.emit(f"page:{m[1]}/{renamed or unquote(m[2])}")
+
+
 def ask_core(routes, method: str, path: str, body: str, answer, timeout: float | None = None, writes=None,
              who: str = "this page", refused: int = 400, start=_in_thread, by: str = "") -> None:
     """
@@ -192,7 +213,11 @@ def ask_core(routes, method: str, path: str, body: str, answer, timeout: float |
         log(f"bridge: refused {method} {str(path)[:120]} from {by or who}")
         answer(refused, json.dumps({"error": f"not a route {who} uses"}))
         return
-    start(lambda: answer(*local_call(method, path, body or None, timeout)))
+    def run() -> None:
+        status, text = local_call(method, path, body or None, timeout)
+        told_writing(method, path, status, text)
+        answer(status, text)
+    start(run)
 
 
 def reply_data(status: int, text: str, text_ok: bool = False):

@@ -17,11 +17,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, isAbsolute, join } from "node:path";
 import { BadRequest, NotFound } from "./errors.js";
 import { getEntity, titleOf } from "./entities.js";
+import { canvasName, canvasWords, readCanvas } from "./canvases.js";
 import { textOf } from "./filetext.js";
 import { localDate } from "./localtime.js";
 import { findTasks } from "./lists.js";
 import { likeness } from "./meaning.js";
 import { morganCommand } from "./morgan-describe.js";
+import { DAILY, readPage } from "./pages.js";
 import { seal, unseal } from "./seal.js";
 import { writeAtomic } from "./store.js";
 import { isComplete, pinTask, pinnedAt, taskProjects } from "./tasks.js";
@@ -30,8 +32,9 @@ import { projectLinks, saveLink } from "./weblinks.js";
 
 /**
  * A page in front of you, as the browser's helper sends it; `project`, the one the desktop is on. Or, from the desktop
- * (surfaces/musings.py), a document in a program: `doc` a file's path, read here as saved, or a draft's own name
- * ("draft:wordcraft/…") with its `text`; `app`, the program.
+ * (surfaces/musings.py), something being written: `doc` a file's path, its words as `text` or else read here as saved; a
+ * draft's own name ("draft:wordcraft/…") with its `text`; or a page or canvas of Talaris's ("page:<project>/<path>",
+ * "canvas:<project>/<id>"), read here. `app`, the program.
  */
 export interface Looked { title?: string; url?: string; text?: string; project?: string; doc?: string; app?: string }
 /** One as it is judged. */
@@ -95,10 +98,11 @@ export function appOf(url: string): string {
 export const plainTitle = (title: string, app: string): string =>
   (app === "Gmail" ? title.replace(/ - \S+@\S+ - .*$/, "") : title.replace(/ - Google (Docs|Slides|Sheets|Forms|Drawings)$/, "")).trim();
 
-/** The same of a file, by its name; a draft is a document. Undefined: not something written, and never read. */
+/** The same of a file, by its name; a draft is by its name's too, or a document. Undefined: not something written, and never read. */
 export function fileForm(doc: string): Form | undefined {
-  if (doc.startsWith("draft:")) return "document";
+  if (/^(page|canvas):[^/]+\/./.test(doc)) return "document";
   const e = extname(doc).toLowerCase();
+  if (doc.startsWith("draft:") && !/^\.(ods|odp)$/.test(e)) return "document";
   return /^\.(odt|docx?|rtf|md|markdown|txt|pdf|tex)$/.test(e) ? "document" : /^\.(ods|xlsx?|csv)$/.test(e) ? "spreadsheet" : /^\.(odp|pptx?)$/.test(e) ? "presentation" : undefined;
 }
 /** A task that names a sort of thing is not done in another: slides are no spreadsheet. A document may be the draft of any. */
@@ -179,7 +183,20 @@ export let judge = async (look: Look, choices: Choice[]): Promise<{ which: numbe
 };
 export function setJudge(f: typeof judge): void { judge = f; }
 
-/** What was sent, as it is judged: a file's words read here, as saved. */
+/** A page or a canvas of Talaris's: its name and its words. A canvas's cards are what it is about, not what you are writing: its notes alone. */
+function ours(doc: string): { title: string; text: string } | null {
+  const m = /^(page|canvas):([^/]+)\/(.+)$/.exec(doc);
+  if (!m) return null;
+  const [, kind, project, at] = m as unknown as [string, string, string, string];
+  // A day's page is about the whole day: like a dozen tasks, and none of them.
+  if (kind === "page") return at === DAILY || at.startsWith(`${DAILY}/`) ? { title: "", text: "" } : { title: at.split("/").pop()!, text: readPage(project, at) };
+  const c = readCanvas(project, at);
+  return { title: canvasName(project, c), text: canvasWords({ ...c, items: (c.items ?? []).filter((i) => (i.kind ?? "note") === "note") }, false) };
+}
+/** The words each was last judged by, as a digest: a page saved again, or a canvas with its cards moved about, says nothing new. */
+const judged = new Map<string, string>();
+
+/** What was sent, as it is judged: a file's words read here, as saved, unless they came with it. */
 async function lookOf(asked: Looked): Promise<Look> {
   const title = String(asked.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300), project = String(asked.project ?? "");
   const words = (t: unknown) => String(t ?? "").trim().slice(0, 20_000);
@@ -187,10 +204,10 @@ async function lookOf(asked: Looked): Promise<Look> {
     const url = String(asked.url ?? ""), page = pageKey(url, title);
     return { title, url, text: words(asked.text), project, page, form: formOf(url), site: new URL(url).hostname, doc: false };
   }
-  const doc = String(asked.doc), form = fileForm(doc), draft = doc.startsWith("draft:");
-  if (!form || !(draft || isAbsolute(doc))) throw new BadRequest("a document is a file, or a draft");
-  return { title: title || (draft ? "Untitled document" : basename(doc)), url: "", text: words(draft ? asked.text : await textOf(doc)), project,
-    page: draft ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true };
+  const doc = String(asked.doc), form = fileForm(doc), draft = doc.startsWith("draft:"), own = ours(doc);
+  if (!form || !(draft || own || isAbsolute(doc))) throw new BadRequest("a document is a file, or a draft");
+  return { title: own?.title || title || (draft ? "Untitled document" : basename(doc)), url: "", text: words(own ? own.text : draft || asked.text ? asked.text : await textOf(doc)), project,
+    page: draft || own ? doc : `file:${doc}`, form, site: String(asked.app ?? "").slice(0, 80), doc: true };
 }
 
 /** One page or document judged; the musing made of it, or null. */
@@ -199,12 +216,15 @@ export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | 
   // What came of it, for when nothing shows: never what the page is, or what it was matched to.
   const tell = (what: string) => console.log(`musings: ${look.doc ? "a program's " : ""}${look.form}: ${what}`);
   if (`${look.title} ${look.text}`.split(/\s+/).length < FEWEST) { tell("too few words"); return null; }
+  const digest = createHash("sha256").update(`${look.title}\n${look.text}`).digest("hex");
+  if (look.doc && judged.get(page) === digest) return null;
   const mine = kept(now).filter((m) => m.page === page);
   // Said once a day of a page, whatever you made of it.
   if (mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) { tell("said today already"); return null; }
   const choices = await mayBe(look, new Set(mine.filter((m) => m.answer === "no").map((m) => m.target)));
   if (!choices.length) { tell("nothing alike"); return null; }
   const said = await judge(look, choices);
+  if (said && look.doc) judged.set(page, digest);
   const it = said && choices[said.which - 1];
   tell(`${choices.length} alike, ` + (!said ? "Morgan did not answer" : it ? `a ${it.kind}` : "none of them"));
   if (!it) return null;

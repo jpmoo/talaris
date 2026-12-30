@@ -79,12 +79,54 @@ class Documents(unittest.TestCase):
         found = {"kind": "file", "target": "/home/x/Budget.odt", "name": "Budget.odt"}
         was, musings.docs._file_in = musings.docs._file_in, lambda _t, _p: dict(found)
         self.addCleanup(lambda: setattr(musings.docs, "_file_in", was))
-        w = lambda title, cls="soffice": {"class": cls, "title": title, "pid": 1}  # noqa: E731
-        self.assertEqual(musings.in_front(w("Budget.odt - LibreOffice Writer"), {}), {"doc": "/home/x/Budget.odt"})
+        w = lambda title, cls="okular": {"class": cls, "title": title, "pid": 1}  # noqa: E731
+        self.assertEqual(musings.in_front(w("Budget.odt - Okular"), {}), {"doc": "/home/x/Budget.odt"})
         self.assertIsNone(musings.in_front(w("Budget talk"), {}))
         self.assertIsNone(musings.in_front(w("Budget.odt", "firefox"), {}), "the browser has its own")
         found.update(target="/home/x/id.key", name="id.key")
         self.assertIsNone(musings.in_front(w("id.key"), {}))
+
+    def test_libreoffice_as_it_is_on_the_screen(self):
+        was, musings.docs._file_in = musings.docs._file_in, lambda _t, _p: None
+        self.addCleanup(lambda: setattr(musings.docs, "_file_in", was))
+        w = lambda title: {"class": "libreoffice-calc", "title": title, "pid": os.getpid()}  # noqa: E731
+        got = musings.in_front(w("Untitled 1 \u2014 LibreOffice Calc"), {})
+        self.assertRegex(got["doc"], r"^draft:libreoffice/\d+-\d+/Untitled 1\.ods$")
+        self.assertEqual((got["title"], got["app"], got["ask"]), ("Untitled 1", "LibreOffice Calc", [str(os.getpid()), "Untitled 1 \u2014 LibreOffice Calc"]))
+        self.assertIsNone(musings.in_front(w("LibreOffice"), {}))
+        musings.docs._file_in = lambda _t, _p: {"target": "/home/x/Fees.ods", "name": "Fees.ods"}
+        self.assertEqual(musings.in_front(w("Fees.ods \u2014 LibreOffice Calc"), {})["doc"], "/home/x/Fees.ods")
+
+    def test_a_note_written_in_and_not_touched_once(self):
+        desk = Desk()
+        m = musings.Musings(desk)
+        now = [100.0]
+        was, musings.time.monotonic = musings.time.monotonic, lambda: now[0]
+        self.addCleanup(lambda: setattr(musings.time, "monotonic", was))
+
+        def fire():
+            m._note_due.stop()
+            m.read_note()
+            until = was() + 0.3
+            while was() < until and not self.sent:
+                time.sleep(0.005)
+        musings.core.told_writing("PUT", "/projects/p/page/star?path=A", 200, "{}")
+        self.assertEqual(m.note, "", "a star is not writing")
+        musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true}')
+        self.assertEqual(m._note_due.interval(), musings.followers.SETTLED_S * 1000)
+        fire()
+        self.assertEqual(self.sent, [], "touched once")
+        musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true}')
+        now[0] += 20
+        musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true}')
+        fire()
+        self.assertEqual([(s["doc"], s["app"]) for s in self.sent], [("page:p/Plans/Ferry", "Notes")])
+        now[0] += 10
+        musings.core.told_writing("PUT", "/projects/p/page?path=Plans%2FFerry", 200, '{"ok": true, "path": "Plans/Ferry"}')
+        self.assertEqual(m._note_due.interval(), 110_000, "again no sooner than two minutes after")
+        musings.core.told_writing("PUT", "/projects/p/canvases/cv_1", 200, "{}")
+        self.assertEqual(m.note, "canvas:p/cv_1")
+        m._note_due.stop()
 
     def test_read_once_settled_and_again_when_changed(self):
         self.draft("mine", "Hello there")
