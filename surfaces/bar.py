@@ -1009,7 +1009,7 @@ class Bar(QObject):
             "calendarOpen": bool(getattr(self.desktop, "calendar", None) and self.desktop.calendar.is_open),
             # A weekly review open and not done: its button's dot (review_panel.py).
             "reviewWaiting": bool(getattr(getattr(self.desktop, "review", None), "waiting", False)),
-            "reviewLeft": int(getattr(getattr(self.desktop, "review", None), "left", 0)),
+            "reviewLeft": int(getattr(getattr(self.desktop, "review", None), "steps_left", 0)),
             "live": self.live.describe(),
             # The library's readings (barinfo.py).
             "info": self.info.describe(),

@@ -84,13 +84,15 @@ class Review(Overlay):
     #: A review open and its task not marked complete, though every step be ticked: the bar's button is there for it
     #: (bar.py, `reviewWaiting`); and how many of its steps are left, for the button's badge (`reviewLeft`).
     waiting = False
-    left = 0
+    #: Not `left`: that is what a panel does as its page finishes leaving (overlay.py), and named so, the review never
+    #: went from the screen — unseen, over everything, taking every click (2026-12-29).
+    steps_left = 0
 
     def _waiting(self, state: dict) -> None:
-        was = (self.waiting, self.left)
+        was = (self.waiting, self.steps_left)
         self.waiting = bool(state.get("configured") and state.get("open") and state.get("task"))
-        self.left = sum(1 for s in state.get("steps") or [] if not s.get("done")) if self.waiting else 0
-        if was != (self.waiting, self.left):
+        self.steps_left = sum(1 for s in state.get("steps") or [] if not s.get("done")) if self.waiting else 0
+        if was != (self.waiting, self.steps_left):
             self.desktop.bar.changed()
 
     def first_look(self, tries: int = 30) -> None:
