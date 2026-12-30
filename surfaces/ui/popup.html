@@ -61,7 +61,13 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
 #today { gap: 2px; }
 #today .hint { flex: none; }
 #td-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-#td-now, #td-pinned { flex: none; }
+#td-now, #td-pinned, #td-musings { flex: none; }
+#td-musings:not(:empty) { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.td-muse { padding: 4px 10px; }
+.td-muse > p { margin: 0 0 5px; font-size: var(--t-md); }
+.td-muse b { font-weight: 500; color: var(--accent-text); }
+.td-muse small { display: block; color: var(--muted); font-size: var(--t-sm); }
+.td-muse > div { display: flex; gap: 6px; }
 #td-pinned:not(:empty) { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .td-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 10px; font-size: var(--t-md); border-radius: var(--radius-row); }
 .td-row.press { cursor: pointer; }
@@ -367,6 +373,7 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
 <div class="panel menu" id="today">
   <div class="hint"><span id="td-day"></span><button class="t-btn small" id="td-cal" title="Super+Shift+K">Calendar</button></div>
   <div id="td-pinned"></div>
+  <div id="td-musings"></div>
   <div id="td-now"></div>
   <div id="td-scroll">
     <div id="td-events"></div>

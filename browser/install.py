@@ -35,7 +35,7 @@ CHROME_ID = "fpbdokjaecngpabbmmagdhahdmdegfnp"
 CHROMES = tuple(os.path.join(HOME, ".config", n) for n in ("google-chrome", "chromium"))
 CHROME_MANIFEST = os.path.join("NativeMessagingHosts", "talaris.json")
 #: What Chrome's extension shares with Firefox's add-on.
-SHARED = ("plan.js", "look.js", "docs.js", "read.js", "sidebar.css")
+SHARED = ("plan.js", "look.js", "docs.js", "settle.js", "read.js", "sidebar.css")
 MANIFEST = os.path.join("native-messaging-hosts", "talaris.json")
 CONFIG = os.path.join(os.environ.get("TALARIS_CONFIG_DIR") or os.path.join(HOME, ".config", "talaris"), "config.json")
 

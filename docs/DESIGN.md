@@ -2255,8 +2255,9 @@ window is already on its project's, and turning it would change what another des
 `kept`; `read.js`), and one given is marked as the page's words, not the person's, since Morgan has tools and a page
 can say anything.
 
-**In Chrome** (2026-12-30; `browser/chrome`): a button that reads the page in front and saves it, the first step of
-Musings' reading. It shares the add-on's `plan.js`, `read.js`, `look.js` and `docs.js`, and the same helper, which
+**In Chrome** (2026-12-30; `browser/chrome`): a button that reads the page in front and saves it. Behind it
+(`worker.js`), as in the add-on, the page you settle on is handed to Talaris by itself while Musings are on (docs/MUSINGS.md;
+`settle.js`). It shares the add-on's `plan.js`, `read.js`, `look.js` and `docs.js`, and the same helper, which
 answers only it and the add-on. `docs.js` has the words of a **Google document**: Google draws them as a picture, but
 gives them as text at the document's `export` address, to whoever is signed in and may download it. Used in both.
 

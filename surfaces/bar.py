@@ -101,7 +101,7 @@ def _keyboard_state() -> dict:
 
 #: What the live pill's panel (today.js) may ask of the core: the day's events and tasks, one done, one made.
 TODAY_ROUTES = re.compile(r"^/calendar/view\?from=\d+&to=\d+$|^/tasks/days\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d&overdue=1$|"
-                          r"^/tasks/pinned$|^/tasks/[A-Za-z0-9_.:-]+/(done|pin)$|^/tasks$")
+                          r"^/musings(/mu_[0-9a-f]{16})?$|^/tasks/pinned$|^/tasks/[A-Za-z0-9_.:-]+/(done|pin)$|^/tasks$")
 
 
 class BarBridge(Bridge):

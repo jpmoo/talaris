@@ -265,8 +265,6 @@ $("#given button").addEventListener("click", () => { give(null); pressRead(false
 const pressRead = (on) => $("#read").setAttribute("aria-pressed", String(on));
 $("#read").addEventListener("click", async () => {
   if ($("#read").getAttribute("aria-pressed") === "true") { pressRead(false); return give(null); }
-  // Firefox asks, the first time, whether the add-on may read pages at all; it has to be asked in the press itself.
-  if (!await browser.permissions.request({ origins: ["<all_urls>"] })) return;
   const got = await Page.ask("read", { window: here }).catch((e) => ({ refused: e.message }));
   if (got.refused) return note(got.refused, true);
   pressRead(true);

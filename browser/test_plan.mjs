@@ -10,6 +10,7 @@ import vm from "node:vm";
 
 const P = vm.runInNewContext(`${readFileSync(new URL("./addon/plan.js", import.meta.url), "utf8")};Plan`, { URL });
 const D = vm.runInNewContext(`${readFileSync(new URL("./addon/docs.js", import.meta.url), "utf8")};Docs`, { URL, AbortSignal });
+const S = vm.runInNewContext(`${readFileSync(new URL("./addon/settle.js", import.meta.url), "utf8")};Settle`, { URL, setTimeout, clearTimeout });
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const tab = (id, project, more = {}) => ({ id, project, active: false, hidden: false, pinned: false, used: id, ...more });
 
@@ -59,4 +60,65 @@ test("a document's words tidied; a page to sign in, a refusal and no answer are 
   assert.equal(await D.read(at, says("text/html", "<html>Sign in")), null);
   assert.equal(await D.read(at, says("text/plain", "", false)), null);
   assert.equal(await D.read(at, async () => { throw new Error("offline"); }), null);
+});
+
+/** Settling, on a clock of the test's own: `pass(seconds)`. */
+function settling(tab) {
+  let at = 0, due = [];
+  const it = { tab, text: "words", sent: [], reads: 0 };
+  const idle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  it.s = S.make({ front: async () => it.tab, may: (t) => !t.url.includes("bank"), read: async () => { it.reads++; return { text: it.text }; }, send: (p) => { it.sent.push(p); }, now: () => at,
+    later: (f, ms) => { const d = { f, t: at + ms }; due.push(d); return d; }, never: (d) => { due = due.filter((x) => x !== d); } });
+  it.pass = async (s) => { const end = at + s * 1000; for (;;) { const d = due.filter((x) => x.t <= end).sort((a, b) => a.t - b.t)[0]; if (!d) break; due = due.filter((x) => x !== d); at = d.t; d.f(); await idle(); } at = end; };
+  it.go = async (t) => { it.tab = t; it.s.look(); await idle(); };
+  it.told = async (n) => { it.s.told(n); await idle(); };
+  return it;
+}
+const at = (url) => ({ url, title: url });
+test("a page is read once settled on, and again only if its words changed; nothing while off", async () => {
+  const it = settling(at("https://a.org/x"));
+  await it.go(it.tab);
+  await it.pass(600);
+  assert.equal(it.reads, 0);
+  await it.told(120);
+  await it.pass(119);
+  assert.equal(it.sent.length, 0);
+  await it.pass(2);
+  assert.deepEqual(plain(it.sent), [{ url: "https://a.org/x", title: "https://a.org/x", text: "words" }]);
+  await it.pass(1000);
+  assert.deepEqual([it.reads, it.sent.length], [2, 1]);
+  it.text = "more words";
+  await it.pass(1000);
+  assert.equal(it.sent.length, 2);
+  await it.told(0);
+  await it.pass(5000);
+  assert.equal(it.sent.length, 2);
+});
+test("a look away of under a minute goes on where it was; a longer one, or another page, starts over", async () => {
+  const a = at("https://a.org/x"), it = settling(a);
+  await it.told(120);
+  await it.pass(100);
+  await it.go(null);
+  await it.pass(30);
+  await it.go(at("https://a.org/x#lower"));
+  await it.pass(21);
+  assert.equal(it.sent.length, 1);
+  await it.go(at("https://a.org/y"));
+  await it.pass(100);
+  await it.go(null);
+  await it.pass(61);
+  await it.go(at("https://a.org/y"));
+  await it.pass(100);
+  assert.equal(it.sent.length, 1);
+  await it.pass(21);
+  assert.equal(it.sent.length, 2);
+  await it.go(at("https://bank.org/"));
+  await it.pass(500);
+  assert.equal(it.sent.length, 2);
+});
+test("of Gmail, a message open or being written, never the list", () => {
+  const g = "https://mail.google.com/mail/u/0/";
+  assert.ok(S.onlyMail(g) && S.onlyMail(`${g}#inbox`) && S.onlyMail(`${g}#label/Work`) && !S.onlyMail("https://a.org/#inbox"));
+  assert.ok(!S.onlyMail(`${g}#inbox/FMfcgzQcqtXyLmNoPqRsTuVw`) && !S.onlyMail(`${g}#inbox?compose=new`));
+  assert.notEqual(S.pageOf(`${g}#inbox/A`), S.pageOf(`${g}#inbox/B`));
 });

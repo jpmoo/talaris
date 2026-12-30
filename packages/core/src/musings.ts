@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+
+/**
+ * Morgan's Musings (docs/MUSINGS.md): what you are at, matched to something you keep. A page the browser has been
+ * settled on for a while comes here with its words (`looked`); what is alike among your open tasks and projects, by
+ * meaning and by shared words, goes to Morgan with it (heymorgan's `muse`, 1.28) to say which one it plainly is, or
+ * none, as usual. What comes of it waits in Today: pin that task, or save the page to that project.
+ *
+ * **The words are not kept**, here or by Morgan: held while the page is judged, and let go of. Kept, sealed: the
+ * musing (the page's title and address, what it was matched to and why) for a week; and what you turned down, for a
+ * year, so that it is not said again. On this machine alone: it is no part of what syncs.
+ */
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { BadRequest, NotFound } from "./errors.js";
+import { getEntity, titleOf } from "./entities.js";
+import { localDate } from "./localtime.js";
+import { findTasks } from "./lists.js";
+import { likeness } from "./meaning.js";
+import { morganCommand } from "./morgan-describe.js";
+import { seal, unseal } from "./seal.js";
+import { writeAtomic } from "./store.js";
+import { isComplete, pinTask, pinnedAt, taskProjects } from "./tasks.js";
+import { DATA_DIR, storeKey } from "./vault.js";
+import { projectLinks, saveLink } from "./weblinks.js";
+
+/** A page in front of you, as the browser's helper sends it; `project`, the one the desktop is on. */
+export interface Looked { title?: string; url?: string; text?: string; project?: string }
+/** One musing. `target` is a task's id, or a project's (its workspace, where a page is saved). */
+export interface Musing { id: string; at: number; page: string; url: string; title: string; kind: "task" | "project"; target: string; why: string; answer?: "yes" | "no" }
+/** As Today shows it. */
+export interface MusingRow { id: string; kind: "task" | "project"; target: string; name: string; title: string; url: string; why: string }
+
+const FILE = () => join(DATA_DIR, "musings.sealed");
+const DAY = 86_400_000;
+const KEEP = 7 * DAY, KEEP_NO = 365 * DAY;
+/** How many of each go to Morgan. */
+const TASKS = 8, PROJECTS = 4;
+/** How alike in meaning, on `likeness`'s scale, for a thing to be worth asking about. Low: Morgan does the judging. */
+const ALIKE = 0.55;
+/** Too few words to know a page by. */
+const FEWEST = 12;
+
+/** A page's own name for itself: the same Google document at any of its addresses, and no page's place within it. */
+export function pageKey(url: string): string {
+  let u: URL;
+  try { u = new URL(url); } catch { throw new BadRequest("a page has a web address"); }
+  if (!/^https?:$/.test(u.protocol)) throw new BadRequest("a page has a web address");
+  // Gmail says which message is open after the #.
+  if (u.hostname === "mail.google.com") return `mail.google.com/${u.hash.replace(/^#/, "").split("/").pop() || ""}`;
+  const doc = u.hostname === "docs.google.com" ? /\/d\/([\w-]+)/.exec(u.pathname)?.[1] : undefined;
+  return doc ? `docs.google.com/${doc}` : `${u.hostname}${u.pathname}${u.search}`;
+}
+const idOf = (page: string, target: string) => `mu_${createHash("sha256").update(`${page}\n${target}`).digest("hex").slice(0, 16)}`;
+
+const COMMON = new Set(("a an and the to of for on in at by with from about into over up out it its is be are was this that i you we my our your "
+  + "do get go make send set see check follow need new next document untitled google docs page").split(" "));
+const words = (text: string) => new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !COMMON.has(w)).map((w) => w.replace(/(ing|ed|es|s)$/, "")));
+
+/** What sort of thing a page is, by its address, in the word a task would use for it; and the others it goes by. */
+const FORMS = {
+  document: [], presentation: ["slides", "slide deck", "slideshow", "powerpoint"], spreadsheet: ["sheet", "excel", "workbook"],
+  form: ["survey", "questionnaire"], email: ["mail", "message", "letter"], drawing: ["diagram"], "web page": [],
+} as const;
+type Form = keyof typeof FORMS;
+export function formOf(url: string): Form {
+  const u = new URL(url), at = `${u.hostname}${u.pathname}`;
+  const google = /^docs\.google\.com\/(?:a\/[^/]+\/)?(document|presentation|spreadsheets|forms|drawings)\//.exec(at)?.[1];
+  if (google) return google === "spreadsheets" ? "spreadsheet" : google === "forms" ? "form" : google === "drawings" ? "drawing" : google as Form;
+  if (/^(mail\.google\.com|outlook\.(live|office|office365)\.com|mail\.proton\.me|app\.fastmail\.com)\//.test(at)) return "email";
+  // Office on the web, where the address says which.
+  const office = /\/:([wxp]):\//.exec(u.pathname)?.[1] ?? /^(word|excel|powerpoint)[\w-]*\.(?:cloud\.microsoft|officeapps\.live\.com)/.exec(at)?.[1]?.replace("powerpoint", "p").replace("excel", "x").replace("word", "w");
+  return office === "w" ? "document" : office === "x" ? "spreadsheet" : office === "p" ? "presentation" : "web page";
+}
+/** A task that names a sort of thing is not done in another: slides are no spreadsheet. A document may be the draft of any. */
+export function wrongForm(task: string, form: Form): boolean {
+  if (form !== "presentation" && form !== "spreadsheet" && form !== "form") return false;
+  const names = (f: Form) => [f, ...FORMS[f]].some((w) => new RegExp(`\\b${w}s?\\b`, "i").test(task));
+  return !names(form) && (["presentation", "spreadsheet", "form", "email"] as Form[]).some(names);
+}
+/** The short names of what is named at length: "Board of Education" is BOE, and BE. */
+export function initials(text: string): string[] {
+  const out = new Set<string>();
+  for (const [run] of text.matchAll(/\p{Lu}[\p{L}’']+(?:[ \t]+(?:(?:of|for|the|and|in|on|&)[ \t]+)*\p{Lu}[\p{L}’']+){1,6}/gu)) {
+    const parts = run.split(/[ \t]+/);
+    // Any stretch of it: a title in capitals runs the name together with what is beside it.
+    for (let i = 0; i < parts.length; i++) for (let j = i + 2; j <= Math.min(parts.length, i + 7); j++) {
+      const some = parts.slice(i, j), letters = (w: string[]) => w.map((x) => x[0]!).join("").toLowerCase();
+      for (const s of [letters(some), letters(some.filter((x) => /^\p{Lu}/u.test(x)))]) if (s.length > 2) out.add(s);
+    }
+  }
+  return [...out];
+}
+
+/** How much of a thing's name is in the page: 0 to 1, and one word alone counts for half. */
+export function named(name: string, page: Set<string>): number {
+  const mine = [...words(name)], here = mine.filter((w) => page.has(w)).length;
+  return mine.length ? (here / mine.length) * (here > 1 ? 1 : 0.5) : 0;
+}
+
+/** Kept now, but those past their time. */
+function kept(now: number): Musing[] {
+  const key = storeKey(); // locked stops here
+  if (!existsSync(FILE())) return [];
+  let all: Musing[];
+  try { all = JSON.parse(unseal(key, readFileSync(FILE())).toString("utf8")) as Musing[]; } catch { return []; }
+  return all.filter((m) => now - m.at <= (m.answer === "no" ? KEEP_NO : KEEP));
+}
+/** One kept, in place of any of its id; those past their time go with the writing. */
+function keep(m: Musing, now: number): void {
+  writeAtomic(FILE(), seal(storeKey(), JSON.stringify([...kept(now).filter((x) => x.id !== m.id), m])));
+}
+
+interface Choice { kind: "task" | "project"; target: string; title: string; about: string }
+/** What the page may be, the likeliest first of each kind: never one turned down for it, one pinned already, or the project you are in. */
+async function mayBe(look: Required<Looked>, no: Set<string>): Promise<Choice[]> {
+  const projects = taskProjects().filter((p) => !p.archived);
+  const nameOf = new Map(projects.map((p) => [p.id, p.title]));
+  const all: Choice[] = [], form = formOf(look.url);
+  for (const r of findTasks({ status: "open", limit: 100_000 }) as unknown as { id: string; title?: string; due?: string; projects?: { id: string }[] }[]) {
+    if (!r.title?.trim() || no.has(r.id) || wrongForm(r.title, form) || pinnedAt(getEntity(r.id))) continue;
+    const where = (r.projects ?? []).map((p) => nameOf.get(p.id)).filter(Boolean).join(", ");
+    all.push({ kind: "task", target: r.id, title: r.title, about: [where && `in ${where}`, r.due && `due ${r.due.slice(0, 10)}`].filter(Boolean).join(", ") });
+  }
+  for (const p of projects) {
+    if (!p.workspace || p.workspace === look.project || no.has(p.workspace)) continue;
+    all.push({ kind: "project", target: p.workspace, title: p.title, about: p.description?.replace(/\s+/g, " ").trim().slice(0, 300) ?? "" });
+  }
+  if (!all.length) return [];
+  const here = words(`${look.title} ${look.text} ${form === "web page" ? "" : [form, ...FORMS[form]].join(" ")}`);
+  for (const s of initials(`${look.title}\n${look.text}`)) here.add(s);
+  // The page by its name, by its beginning, and by both: a document begun has only one, and a name may say nothing.
+  const said = [`${form}: ${look.title}`, look.text.slice(0, 1200), `${look.title}. ${look.text.slice(0, 400)}`].filter((t) => t.trim());
+  const alike = await likeness(said, all.map((c) => (c.kind === "project" && c.about ? `${c.title}: ${c.about}` : c.title)));
+  const scored = all.map((c, i) => {
+    const sense = alike ? Math.max(...alike.map((row) => row[i] ?? 0)) : 0, name = named(c.title, here);
+    return { c, ok: sense >= ALIKE || name >= 0.5, score: sense + name * 0.4 };
+  }).filter((x) => x.ok).sort((a, b) => b.score - a.score);
+  const best = (kind: Choice["kind"], most: number) => scored.filter((x) => x.c.kind === kind).slice(0, most).map((x) => x.c);
+  return [...best("task", TASKS), ...best("project", PROJECTS)];
+}
+
+/** Morgan's to answer; a test puts its own here. */
+export let judge = async (look: Required<Looked>, choices: Choice[]): Promise<{ which: number; why: string } | null> => {
+  const got = await morganCommand(`muse ${JSON.stringify({ title: look.title, what: formOf(look.url), site: new URL(look.url).hostname, text: look.text.slice(0, 6000),
+    choices: choices.map(({ kind, title, about }) => ({ kind, title, ...(about ? { about } : {}) })) })}`, 130_000);
+  // Away, or from before it could muse: nothing is noticed.
+  return got?.ok === true ? { which: Number(got.which) || 0, why: String(got.why ?? "") } : null;
+};
+export function setJudge(f: typeof judge): void { judge = f; }
+
+/** One page judged; the musing made of it, or null. */
+export async function lookAt(asked: Looked, now = Date.now()): Promise<Musing | null> {
+  const look = { title: String(asked.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300), url: String(asked.url ?? ""), text: String(asked.text ?? "").trim().slice(0, 20_000), project: String(asked.project ?? "") };
+  const page = pageKey(look.url);
+  if (`${look.title} ${look.text}`.split(/\s+/).length < FEWEST) return null;
+  const mine = kept(now).filter((m) => m.page === page);
+  // Said once a day of a page, whatever you made of it.
+  if (mine.some((m) => m.answer !== "no" && localDate(new Date(m.at)) === localDate(new Date(now)))) return null;
+  const choices = await mayBe(look, new Set(mine.filter((m) => m.answer === "no").map((m) => m.target)));
+  if (!choices.length) return null;
+  const said = await judge(look, choices);
+  const it = said && choices[said.which - 1];
+  if (!it) return null;
+  // The project has it already: nothing to offer.
+  if (it.kind === "project" && projectLinks(it.target).some((l) => { try { return pageKey(l.url) === page; } catch { return false; } })) return null;
+  const m: Musing = { id: idOf(page, it.target), at: now, page, url: look.url, title: look.title, kind: it.kind, target: it.target, why: said.why.slice(0, 160) };
+  keep(m, now);
+  return m;
+}
+
+let busy = false;
+let next: Looked | null = null;
+/** A page to be judged, when the one before it has been: the latest waits, and any it overtakes is let go of. */
+export function looked(look: Looked): void {
+  pageKey(String(look.url ?? ""));
+  next = look;
+  if (busy) return;
+  busy = true;
+  void (async () => {
+    while (next) {
+      const now = next;
+      next = null;
+      // Never the page's name or words in the log.
+      await lookAt(now).catch((e: Error) => console.error(`musings: ${e.message.slice(0, 120)}`));
+    }
+    busy = false;
+  })();
+}
+
+/** Today's, not yet answered, the latest first: what each was matched to by its name now; one done, pinned or gone left out. */
+export function musings(now = Date.now()): MusingRow[] {
+  const day = localDate(new Date(now)), projects = new Map(taskProjects().filter((p) => p.workspace && !p.archived).map((p) => [p.workspace!, p.title]));
+  return kept(now).filter((m) => !m.answer && localDate(new Date(m.at)) === day).sort((a, b) => b.at - a.at).flatMap((m) => {
+    let name = projects.get(m.target);
+    if (m.kind === "task") {
+      try {
+        const o = getEntity(m.target);
+        name = isComplete(o) || pinnedAt(o, new Date(now)) || o.archived ? undefined : titleOf(o);
+      } catch { name = undefined; }
+    }
+    return name ? [{ id: m.id, kind: m.kind, target: m.target, name, title: m.title, url: m.url, why: m.why }] : [];
+  });
+}
+
+/** Taken up (the task pinned, the page saved to the project), or not this: then never said again of that pair. */
+export function answerMusing(id: string, yes: boolean, now = Date.now()): MusingRow[] {
+  const m = kept(now).find((x) => x.id === id);
+  if (!m) throw new NotFound("no such musing");
+  if (yes) {
+    if (m.kind === "task") pinTask(m.target, true);
+    else saveLink(m.target, { url: m.url, title: m.title });
+  }
+  keep({ ...m, answer: yes ? "yes" : "no" }, now);
+  return musings(now);
+}

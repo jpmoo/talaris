@@ -18,6 +18,7 @@ function connect() {
   port = browser.runtime.connectNative("talaris");
   port.onMessage.addListener((m) => {
     if (m.event === "desktop") return desktop(m);
+    if (m.event === "reads") return settle.told(m.reads);
     if (m.event === "morgan") return tell({ morgan: m.said });
     const w = waiting.get(m.id);
     if (!w) return;
@@ -28,6 +29,7 @@ function connect() {
     port = null;
     const was = state.here;
     state.here = false;
+    settle.told(0);
     for (const w of waiting.values()) w.failed(new Error("Talaris is not answering"));
     waiting.clear();
     if (was) tell({ state: said() });
@@ -50,6 +52,8 @@ async function desktop(m) {
   browser.storage.local.set({ look: m.look }); // for the colors to be right from the start, next time
   dress();
   tell({ state: said() });
+  neverToo = Array.isArray(m.never) ? m.never : [];
+  settle.told(m.reads);
   await ready;
   if (state.project && state.project.id !== before) await followTo(state.project.id);
 }
@@ -267,11 +271,14 @@ async function savePage(tab, link) {
     tell({ error: e.message });
   }
 }
-/** The page in front, for Morgan: `{title, url, text, chosen}`, or `{refused}` in words. Read only when asked. */
-async function readPage(windowId) {
-  const tab = await active(windowId);
+/** Never read: the sites named in the add-on's own settings, and those in Talaris's. */
+let neverToo = [];
+const isKept = (url) => Plan.kept(url, [...settings.never, ...neverToo]);
+/** A page, for Morgan: `{title, url, text, chosen}`, or `{refused}` in words. When asked, or once settled on (settle.js). */
+const readPage = async (windowId) => readTab(await active(windowId));
+async function readTab(tab) {
   if (!tab || !Plan.web(tab.url)) return { refused: "Nothing to read here" };
-  if (Plan.kept(tab.url, settings.never)) return { refused: "Not read: a private site" };
+  if (isKept(tab.url)) return { refused: "Not read: a private site" };
   // A Google document's words are not in its page. Its own logins (a container's) are not this request's, so not read there.
   if (Docs.exportOf(tab.url)) {
     const text = tab.cookieStoreId === "firefox-default" ? await Docs.read(tab.url) : null;
@@ -282,6 +289,20 @@ async function readPage(windowId) {
   if (got.refused) return { refused: "Not read: it asks for a password or a card" };
   return got;
 }
+
+/** What you have settled on, handed to Talaris by itself while it says so (settle.js). */
+const settle = Settle.make({
+  front: async () => {
+    const w = await browser.windows.getLastFocused({ populate: true });
+    return normal(w) && w.focused ? w.tabs.find((t) => t.active) || null : null;
+  },
+  may: (tab) => Plan.web(tab.url) && !tab.incognito && !isKept(tab.url),
+  read: readTab,
+  send: (page) => talaris("looked", page),
+});
+browser.windows.onFocusChanged.addListener(() => settle.look());
+browser.tabs.onActivated.addListener(() => settle.look());
+browser.tabs.onUpdated.addListener(() => settle.look(), { properties: ["url", "status"] });
 
 browser.browserAction.onClicked.addListener((tab) => savePage(tab));
 let intent = null;
@@ -309,7 +330,7 @@ browser.menus.onClicked.addListener((info, tab) => {
   else if (info.menuItemId === "save-link") savePage(tab, { url: info.linkUrl, title: info.linkText });
   else if (info.menuItemId === "ask") {
     browser.sidebarAction.open();
-    intent = { at: Date.now(), window: tab.windowId, morgan: true, page: Plan.kept(tab.url, settings.never) ? null : { title: tab.title, url: tab.url, text: info.selectionText, chosen: true } };
+    intent = { at: Date.now(), window: tab.windowId, morgan: true, page: isKept(tab.url) ? null : { title: tab.title, url: tab.url, text: info.selectionText, chosen: true } };
     tell({ intent });
   } else if (String(info.menuItemId).startsWith("to:")) moveTabs(tab, info.menuItemId.slice(3));
 });

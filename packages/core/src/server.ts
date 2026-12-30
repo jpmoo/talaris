@@ -81,6 +81,7 @@ import * as files from "./files.js";
 import * as filelists from "./filelists.js";
 import * as threads from "./threads.js";
 import * as meaning from "./meaning.js";
+import * as musings from "./musings.js";
 import { contextFor, projectsNamedIn } from "./context.js";
 import { MOST_ABOUT, aboutEntity } from "./about.js";
 import { mergeEntities, mergedInto } from "./merge.js";
@@ -1007,6 +1008,10 @@ route("POST", "/tasks/:id/done",async (req, [id]) => tasks.setDone(id!, (await j
 // Pinned for the day, for the date pill and Today: those that are, and one pinned or let go of.
 route("GET", "/tasks/pinned", () => lists.pinnedRows());
 route("POST", "/tasks/:id/pin", async (req, [id]) => { tasks.pinTask(id!, (await json<{ on?: boolean }>(req)).on !== false); return lists.pinnedRows(); });
+// Morgan's Musings (musings.ts): a page you are at, judged afterwards; those waiting in Today; and your answer to one.
+route("POST", "/musings/looked", async (req) => { musings.looked(await json<musings.Looked>(req)); return {}; });
+route("GET", "/musings", () => musings.musings());
+route("POST", "/musings/:id", async (req, [id]) => musings.answerMusing(id!, (await json<{ yes?: boolean }>(req)).yes === true));
 route("POST", "/tasks/:id/shift", async (req, [id]) => tasks.shiftTask(id!, Number((await json<{ days?: number }>(req)).days)));
 route("GET", "/tasks/find", (_r, _p, q) => lists.findTasks({
   status: q.get("status") ?? undefined, when: q.get("when") ?? undefined, project: q.get("project") ?? undefined,

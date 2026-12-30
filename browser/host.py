@@ -151,13 +151,20 @@ def follow() -> None:
                     now = json.loads(said)
                     if "project" not in now:
                         break  # a Talaris from before it could be followed
-                    send({"event": "desktop", "project": now["project"], "oneDesktop": bool(now.get("oneDesktop")), "look": look(now.get("theme") or {})})
+                    _now.update(reads=now.get("reads") or 0, project=str(now["project"].get("id") or ""))
+                    send({"event": "desktop", "reads": _now["reads"], "never": now.get("never") or [], "project": now["project"], "oneDesktop": bool(now.get("oneDesktop")), "look": look(now.get("theme") or {})})
         except (OSError, ValueError):
             pass
+        if _now["reads"]:
+            # No desktop to say it may: nothing is read until it is back.
+            _now["reads"] = 0
+            send({"event": "reads", "reads": 0})
         time.sleep(AGAIN_S)
 
 
 _watching = threading.Event()
+#: What the desktop said last: whether pages are read by themselves (0: no), and the project in front.
+_now: dict = {"reads": 0, "project": ""}
 
 
 def watch() -> None:
@@ -328,7 +335,15 @@ def morgan_here(_req: dict) -> dict:
         return {"here": False, "name": "Morgan"}
 
 
-VERBS = {"projects": projects, "links": links, "today": today, "tasks": tasks, "places": places, "save": save, "unsave": unsave,
+def looked(req: dict) -> dict:
+    """The page you have settled on, for Musings (the core's musings.ts): only while the desktop says pages are read."""
+    if not _now["reads"]:
+        raise Refused("Musings are off")
+    core("POST", "/musings/looked", {"title": str(req.get("title") or "")[:300], "url": one(req, "url"), "text": str(req.get("text") or "")[:20_000], "project": _now["project"]})
+    return {}
+
+
+VERBS = {"looked": looked, "projects": projects, "links": links, "today": today, "tasks": tasks, "places": places, "save": save, "unsave": unsave,
          "task-new": task_new, "task-done": task_done, "open": open_place, "go": go, "ask": ask, "stop": stop, "new": fresh,
          "morgan": morgan_here}
 

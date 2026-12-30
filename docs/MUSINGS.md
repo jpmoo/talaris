@@ -1,6 +1,6 @@
 # Morgan's Musings
 
-**Status: a spec. Its first step, pinned tasks, is built (2026-12-30); nothing is watched yet.** Asked for 2026-12-30. The decisions still to make are at the end.
+**Status (2026-12-30): built so far, pinned tasks, and pages in Firefox and Chrome matched to tasks and projects, shown in Today. Off until turned on** (Settings, Activity)**.** The rest is a spec.
 
 Morgan notices that what you are doing is connected to something you keep, says so once, quietly, and offers the one
 thing that would help:
@@ -21,7 +21,7 @@ busy" is never a musing.
 | Looking at | Known from | Exists |
 |---|---|---|
 | A meeting being listened to | Morgan's running notes (live.ts), who is there, the event | yes |
-| A page in Firefox | its title and address, from the add-on | yes; not yet sent as you go |
+| A page in Firefox or Chrome | its title, address and words, from the add-on or the extension | yes, once settled on |
 | A document in an application | its window's title, and the file where it is known (docs.py) | yes |
 | A note or canvas in Talaris | the page itself | yes |
 | What is coming | the calendar, and what is tied to each event | yes |
@@ -41,12 +41,20 @@ has it:
 
 Three sieves, the cheap ones first, so that the AI server is asked rarely:
 
-1. **Settled.** The same document, page or subject for two minutes. Passing through is not doing.
+1. **Settled.** The same document, page or subject for two minutes; a look away of under a minute does not start it over.
+   Passing through is not doing. Read again each quarter of an hour it stays in front, if its words changed.
 2. **Alike.** Its title (and words, if allowed) against your open tasks, projects and coming events: by meaning
    (`likeness`, meaning.ts) and by shared words, as a listened todo is matched to tasks now. The project you are in,
    the people named and a near due date count for it. Most things stop here.
 3. **Judged.** Only what is left goes to Morgan, with the few likeliest: *is this plainly that one, and why?* "None" is
    the usual answer.
+
+**What sort of thing it is counts** (`formOf`): a document, a presentation, a spreadsheet, a form, an email, a web page. A
+task to do a presentation is not done in a spreadsheet, whatever they share. And a name said short is found where the page
+has it in full: BOE, for Board of Education (`initials`).
+
+Of **mail** (Gmail), only the message open or being written is read, never the list; and it is a task only where the task
+is to write or answer it.
 
 Two alike and neither plainly the one: nothing is said. A wrong musing costs more than a missed one.
 
@@ -101,11 +109,12 @@ to Today only, and says so. A project can be left out altogether.
 
 ## Privacy
 
-- **Off until turned on**, apart from the activity log's own switch, with a switch for each row of the first table.
-- **Words only with their own switch**; without it, titles.
-- **Nothing noticed is kept.** What is kept: the musings made, for a week, sealed, and what you turned down.
+- **Off until turned on**, on each machine by itself, apart from the activity log's own switch. One switch so far, for pages
+  in the browser, words and all; each other row of the first table gets its own as it is built.
+- **Nothing noticed is kept.** What is kept, sealed, on this machine alone: the musings made (a page's title and address), for
+  a week, and what you turned down, for a year. The words are held while they are judged, and let go of.
 - **This computer, the home server and the AI server only. Never the Oracle**, as with the activity log.
-- **Never looked at**: private windows, the browser's never-read pages, sealed projects while locked, and any application
+- **Never looked at**: private windows, any page while the screen is shared, the browser's never-read pages and the sites you name, sealed projects while locked, and any application
   you name. Password managers are named from the start.
 - **No keystrokes, ever.** A picture of a window only as above: never the whole screen, never in a meeting or while the
   screen is shared, never kept, never sent from this machine; the pill shows when one was read.
@@ -114,18 +123,20 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 
 ## How it is built
 
-- `surfaces/musings.py`: what is in front of you (hypr.py's events, docs.py, the browser's helper), the two minutes, the
-  quiet rules and the bubble. The pill is livepill.js's and Today is today.js's, each told a little more.
-- `packages/core/src/musings.ts`: the likeness, what is pinned, what was turned down; routes under `/musings`.
-- heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out. Morgan down means
+- `browser/addon/settle.js`, for both browsers: the two minutes, and what is never read. followers.py says whether pages are
+  read at all (`reads`, in seconds), and host.py refuses one while they are not. *Built.*
+- `surfaces/musings.py`, for the bubble: the quiet rules, and what is in front that is not a page (hypr.py's events, docs.py).
+  Today is today.js's. *Not built.*
+- `packages/core/src/musings.ts`: the likeness, what Morgan is asked, what was made and turned down; routes under `/musings`. *Built.*
+- heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out (protocol 1.28). *Built.* Morgan down means
   no new musings; what is pinned still works.
 - The web version shows what is pinned. It notices nothing.
 
 ## In what order
 
-1. **Pinned tasks, in the pill and Today**, pinned by you. *Built.* Nothing is watched yet; it is what the rest needs to stand on.
+1. **Pinned tasks, in the pill and Today**, pinned by you. *Built.* It is what the rest needs to stand on.
 2. **Meetings.** Morgan hears it already; this is asking during the meeting what the review asks after it.
-3. **Documents and pages, by title and words.** The reading in Chrome comes first, being the least certain: *begun*. A week in Today only, no bubbles, to see how often she is right.
+3. **Documents and pages, by title and words.** *Built*, for pages. A week in Today only, no bubbles, to see how often she is right.
 4. **Bubbles**, once more than about four in five are right.
 5. **Other applications' words**, pictures last; then the other musings.
 

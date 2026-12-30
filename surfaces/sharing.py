@@ -73,6 +73,10 @@ class Sharing(QObject):
         self._settle.start()
         QTimer.singleShot(5000, self._start)
 
+    @property
+    def on(self) -> bool:
+        return bool(self._streams.ids)
+
     def stop(self) -> None:
         self._process.finished.disconnect(self._ended)
         self._process.kill()

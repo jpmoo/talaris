@@ -79,6 +79,21 @@ const Today = (() => {
       btn("Unpin", () => asked.call("POST", `/tasks/${encodeURIComponent(t.id)}/pin`, { on: false }).catch(failedTo)))));
     refit();
   }
+  // ------------------------------------------------------------ Morgan's Musings: what you were at, matched to what you keep
+  let muses = [];
+  const readMusings = async () => { try { muses = await asked.call("GET", "/musings") || []; } catch { muses = []; } drawMusings(); };
+  function drawMusings() {
+    const reply = (m, yes) => asked.call("POST", `/musings/${m.id}`, { yes }).then((left) => {
+      muses = left || [];
+      drawMusings();
+      if (yes) Kit.say(box("td-msg"), m.kind === "task" ? "Pinned" : `Saved to ${m.name}`);
+      refit();
+    }).catch(failedTo);
+    box("td-musings").replaceChildren(...muses.slice(0, 3).map((m) => el("div", { class: "td-muse" },
+      el("p", {}, m.title || "This page", m.kind === "task" ? " looks like " : " looks like part of ", el("b", {}, m.name), ...(m.why ? [el("small", {}, m.why)] : [])),
+      el("div", {}, btn(m.kind === "task" ? "Pin task" : "Save page there", () => reply(m, true)), btn("Not this", () => reply(m, false))))));
+    refit();
+  }
   async function readTasks() {
     const day = Kit.isoDay(new Date());
     try {
@@ -130,6 +145,9 @@ const Today = (() => {
     told(now);
     drawTasks();
     readTasks();
+    muses = [];
+    drawMusings();
+    readMusings();
     clearInterval(tick);
     // The counting only while it is looked at, and only if something counts.
     tick = setInterval(() => {

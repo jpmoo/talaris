@@ -7,6 +7,13 @@
 (() => {
   const seen = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   if ([...document.querySelectorAll('input[type="password"], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]')].some(seen)) return { refused: "form" };
+  // Gmail: what is being written, where something is; else the message open (its [role=main], below).
+  const writing = location.hostname === "mail.google.com" ? [...document.querySelectorAll('[role=textbox][contenteditable=true]')].filter(seen).pop() : null;
+  if (writing) {
+    const box = writing.closest("[role=dialog]") || document, subject = [...box.querySelectorAll("input[name=subjectbox]")].map((e) => e.value).find(Boolean) || "";
+    const to = [...new Set([...box.querySelectorAll("[data-hovercard-id][email], [email]")].map((e) => e.getAttribute("name") || e.getAttribute("email")))].slice(0, 5).join(", ");
+    return { title: subject || document.title, url: location.href, text: `To: ${to}\nSubject: ${subject || document.title}\n\n${writing.innerText.trim()}`, chosen: String(getSelection() || "").trim() };
+  }
   const chosen = String(getSelection() || "").trim();
   const main = [...document.querySelectorAll("article, main, [role=main]")].map((e) => e.innerText || "").sort((a, b) => b.length - a.length)[0] || "";
   const all = document.body ? document.body.innerText : "";

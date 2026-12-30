@@ -278,6 +278,9 @@ def _checked(c: dict) -> str:
             or int(a.get("keep", 90)) not in (30, 90, 365) or a.get("suggest", "morgan") not in ("morgan", "notify", "asked") \
             or a.get("share", "summary") not in ("summary", "raw", "local"):
         return "Not an activity setting"
+    mu = c.get("musings", {})
+    if not isinstance(mu.get("enabled", False), bool) or not isinstance(mu.get("never", []), list) or not all(isinstance(x, str) and len(x) <= 200 for x in mu.get("never", [])):
+        return "Musings are on or off, with the sites never read"
     if c.get("projects", {}).get("desktops", "own") not in ("own", "one"):
         return "Projects are on their own desktops or on one"
     if c.get("screen", {}).get("external", "extend") not in ("extend", "mirror"):

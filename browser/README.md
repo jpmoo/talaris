@@ -42,14 +42,22 @@ Leave out `--style` to keep Firefox's own window as it is. Then the add-on, from
 
 ## In Chrome
 
-A button, for now (`Ctrl+Shift+Y`): it reads the page in front, shows what it read, and saves the page to the project.
-It reads only when pressed, and never what Firefox's never reads. A Google document's words are not in its page, so
+A button (`Ctrl+Shift+Y`): it shows what is read of the page in front, and saves the page to the project. With Musings on
+(below), pages are read without it. Never what Firefox's never reads. A Google document's words are not in its page, so
 Google is asked for them, by the document's address and the sign-in you have there; not where its owner has turned off
-downloads. The words stay in Chrome.
+downloads. The words the button shows stay in Chrome.
 
 `browser/install.py` puts it together in `browser/dist/chrome`. In Chrome, `chrome://extensions`: *Developer mode* on,
 *Load unpacked*, and choose that folder. It stays from then on. After an update of Talaris, run `install.py` again and
 press the extension's reload there.
+
+## Musings
+
+Turned on in Talaris (Settings, Activity, *Notice what I'm working on*), the page you have been on for two minutes is
+handed to Talaris, in either browser, to be matched to your tasks and projects; what comes of it is in Today. Off, nothing
+is read by itself. docs/MUSINGS.md says what is never read, and what is kept (not the words).
+
+Firefox asks once, as the add-on is updated, to let it read pages on all sites.
 
 ## The window's layout
 

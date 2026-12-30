@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+
+const sandbox = mkdtempSync(join(tmpdir(), "talaris-musings-"));
+process.env.TALARIS_DATA_DIR = join(sandbox, "data");
+process.env.TALARIS_PROJECTS = join(sandbox, "Projects");
+process.env.TALARIS_CONFIG_DIR = join(sandbox, "config");
+process.env.TALARIS_STATE_DIR = join(sandbox, "state");
+process.env.TALARIS_KEY = randomBytes(32).toString("base64");
+process.env.TALARIS_NO_MORGAN = "1";
+
+const muse = await import("../src/musings.js");
+const projects = await import("../src/projects.js");
+const tasks = await import("../src/tasks.js");
+const web = await import("../src/weblinks.js");
+after(() => rmSync(sandbox, { recursive: true, force: true }));
+(await import("../src/start.js")).startCore();
+
+const harbor = projects.createProject("Harbor grants"), boat = projects.createProject("Boat rebuild");
+const draft = tasks.createTask({ title: "Draft the ferry safety narrative" });
+const DOC = "https://docs.google.com/document/d/1234567890abcdefghijklmn/edit#heading=h.1";
+const page = { title: "Untitled document", url: DOC, text: "The ferry safety narrative. Port Ellis carries forty thousand people a year, and its harbor grants have run out.", project: "" };
+type Given = { kind: string; title: string; target: string }[];
+let given = [] as Given, says = (_: Given) => 0;
+muse.setJudge(async (_look, choices) => { given = choices; return { which: says(choices), why: "It says so" }; });
+const pick = (title: string) => (c: Given) => c.findIndex((x) => x.title === title) + 1;
+
+test("a page is itself at any of its addresses, and a Gmail message is its own", () => {
+  assert.equal(muse.pageKey(DOC), muse.pageKey("https://docs.google.com/document/u/1/d/1234567890abcdefghijklmn/preview?x=1"));
+  assert.notEqual(muse.pageKey("https://mail.google.com/mail/u/0/#inbox/AAA"), muse.pageKey("https://mail.google.com/mail/u/0/#inbox/BBB"));
+  assert.throws(() => muse.pageKey("file:///etc/passwd"));
+});
+
+test("only what is alike is asked about, and none is nothing", async () => {
+  says = () => 0;
+  assert.equal(await muse.lookAt(page), null);
+  assert.deepEqual(given.map((c) => c.title).sort(), ["Draft the ferry safety narrative", "Harbor grants"]);
+  given = [] as Given;
+  assert.equal(await muse.lookAt({ ...page, title: "Soup", text: "Boil the onions slowly in butter until they are brown, and then add stock and a little wine." }), null);
+  assert.equal(given.length, 0, "nothing alike: Morgan not asked");
+  await muse.lookAt({ ...page, project: harbor.id });
+  assert.ok(!given.some((c) => c.title === "Harbor grants"), "not the project you are in");
+});
+
+test("what sort of thing it is, and a name said short", async () => {
+  assert.equal(muse.formOf("https://docs.google.com/presentation/d/x/edit"), "presentation");
+  assert.equal(muse.formOf("https://docs.google.com/spreadsheets/u/0/d/x/edit"), "spreadsheet");
+  assert.equal(muse.formOf("https://mail.google.com/mail/u/0/#inbox/A"), "email");
+  assert.equal(muse.formOf("https://x.sharepoint.com/:p:/r/sites/y"), "presentation");
+  assert.equal(muse.formOf("https://example.org/presentation"), "web page");
+  assert.ok(muse.wrongForm("Do presentation for BOE", "spreadsheet") && !muse.wrongForm("Do presentation for BOE", "presentation") && !muse.wrongForm("Do slides for BOE", "presentation"));
+  assert.ok(!muse.wrongForm("Do presentation for BOE", "document") && !muse.wrongForm("Review Dana's budget", "spreadsheet"));
+  assert.ok(muse.initials("The Lakeside Board of Education met").includes("boe"));
+  assert.deepEqual(muse.initials("the board met"), []);
+  const boe = tasks.createTask({ title: "Do presentation for BOE" });
+  says = () => 0;
+  await muse.lookAt({ title: "Fall update - Google Slides", url: "https://docs.google.com/presentation/d/1234567890abcdefghijkl/edit", text: "Welcome. Lakeside Board of Education, regular meeting. Enrollment, staffing, facilities and what comes next.", project: "" });
+  assert.ok(given.some((c) => c.target === boe.id));
+  tasks.setDone(boe.id, true);
+});
+
+test("a task: said once, pinned, and its words not kept", async () => {
+  says = pick("Draft the ferry safety narrative");
+  assert.ok(await muse.lookAt(page));
+  assert.equal(await muse.lookAt(page), null, "once a day of a page");
+  const [m] = muse.musings();
+  assert.deepEqual([m!.kind, m!.name, m!.target, m!.why], ["task", "Draft the ferry safety narrative", draft.id, "It says so"]);
+  assert.ok(!readFileSync(join(sandbox, "data", "musings.sealed")).includes("ferry"), "sealed");
+  assert.deepEqual(muse.answerMusing(m!.id, true), []);
+  assert.equal(tasks.pinnedTasks()[0]?.id, draft.id);
+});
+
+test("not this: never again of that pair, though of another", async () => {
+  tasks.pinTask(draft.id, false);
+  const other = { ...page, url: "https://example.org/plan" };
+  assert.ok(await muse.lookAt(other));
+  assert.deepEqual(muse.answerMusing(muse.musings()[0]!.id, false), []);
+  await muse.lookAt(other);
+  assert.ok(!given.some((c) => c.target === draft.id));
+  says = pick("Harbor grants");
+  const m = await muse.lookAt(other);
+  assert.equal(m?.target, harbor.id);
+  muse.answerMusing(m!.id, true);
+  assert.equal(web.projectLinks(harbor.id)[0]?.url, "https://example.org/plan");
+  // Saved there already: not offered tomorrow.
+  assert.equal(await muse.lookAt(other, Date.now() + 86_400_000), null);
+});
+
+test("gone with the day, and from what is kept after a week", async () => {
+  says = pick("Draft the ferry safety narrative");
+  const now = Date.now();
+  assert.ok(await muse.lookAt({ ...page, url: "https://example.org/second" }, now));
+  assert.equal(muse.musings(now).length, 1);
+  assert.equal(muse.musings(now + 86_400_000).length, 0);
+  tasks.setDone(draft.id, true);
+  assert.equal(muse.musings(now).length, 0, "done: nothing to pin");
+  assert.throws(() => muse.answerMusing("mu_0000000000000000", true));
+  assert.ok(boat.id);
+});

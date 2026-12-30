@@ -135,7 +135,7 @@ class Marionette:
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         name = self.path.strip("/") or "front"
-        body = f"<!doctype html><title>{name.title()} page</title><main><h1>{name}</h1><p>Words about {name}.</p>{'<input type=password>' if name == 'login' else ''}</main>".encode()
+        body = f"<!doctype html><title>{name.title()} page</title><main><h1>{name}</h1><p>Words about {name}.</p>{'<p>To order wood for the boat: which yard, how much of it, and when it can come.</p>' if name == 'yard' else ''}{'<input type=password>' if name == 'login' else ''}</main>".encode()
         self.send_response(200)
         self.send_header("content-type", "text/html")
         self.end_headers()
@@ -445,7 +445,17 @@ class InFirefox(unittest.TestCase):
             wait(lambda: "boat" in self.words("#talk strong"), why="the answer")
             self.assertEqual(self.side("return [document.querySelectorAll('#talk img').length, document.querySelectorAll('#talk li').length, document.querySelectorAll('#talk a').length, document.querySelector('#send').textContent]"), [0, 2, 1, "Ask"])
             self.shot("morgan")
-            self.m.chrome("const { ExtensionPermissions } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs'); const e = WebExtensionPolicy.getByID('talaris@jpmoo.github.io').extension; await ExtensionPermissions.add(e.id, { permissions: [], origins: ['<all_urls>'] }, e); return 1;")
+            # Musings: the page settled on, handed over by itself to be judged, and only while Talaris says so.
+            self.open("/yard")
+            time.sleep(1.5)
+            self.assertFalse([x for x in self.morgan.heard if x.startswith("muse ")])
+            self.now["reads"] = 1
+            self.desk.tell(self.now)
+            mused = json.loads(wait(lambda: next((x for x in self.morgan.heard if x.startswith("muse ")), None), why="the page judged")[5:])
+            self.assertEqual((mused["title"], mused["what"], mused["choices"][0]["title"]), ("Yard page", "web page", "Order wood"))
+            self.now["reads"] = 0
+            self.desk.tell(self.now)
+            self.open("/hull")
             got = self.asked("read")
             self.assertIn("Words about hull.", got.get("text", ""), got)
             self.ask("talaris", what="ask", more={"text": "And this?", "page": got})

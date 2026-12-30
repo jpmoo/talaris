@@ -94,6 +94,9 @@ DEFAULTS = {
     # What is done through Talaris, kept for suggestions about how you work
     # (activity.py): off until turned on; each choice is yours (Settings, Activity).
     "activity": {"enabled": False, "grain": "actions", "keep": 90, "suggest": "morgan", "share": "summary"},
+    # Morgan's Musings (docs/MUSINGS.md): the page you have settled on in the browser read by itself, and matched to your
+    # tasks and projects. Off until turned on, on this machine; never: sites not read, besides those that never are.
+    "musings": {"enabled": False, "never": []},
     # Health from a tracker (the core's fitness.ts, Settings › Health): what the bar's Health item shows — steps,
     # sleep, heart (resting heart rate) or icon. The Google client and its sign-in are in the keyring, never here.
     "health": {"shows": "steps"},

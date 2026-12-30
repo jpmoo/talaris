@@ -3,7 +3,7 @@
 """
 Those told of what the desktop is on as it changes (docs/DESIGN.md, *The browser*): a connection to the control socket
 that asked to `follow` is kept open and written a JSON line — the project in front, whether projects share one desktop,
-and the theme — at once, and again whenever one of them is different. The browser's helper (browser/host.py) follows, so
+the theme, and whether the browser is to read what you settle on (Musings) — at once, and again whenever one of them is different. The browser's helper (browser/host.py) follows, so
 Firefox changes its tabs and its colors with Talaris rather than asking over and over whether it should.
 """
 
@@ -12,12 +12,24 @@ from __future__ import annotations
 import json
 
 
+#: How long a page is in front before it is what you are at, in seconds (docs/MUSINGS.md).
+SETTLED_S = 120
+
+
+def reads(desktop) -> int:
+    """After how many seconds the browser reads the page in front by itself; 0, never: Musings off, or the screen shared."""
+    sharing = getattr(getattr(desktop, "notifications", None), "sharing", None)
+    return SETTLED_S if desktop.config.get("musings", {}).get("enabled") is True and not (sharing and sharing.on) else 0
+
+
 def said(desktop) -> dict:
     """What a follower is told."""
     p, theme = desktop.project, desktop.config["theme"]
     return {
         "project": {"id": p.get("id", ""), "name": p.get("name", ""), "home": bool(p.get("home"))},
         "oneDesktop": desktop.one_desktop(),
+        "reads": reads(desktop),
+        "never": list(desktop.config.get("musings", {}).get("never", [])),
         "theme": {k: theme.get(k) for k in ("mode", "accent", "font")},
     }
 

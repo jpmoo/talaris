@@ -41,7 +41,7 @@ PAGES = {
 
 class Web(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
-        body = PAGES.get(self.path, "").encode()
+        body = PAGES.get(self.path.split("?")[0], "").encode()
         self.send_response(200 if body else 404)
         self.send_header("content-type", "text/html")
         self.send_header("content-length", str(len(body)))
@@ -115,9 +115,19 @@ class InChrome(unittest.TestCase):
         home = Path(cls.tmp.name)
         (home / ".config/google-chrome").mkdir(parents=True)
         cls.saves: list = []
+        cls.seen: list = []
+        cls.reads = {"reads": 0, "never": []}
+        cls.lines: list = []
 
         class Core(http.server.BaseHTTPRequestHandler):
             def do_POST(self) -> None:  # noqa: N802
+                if self.path == "/musings/looked":
+                    cls.seen.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+                    self.send_response(200)
+                    self.send_header("content-length", "2")
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+                    return
                 cls.saves.append((self.path, json.loads(self.rfile.read(int(self.headers["content-length"])))))
                 body = json.dumps({"kind": "bookmark", "project": "boat", "where": "x", "title": "Bookmarks"}).encode()
                 self.send_response(200)
@@ -134,8 +144,11 @@ class InChrome(unittest.TestCase):
         class Desk(socketserver.StreamRequestHandler):
             def handle(self) -> None:
                 self.rfile.readline()
-                self.wfile.write(json.dumps({"project": {"id": "boat", "name": "Boat"}, "theme": {"mode": "dark", "accent": "#c98a5b"}}).encode() + b"\n")
+                cls.lines.append(self)
+                self.tell()
                 time.sleep(60)
+            def tell(self) -> None:
+                self.wfile.write(json.dumps({"project": {"id": "boat", "name": "Boat"}, "theme": {"mode": "dark", "accent": "#c98a5b"}, **cls.reads}).encode() + b"\n")
         for name, handler in (("core", Core), ("desk", Desk)):
             threading.Thread(target=Unix(str(home / name), handler).serve_forever, daemon=True).start()
         web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Web)
@@ -162,7 +175,7 @@ class InChrome(unittest.TestCase):
         c = self.chrome
         page = c.do("Target.createTarget", url=url)["targetId"]
         s = c.attach(page)
-        until(lambda: c.js(s, "document.readyState") == "complete")
+        until(lambda: c.js(s, "location.href !== 'about:blank' && document.readyState") == "complete")
         tab = next(t["targetId"] for t in c.do("Target.getTargets", filter=[{"type": "tab"}])["targetInfos"] if t["url"] == c.js(s, "location.href"))
         c.do("Extensions.triggerAction", id=self.id, targetId=tab)
         popup = until(lambda: next((t["targetId"] for t in c.do("Target.getTargets")["targetInfos"] if t["url"].endswith("/popup.html")), None))
@@ -191,6 +204,37 @@ class InChrome(unittest.TestCase):
     def test_a_page_asking_for_a_password_is_not_read(self) -> None:
         _, said = self.press(f"{self.web}/login")
         self.assertEqual((said["how"], said["words"]), ("Not read: it asks for a password or a card", ""))
+
+    def test_read_by_itself_once_settled_and_never_what_is_private(self) -> None:
+        c = self.chrome
+
+        def turn(**now) -> None:
+            self.reads.update(now)
+            for line in list(self.lines):
+                try:
+                    line.tell()
+                except OSError:
+                    self.lines.remove(line)
+
+        def go(path: str) -> None:
+            page = c.do("Target.createTarget", url=f"{self.web}{path}")["targetId"]
+            self.addCleanup(lambda: c.do("Target.closeTarget", targetId=page))
+            c.do("Target.activateTarget", targetId=page)
+        until(lambda: self.lines)
+        go("/oak")
+        time.sleep(1.5)
+        self.assertEqual(self.seen, [], "nothing while Musings are off")
+        turn(reads=1)
+        until(lambda: self.seen)
+        self.assertEqual({k: self.seen[0][k] for k in ("url", "title", "project")}, {"url": f"{self.web}/oak", "title": "Oak", "project": "boat"})
+        self.assertIn("Oak is a hard wood.", self.seen[0]["text"])
+        go("/login")
+        time.sleep(2)
+        turn(never=["127.0.0.1"])
+        go("/oak?again")
+        time.sleep(2)
+        self.assertEqual(len(self.seen), 1, "a page with a password, and a site never read")
+        turn(reads=0, never=[])
 
     @unittest.skipUnless(GOOGLE, "--google")
     def test_a_google_document(self) -> None:
