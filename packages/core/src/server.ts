@@ -818,6 +818,8 @@ route("POST", "/listenings", async (req) => listening.takeHeard(await json<liste
 route("GET", "/listenings", (_r, _p, q) => listening.listListenings(q.get("day") || undefined));
 route("GET", "/listenings/choices", () => listening.listeningChoices());
 // Meetings approved before Morgan kept them, read out of the daily notes and sent (heymorgan 1.25).
+// Who was there and not invited, tied to the events of meetings approved before that was done; again does nothing.
+route("POST", "/listenings/tie-attended", () => listening.tieAttendedBefore());
 route("POST", "/listenings/backfill-morgan", () => listening.backfillMorgan());
 route("GET", "/listenings/recent", () => listening.recentListenings());
 // What was written in last, in any project (recent.ts): `kind` page or canvas, newest first.

@@ -26,6 +26,7 @@ const entities = await import("../src/entities.js");
 const projects = await import("../src/projects.js");
 const tasks = await import("../src/tasks.js");
 const listen = await import("../src/listen.js");
+const { glance } = await import("../src/glance.js");
 const pages = await import("../src/pages.js");
 const threads = await import("../src/threads.js");
 
@@ -522,4 +523,66 @@ test("a calendar meeting with no card yet gets one; your notes go above what was
   assert.match(section, /\*\*My notes\*\*\n\n#### Agenda\n- budget\n\n##### Later\nthe rest/, "headings under the section's, kept apart as they were");
   assert.ok(!/### My notes ·/.test(note), "not a heading of their own after it");
   assert.match(section, new RegExp(`- \\[Call Ann Lee about it\\]\\(talaris:e_[a-z0-9]+\\) — \\[@Ann Lee\\]\\(talaris:${ann.id}\\)`));
+});
+
+test("the projects a meeting may be about: offered with why, put on its event and in the daily note only when chosen", async () => {
+  projects.createProject("Technology Plan");
+  const id = (t: string) => tasks.taskProjects().find((p) => p.title === t)!.id;
+  subjects = { concerns: [{ project: "Technology Plan", why: "Most of it was the laptop refresh" }, { project: "No Such Project", why: "made up" }] };
+  const hour = (h: number) => new Date(2026, 9, 6, h).getTime();
+  const listened = (event: string, h: number) => listen.takeHeard({ from: hour(h), to: hour(h) + 1_800_000, event, lines: [{ speaker: "Speaker 1", text: "The laptops." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 60, person: "me" }] });
+  const event = (title: string, h: number, more = {}) => entities.createEntity({ role: "event", slots: { title, start: `2026-10-06T${String(h).padStart(2, "0")}:00:00`, end: `2026-10-06T${String(h).padStart(2, "0")}:30:00` },
+    "talaris:calendar": "talaris", ...more } as never);
+  const once = event("Laptops", 9);
+  let d = await settled(listened(`${once.id}@${hour(9)}`, 9).id);
+  subjects = {};
+  assert.deepEqual(d.projects, [], "nothing chosen for you");
+  assert.deepEqual(d.ideas![0], { id: id("Technology Plan"), why: "Most of it was the laptop refresh" });
+  assert.ok(d.ideas!.some((x) => x.id === id("Budget") && /todo/.test(x.why)), "a todo's project offered too");
+  assert.ok(!JSON.stringify(entities.getEntity(once.id).properties).includes(id("Technology Plan")));
+  d = listen.editListening(d.id, { projects: [id("Technology Plan"), "nonsense"] });
+  assert.deepEqual(d.projects, [id("Technology Plan")]);
+  let r = listen.approveListening(d.id);
+  assert.deepEqual(entities.getEntity(once.id).properties.project, [id("Technology Plan")], "on the event's card");
+  const note = pages.readPage(threads.homeId(), `Daily/${r.day}`);
+  assert.match(note, new RegExp(`For \\[@Technology Plan\\]\\(talaris:${id("Technology Plan")}\\)\\. \\*From AI listening`));
+  assert.equal(listen.sectionsIn(r.day, note)[0]!.text.includes("Technology Plan"), true, "and Morgan is told, read back too");
+  // Its card is in it now: the next time, already chosen.
+  d = await settled(listened(`${once.id}@${hour(9)}`, 9).id);
+  assert.deepEqual(d.projects, [id("Technology Plan")]);
+  listen.discardListening(d.id);
+  // One that repeats: this one's section says it, the series' card does not.
+  const weekly = event("Weekly check-in", 14, { "talaris:recurring": true });
+  d = await settled(listened(`${weekly.id}@${hour(14)}`, 14).id);
+  assert.equal(d.series, true);
+  listen.editListening(d.id, { projects: [id("Technology Plan")] });
+  r = listen.approveListening(d.id);
+  assert.equal(entities.getEntity(weekly.id).properties.project ?? null, null);
+  assert.equal(pages.readPage(threads.homeId(), `Daily/${r.day}`).match(/For \[@Technology Plan\]/g)!.length, 2);
+});
+
+test("someone there but not invited is tied to the event too, not only named in the daily note; a meeting approved before, the same", async () => {
+  const person = (title: string) => entities.createEntity({ role: "person", properties: { title } } as never).id;
+  const invited = person("Ina Vited"), came = person("Cam Along");
+  const ev = entities.createEntity({ role: "event", slots: { title: "Walkthrough", start: "2026-10-08T09:00:00", end: "2026-10-08T09:30:00" }, properties: { attendees: [invited] }, "talaris:calendar": "talaris" } as never).id;
+  const at = new Date(2026, 9, 8, 9).getTime();
+  const d = await settled(listen.takeHeard({ from: at, to: at + 1_800_000, event: `${ev}@${at}`, here: [invited, came], lines: [{ speaker: "Speaker 1", text: "This way." }],
+    speakers: [{ label: "Speaker 1", channel: "mic", seconds: 60, person: "me" }] }).id);
+  listen.approveListening(d.id);
+  const there = () => entities.connections(ev).out.filter((x) => x.name === "attended").map((x) => x.entity.id);
+  assert.deepEqual(there(), [came], "the one not on the invitation, once");
+  assert.deepEqual(entities.getEntity(ev).properties.attendees, [invited], "the invitation as it was");
+  const kept = () => (entities.getEntity(ev) as unknown as { "talaris:meetings": { there?: string[] }[] })["talaris:meetings"][0]!.there;
+  assert.deepEqual(kept(), [came], "and which meeting it was");
+  // So a project's Glance reaches them through the event.
+  const plan = projects.createProject("Walkthroughs");
+  entities.updateEntity(ev, { properties: { project: [tasks.taskProjects().find((p) => p.title === "Walkthroughs")!.id] } });
+  assert.ok(glance(plan.id, 2).nodes.some((n) => n.id === came), "two steps out from the project");
+  // As one approved before was left: read back from the note, and only once.
+  entities.unlink(entities.relationsFrom(ev).find((r) => r.type === "attended")!);
+  assert.deepEqual(there(), []);
+  assert.equal(listen.tieAttendedBefore().tied >= 1, true);
+  assert.deepEqual(there(), [came]);
+  assert.equal(listen.tieAttendedBefore().tied, 0);
 });

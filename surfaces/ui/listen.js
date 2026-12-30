@@ -130,6 +130,19 @@
         saving.then(() => api("POST", `/listenings/${enc(d.id)}/reread`)).then((x) => { d = x; draw(); }).catch(failed);
       } }, "Read again with this event's details")));
     } else if (d.used && d.used.length && d.event >= 0) parts.push(el("p", { class: "hint" }, `Read with ${d.used.join(", ")}`));
+    // What it was about: the projects it goes under, and those it may, each with what says so. Taken only if chosen.
+    const chosen = d.projects || [], projectName = (id) => (choices.projects.find((p) => p.id === id) || {}).title || "";
+    const file = (ids) => edit({ projects: ids });
+    const ideas = (d.ideas || []).filter((x) => !chosen.includes(x.id) && projectName(x.id));
+    const rest = choices.projects.filter((p) => !chosen.includes(p.id));
+    parts.push(el("h3", {}, "Projects"), el("div", { class: "projects" },
+      ...chosen.filter(projectName).map((id) => el("span", { class: "in" }, projectName(id),
+        el("button", { title: `Not for ${projectName(id)}`, "aria-label": `Not for ${projectName(id)}`, onclick: () => file(chosen.filter((x) => x !== id)) }, "×"))),
+      rest.length ? Kit.choice([{ value: "", label: chosen.length ? "Add another…" : "Add a project…" }, ...rest.map((p) => ({ value: p.id, label: p.title }))], "",
+        (v) => v && file([...chosen, v])) : null),
+      ...ideas.map((x) => el("div", { class: "idea" }, el("button", { class: "t-btn small", onclick: () => file([...chosen, x.id]) }, `Add to ${projectName(x.id)}`),
+        el("span", { class: "hint" }, x.why))));
+    if (d.series && chosen.length) parts.push(el("p", { class: "hint" }, "This meeting repeats, so only this one is filed"));
     // Who each voice was.
     if (d.speakers.length) parts.push(el("h3", {}, "Voices"));
     // How many different people spoke, in the room and on the call together: one person's voice is often detected as
@@ -357,7 +370,7 @@
     const id = d.id;
     saving = saving.then(() => api("PATCH", `/listenings/${enc(id)}`, patch)).then((x) => {
       if (d && d.id === id) {
-        const redraw = "event" in patch || "people" in patch || "room" in patch || "agenda" in patch;
+        const redraw = "event" in patch || "people" in patch || "room" in patch || "agenda" in patch || "projects" in patch;
         d = x;
         drafts = drafts.map((y) => (y.id === id ? x : y));
         if (redraw) draw();

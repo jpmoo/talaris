@@ -34,7 +34,7 @@ import { DATA_DIR, storeKey } from "./vault.js";
 import { seal, unseal } from "./seal.js";
 import { newId, writeAtomic } from "./store.js";
 import { Conflict, NotFound } from "./errors.js";
-import { bySource, createEntity, getEntity, listPeople, mirrorEvent, titleOf, updateEntity, type Entity } from "./entities.js";
+import { bySource, createEntity, getEntity, link as tie, listPeople, mirrorEvent, relationsFrom, titleOf, typeFor, updateEntity, type Entity } from "./entities.js";
 import { createTask, taskProjects } from "./tasks.js";
 import { findTasks } from "./lists.js";
 import { likeness } from "./meaning.js";
@@ -97,6 +97,8 @@ export interface Todo {
   /** Open tasks it may be, by their words (`matchTasks`): offered in the review, taken only if you choose one. */
   matches?: { id: string; title: string; due: string; score: number }[];
 }
+/** A project a meeting may be about, and why, in a few words. */
+export interface ProjectIdea { id: string; why: string }
 /** A meeting on the calendar it may be: its time, where it is from, the other copies of it, who was invited. */
 export type EventRef = Omit<Meeting, "source"> & { source?: string };
 export interface Draft {
@@ -138,6 +140,10 @@ export interface Draft {
   /** Who you said was there, whether heard or not; and who was not. */
   here?: string[];
   away?: string[];
+  /** The projects it is filed under: the event's card's own at first, then as you choose. */
+  projects?: string[];
+  /** Projects it may be about, and what says so: offered in the review, taken only if you choose one. */
+  ideas?: ProjectIdea[];
   /** You said the count (0, as heard, too): not guessed again when another event is chosen. */
   roomSaid?: boolean;
   /** The agenda as the meeting page left it: each item done or skipped as you marked it, or heard come up by Morgan. */
@@ -178,6 +184,8 @@ interface Approved {
   outcome: string;
   decisions: string[];
   tasks: { id: string; title: string; who: string }[];
+  /** The projects it was filed under. */
+  projects?: string[];
   /** Todos for someone else: in the note, not made your tasks. */
   theirs?: { title: string; who: string }[];
   /** Your notes from the meeting page, in the section above what was decided; a continuation's after the earlier's. */
@@ -321,7 +329,7 @@ const voicesKey = (d: Draft) => JSON.stringify(d.speakers.map((s) => [s.label, s
 /** What the review and the badge are shown: a draft without its voiceprints. */
 function shown(d: Draft) {
   const renamed = d.readAs !== undefined && d.readAs !== voicesKey(d);
-  return { ...byName(d), readAs: undefined, rereadNames: d.state === "ready" && renamed && existsSync(wordsFile(d.id)), canRetry: d.state === "failed" && (heldWords.has(d.id) || existsSync(wordsFile(d.id))), heard: undefined, grouped: undefined,
+  return { ...byName(d), projects: d.projects ?? [], series: d.event >= 0 && inSeries(d.candidates[d.event]), readAs: undefined, rereadNames: d.state === "ready" && renamed && existsSync(wordsFile(d.id)), canRetry: d.state === "failed" && (heldWords.has(d.id) || existsSync(wordsFile(d.id))), heard: undefined, grouped: undefined,
     reread: d.state === "ready" && meetingKey(d) !== "" && meetingKey(d) !== (d.readWith ?? "") && existsSync(wordsFile(d.id)), revisable: existsSync(wordsFile(d.id)), rematch: d.state === "ready" && (d.matched ?? 0) < MATCHING && d.todos.length > 0, speakers: d.speakers.map(({ vector: _v, ...s }) => s), day: localDate(new Date(d.from)), unreviewed: true,
     notice: "Unreviewed. Made by AI listening, and may not be accurate.",
     ...(d.continues ? { continuesApproved: true } : {}) };
@@ -674,6 +682,8 @@ export function takeNotes(h: Pick<Heard, "from" | "to" | "notes" | "live" | "her
   const candidates = meetingsAround(h.from, h.to), at = whichEvent(candidates, h.event);
   const d: Draft = { id: newId("lis"), state: "ready", made: Date.now(), from: h.from, to: h.to, parts: [{ from: h.from, to: h.to }], title: candidates[at]?.title ?? "Meeting",
     summary: "", outcome: "", decisions: [], todos: [], speakers: [], candidates, event: at, makeEvent: false, ...ofPage(h) };
+  d.projects = cardProjects(d);
+  d.ideas = projectIdeas(d, taskProjects().filter((p) => !p.archived), []);
   save(d);
   return shown(d);
 }
@@ -699,7 +709,7 @@ function continueWith(earlierId: string, h: Heard, fresh: Speaker[]) {
         ...(a.theirs ?? []).map((t, i) => ({ key: `o${i}`, text: t.title, who: t.who, project: "", due: "", keep: true }))],
       speakers: a.speakers.map((s) => ({ ...s, matched: false })),
       candidates: a.event ? [{ entity: a.event, title: a.eventTitle, start: a.from, end: a.to }] : [], event: a.event ? 0 : -1, makeEvent: false,
-      continues: a.id,
+      continues: a.id, ...(a.projects ? { projects: a.projects } : {}),
     };
     markWaiting(a, true);
   }
@@ -752,6 +762,46 @@ function restateAgenda(d: Draft): void {
   d.summary = [...rest, ...agendaLines(d.notReached ?? [], d.agenda)].filter((x) => x.trim()).join("\n\n");
 }
 
+/** One time of a meeting that repeats: the calendar says so, or its card does. */
+function inSeries(e: EventRef | undefined): boolean {
+  if (!e) return false;
+  if (e.series) return true;
+  try { return Boolean(e.entity) && getEntity(e.entity!)["talaris:recurring"] === true; } catch { return false; }
+}
+
+/** The projects the chosen event's card is in already: the meeting's, unless you say otherwise. */
+function cardProjects(d: Draft): string[] {
+  const id = d.event >= 0 ? d.candidates[d.event]?.entity : undefined;
+  if (!id) return [];
+  try {
+    const o = getEntity(id), key = typeFor("event")?.profiles?.event?.project;
+    return typeof key === "string" ? [o.properties[key]].flat().filter((x): x is string => typeof x === "string" && personName(x) !== "") : [];
+  } catch { return []; }
+}
+
+/**
+ * The projects a meeting may be about, the surest first, each with what says so: what Morgan, having read it, says it
+ * concerns (heymorgan 1.27; an older one says nothing); a project a todo of it was said to be for; one whose whole name
+ * is in the meeting's title or its summary. At most four, and only offered.
+ */
+function projectIdeas(d: Draft, projects: { id: string; title: string }[], concerns: unknown): ProjectIdea[] {
+  const out = new Map<string, string>();
+  const add = (id: string | undefined, why: string) => { if (id && !out.has(id)) out.set(id, why); };
+  for (const c of Array.isArray(concerns) ? concerns as { project?: unknown; why?: unknown }[] : []) {
+    add(projects.find((p) => p.title === String(c?.project ?? ""))?.id, String(c?.why ?? "").replace(/\s+/g, " ").trim().slice(0, 160) || "Morgan heard it come up");
+  }
+  for (const t of d.todos) if (t.project) add(projects.find((p) => p.id === t.project)?.id, `A todo is for it: ${asNames(t.text, voiceNames(d.speakers)).slice(0, 80)}`);
+  const title = d.candidates[d.event]?.title ?? d.title;
+  // A name of one short word is as likely the word ("Budget" is looked for in the title only).
+  const says = (text: string, name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(name)}(?![\\p{L}\\p{N}])`, "iu").test(text);
+  for (const p of projects) {
+    if (p.title.trim().length < 4) continue;
+    if (says(title, p.title)) add(p.id, "It is in the meeting's name");
+    else if (/\s/.test(p.title.trim()) && says(d.summary, p.title)) add(p.id, "It is named in the summary");
+  }
+  return [...out].slice(0, 4).map(([id, why]) => ({ id, why }));
+}
+
 async function distill(id: string, lines: Heard["lines"], before: Before | null, again?: { guidance: string; keep: string[] }): Promise<void> {
   let d = read(id);
   const nameOf = voiceNames(d.speakers), readAs = voicesKey(d);
@@ -764,6 +814,8 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
     title: d.candidates[d.event]?.title ?? (d.continues ? d.title : ""),
     people: [...new Set([...(about?.invited ?? []), ...listPeople().map((p) => spokenName(p.title))])].filter(Boolean).slice(0, 80),
     projects: projects.map((p) => p.title),
+    // What each is, where its card says: for telling which the meeting is about (heymorgan 1.27).
+    projectsAbout: projects.filter((p) => p.description?.trim()).map((p) => ({ title: p.title, about: p.description!.replace(/\s+/g, " ").trim().slice(0, 300) })),
     today: localDate(new Date(d.from)),
     ...(before ? { before } : {}),
     ...(again?.guidance ? { guidance: again.guidance } : {}),
@@ -811,6 +863,8 @@ async function distill(id: string, lines: Heard["lines"], before: Before | null,
     d.todos = again ? [...d.todos.filter((t) => again.keep.includes(t.key) || (t.task && !t.chosen)), ...fresh] : before ? [...d.todos, ...fresh] : fresh;
     d.readAs = readAs;
     labelled(d, nameOf);
+    d.projects ??= cardProjects(d);
+    d.ideas = projectIdeas(d, projects, got.concerns);
   }
   save(d);
 }
@@ -1005,7 +1059,7 @@ export async function rematchListening(id: string) {
 }
 
 /** A draft's lines changed in review: what it says, who each voice is, which event, what to keep. */
-export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent" | "notes">> & { people?: Record<string, string>; room?: number;
+export function editListening(id: string, p: Partial<Pick<Draft, "projects" | "title" | "summary" | "outcome" | "decisions" | "todos" | "event" | "makeEvent" | "notes">> & { people?: Record<string, string>; room?: number;
   agenda?: { item: string; mark: AgendaMark["mark"] } }) {
   const d = read(id);
   if (typeof p.title === "string") d.title = p.title.slice(0, 200);
@@ -1016,6 +1070,7 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
     const item = String(p.agenda.item ?? "").trim(), x = d.agenda?.find((y) => y.item === item);
     if (x) { x.mark = p.agenda.mark; restateAgenda(d); }
   }
+  if (Array.isArray(p.projects)) { const have = new Set(taskProjects().map((x) => x.id)); d.projects = [...new Set(p.projects.map(String))].filter((x) => have.has(x)); }
   if (typeof p.outcome === "string") d.outcome = p.outcome;
   if (Array.isArray(p.decisions)) d.decisions = p.decisions.map(String).filter((x) => x.trim());
   if (Array.isArray(p.todos)) {
@@ -1038,8 +1093,10 @@ export function editListening(id: string, p: Partial<Pick<Draft, "title" | "summ
   }
   // What was written by name, kept by voice: before who each voice is changes, and what was written with it.
   labelled(d);
-  const was = d.event;
+  const was = d.event, hadCard = cardProjects(d);
   if (typeof p.event === "number") d.event = p.event >= 0 && p.event < d.candidates.length ? p.event : -1;
+  // Another event: its card's projects in place of the last one's, what you chose besides kept.
+  if (d.event !== was) d.projects = [...new Set([...(d.projects ?? []).filter((x) => !hadCard.includes(x)), ...cardProjects(d)])];
   if (typeof p.makeEvent === "boolean") d.makeEvent = p.makeEvent;
   for (const [label, person] of Object.entries(p.people ?? {})) {
     const s = d.speakers.find((x) => x.label === label);
@@ -1121,7 +1178,7 @@ export function cardFor(e: EventRef | undefined): string {
   if (!e.calendar || !e.uid) return "";
   try {
     return mirrorEvent({ source: { kind: "eds-event", key: `${e.calendar}/${e.uid}` } as never, also: [{ kind: "ical-uid", key: e.uid } as never],
-      title: e.title || "", start: localStamp(e.start), end: localStamp(e.end), allDay: false }).id;
+      title: e.title || "", start: localStamp(e.start), end: localStamp(e.end), allDay: false, ...(e.series ? { recurring: true } : {}) }).id;
   } catch { return ""; }
 }
 
@@ -1153,12 +1210,14 @@ function notesInSection(notes: string): string {
   }).join("\n");
 }
 
-function sectionText(id: string, x: { title: string; eventId: string; eventTitle: string; parts: { from: number; to: number }[]; people: string[];
+function sectionText(id: string, x: { title: string; eventId: string; eventTitle: string; parts: { from: number; to: number }[]; people: string[]; projects?: string[];
   summary: string; outcome: string; decisions: string[]; tasks: { id: string; title: string }[]; theirs: { title: string; who: string }[]; notes?: string }): string {
   const times = x.parts.map((p) => `${clock(p.from)}–${clock(p.to)}`).join(", ");
   const head = `### ${x.eventId ? link(`@${x.eventTitle}`, x.eventId) : x.title} · ${times}`;
   const withWhom = x.people.length ? `With ${x.people.map((p) => link(`@${personName(p)}`, p)).join(", ")}. ` : "";
-  const parts = [opener(id), head, `${withWhom}*From AI listening, reviewed.*`];
+  // Its projects by @, as who was there: so each has this meeting among what links to it, that day's.
+  const forWhat = x.projects?.length ? `For ${x.projects.map((p) => link(`@${personName(p)}`, p)).join(", ")}. ` : "";
+  const parts = [opener(id), head, `${withWhom}${forWhat}*From AI listening, reviewed.*`];
   if (x.summary.trim()) parts.push(x.summary.trim());
   if (x.outcome.trim()) parts.push(`**Where it stands:** ${x.outcome.trim()}`);
   if (x.notes?.trim()) parts.push(`**My notes**\n\n${notesInSection(x.notes)}`);
@@ -1167,6 +1226,60 @@ function sectionText(id: string, x: { title: string; eventId: string; eventTitle
   if (todo.length) parts.push(`**To do**\n${todo.join("\n")}`);
   parts.push(CLOSER);
   return parts.join("\n\n");
+}
+
+/**
+ * The event's card put in the meeting's projects, beside any it is in. Not a series' (`inSeries`): that has one card
+ * for every time it meets, and one meeting being about a project does not make them all.
+ */
+function fileEvent(id: string, projects: string[]): void {
+  const key = typeFor("event")?.profiles?.event?.project;
+  if (!id || !projects.length || typeof key !== "string") return;
+  try {
+    const o = getEntity(id);
+    const had = [o.properties[key]].flat().filter((x): x is string => typeof x === "string");
+    const all = [...new Set([...had, ...projects])];
+    if (all.length > had.length) updateEntity(id, { properties: { [key]: all } } as never);
+  } catch { /* the event gone meanwhile */ }
+}
+
+/** Who was at a meeting and not on its invitation: tied to its event by this. */
+const ATTENDED = "attended";
+/**
+ * Who was there, tied to the event itself: those its card does not already name. An edge, not its invitees, which are
+ * the calendar's and are read from it again; so the event, and all that is reached through it (a project's Glance),
+ * knows who came, not only the daily note. Which meeting each came to is kept with where
+ * its notes are (`talaris:meetings`' `there`), a series' event being every time's. Answers how many were tied.
+ */
+function tieAttended(event: string, people: string[], section: string): number {
+  let n = 0;
+  try {
+    const o = getEntity(event), p = typeFor("event")?.profiles?.event;
+    const named = new Set([p?.attendees, p?.organizer].flatMap((k) => (typeof k === "string" ? [o.properties[k]].flat() : [])));
+    const had = new Set(relationsFrom(event).filter((r) => r.type === ATTENDED).map((r) => r.to));
+    const there = [...new Set(people)].filter((who) => who !== "me" && !named.has(who));
+    const kept = (o as unknown as Record<string, unknown>)["talaris:meetings"];
+    if (Array.isArray(kept) && kept.some((x) => x?.id === section && JSON.stringify(x.there ?? []) !== JSON.stringify(there)))
+      updateEntity(event, { "talaris:meetings": kept.map((x) => (x?.id === section ? { ...x, there } : x)) } as never);
+    for (const who of there) {
+      if (had.has(who)) continue;
+      try { tie({ from: event, to: who, type: ATTENDED }); n++; } catch { /* their card gone */ }
+    }
+  } catch { /* the event gone */ }
+  return n;
+}
+/** The same for meetings approved before (2026-12-30), from who their daily notes' sections say was there. */
+export function tieAttendedBefore(): { meetings: number; tied: number } {
+  let meetings = 0, tied = 0;
+  for (const day of listenedDays()) {
+    for (const m of readDay(day).matchAll(/<!-- talaris:listening (\S+) -->\s*### \[@[^\]\n]*\]\(talaris:([A-Za-z0-9_-]+)\)[^\n]*\n+([^\n]*\*From AI listening[^\n]*)/g)) {
+      const who = /^With (.*?\))\. /.exec(m[3]!);
+      if (!who) continue;
+      meetings++;
+      tied += tieAttended(m[2]!, [...who[1]!.matchAll(/\(talaris:([A-Za-z0-9_-]+)\)/g)].map((x) => x[1]!), m[1]!);
+    }
+  }
+  return { meetings, tied };
 }
 
 /** Someone named who had no card: one made, or the one of that exact name, if made since. */
@@ -1263,14 +1376,15 @@ export function approveListening(id: string) {
   const keepId = earlier?.id ?? newId("met");
   // Your notes inside the section, above what was decided; gone on after a break, after the earlier part's.
   const notes = [earlier?.notes?.trim() ?? "", d.notes?.trim() ?? ""].filter(Boolean).join("\n\n");
-  const section = sectionText(keepId, { title: d.title, eventId, eventTitle, parts, people, summary: named(d.summary), outcome: named(d.outcome),
+  const projects = (d.projects ?? []).filter((x) => personName(x));
+  const section = sectionText(keepId, { title: d.title, eventId, eventTitle, parts, people, projects, summary: named(d.summary), outcome: named(d.outcome),
     decisions: d.decisions.map(named), tasks, theirs: theirs.map((t) => ({ title: t.title, who: whoSaid(t.who) })), notes });
   const text = readDay(day).replace(/\s+$/, "");
   const at = earlier ? sectionAt(text, earlier.id) : null;
   writePage(homeId(), dayPath(day), `${at ? text.slice(0, at.start) + section + text.slice(at.end) : `${text ? `${text}\n\n` : ""}${section}`}\n`);
   // Remembered, to be continued after a break.
   const kept: Approved = { id: keepId, day, approved: Date.now(), from: d.from, to: d.to, parts, title: d.title, event: eventId, eventTitle,
-    summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, ...(notes ? { notes } : {}), speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
+    summary: named(d.summary), outcome: named(d.outcome), decisions: d.decisions.map(named), tasks, theirs, ...(projects.length ? { projects } : {}), ...(notes ? { notes } : {}), speakers: d.speakers.map((s) => ({ ...s, sample: "" })) };
   put(approvedFile(keepId), APPROVED(), kept);
   // The event says where its meeting's notes are (its card opens the daily note there): kept on its entity, Talaris's
   // own, which the account never hears of; a series' entity has each occurrence's, by day.
@@ -1280,11 +1394,14 @@ export function approveListening(id: string) {
       const list = (Array.isArray(had) ? had as { id: string }[] : []).filter((x) => x?.id !== keepId);
       updateEntity(eventId, { "talaris:meetings": [...list, { id: keepId, day, at: d.from, project: homeId(), where: dayPath(day) }].slice(-200) } as never);
     } catch { /* the event gone meanwhile */ }
+    tieAttended(eventId, people, keepId);
   }
+  // One time of a meeting that repeats: its card is every time's, so it is left as it is, and the section says it.
+  if (!(d.event >= 0 && inSeries(d.candidates[d.event]))) fileEvent(eventId, projects);
   // Morgan keeps it too (heymorgan 1.25), to bring back when talk turns to it: by the id the daily note's section has,
   // so a meeting gone on with after a break is kept again in its place.
   const plain = (x: string) => x.replace(/\[@?([^\]]*)\]\([^)]*\)/g, "$1").trim();
-  const forMorgan = [plain(kept.summary), kept.outcome.trim() ? `Where it stands: ${plain(kept.outcome)}` : "",
+  const forMorgan = [projects.length ? `For the project${projects.length === 1 ? "" : "s"}: ${projects.map(personName).join(", ")}` : "", plain(kept.summary), kept.outcome.trim() ? `Where it stands: ${plain(kept.outcome)}` : "",
     kept.decisions.length ? `Decided:\n${kept.decisions.map((x) => `- ${plain(x)}`).join("\n")}` : "",
     tasks.length || theirs.length ? `To do:\n${[...tasks.map((x) => `- ${plain(x.title)} (the user's)`), ...theirs.map((x) => `- ${plain(x.title)}${x.who ? ` (${plain(whoSaid(x.who))})` : ""}`)].join("\n")}` : ""]
     .filter(Boolean).join("\n\n");
@@ -1334,7 +1451,7 @@ setInterval(() => { void tellHeld(); }, 10 * 60_000).unref();
  * how many Morgan took.
  */
 export async function backfillMorgan(): Promise<{ found: number; sent: number; held: number }> {
-  const days = (pageTree(homeId()).find((n) => n.path === "Daily")?.children ?? []).map((n) => n.path.replace(/^Daily\//, "")).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d));
+  const days = listenedDays();
   let found = 0;
   for (const day of days) {
     for (const x of sectionsIn(day, readDay(day))) { put(join(FOR_MORGAN(), `${safe(x.id)}.sealed`), FOR_MORGAN(), x); found++; }
@@ -1346,6 +1463,7 @@ export async function backfillMorgan(): Promise<{ found: number; sent: number; h
   const held = heldCount();
   return { found, sent: Math.max(0, before - held), held };
 }
+const listenedDays = () => (pageTree(homeId()).find((n) => n.path === "Daily")?.children ?? []).map((n) => n.path.replace(/^Daily\//, "")).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d));
 const heldCount = () => (existsSync(FOR_MORGAN()) ? readdirSync(FOR_MORGAN()).filter((f) => f.endsWith(".sealed")).length : 0);
 /** A day's meeting sections, as Morgan is sent them. */
 export function sectionsIn(day: string, text: string): ForMorgan[] {
@@ -1365,7 +1483,8 @@ export function sectionsIn(day: string, text: string): ForMorgan[] {
     const who = /^With (.*?)\.\s/.exec(by);
     const people = who ? plain(who[1]!).split(/,\s*/).filter(Boolean) : [];
     const rest = blocks.filter((b) => b !== head && b !== by && !/waits for your review/.test(b)).map(plain).filter(Boolean).join("\n\n");
-    if (rest) out.push({ op: "keep", id: m[1]!, at, title, people, text: rest.slice(0, 6000) });
+    const about = /(?:^|\. )For (\[@.*?)\. \*From AI/.exec(by);
+    if (rest) out.push({ op: "keep", id: m[1]!, at, title, people, text: `${about ? `For: ${plain(about[1]!)}\n\n` : ""}${rest}`.slice(0, 6000) });
   }
   return out;
 }

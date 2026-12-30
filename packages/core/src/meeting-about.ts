@@ -24,7 +24,7 @@ import { readPage } from "./pages.js";
 import { spokenName } from "./names.js";
 
 /** One event a meeting is: where it is from, as it is named to you, and its time there. */
-export interface Version { entity?: string; calendar?: string; uid?: string; title: string; start: number; end: number; source: string }
+export interface Version { entity?: string; calendar?: string; uid?: string; title: string; start: number; end: number; source: string; /** One time of a meeting that repeats. */ series?: true }
 /** A meeting proposed: the event that leads, the others it also is, and who was invited (a card's id, or "new:Name"). */
 export interface Meeting extends Version { also?: Version[]; people?: { id: string; name: string }[]; expect?: Expected }
 /** How many people it is likely to be, you among them, and what says so. */
@@ -51,7 +51,7 @@ function found(from: number, to: number): Found[] {
       const c = calendars.get(e.calendar);
       const entity = bySource({ kind: "eds-event", key: `${e.calendar}/${e.uid}` } as never);
       out.push({ ...(entity && !entity.archived ? { entity: entity.id } : {}), calendar: e.calendar, uid: e.uid, title: String(e.title || "Busy"), start: e.start, end: e.end,
-        source: sourceName(c), rank: c?.feed ? 2 : 1, notes: String(e.notes ?? ""), location: String(e.location ?? ""), organizer: String(e.organizer ?? ""),
+        ...(e.recurring || e.rid ? { series: true as const } : {}), source: sourceName(c), rank: c?.feed ? 2 : 1, notes: String(e.notes ?? ""), location: String(e.location ?? ""), organizer: String(e.organizer ?? ""),
         attendees: Array.isArray(e.attendees) ? e.attendees as Found["attendees"] : [], mine: String(c?.email || c?.account || "").toLowerCase() });
     }
   } catch { /* no calendar read yet */ }
@@ -182,7 +182,9 @@ export function meetingsAround(from: number, to: number): Meeting[] {
         && all.findIndex((x) => x.source === v.source && x.start === v.start && x.end === v.end) === i);
       const people = invited(list);
       const expect = expected(list);
-      return { m: { ...versionOf(lead), ...(entity ? { entity } : {}), ...(also.length ? { also } : {}), ...(people.length ? { people } : {}), ...(expect ? { expect } : {}) } as Meeting,
+      // One time of a meeting that repeats, if any copy of it says so.
+      const series = list.some((e) => e.series);
+      return { m: { ...versionOf(lead), ...(entity ? { entity } : {}), ...(series ? { series: true } : {}), ...(also.length ? { also } : {}), ...(people.length ? { people } : {}), ...(expect ? { expect } : {}) } as Meeting,
         // A copy still at an old time says nothing of when it was: an account's time, where there is one, is the meeting's.
         at: list.find((e) => e.rank === 1) ?? lead };
     })

@@ -51,6 +51,12 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64
 .choice .ev { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .reread { margin: 6px 0 0; }
 .choice .t { color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.projects { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.projects .in { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: var(--radius-row); background: var(--accent-hover); font-size: var(--t-md); }
+.projects .in button { border: 0; background: none; color: var(--muted); font: inherit; padding: 0 6px; cursor: pointer; }
+.projects .in button:hover { color: var(--text); }
+.idea { display: flex; align-items: center; gap: 10px; padding-top: 6px; }
+.idea .hint { margin: 0; }
 .voice { display: grid; grid-template-columns: 92px 1fr 220px; gap: 4px 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--t-md); }
 .voice .lbl { color: var(--muted); }
 .voice .lbl small { display: block; font-size: var(--t-xs); }

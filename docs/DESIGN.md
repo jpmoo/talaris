@@ -2386,6 +2386,19 @@ which the account never hears of) — the section's id, the day, the daily note 
 occurrence's (a series' entity has every one, by day), whose button opens the daily note at that section
 (`Daily/<day>#listening:<id>` through `openPlace`; the drawer has the editor `reveal` the section's marker).
 
+*Which projects it was about* (2026-12-30) is chosen in the review, under the event: those the event's card is in are
+chosen already; others are offered, each with why — Morgan's own (`distill`'s `concerns`, protocol 1.27, told what each
+project is), a kept todo's, one named in the title or the summary — and none is taken without your choosing. Approved, the
+section says *For @Project*, and the event's card is put in the project too. Not where the meeting repeats: its card is
+every time's, and one meeting being about a project does not make them all, so there only the section says it.
+
+*Who came and was not invited* is tied to the event as well as named in the section: an `attended` edge, and `there` in
+that meeting's `talaris:meetings`, shown on its card as *Also there*. Never put among the attendees, which are the
+calendar's and read from it again, nor in your notes, which are your words. So a project's Glance reaches them through the
+event. Meetings approved before are done by `POST /listenings/tie-attended`, which run again does nothing.
+
+**To come**: Morgan offering such connections as you work ([MUSINGS.md](MUSINGS.md)).
+
 ## The compositor is a backend
 
 Decided 2026-10-23. Talaris needs two things from a compositor, and they are not
