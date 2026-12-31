@@ -5,13 +5,15 @@
 // `.cv-svg`), inside the panned and zoomed layer, above the cards — ink is
 // written over things. It takes no pointer itself; while an ink tool is chosen
 // it hears the canvas's presses first (capture), takes the pen's and the
-// mouse's, and leaves a finger's to the canvas, which pans and zooms with it.
+// mouse's, and leaves a finger's to the canvas, which pans and zooms with it —
+// or, pen only, takes one touch's and leaves two (touchpen.ts).
 
 import { useEffect, useReducer, useRef } from "react";
 import { inkOf } from "../api.ts";
 import { onCanvas } from "../signals.ts";
 import { inField, useKey } from "../keys.ts";
 import { begin, cancel, centerline, end, erasingByEnd, extend, inkState, onInk, outline, paint, setInk } from "../ink.ts";
+import { TouchPen } from "../touchpen.ts";
 
 export function InkLayer({ span }: { span: number }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -31,7 +33,49 @@ export function InkLayer({ span }: { span: number }) {
     const PEN_NEAR_MS = 900;
     const near = () => inkState().on && performance.now() - penNear < PEN_NEAR_MS;
     const hovered = (e: PointerEvent) => { if (e.pointerType !== "touch") penNear = performance.now(); };
+    // Pen only: the touches, and the samples of one not yet known for a line.
+    const pen = new TouchPen();
+    let waiting: PointerEvent[] = [];
+    const byTouch = () => inkState().on && inkState().touch;
+    const samplesOf = (e: PointerEvent) => {
+      const all = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+      return all.length ? all : [e];
+    };
+    const touched = (e: PointerEvent) => {
+      const kind = e.type === "pointerdown" ? "down" : e.type === "pointermove" ? "move" : "up";
+      if (kind === "down" && theirs(e)) return;
+      const fate = kind === "down" ? pen.down(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.isPrimary)
+        : kind === "move" ? pen.move(e.pointerId, e.clientX, e.clientY) : pen.up(e.pointerId, e.timeStamp);
+      if (fate === "canvas") { waiting = []; return; }
+      e.preventDefault();
+      e.stopPropagation();
+      const draw = (s: PointerEvent) => { const { p, z } = point(s); extend(p, z); };
+      const start = () => {
+        const { p, z } = point(waiting[0]!);
+        begin(p, z);
+        waiting.slice(1).forEach(draw);
+        waiting = [];
+      };
+      if (fate === "hold") {
+        if (kind === "down") {
+          waiting = [];
+          try { wrap.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+        }
+        waiting.push(...(kind === "down" ? [e] : samplesOf(e)));
+      } else if (fate === "begin") { waiting.push(...samplesOf(e)); start(); }
+      else if (fate === "draw") samplesOf(e).forEach(draw);
+      else if (fate === "end") end();
+      // Taken away by the system (a swipe from the edge), not lifted: no dot.
+      else if (fate === "dot" && e.type === "pointerup") { start(); end(); }
+    };
+    // Over the canvas's own controls (a card's menu, a field): theirs.
+    const theirs = (e: Event) => !!(e.target as HTMLElement).closest("input, textarea, [contenteditable=true], .menu, .ctx-menu, button, .cv-minimap");
     const palm = (e: Event) => {
+      if (byTouch()) {
+        // A line's, or one that may be: kept from the canvas's pinch, and from the browser's click after it.
+        if (!(e instanceof PointerEvent) && pen.mine) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       const touch = e instanceof PointerEvent ? e.pointerType === "touch" : true;
       if (touch && near()) { e.preventDefault(); e.stopPropagation(); }
     };
@@ -46,13 +90,11 @@ export function InkLayer({ span }: { span: number }) {
       return { p: [c.x, c.y, pr] as [number, number, number], z: c.z };
     };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === "touch") { palm(e); return; }
+      if (e.pointerType === "touch") { if (byTouch()) touched(e); else palm(e); return; }
       penNear = performance.now();
       // With the pen's eraser end, ink is erased whether or not a pen tool is chosen.
       if ((!inkState().on && !erasingByEnd()) || e.button !== 0) return;
-      // Over the canvas's own controls (a card's menu, a field): theirs.
-      const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, [contenteditable=true], .menu, .ctx-menu, button, .cv-minimap")) return;
+      if (theirs(e)) return;
       e.preventDefault();
       e.stopPropagation();
       drawing = e.pointerId;
@@ -63,18 +105,18 @@ export function InkLayer({ span }: { span: number }) {
     };
     const move = (e: PointerEvent) => {
       hovered(e);
-      if (e.pointerType === "touch") { palm(e); return; }
+      if (e.pointerType === "touch") { if (byTouch()) touched(e); else palm(e); return; }
       if (drawing !== e.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
       // Every sample the pen gave since the last frame, not only the last: a quick stroke stays smooth.
-      const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
-      for (const s of samples.length ? samples : [e]) {
+      for (const s of samplesOf(e)) {
         const { p, z } = point(s);
         extend(p, z);
       }
     };
     const up = (e: PointerEvent) => {
+      if (e.pointerType === "touch" && byTouch()) { touched(e); return; }
       if (drawing !== e.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
@@ -82,6 +124,7 @@ export function InkLayer({ span }: { span: number }) {
       end();
     };
     const lost = (e: PointerEvent) => {
+      if (e.pointerType === "touch" && byTouch()) { touched(e); return; }
       if (drawing !== e.pointerId) return;
       drawing = null;
       end();
@@ -93,7 +136,10 @@ export function InkLayer({ span }: { span: number }) {
     wrap.addEventListener("pointermove", move, true);
     wrap.addEventListener("pointerup", up, true);
     wrap.addEventListener("pointercancel", lost, true);
+    // Switched off, or the pen put down, by a touch still down: forgotten.
+    const off = onInk(() => { if (!byTouch() && pen.mine) { pen.clear(); waiting = []; } });
     return () => {
+      off();
       wrap.removeEventListener("pointerdown", down, true);
       wrap.removeEventListener("touchstart", palm, true);
       wrap.removeEventListener("touchmove", palm, true);
