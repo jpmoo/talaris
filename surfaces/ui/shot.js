@@ -400,7 +400,7 @@
       el("span", { class: "dim-note", style: "font-size:var(--t-xs);color:var(--muted)" }, W ? `${cropNow().w} × ${cropNow().h}` : ""),
       (() => { const b = el("button", { class: "tool", title: "Copy it (Ctrl+C)", onclick: copy }); b.innerHTML = Icons.copy(); return b; })(),
       (() => { const b = el("button", { class: "tool", title: "Save: keep it in Screenshots (Ctrl+S)", onclick: save }); b.innerHTML = Icons.save(); return b; })(),
-      closeButton());
+      el("span", { class: "closing" }, closeButton()));
   }
   function closeButton() {
     const b = el("button", { class: "tool", title: "Close without saving (Esc)" });
