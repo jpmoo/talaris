@@ -248,8 +248,9 @@ class Notifications(QObject):
     def _came(self, n: dict, through: bool = False, quiet: bool = False) -> None:
         n = {**n, "at": int(time.time() * 1000), "read": False}
         # A replacement takes the place of the one it replaces.
-        self.items = [n] + [x for x in self.items if x.get("id") != n["id"]]
-        del self.items[MOST:]
+        if not n.get("passing"):
+            self.items = [n] + [x for x in self.items if x.get("id") != n["id"]]
+            del self.items[MOST:]
         s = self.settings()
         key = self.app_key(n)
         self._saw(key)
@@ -261,17 +262,18 @@ class Notifications(QObject):
         self.changed.emit()
 
     def own(self, summary: str, body: str, actions: list[tuple[str, str]], answer, prominent: bool = False,
-            through: bool = False, app: str = "Talaris", icon: str = "", quiet: bool = False) -> int:
+            through: bool = False, app: str = "Talaris", icon: str = "", quiet: bool = False, passing: bool = False) -> int:
         """
         One of Talaris's own, shown and listed as any other: its buttons
         answered here (`answer(key)`), not over the bus — negative ids, which
         no application's can be. `app`: whose it is, as the muting knows them
         (Morgan's reminders are Morgan's). `icon`: a theme icon's name, drawn as an application's would be. `quiet`: listed only — it is shown some other way (the live pill).
+        `passing`: the other way about — shown, and never under the bell.
         """
         self._own_id = getattr(self, "_own_id", 0) - 1
         self._answers = getattr(self, "_answers", {})
         self._answers[self._own_id] = answer
-        self._came({"id": self._own_id, "app": app, "appId": app.lower(), "summary": summary, "body": body,
+        self._came({"id": self._own_id, "app": app, "appId": app.lower(), "summary": summary, "body": body, "passing": passing,
                     "actions": [[k, label] for k, label in actions], "icon": named_icon(icon) if icon else "",
                     # One not to be missed (the weekly review opening): urgent, so it stays until answered, and drawn
                     # in the accent (notify.html, `prominent`).
@@ -354,6 +356,8 @@ class Notifications(QObject):
     def can_open(self, n: dict) -> bool:
         """Whether there is an application to go to: a desktop entry, or a name that is one."""
         entry = n.get("desktop") or ""
+        if n.get("passing"):
+            return False
         return bool(entry and self.desktop.apps.is_launchable(entry)) or bool(n.get("app"))
 
 

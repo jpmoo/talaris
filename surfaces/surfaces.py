@@ -527,6 +527,8 @@ class Desktop(QObject):
         # Clipboard history, as Notchnik keeps it: watched here, sealed in the core, listed from the bar (Super+V).
         self.clipboard = Clipboard(self)
         self.clipboard.changed.connect(self.bar.clips_changed)
+        self.clipboard.arrived.connect(self._clip_arrived)
+        self._clip_told = 0
         # Sign-in codes texted to you, onto the clipboard but not into its history (bluebubbles.py; off until switched on).
         self.codes = Codes(self)
         self.codes.found.connect(self._code_came)
@@ -734,6 +736,14 @@ class Desktop(QObject):
             cover.close()
             QProcess.startDetached("pw-play", ["--volume", "0.7", machine.CLOSE_SOUND])
             QTimer.singleShot(5500, cover.reveal)
+
+    def _clip_arrived(self, kind: str, machine: str) -> None:
+        """A copy from another computer on the clipboard: said in passing, the last such put away. Never its words, which
+        may be a password; and as the Clipboard's, to be muted by itself."""
+        if self._clip_told:
+            self.notifications._gone(self._clip_told)
+        self._clip_told = self.notifications.own(f"Copied from {machine or 'another computer'}", f"{'Picture' if kind == 'image' else 'Text'}, ready to paste",
+                                                 [("default", "History")], lambda _k: self.bar.toggle_popup("clipboard"), app="Clipboard", passing=True)
 
     def _calendars_changed(self) -> None:
         """The calendars read again, or one switched on or off: the bar and both boards' widgets follow the calendar."""

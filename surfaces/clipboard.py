@@ -128,6 +128,8 @@ class Clipboard(QObject):
     changed = Signal()
     _kept = Signal(str)
     _came = Signal(str, float)
+    #: One copied on another machine is on the clipboard: said (surfaces.py), its kind and that machine's name.
+    arrived = Signal(str, str)
 
     def __init__(self, desktop) -> None:
         super().__init__(desktop)
@@ -245,13 +247,15 @@ class Clipboard(QObject):
             if why:
                 log(f"clipboard: another machine's not taken ({why[:80]})")
             elif (data or {}).get("clip"):
-                self._came.emit(data["clip"]["id"], since)
+                self._came.emit(json.dumps(data["clip"]), since)
         threading.Thread(target=job, daemon=True).start()
 
-    def _put_theirs(self, cid: str, since: float) -> None:
+    def _put_theirs(self, said: str, since: float) -> None:
+        clip = json.loads(said)
         # Something copied here while it was asked for stays.
-        if self._copied_at == since and self.put_back(cid, theirs=True):
+        if self._copied_at == since and self.put_back(clip["id"], theirs=True):
             log("clipboard: one from another machine, on the clipboard")
+            self.arrived.emit(clip.get("kind", "text"), clip.get("from", ""))
         else:
             self.changed.emit()
 

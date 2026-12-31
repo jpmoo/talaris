@@ -29,7 +29,7 @@ def until(done, seconds=2.0) -> None:
 
 class Shared(unittest.TestCase):
     def setUp(self) -> None:
-        self.asked, self.put, self.theirs = [], [], {"id": "c1"}
+        self.asked, self.put, self.theirs = [], [], {"id": "c1", "kind": "text", "text": "from there", "from": "mini"}
         self.during = lambda: None
 
         def ask(method, path, body=None, timeout=10):
@@ -56,18 +56,22 @@ class Shared(unittest.TestCase):
                                             finished=types.SimpleNamespace(disconnect=lambda _f: None))
 
     def test_one_from_another_machine_is_put_on_the_clipboard_and_not_sent_back(self):
+        said = []
+        self.c.arrived.connect(lambda *a: said.append(a))
         self.c.take()
         until(lambda: self.put)
+        self.assertEqual(said, [("text", "mini")])
         self.assertEqual((self.put, self.c.current), ([b"from there"], "c1"))
         self.assertFalse([a for a in self.asked if "share" in a])
 
     def test_one_copied_here_meanwhile_stays(self):
         self.during = lambda: setattr(self.c, "_copied_at", 5.0)
-        told = []
+        told, said = [], []
+        self.c.arrived.connect(lambda *a: said.append(a))
         self.c.changed.connect(lambda: told.append(1))
         self.c.take()
         until(lambda: told)
-        self.assertEqual((told, self.put), ([1], []))
+        self.assertEqual((told, self.put, said), ([1], [], []))
 
     def test_a_copy_is_sent_but_not_what_was_there_as_the_watch_started(self):
         self.c._watch_from = time.monotonic()
@@ -99,6 +103,24 @@ class Shared(unittest.TestCase):
         self.c.put_back("c1")
         until(lambda: False, 0.1)
         self.assertEqual(self.asked[1:], ["DELETE /clipboard/shared"])
+
+    def test_said_in_passing_without_its_words_and_not_under_the_bell(self):
+        import notifications
+        import surfaces
+        up, opened = [], []
+        n = types.SimpleNamespace(items=[], desktop=None, settings=lambda: {"enabled": True}, app_key=lambda n: n["app"], _saw=lambda _k: None,
+                                  shown=lambda _n: True, _keep=lambda: None, changed=types.SimpleNamespace(emit=lambda: None),
+                                  toasts=types.SimpleNamespace(show=up.append, drop=lambda nid: up.clear()))
+        for name in ("own", "_came", "_gone", "dismiss", "act"):
+            setattr(n, name, types.MethodType(getattr(notifications.Notifications, name), n))
+        d = types.SimpleNamespace(notifications=n, _clip_told=0, bar=types.SimpleNamespace(toggle_popup=opened.append))
+        surfaces.Desktop._clip_arrived(d, "text", "mini")
+        surfaces.Desktop._clip_arrived(d, "image", "")
+        self.assertEqual([(t["app"], t["summary"], t["body"]) for t in up], [("Clipboard", "Copied from another computer", "Picture, ready to paste")])
+        self.assertEqual(n.items, [])
+        self.assertFalse(notifications.Notifications.can_open(n, up[0]))
+        n.act(up[0]["id"], "default")
+        self.assertEqual((opened, up), (["clipboard"], []))
 
 
 if __name__ == "__main__":
