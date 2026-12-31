@@ -1,0 +1,4 @@
+# Talaris (setup/scroll): the account at the screen may make an input device of its own, the wheel that scrolls a page
+# for a scrolling screenshot (surfaces/screenshot.py, VirtualWheel). Ubuntu leaves this to root; Steam's rules, where
+# they are installed, say the same.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

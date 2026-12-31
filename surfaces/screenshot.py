@@ -546,7 +546,7 @@ class VirtualWheel:
     """
     A mouse wheel of Talaris's own, for scrolling a region by itself: a
     device made through the kernel's uinput (this account may write to
-    /dev/uinput), turned a notch at a time. Its turns go where the pointer
+    /dev/uinput: setup/scroll, where it may not), turned a notch at a time. Its turns go where the pointer
     is, as a real wheel's do. Wayland gives a program no other way to scroll
     another's window, and nothing needs installing for this one.
     """
@@ -956,7 +956,7 @@ class Shot(Overlay):
                 wheel = VirtualWheel()
             except OSError as e:
                 log(f"shot: no wheel of its own ({e})")
-                self.bridge.progress.emit(json.dumps({"say": "Talaris cannot scroll it here · Esc to cancel"}))
+                self.bridge.progress.emit(json.dumps({"say": "Needs setup/scroll/install.sh · Esc to cancel" if isinstance(e, PermissionError) else "Talaris cannot scroll it here · Esc to cancel"}))
                 return
             back_to = None
             try:
