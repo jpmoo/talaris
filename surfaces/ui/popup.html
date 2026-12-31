@@ -216,7 +216,7 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
 #clipboard .copied { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-sm); letter-spacing: 2px; text-transform: uppercase;
   color: var(--accent-text); background: color-mix(in srgb, var(--surface) 82%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur); }
 #clipboard .clip.flash .copied { opacity: 1; }
-#clipboard .when { font-size: var(--t-xs); color: var(--muted); text-align: center; margin-top: 3px; font-variant-numeric: tabular-nums; }
+#clipboard .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-xs); color: var(--muted); text-align: center; margin-top: 3px; font-variant-numeric: tabular-nums; }
 #clip-look { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; border-radius: inherit;
   background: color-mix(in srgb, var(--surface) 97%, transparent); }
 #clip-look[hidden] { display: none; }

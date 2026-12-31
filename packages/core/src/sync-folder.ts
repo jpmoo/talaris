@@ -8,6 +8,7 @@
  *
  *   <folder>/<machine>/machine.json   its name, and its Syncthing device where it has said (records.ts, setDevice)
  *   <folder>/<machine>/log/NNNNNN     its log, as it writes it (records.ts), sealed line by line
+ *   <folder>/<machine>/clipboard      the last copy made there, if the clipboard is shared (clipboard-share.ts)
  *   <folder>/blobs/<sha256>           a Library file's bytes, sealed (sync-files.ts)
  *   <folder>/attachments/<sha256>     an entity's attached file, as the store keeps it (already sealed)
  *
@@ -21,6 +22,7 @@
  */
 
 import { viewBlob } from "./calendar-view.js";
+import { lookForClips } from "./clipboard-share.js";
 import { writeState } from "./store.js";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -249,6 +251,8 @@ export function tick(): number {
     const n = pull(folder);
     scanFiles();
     push(folder);
+    // Another machine's clipboard: the screens told, to put it on theirs.
+    if (lookForClips(folder)) tellScreens("clip");
     // Now and then: this machine's own old log files, which every other machine has read, compacted.
     if (Date.now() - lastTrim > TRIM_EVERY_MS) { lastTrim = Date.now(); try { trim(folder); } catch (e) { console.log(`talaris-core: sync: trimming: ${(e as Error).message}`); } }
     last.at = new Date().toISOString();

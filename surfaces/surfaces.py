@@ -1781,6 +1781,8 @@ class Desktop(QObject):
             "desk": lambda a: self.desk.ask_arrange() if a == "arrange" else self.desk.show() if a == "show" else None,
             # Changes from another machine (the core's sync): every page out reads what it shows again (surface.js).
             "synced": self.synced,
+            # A copy made on another machine has come (the core's clipboard-share.ts).
+            "clip": lambda _a: self.clipboard.take(),
             # Back from sleep (hypridle's after_sleep_cmd): a fold or unfold while asleep is never sent.
             "woke": lambda _a: QTimer.singleShot(1500, self.rotation.recheck),
             # The firmware's tablet-mode switch (rotation.py): folded back, or a laptop again.
@@ -1853,7 +1855,7 @@ class Desktop(QObject):
 
 
 #: The control socket's verbs besides the panels' names: what main() sends on (Desktop._commands has their actions).
-COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "woke",
+COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "clip", "woke",
             "tablet", "hide-window", "send-window", "file-all", "settings", "osd", "app", "display", "review-remind", "listen",
             "lid", "launcher", "popup", "quit", "cover", "desk")
 

@@ -97,6 +97,7 @@ import { SealError } from "./seal.js";
 import { backupNow, backupStatus, previewBackup, reviveBackup } from "./backup.js";
 import { encryptedProjects, setProjectEncrypted } from "./sealed-projects.js";
 import * as activity from "./activity.js";
+import { shareClip, takeClip, unshareClip } from "./clipboard-share.js";
 import { addClip, clearClips, clipPicture, keepClips, listClips, pinClip, removeClip, type NewClip } from "./clipboard.js";
 import { setFolder as setSyncFolder, syncStatus, tick as syncTick } from "./sync-folder.js";
 import { seed } from "./sync-seed.js";
@@ -1151,11 +1152,24 @@ route("PUT", "/projects/:id/encrypted", async (req, [id]) => {
 // Clipboard history (clipboard.ts): the surfaces hand each copy here, and the bar's list reads it back. Not Morgan's.
 route("GET", "/clipboard", () => listClips().map((c) => (c.paths ? { ...c, missing: c.paths.some((p) => !existsSync(p)) } : c)));
 route("POST", "/clipboard", async (req, _p, q) => {
-  try { return addClip(await json<NewClip>(req), Number(q.get("keep")) || undefined); }
+  try {
+    const kept = addClip(await json<NewClip>(req), Number(q.get("keep")) || undefined);
+    if (q.has("share")) shareClip(kept.clip);
+    return kept;
+  }
   catch (e) { throw e instanceof Error && !(e instanceof Locked) && !(e instanceof SealError) ? new BadRequest(e.message) : e; }
 });
 route("PUT", "/clipboard/keep", async (req) => { keepClips(Number((await json<{ keep?: number }>(req)).keep)); return { ok: true }; });
-route("DELETE", "/clipboard", () => { clearClips(); return { ok: true }; });
+route("DELETE", "/clipboard", () => { clearClips(); unshareClip(); return { ok: true }; });
+// Shared between your machines (clipboard-share.ts): the latest from another, `since` the last copy made here; one put
+// back on the clipboard here, sent as a copy is; and nothing of this machine's shared any more.
+route("POST", "/clipboard/take", (_r, _p, q) => ({ clip: takeClip(Number(q.get("since")) || 0, Number(q.get("keep")) || undefined) }));
+route("POST", "/clipboard/:id/share", (_r, [id]) => {
+  const c = listClips().find((x) => x.id === id);
+  if (!c) throw new NotFound("no such clip");
+  return { shared: shareClip(c) };
+});
+route("DELETE", "/clipboard/shared", () => { unshareClip(); return { ok: true }; });
 route("GET", "/clipboard/:id/picture", (_r, [id]) => {
   const p = clipPicture(id!);
   if (!p) throw new NotFound("no such picture");
@@ -1168,6 +1182,7 @@ route("PUT", "/clipboard/:id/pinned", async (req, [id]) => {
 });
 route("DELETE", "/clipboard/:id", (_r, [id]) => {
   if (!removeClip(id!)) throw new NotFound("no such clip");
+  unshareClip(id);
   return { ok: true };
 });
 

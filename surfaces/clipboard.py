@@ -17,6 +17,11 @@ A clip put back is not copied again: the change that follows is ours, and is
 let go (Notchnik's `lastChangeCount`). Which clip is on the clipboard now is
 known (`current`), so the list can mark it; one removed while it is there is
 taken off the clipboard too, or the next change would bring it back.
+
+**Shared between your machines**, if Settings says (`share`; the core's
+clipboard-share.ts): each copy goes to the others as it is kept, and theirs is
+put on the clipboard here when it is newer than the last copy made here — a
+secret too, which is never sent but is not replaced by an older copy either.
 """
 
 from __future__ import annotations
@@ -43,6 +48,8 @@ MOST_TEXT = 1_000_000
 MOST_PICTURE = 25 * 1024 * 1024
 #: How long a change after one of ours is taken to be ours.
 OURS_S = 1.5
+#: `wl-paste --watch` says what is on the clipboard as it starts: no copy made just then.
+STARTING_S = 2.0
 TEXT_TYPES = ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING")
 
 
@@ -120,6 +127,7 @@ class Clipboard(QObject):
     #: A clip kept, gone, pinned, or put back: the list, if it is out, read again.
     changed = Signal()
     _kept = Signal(str)
+    _came = Signal(str, float)
 
     def __init__(self, desktop) -> None:
         super().__init__(desktop)
@@ -135,19 +143,36 @@ class Clipboard(QObject):
         self._soon.setInterval(120)
         self._soon.timeout.connect(self._read)
         self._kept.connect(self._was_kept)
+        #: When something was last copied here, or put back (ms): a copy from another machine must be newer.
+        self._copied_at = 0.0
+        self._watch_from = 0.0
+        self._sharing = self.sharing()
+        self._came.connect(self._put_theirs)
+        # One copied elsewhere while this was not running.
+        QTimer.singleShot(5000, self.take)
         self.apply()
 
     def settings(self) -> dict:
         return self.desktop.config.get("clipboard", {})
 
+    def sharing(self) -> bool:
+        s = self.settings()
+        return s.get("share") is True and bool(s.get("enabled", True))
+
     def apply(self) -> None:
-        """Watching, or not, as Settings has it; the history trimmed to what it keeps."""
+        """Watching, or not, as Settings has it; the history trimmed to what it keeps; shared, or no more."""
+        was, self._sharing = self._sharing, self.sharing()
+        if was and not self._sharing:
+            threading.Thread(target=lambda: core.call("DELETE", "/clipboard/shared"), daemon=True).start()
+        elif self._sharing and not was:
+            self.take()
         on = bool(self.settings().get("enabled", True)) and shutil.which("wl-paste") is not None
         if on and self.watch is None:
             self.watch = QProcess(self)
             self.watch.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
             self.watch.readyReadStandardOutput.connect(self._changed)
             self.watch.finished.connect(self._ended)
+            self._watch_from = time.monotonic()
             self.watch.start("wl-paste", ["--watch", "echo", "x"])
             log("clipboard: watching")
         elif not on and self.watch is not None:
@@ -176,6 +201,8 @@ class Clipboard(QObject):
             self.watch.readAllStandardOutput()
         if time.monotonic() < self._ours_until:
             return
+        if time.monotonic() > self._watch_from + STARTING_S:
+            self._copied_at = time.time() * 1000
         self._soon.start()
 
     def _read(self) -> None:
@@ -185,13 +212,15 @@ class Clipboard(QObject):
             return
         self._busy = True
         keep = self.keep()
+        # What was on the clipboard as the watch started was sent when it was copied.
+        share = "&share=1" if self.sharing() and self._copied_at else ""
 
         def job() -> None:
             got = read_clipboard()
             if got is None:
                 self._kept.emit("")
                 return
-            data, why = core.ask_json("POST", f"/clipboard?keep={keep}", json.dumps(got), timeout=20)
+            data, why = core.ask_json("POST", f"/clipboard?keep={keep}{share}", json.dumps(got), timeout=20)
             if why:
                 log(f"clipboard: not kept ({why[:80]})")
             self._kept.emit((data or {}).get("clip", {}).get("id", "") if data else "")
@@ -205,8 +234,30 @@ class Clipboard(QObject):
             self._again = False
             self._read()
 
-    def put_back(self, cid: str) -> bool:
-        """A clip on the clipboard again, as it was copied: words, a picture, a file or several."""
+    def take(self) -> None:
+        """The latest copy made on another machine asked for (the core says one came: `--clip`), if it is newer than here."""
+        if not self.sharing():
+            return
+        since, keep = self._copied_at, self.keep()
+
+        def job() -> None:
+            data, why = core.ask_json("POST", f"/clipboard/take?since={int(since)}&keep={keep}", timeout=20)
+            if why:
+                log(f"clipboard: another machine's not taken ({why[:80]})")
+            elif (data or {}).get("clip"):
+                self._came.emit(data["clip"]["id"], since)
+        threading.Thread(target=job, daemon=True).start()
+
+    def _put_theirs(self, cid: str, since: float) -> None:
+        # Something copied here while it was asked for stays.
+        if self._copied_at == since and self.put_back(cid, theirs=True):
+            log("clipboard: one from another machine, on the clipboard")
+        else:
+            self.changed.emit()
+
+    def put_back(self, cid: str, theirs: bool = False) -> bool:
+        """A clip on the clipboard again, as it was copied: words, a picture, a file or several. Shared as a copy is,
+        unless it came from another machine just now (`theirs`)."""
         clip = next((c for c in core.get_json("/clipboard", []) or [] if c.get("id") == cid), None)
         if not clip:
             return False
@@ -227,12 +278,17 @@ class Clipboard(QObject):
         except (OSError, subprocess.TimeoutExpired):
             return False
         self.current = cid
+        if not theirs:
+            self._copied_at = time.time() * 1000
+            if self.sharing():
+                threading.Thread(target=lambda: core.call("POST", f"/clipboard/{cid}/share"), daemon=True).start()
         self.changed.emit()
         return True
 
     def copy_secret(self, text: str) -> None:
         """Words onto the clipboard that the history is not to keep (the vault's recovery key)."""
         self._ours_until = time.monotonic() + OURS_S
+        self._copied_at = time.time() * 1000
         self.current = ""
         try:
             subprocess.run(["wl-copy"], input=text.encode(), timeout=3, check=False)

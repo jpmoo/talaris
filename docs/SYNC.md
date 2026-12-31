@@ -164,7 +164,8 @@ for sync.
 **What stays the machine's:**
 - `screen`, `text`, `touch`, `power`, `meaning` (the model server), `data`'s
   backup folder, `calendar.hidden`, location's last place
-- the clipboard and its history, the activity record (it never leaves the
+- the clipboard's history — its latest copy goes to the others if Settings, Clipboard says so, as one sealed file a
+  machine writes over, never a record (`clipboard-share.ts`) — and the activity record (it never leaves the
   machine it was made on), the web engine's profile and web apps' logins,
   recent projects, plugin secrets (the keyring), `adopted.json`
 - derived indexes, rebuilt on each machine: file text and summaries

@@ -58,12 +58,15 @@ const System = (() => {
     $("cb-on").classList.toggle("on", on);
     $("cb-off-note").hidden = on;
     slider("cb-keep", cb().keep ?? 50, (v) => `${v}`, (keep) => save({ clipboard: { keep } }));
+    $("cb-share").classList.toggle("on", on && cb().share === true);
+    $("cb-share").disabled = !on;
     // Codes from texts: through the BlueBubbles app here (bluebubbles.py), which must be signed in.
     $("cb-codes").classList.toggle("on", cb().codes === true);
     $("cb-codes-note").textContent = shared.blueBubbles ? "Through BlueBubbles" : "Needs the BlueBubbles app, signed in";
     $("cb-codes-note").classList.toggle("err", !shared.blueBubbles && cb().codes === true);
   }
   $("cb-on").addEventListener("click", () => save({ clipboard: { enabled: cb().enabled === false } }));
+  $("cb-share").addEventListener("click", () => save({ clipboard: { share: cb().share !== true } }));
   $("cb-codes").addEventListener("click", () => save({ clipboard: { codes: cb().codes !== true } }));
   // ---------------------------------------------------------------- activity
   //

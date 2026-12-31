@@ -107,7 +107,9 @@ const Clips = (() => {
     t.append(el("span", "copied", "Copied"));
     t.addEventListener("click", () => copy(c, t, false));
     const cell = el("div", "cell");
-    cell.append(t, el("div", "when", Kit.ago(c.at)));
+    const when = el("div", "when", Kit.ago(c.at) + (c.from ? ` · ${c.from}` : ""));
+    if (c.from) when.title = `Copied on ${c.from}`;
+    cell.append(t, when);
     return cell;
   }
 

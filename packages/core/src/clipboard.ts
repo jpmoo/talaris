@@ -39,6 +39,8 @@ export interface Clip {
   paths?: string[];
   /** A picture's type, as the clipboard gave it (image). */
   mime?: string;
+  /** The machine it was copied on, if another (clipboard-share.ts). */
+  from?: string;
   /** What it is, for telling the same copy again: words, paths or bytes, hashed. */
   hash: string;
 }
@@ -83,8 +85,9 @@ export interface NewClip { kind: ClipKind; text?: string; paths?: string[]; imag
 /**
  * A copy, kept: words, a picture (base64), a file or several. The same as the
  * newest clip already is no new one (it answers that one, `added` false).
+ * `elsewhere`: copied on another machine, then.
  */
-export function addClip(c: NewClip, keep = KEEP): { clip: Clip; added: boolean } {
+export function addClip(c: NewClip, keep = KEEP, elsewhere?: { at: number; from: string }): { clip: Clip; added: boolean } {
   const all = load();
   const bytes = c.kind === "image" ? Buffer.from(c.image ?? "", "base64") : null;
   if (c.kind === "image" && !bytes?.length) throw new BadRequest("a picture with nothing in it");
@@ -95,7 +98,7 @@ export function addClip(c: NewClip, keep = KEEP): { clip: Clip; added: boolean }
   const newest = all.reduce<Clip | undefined>((n, c) => (!n || c.at >= n.at ? c : n), undefined);
   if (newest && newest.hash === hash) return { clip: newest, added: false };
   const clip: Clip = {
-    id: randomUUID(), kind: c.kind, at: Date.now(), hash,
+    id: randomUUID(), kind: c.kind, at: elsewhere?.at ?? Date.now(), hash, ...(elsewhere?.from ? { from: elsewhere.from } : {}),
     ...(c.kind === "text" ? { text: c.text } : {}),
     ...(c.kind === "file" || c.kind === "files" ? { paths: c.paths } : {}),
     ...(c.kind === "image" ? { mime: c.mime || "image/png" } : {}),

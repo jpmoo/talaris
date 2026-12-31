@@ -295,6 +295,8 @@ def _checked(c: dict) -> str:
         return "The clipboard keeps 10 to 500 clips"
     if not isinstance(cb.get("codes", False), bool):
         return "Codes from texts are on or off"
+    if not isinstance(cb.get("share", False), bool):
+        return "The clipboard is shared or not"
     # Health (the core's fitness.ts): what its bar item shows.
     if (c.get("health") or {}).get("shows", "steps") not in ("steps", "sleep", "heart", "icon"):
         return "The Health item shows steps, sleep, heart rate, or just its icon"
