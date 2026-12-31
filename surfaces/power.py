@@ -145,7 +145,10 @@ def _file(p: dict, plugged: bool, awake: bool = False, in_use: bool = False) -> 
         "# Written by Talaris from Settings, Power; changes here are overwritten.",
         f"# {'Plugged in' if plugged else 'On battery'}.",
         "general {",
-        "    lock_cmd = pidof hyprlock || hyprlock",
+        # Its words go nowhere: they went down hypridle's pipe to Talaris, and a new hypridle (the charger in or out as
+        # it woke) closed that under it. Its next line ended it, and the locked screen was Hyprland's "oopsie daisy"
+        # (the Chuwi, 2026-12-31).
+        "    lock_cmd = pidof hyprlock || hyprlock >/dev/null 2>&1",
         "    before_sleep_cmd = loginctl lock-session",
         f"    after_sleep_cmd = hyprctl dispatch dpms on; {TALARIS} --woke",
         "}",
