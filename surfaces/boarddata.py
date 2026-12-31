@@ -150,6 +150,32 @@ def board_error(board, projects: bool = False) -> str:
     return ""
 
 
+def calendars_off(config: dict) -> set[str]:
+    """The calendars not on show in the calendar: hidden in Settings, or switched off in its list."""
+    cal = config.get("calendar", {})
+    return set(cal.get("hidden", [])) | set(cal.get("muted", []))
+
+
+def view_path(config: dict, start: int, end: int) -> str:
+    """The core's shared calendars between two times (ms), without those switched off here."""
+    return f"/calendar/view?from={start}&to={end}" + "".join(f"&without={urllib.parse.quote(c, safe='')}" for c in sorted(calendars_off(config)))
+
+
+def read_calendars(config: dict, start: int, end: int) -> list[dict]:
+    """The events between two times as the calendar shows them, each in its calendar's color: the accounts' and the
+    feeds', then Talaris's own and the plugins'."""
+    off = calendars_off(config)
+    items: list = []
+    view = get_json(view_path(config, start, end) + "&untaken=1", None, timeout=10)
+    if isinstance(view, dict):
+        colors = {c.get("id"): c.get("color", "") for c in view.get("calendars", [])}
+        items += [{**e, "color": colors.get(e.get("calendar"), "")} for e in view.get("items", [])]
+    own = get_json(f"/plugins/calendars/events?from={start}&to={end}", None, timeout=10)
+    if isinstance(own, dict):
+        own = own.get("items", own.get("events", []))
+    return items + [e for e in own or [] if e.get("calendar") not in off]
+
+
 class BoardData(QObject):
     #: Something new to show.
     updated = Signal()
@@ -191,6 +217,11 @@ class BoardData(QObject):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.read_events)
         self._timer.timeout.connect(self.read_more)
+        # Several changes at once (a sync, calendars switched one after another) are one reading.
+        self._calendars_soon = QTimer(self)
+        self._calendars_soon.setSingleShot(True)
+        self._calendars_soon.setInterval(400)
+        self._calendars_soon.timeout.connect(self._read_calendars_again)
         self._weather_timer = QTimer(self)
         self._weather_timer.timeout.connect(self.read_weather)
 
@@ -213,6 +244,17 @@ class BoardData(QObject):
         self.read_events()
         self.read_weather()
         self.read_more()
+
+    def calendars_changed(self) -> None:
+        """A calendar switched on or off, or the calendars read again: the events read afresh, soon."""
+        self._calendars_soon.start()
+
+    def _read_calendars_again(self) -> None:
+        """The events, and the days paged to beyond them."""
+        paged, self.extra = list(self.extra), {}
+        self.read_events()
+        for day in paged:
+            self.read_day(day)
 
     def _wanted(self, kind: str) -> list[dict]:
         return [w for w in self.board() if w.get("kind") == kind]
@@ -247,18 +289,10 @@ class BoardData(QObject):
         gen = self._gen["events"]
         to = int(time.time() * 1000) + AHEAD_DAYS * 86_400_000
         self.span_from, self.span_to = now, to
+        config = self.desktop.config
 
         def run() -> None:
-            items: list = []
-            view = get_json(f"/calendar/view?from={now}&to={to}", None, timeout=10)
-            if isinstance(view, dict):
-                colors = {c.get("id"): c.get("color", "") for c in view.get("calendars", [])}
-                items += [{**e, "color": colors.get(e.get("calendar"), "")} for e in view.get("items", [])]
-            own = get_json(f"/plugins/calendars/events?from={now}&to={to}", None, timeout=10)
-            if isinstance(own, list):
-                items += own
-            elif isinstance(own, dict):
-                items += own.get("items", own.get("events", []))
+            items = read_calendars(config, now, to)
             self._events_read.emit(json.dumps({"gen": gen, "items": items}))
         threading.Thread(target=run, daemon=True).start()
 
@@ -295,18 +329,10 @@ class BoardData(QObject):
             return
         self.extra[start] = []
         self._reading.add(start)
+        config = self.desktop.config
 
         def run() -> None:
-            items: list = []
-            view = get_json(f"/calendar/view?from={start}&to={start + 86_400_000}", None, timeout=10)
-            if isinstance(view, dict):
-                colors = {c.get("id"): c.get("color", "") for c in view.get("calendars", [])}
-                items += [{**e, "color": colors.get(e.get("calendar"), "")} for e in view.get("items", [])]
-            own = get_json(f"/plugins/calendars/events?from={start}&to={start + 86_400_000}", None, timeout=10)
-            if isinstance(own, list):
-                items += own
-            elif isinstance(own, dict):
-                items += own.get("items", own.get("events", []))
+            items = read_calendars(config, start, start + 86_400_000)
             self._day_read.emit(str(start), json.dumps(items))
         threading.Thread(target=run, daemon=True).start()
 

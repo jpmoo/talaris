@@ -878,7 +878,14 @@ route("GET", "/calendar/hidden", () => hiddenEvents.hiddenEvents());
 route("PUT", "/calendar/hidden", async (req) => hiddenEvents.hideEvent(await json<{ key?: string; hidden?: boolean }>(req)));
 route("GET", "/calendar/feeds", () => calendarFeeds.feeds());
 route("PUT", "/calendar/feeds/:id", async (req, [id]) => calendarFeeds.tell(id, await json<Record<string, unknown>>(req)));
-route("GET", "/calendar/view", (_r, _p, q) => viewRange(Number(q.get("from") ?? 0), Number(q.get("to") ?? 0), q.has("hidden")));
+// `without`: calendars switched off on the machine asking, by id. `untaken`: nor what Talaris's own events stand for, for
+// a reader that shows those beside it.
+route("GET", "/calendar/view", (_r, _p, q) => {
+  const v = viewRange(Number(q.get("from") ?? 0), Number(q.get("to") ?? 0), q.has("hidden"), new Set(q.getAll("without")));
+  if (!q.has("untaken")) return v;
+  const taken = new Set(takenElsewhere());
+  return { ...v, items: v.items.filter((e) => !taken.has(`${e.calendar}/${e.uid}/${e.rid ?? ""}`) && !taken.has(`*/${e.uid}/${e.rid ?? ""}`)) };
+});
 // The weekly review (review.ts): its state, its schedule, its steps; adopting a task already there as its task.
 route("GET", "/review", () => review.state());
 route("PUT", "/review/config", async (req) => review.configure(await json<Parameters<typeof review.configure>[0]>(req)));

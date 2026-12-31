@@ -20,6 +20,7 @@ import time
 from PySide6.QtCore import QObject, QTimer, Signal
 
 import followers
+from boarddata import view_path
 from core import call, get_json, written
 
 #: How long a level shows after the last press of its key (as osd.py's own display), and a sign-in code.
@@ -163,8 +164,10 @@ class Live(QObject):
         lt = time.localtime()
         day = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000)
 
+        path = view_path(self.desktop.config, day, int(time.time() * 1000) + AHEAD_MS)
+
         def run() -> None:
-            view = get_json(f"/calendar/view?from={day}&to={int(time.time() * 1000) + AHEAD_MS}", None, timeout=10)
+            view = get_json(path, None, timeout=10)
             if isinstance(view, dict):
                 self._events_read.emit(json.dumps(trimmed(view.get("items") or [])))
         threading.Thread(target=run, daemon=True).start()

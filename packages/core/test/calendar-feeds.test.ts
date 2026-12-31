@@ -38,6 +38,15 @@ test("another machine's word is kept only when newer", () => {
   assert.equal(feeds.feeds().f2!.name, "B");
 });
 
+test("a calendar switched off is left out before a feed's copy gives way to it", () => {
+  view.publish({ from: 0, to: 10_000, calendars: [{ id: "acct", name: "Work" }, { id: "feed:f1", name: "Work feed", feed: true }],
+    items: [{ calendar: "acct", uid: "U1", title: "Staff", start: 100, end: 200 }, { calendar: "feed:f1", uid: "U1", title: "Staff", start: 100, end: 200 }] });
+  const at = (off: string[]) => { const v = view.viewRange(0, 10_000, false, new Set(off)); return [v.calendars.map((c) => c.id), v.items.map((e) => e.calendar)]; };
+  assert.deepEqual(at([]), [["acct", "feed:f1"], ["acct"]]);
+  assert.deepEqual(at(["acct"]), [["feed:f1"], ["feed:f1"]]);
+  assert.deepEqual(at(["acct", "feed:f1"]), [[], []]);
+});
+
 test("the shared view shows a meeting a feed and an account both have once, the account's", () => {
   view.publish({ from: 0, to: 10_000, calendars: [{ id: "acct", name: "Work" }, { id: "feed:f1", name: "Work feed", feed: true }],
     items: [

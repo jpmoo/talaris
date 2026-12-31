@@ -70,13 +70,15 @@ export const viewBlob = (r: Rec): string | null => (typeof r.set?.sha === "strin
  * The calendars and the occurrences between two moments, and who read them when: `{calendars, items, by, at, covers}`.
  * Events hidden by hand (hidden-events.ts) are left out — Morgan, the daily review, meetings to listen to and effort
  * see none of them — unless `withHidden` asks for them (the calendar page, which fades them under "Hidden events").
+ * `without` names calendars a machine has switched off: gone before a feed's copy gives way to an account's, so the
+ * copy still on shows, as it does on the calendar page.
  */
-export function viewRange(from: number, to: number, withHidden = false) {
+export function viewRange(from: number, to: number, withHidden = false, without: ReadonlySet<string> = new Set()) {
   const v = load();
   if (!v) return { calendars: [], items: [], by: "", at: "", covers: null };
   return {
-    calendars: v.calendars, by: v.by, at: v.at, covers: { from: v.from, to: v.to },
-    items: once(v.calendars, v.items.filter((e) => e.end > from && e.start < to && (withHidden || !isHidden(e)))),
+    calendars: v.calendars.filter((c) => !without.has(c.id)), by: v.by, at: v.at, covers: { from: v.from, to: v.to },
+    items: once(v.calendars, v.items.filter((e) => e.end > from && e.start < to && !without.has(e.calendar) && (withHidden || !isHidden(e)))),
   };
 }
 

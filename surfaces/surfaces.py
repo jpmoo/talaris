@@ -476,7 +476,7 @@ class Desktop(QObject):
                                   self.calendar_service.find_cards)
         self.calendar = Calendar(profile, self, self.calendar_service)
         # The live pill says what is coming up (live.py): read again as the calendar is shared.
-        self.calendar_service.shared_out.connect(self.bar.live.events_changed)
+        self.calendar_service.shared_out.connect(self._calendars_changed)
         # Tasks: projects and lists, up from the bar's Tasks button.
         self.tasks = Tasks(profile, self)
         # People: everyone, grouped by organization, up from the bar's People button.
@@ -735,11 +735,18 @@ class Desktop(QObject):
             QProcess.startDetached("pw-play", ["--volume", "0.7", machine.CLOSE_SOUND])
             QTimer.singleShot(5500, cover.reveal)
 
+    def _calendars_changed(self) -> None:
+        """The calendars read again, or one switched on or off: the bar and both boards' widgets follow the calendar."""
+        self.bar.live.events_changed()
+        self.desk.data.calendars_changed()
+        if self.deskclock.up:
+            self.deskclock.data.calendars_changed()
+
     def synced(self, what: str = "") -> None:
         """Changes came from another machine: each panel and drawer, as a panel or a window, told (`talarisSynced`), with
         what they were (the core's sync-folder.ts: `canvas:<id>`, or a kind such as `e:`), so a page reads again only
         what it shows."""
-        self.bar.live.events_changed()
+        self._calendars_changed()
         self.bar.info.tasks_changed()
         if "news:" in what:
             self.news.share()
@@ -1310,6 +1317,10 @@ class Desktop(QObject):
             self.calendar.bridge.state.emit(json.dumps(self.calendar.describe()))
             # And their reminders: off for those hidden or muted.
             self.calendar_service.quiet()
+            self._calendars_changed()
+            # One shown again was left out of what this machine shared: read and shared with it.
+            if after.get("calendar", {}).get("hidden") != before.get("calendar", {}).get("hidden"):
+                self.calendar_service.mirror()
         if after["power"] != before["power"]:
             self.power.apply()
             self.autobright.apply()
