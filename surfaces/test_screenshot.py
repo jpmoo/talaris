@@ -7,13 +7,14 @@ from __future__ import annotations
 import os
 import sys
 import time
+import types
 import unittest
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, QRect, Qt  # noqa: E402
 from PySide6.QtGui import QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -123,6 +124,26 @@ class Region(unittest.TestCase):
         APP.sendEvent(self.p, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
         self.settle()
         self.assertEqual(self.got, ["cancelled"])
+
+
+class Scrolled(unittest.TestCase):
+    def test_a_region_on_a_screen_that_stands_turned_is_the_one_drawn(self):
+        """A Chuwi MiniBook X's: 1200 by 1920 as Hyprland says it, 1280 by 800 as it is seen."""
+        for mon, want in (({"width": 1200, "height": 1920, "scale": 1.5, "transform": 3, "x": 0, "y": 0}, "80,40 960x400"),
+                          ({"width": 1920, "height": 1200, "scale": 1.5, "transform": 0, "x": 0, "y": 0}, "80,40 960x400")):
+            took, surface = [], screenshot.LayerSurface
+            screen = APP.primaryScreen().geometry()
+            f = screen.width() / 1280
+            shot = types.SimpleNamespace(_scroll=lambda geometry, r, s: took.append(geometry), _windows=screenshot.Shot._windows, look=None)
+            screenshot.LayerSurface = lambda *_a, **_k: types.SimpleNamespace(apply=lambda _p: None)
+            try:
+                screenshot.Shot._pick(shot, Image.new("RGB", (1920, 1200)), "scroll", mon)
+            finally:
+                screenshot.LayerSurface = surface
+            shot.picker.picked.emit(QRect(round(80 * f), round(40 * f), round(960 * f), round(400 * f)))
+            got = [int(v) for v in took[0].replace(" ", ",").replace("x", ",").split(",")]
+            for a, b in zip(got, [int(v) for v in want.replace(" ", ",").replace("x", ",").split(",")]):
+                self.assertAlmostEqual(a, b, delta=2)
 
 
 if __name__ == "__main__":

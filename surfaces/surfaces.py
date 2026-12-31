@@ -873,10 +873,7 @@ class Desktop(QObject):
             return
         if not mon:
             return
-        turned = int(mon.get("transform", 0)) % 2 == 1
-        scale = mon.get("scale") or 1
-        w = (mon["height"] if turned else mon["width"]) / scale
-        h = (mon["width"] if turned else mon["height"]) / scale
+        w, h = hypr.seen_size(mon)
         x, y = mon.get("x", 0) + across * w, mon.get("y", 0) + down * h
         self.dock.hider.tapped_at(x, y)
         self.bar.hider.tapped_at(x, y)

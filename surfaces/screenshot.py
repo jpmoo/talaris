@@ -859,7 +859,7 @@ class Shot(Overlay):
     def _pick(self, frozen: Image.Image, kind: str, mon: dict) -> None:
         screen = QApplication.primaryScreen().geometry()
         # This widget's units against the compositor's (for grim and Hyprland's windows) and the shot's pixels.
-        logical_w = mon.get("width", frozen.width) / (mon.get("scale") or 1)
+        logical_w = hypr.seen_size(mon)[0] or frozen.width
         to_comp = logical_w / max(1, screen.width())
         windows = self._windows(mon, to_comp) if kind == "window" else []
         picker = Picker(frozen, "window" if kind == "window" else kind, windows)

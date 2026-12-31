@@ -115,7 +115,7 @@ class Thumbs(QObject):
         try:
             mon = next(m for m in json.loads(hypr.ask("j/monitors")) if m.get("focused"))
             active = mon.get("activeWorkspace", {}).get("id")
-            w, h = int(mon["width"] / mon["scale"]), int(mon["height"] / mon["scale"])
+            w, h = (int(v) for v in hypr.seen_size(mon))
             shot = subprocess.run(["grim", "-g", f"{mon['x']},{mon['y']} {w}x{h}", "-t", "png", "-l", "1", "-"], check=True, timeout=10, capture_output=True).stdout
             screen = QImage.fromData(shot, "PNG")
             if screen.isNull():
@@ -210,11 +210,11 @@ class Thumbs(QObject):
         def run() -> None:
             try:
                 mon = next(m for m in json.loads(hypr.ask("j/monitors")) if m.get("focused"))
-                w, h = int(mon["width"] / mon["scale"]), int(mon["height"] / mon["scale"])
+                w, h = (int(v) for v in hypr.seen_size(mon))
                 os.makedirs(DIR, mode=0o700, exist_ok=True)
                 os.chmod(DIR, 0o700)
                 tmp = path_for(project) + ".tmp"
-                subprocess.run(["grim", "-g", f"{mon['x']},{mon['y']} {w}x{h}", "-s", f"{WIDTH / mon['width']:.3f}",
+                subprocess.run(["grim", "-g", f"{mon['x']},{mon['y']} {w}x{h}", "-s", f"{WIDTH / (w * mon['scale']):.3f}",
                                 # PNG: Ubuntu's grim is built without JPEG.
                                 "-t", "png", "-l", "6", tmp], check=True, timeout=10, capture_output=True)
                 os.chmod(tmp, 0o600)

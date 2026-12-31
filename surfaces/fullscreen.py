@@ -79,9 +79,8 @@ def covering() -> dict | None:
             if int(c.get("fullscreen", 0)) & FULL:
                 return said(c, int(c.get("fullscreen", 0)))
     if monitor:
-        scale = float(monitor.get("scale") or 1)
         x, y = monitor.get("x", 0), monitor.get("y", 0)
-        w, h = round(monitor.get("width", 0) / scale), round(monitor.get("height", 0) / scale)
+        w, h = (round(v) for v in hypr.seen_size(monitor))
         for c in here:
             # Floating, at the monitor's corner and its size: a borderless window filling it. (A tiled one never
             # is — the bar's space is kept from it — and Talaris's own fill, Super+Shift+F, leaves the bar's.)
@@ -106,9 +105,8 @@ def in_the_way(strips: dict[str, tuple[str, int, float, float]]) -> dict[str, di
         return out
     if not monitor:
         return out
-    scale = float(monitor.get("scale") or 1)
     mx, my = monitor.get("x", 0), monitor.get("y", 0)
-    mw, mh = round(monitor.get("width", 0) / scale), round(monitor.get("height", 0) / scale)
+    mw, mh = (round(v) for v in hypr.seen_size(monitor))
     for c in clients:
         if not c.get("floating") or not c.get("mapped", True) or c.get("hidden"):
             continue

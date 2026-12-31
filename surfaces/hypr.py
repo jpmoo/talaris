@@ -393,13 +393,24 @@ def refocus_pointer() -> None:
         pass
 
 
+def seen_size(monitor: dict) -> tuple[float, float]:
+    """
+    A monitor's width and height as it is seen, in the compositor's pixels: what windows, the pointer and grim go by.
+    Hyprland gives the panel's own, which are the other way round for one that stands turned a quarter (a Chuwi MiniBook
+    X's always does, a tablet's held upright).
+    """
+    scale = float(monitor.get("scale") or 1)
+    w, h = monitor.get("width", 0) / scale, monitor.get("height", 0) / scale
+    return (h, w) if int(monitor.get("transform", 0)) % 2 else (w, h)
+
+
 def near_edge(edge: str, within: float) -> bool:
     """Whether the pointer is within `within` (compositor pixels) of an edge of the monitor it is on."""
     try:
         cursor = json.loads(ask("j/cursorpos"))
         x, y = cursor["x"], cursor["y"]
         for m in json.loads(ask("j/monitors")):
-            mw, mh = m["width"] / m["scale"], m["height"] / m["scale"]
+            mw, mh = seen_size(m)
             if m["x"] <= x < m["x"] + mw and m["y"] <= y < m["y"] + mh:
                 return {"left": x - m["x"], "right": m["x"] + mw - x, "top": y - m["y"], "bottom": m["y"] + mh - y}[edge] <= within
     except (OSError, ValueError, KeyError):

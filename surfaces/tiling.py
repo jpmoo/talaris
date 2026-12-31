@@ -188,8 +188,7 @@ class Centering(QObject):
         mon = next((m for m in mons if m.get("id") == w.get("monitor")), None)
         if not mon:
             return
-        turned = int(mon.get("transform", 0)) % 2 == 1
-        width = (mon["height"] if turned else mon["width"]) / (mon.get("scale") or 1)
+        width = hypr.seen_size(mon)[0]
         middle = mon["x"] + width / 2
         here = w["at"][0] + w["size"][0] / 2
         if abs(here - middle) <= 24 or w["size"][0] >= width - 40:

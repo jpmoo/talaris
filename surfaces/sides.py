@@ -182,8 +182,7 @@ class Sides(QObject):
         if not mon:
             self._none()
             return
-        turned = int(mon.get("transform", 0)) % 2 == 1
-        width = (mon["height"] if turned else mon["width"]) / (mon.get("scale") or 1)
+        width = hypr.seen_size(mon)[0]
         # Where the strips can be: inside what the edges reserve (the spacers, the bar, the dock), as layer surfaces are.
         held = (mon.get("reserved") or [0, 0, 0, 0]) + [0, 0, 0, 0]
         left_edge, right_edge = mon["x"] + held[0], mon["x"] + width - held[2]
