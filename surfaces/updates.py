@@ -38,6 +38,12 @@ HELPERS = {"python3", "talaris-surface", "talaris-surfaces", "QtWebEngineProc", 
 NAMES = {"talaris": "Talaris", "heymorgan": "Morgan"}
 
 
+def unreached(err: str) -> str:
+    """Why ssh got nowhere: it answered and this machine could not sign in (no key there, or not known here), or it did not."""
+    refused = ("Permission denied", "Host key verification failed", "Too many authentication failures")
+    return "couldn't sign in" if any(r in err for r in refused) else "can't be reached"
+
+
 def ask(host: str, *args: str, timeout: int = 1800) -> dict:
     """bin/talaris-update here ("" host) or on another machine, its script sent over ssh: its JSON, or {"error"}."""
     try:
@@ -49,8 +55,9 @@ def ask(host: str, *args: str, timeout: int = 1800) -> dict:
             p = subprocess.run(["python3", SCRIPT, *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
         out = p.stdout.decode(errors="replace").strip()
         if p.returncode or not out:
-            said = (p.stderr.decode(errors="replace").strip().splitlines() or ["it did not answer"])[-1]
-            return {"error": "can't be reached" if host and p.returncode == 255 else said}
+            err = p.stderr.decode(errors="replace")
+            said = (err.strip().splitlines() or ["it did not answer"])[-1]
+            return {"error": unreached(err) if host and p.returncode == 255 else said}
         return json.loads(out)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return {"error": str(e)}
