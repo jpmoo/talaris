@@ -219,6 +219,8 @@ CLICK_PX = 8
 #: A region dragged is taken this long after the button is let go: a trackpad drops it mid-drag, and pressed again within
 #: this the drag goes on. The pointer still travelling (this far) was dropped too: the region follows it to a click.
 DROPPED_MS, TRAVEL_PX = 250, 60
+#: A corner clicked is marked with a crosshair, its arms this long; the second is seen this long before the shot is taken.
+CROSS_PX, MARKED_MS = 11, 180
 
 
 class Picker(QWidget):
@@ -242,6 +244,8 @@ class Picker(QWidget):
         self.hover: QRect | None = None
         #: The first corner clicked, the region following the pointer to a click at the other.
         self.cornered = False
+        #: Both corners clicked: marked, and about to be taken.
+        self.marked = False
         #: The button is down on a region.
         self.held = False
         self._let_go = QTimer(self)
@@ -275,7 +279,7 @@ class Picker(QWidget):
             hole.addRect(QRectF(pick))
             veil = veil.subtracted(hole)
         p.fillPath(veil, QColor(0, 0, 0, 115))
-        if pick and pick.width() > 0 and pick.height() > 0:
+        if pick and pick.width() > 4 and pick.height() > 4:
             p.setPen(QPen(self.accent, 2))
             p.drawRect(QRectF(pick).adjusted(-1, -1, 1, 1))
             # Its size, in the pixels the shot will have.
@@ -287,8 +291,12 @@ class Picker(QWidget):
             p.fillRect(box, QColor(0, 0, 0, 190))
             p.setPen(QColor("white"))
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
-        elif self.cornered:
-            p.fillRect(QRect(self.start - QPoint(3, 3), self.start + QPoint(2, 2)), self.accent)
+        for at in ([self.start] if self.cornered else []) + ([self.end] if self.marked else []):
+            # Dark under the accent, to be seen on any page.
+            for color, wide in ((QColor(0, 0, 0, 170), 4), (self.accent, 2)):
+                p.setPen(QPen(color, wide))
+                p.drawLine(at - QPoint(CROSS_PX, 0), at + QPoint(CROSS_PX, 0))
+                p.drawLine(at - QPoint(0, CROSS_PX), at + QPoint(0, CROSS_PX))
         # What to do, once, at the top.
         if self.cornered:
             hint = "Click the opposite corner · Right-click to start over · Esc to cancel"
@@ -317,7 +325,12 @@ class Picker(QWidget):
     def _take(self) -> None:
         r = self.chosen()
         if r and r.width() > 4 and r.height() > 4:
-            self.picked.emit(r)
+            if self.cornered and not self.marked:
+                self.marked = True
+                self._let_go.start(MARKED_MS)
+                self.update()
+            else:
+                self.picked.emit(r)
         elif self.cornered:
             self.update()  # the first corner clicked twice: still waiting for the other
         else:
@@ -325,6 +338,8 @@ class Picker(QWidget):
 
     def mousePressEvent(self, e) -> None:  # noqa: N802 — Qt's name
         at = e.position().toPoint()
+        if self.marked:
+            return
         if e.button() != Qt.MouseButton.LeftButton:
             if self.start is None:
                 self.cancelled.emit()
@@ -354,6 +369,8 @@ class Picker(QWidget):
                 self.hover = r
                 self.update()
             return
+        if self.marked:
+            return
         if self._let_go.isActive():
             if (at - self.end).manhattanLength() < TRAVEL_PX:
                 return
@@ -374,7 +391,7 @@ class Picker(QWidget):
             self.cornered = True
             self.update()
         else:
-            self._let_go.start()
+            self._let_go.start(DROPPED_MS)
 
     def keyPressEvent(self, e) -> None:  # noqa: N802 — Qt's name
         if e.key() == Qt.Key.Key_Escape:

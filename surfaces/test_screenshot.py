@@ -79,6 +79,7 @@ class Region(unittest.TestCase):
         self.click(101, 100)
         self.assertEqual(self.got, [])
         self.click(300, 200)
+        self.settle()
         self.assertEqual(self.got, [(100, 100, 300, 200)])
 
     def test_a_drag_dropped_goes_on(self):
@@ -99,6 +100,11 @@ class Region(unittest.TestCase):
         self.settle()
         self.assertEqual(self.got, [])
         self.click(400, 300)
+        # Marked for a moment first: moving on, or a click more, changes nothing.
+        self.assertEqual((self.got, self.p.marked), ([], True))
+        self.move(500, 500)
+        self.click(500, 500)
+        self.settle()
         self.assertEqual(self.got, [(100, 100, 400, 300)])
 
     def test_a_second_finger_does_not_end_a_drag(self):
