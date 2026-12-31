@@ -2,3 +2,7 @@
 # The wallpaper waits, at a login, for Talaris's black to be over the screen.
 [Service]
 ExecStartPre=__ROOT__/bin/talaris-wallpaper-wait
+# Restarted from a terminal, or by the power button, the display goes first, and hyprpaper aborts for want of it
+# (Talaris's own Restart stops it before: machine.py, end_session): Ubuntu then reported a crash at the next login.
+# 1 is no crash kept at all, and so none reported; the log still says it.
+LimitCORE=1
