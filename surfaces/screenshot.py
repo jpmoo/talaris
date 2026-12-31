@@ -15,7 +15,7 @@ For a region or a window, the screen is taken first and held still: the
 choosing is done on that picture (`Picker`, drawn by Qt itself rather than a
 page, so it is up the moment the panel has gone), and the shot is cut from it
 — so what was on the screen when Print was pressed is what is taken, menus and
-all. The whole screen is the focused monitor's.
+all. A region is dragged, or its two corners clicked. The whole screen is the focused monitor's.
 
 **Scrolling**, as Shottr does it: a region drawn as above, then an arrow
 (↑ ↓ ← →) for the way to go, and Talaris scrolls it itself (`VirtualWheel`, a mouse wheel of its own made
@@ -214,11 +214,19 @@ REDRAWN_MS = 120
 # ------------------------------------------------------------------ choosing, on the screen held still
 
 
+#: Let go this close to the press (this widget's units), it was a click: a corner, not a drag.
+CLICK_PX = 8
+#: A region dragged is taken this long after the button is let go: a trackpad drops it mid-drag, and pressed again within
+#: this the drag goes on. The pointer still travelling (this far) was dropped too: the region follows it to a click.
+DROPPED_MS, TRAVEL_PX = 250, 60
+
+
 class Picker(QWidget):
     """
-    The screen as it was, over the screen: a region drawn on it, or a window
-    pointed at. Says `picked` with what was chosen, in this widget's units, or
-    `cancelled` (Escape, or a press off any window when choosing one).
+    The screen as it was, over the screen: a region on it — dragged, or two
+    corners clicked — or a window pointed at. Says `picked` with what was
+    chosen, in this widget's units, or `cancelled` (Escape, a right-click
+    before a region is begun, or a press off any window when choosing one).
     """
 
     picked = Signal(QRect)
@@ -232,6 +240,14 @@ class Picker(QWidget):
         self.start: QPoint | None = None
         self.end: QPoint | None = None
         self.hover: QRect | None = None
+        #: The first corner clicked, the region following the pointer to a click at the other.
+        self.cornered = False
+        #: The button is down on a region.
+        self.held = False
+        self._let_go = QTimer(self)
+        self._let_go.setSingleShot(True)
+        self._let_go.setInterval(DROPPED_MS)
+        self._let_go.timeout.connect(self._take)
         self.look = Look()
         self.accent = self.look.accent
         self.setMouseTracking(True)
@@ -243,7 +259,9 @@ class Picker(QWidget):
             return self.hover
         if self.start is None or self.end is None:
             return None
-        return QRect(self.start, self.end).normalized()
+        # Not `normalized`: it takes a pixel off each side of one drawn backwards.
+        a, b = self.start, self.end
+        return QRect(QPoint(min(a.x(), b.x()), min(a.y(), b.y())), QPoint(max(a.x(), b.x()), max(a.y(), b.y())))
 
     def paintEvent(self, _event) -> None:  # noqa: N802 — Qt's name
         p = QPainter(self)
@@ -269,8 +287,13 @@ class Picker(QWidget):
             p.fillRect(box, QColor(0, 0, 0, 190))
             p.setPen(QColor("white"))
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
+        elif self.cornered:
+            p.fillRect(QRect(self.start - QPoint(3, 3), self.start + QPoint(2, 2)), self.accent)
         # What to do, once, at the top.
-        hint = {"window": "Click a window · Esc to cancel", "scroll": "Drag over what will scroll · Esc to cancel"}.get(self.mode, "Drag a region · Esc to cancel")
+        if self.cornered:
+            hint = "Click the opposite corner · Right-click to start over · Esc to cancel"
+        else:
+            hint = {"window": "Click a window · Esc to cancel", "scroll": "Drag over what will scroll, or click two corners · Esc to cancel"}.get(self.mode, "Drag a region, or click two corners · Esc to cancel")
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setFont(self.look.font(14))
         box = p.fontMetrics().boundingRect(hint).adjusted(-zoom(12), -zoom(6), zoom(12), zoom(6))
@@ -284,18 +307,43 @@ class Picker(QWidget):
     def _window_at(self, at: QPoint) -> QRect | None:
         return next((r for r in self.windows if r.contains(at)), None)
 
+    def _again(self) -> None:
+        """No region begun."""
+        self._let_go.stop()
+        self.start = self.end = None
+        self.cornered = self.held = False
+        self.update()
+
+    def _take(self) -> None:
+        r = self.chosen()
+        if r and r.width() > 4 and r.height() > 4:
+            self.picked.emit(r)
+        elif self.cornered:
+            self.update()  # the first corner clicked twice: still waiting for the other
+        else:
+            self._again()  # a drag along one line only
+
     def mousePressEvent(self, e) -> None:  # noqa: N802 — Qt's name
+        at = e.position().toPoint()
         if e.button() != Qt.MouseButton.LeftButton:
-            self.cancelled.emit()
+            if self.start is None:
+                self.cancelled.emit()
+            elif self.cornered and not self.held:
+                self._again()
+            # While dragging it is a second finger on the trackpad: nothing.
             return
         if self.mode == "window":
-            r = self._window_at(e.position().toPoint())
+            r = self._window_at(at)
             if r is not None:
                 self.picked.emit(r)
             else:
                 self.cancelled.emit()
             return
-        self.start = self.end = e.position().toPoint()
+        if not self.cornered and not self._let_go.isActive():
+            self.start = at
+        self._let_go.stop()
+        self.held = True
+        self.end = at
         self.update()
 
     def mouseMoveEvent(self, e) -> None:  # noqa: N802 — Qt's name
@@ -305,23 +353,32 @@ class Picker(QWidget):
             if r != self.hover:
                 self.hover = r
                 self.update()
-        elif self.start is not None:
+            return
+        if self._let_go.isActive():
+            if (at - self.end).manhattanLength() < TRAVEL_PX:
+                return
+            self._let_go.stop()
+            self.cornered = True
+        if self.held or self.cornered:
             self.end = at
             self.update()
 
     def mouseReleaseEvent(self, e) -> None:  # noqa: N802 — Qt's name
-        if self.mode == "window" or self.start is None:
+        if self.mode == "window" or not self.held or e.button() != Qt.MouseButton.LeftButton:
             return
+        self.held = False
         self.end = e.position().toPoint()
-        r = self.chosen()
-        if r and r.width() > 4 and r.height() > 4:
-            self.picked.emit(r)
-        else:
-            self.start = self.end = None
+        if self.cornered:
+            self._take()
+        elif (self.end - self.start).manhattanLength() < CLICK_PX:
+            self.cornered = True
             self.update()
+        else:
+            self._let_go.start()
 
     def keyPressEvent(self, e) -> None:  # noqa: N802 — Qt's name
         if e.key() == Qt.Key.Key_Escape:
+            self._let_go.stop()
             self.cancelled.emit()
 
 
