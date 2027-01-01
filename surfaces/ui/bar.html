@@ -157,10 +157,6 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
    dimmed, Morgan is not running. */
 #morgan { position: relative; }
 #morgan.absent { opacity: .45; }
-/* Whether it listens for its name: a dot under it, as an open application has (a badge's is at the top); dimmed and without it when not. */
-#morgan .hears { position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); pointer-events: none; }
-#morgan.muted .ic { opacity: .45; }
-#morgan.muted .hears, #morgan.absent .hears { display: none; }
 #morgan .arc { position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid transparent; display: none; }
 #morgan[data-state="thinking"] .arc, #morgan[data-state="consulting"] .arc {
   display: block; border-top-color: var(--accent); animation: turn 1s linear infinite;
@@ -297,7 +293,7 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
     <!-- Where you are, first: then what opens from there. -->
     <div id="where"></div>
     <button id="ask" class="bar-item" title="Find anything, or ask (Super+Space)"></button>
-    <button id="morgan" class="bar-item absent" title="Morgan"><span id="morgan-ic"></span><span class="hears"></span><span class="arc"></span></button>
+    <button id="morgan" class="bar-item absent" title="Morgan"><span id="morgan-ic"></span><span class="arc"></span></button>
     <button id="new" class="bar-item" title="New (Super+Shift+N)"></button>
     <button id="tasks" class="bar-item" title="Tasks (Super+Shift+T)"></button>
     <button id="people" class="bar-item" title="People (Super+Shift+P)"></button>

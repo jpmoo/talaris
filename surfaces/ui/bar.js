@@ -31,7 +31,7 @@ function drawn(el, html) {
 }
 $("ask").innerHTML = Icons.launcher();
 $("settings").innerHTML = Icons.settings();
-$("morgan-ic").innerHTML = Icons.morgan();
+drawn($("morgan-ic"), Icons.morgan());
 $("power").innerHTML = Icons.power();
 $("bell-ic").innerHTML = Icons.bell();
 $("clipboard").innerHTML = Icons.clipboard();
@@ -183,8 +183,8 @@ function onState(s) {
   $("morgan").dataset.state = now;
   $("morgan").classList.toggle("absent", now === "absent");
   $("morgan").classList.toggle("on", !!s.morganOpen);
-  // Whether it listens for its name (its right-click menu): a dot under it, or dimmed without one.
-  $("morgan").classList.toggle("muted", !!s.morganMuted && now !== "absent");
+  // Its icon says whether it listens for its name (its right-click menu stops and starts it); not running, its own.
+  drawn($("morgan-ic"), now === "absent" ? Icons.morgan() : s.morganMuted ? Icons.morganDeaf() : Icons.morganHears());
   $("morgan").title = now === "absent" ? "Morgan is not running"
     : ({ listening: "Morgan is listening", transcribing: "Morgan is listening", thinking: "Morgan is thinking",
          consulting: "Morgan is asking Claude", speaking: "Morgan is speaking" })[now] || (s.morganMuted ? (s.morganWhy === "battery" ? "Morgan isn't listening: on battery" : "Morgan isn't listening") : "Morgan, listening (Super+Shift+M)");
