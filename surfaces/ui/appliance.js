@@ -134,21 +134,23 @@ const Appliance = (() => {
     p.rule(40, W - 40, 74);
   }
 
-  let faceX = 320; // where her face is across: in the middle alone, at the left beside what is being said
+  let beside = 0; // her face: 0 alone, filling the screen; 1 smaller, at the left of what is being said; between, on its way
+  /** Her face as large as it goes there, its middle where it should be: 32 blocks by 24. */
+  function face(d, spec, by) { const c = Math.round(30 - 8 * by); d.face(spec, Math.round(640 - 318 * by) - 16 * c, 400 - 12 * c, c); }
   const CHARS = 31, LINE = 31, TALK = { x: 690, y: 60, w: 560, h: 680 };
   const draw = {
     asleep: {
       every: 120,
       sig: (t) => JSON.stringify(dozing(t, {})),
-      paint(p, t, ctx) { const d = Pen.pen(ctx, look(), true); d.face(dozing(t, {}), 320, 160, 20); },
+      paint(p, t, ctx) { const d = Pen.pen(ctx, look(), true); face(d, dozing(t, {}), 0); },
     },
     morgan: {
       every: 80,
-      sig: (t) => JSON.stringify([mood(t), Math.round(faceX), said, scroll.morgan || 0]),
+      sig: (t) => JSON.stringify([mood(t), Math.round(beside * 200), said, scroll.morgan || 0]),
       paint(p, t, ctx) {
         const spec = mood(t), d = spec.dim ? Pen.pen(ctx, look(), true) : p;
-        d.face(spec, Math.round(faceX), 160, 20);
-        if (!said.length || faceX > 160) return;
+        face(d, spec, beside);
+        if (!said.length || beside < .95) return;
         const lines = said.flatMap((l, k) => [...(k ? [null] : []), ...wrap(l.text, CHARS).map((w) => [w, l.who])]);
         most.morgan = Math.max(0, lines.length * LINE - TALK.h);
         scroll.morgan = Math.max(0, Math.min(most.morgan, scroll.morgan || 0));
@@ -491,8 +493,8 @@ const Appliance = (() => {
     if (said.length && !busy() && t - Math.max(lastBusy, touched) > REST) forget();
     let moving = Boolean(sliding);
     if (!sliding && slide) { slide *= .74; if (Math.abs(slide) < .002) slide = 0; moving = true; }
-    const toX = said.length && !asleep ? -10 : 320;
-    if (Math.abs(faceX - toX) > 1) { if (PAGES[at] === "morgan" && !resting) { faceX += (toX - faceX) * .22; moving = true; } else faceX = toX; } else faceX = toX;
+    const to = said.length && !asleep ? 1 : 0;
+    if (Math.abs(beside - to) > .004 && PAGES[at] === "morgan" && !resting) { beside += (to - beside) * .22; moving = true; } else beside = to;
     if (PAGES[at] === "news" && !resting && stories.length) {
       // The next story every so often, the list going with it; one touched stays a minute.
       if (t - chosenAt > 14_000) { chosen = (chosen + 1) % Math.min(12, stories.length); chosenAt = t; keepInView = true; }
