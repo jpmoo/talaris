@@ -38,6 +38,8 @@ for each of your projects. It also works with Morgan, a companion AI assistant
 - workspaces for each project, each with their own dock, wallpaper, notes, and more
 - scheduled backups
 - integrated clipboard history
+- predictive text from your own library: Tab accepts; on a touchscreen, a strip
+  of suggestions on the keyboard, and a block to write in by hand
 - an attempt at a standardized spec/format for PKMS items (tasks, events, etc.) so that you can connect it to other apps
 - attractive, minimalist theming with a few interesting animation options
 

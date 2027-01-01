@@ -2070,6 +2070,37 @@ and its writing tools are separate, so a client can be given only the first.
 Reaching it over the network (MCP over HTTP, with a key) would be a choice made
 in Settings, never the default.
 
+### Predictive text
+
+What is being typed, finished from the library: "Cha" is Charles Sampson (2027-01-01).
+
+- **In Talaris's fields** (`predict.js`, every page's): the rest of it dimmed after the cursor, and Tab takes it.
+  Anything else typed goes on as if it were not there. One guess stands in the text, so it has to be likely: a capital
+  and a letter more, or four small letters, and not where what is typed is a word already. It is drawn over the field,
+  never in it, so nothing of it is saved or undone. A password, a number or an address is left alone; a phone's browser
+  too, which has its own.
+- **On the on-screen keyboard**, a strip above the letters (`kbstrip.py`), in any program: names from the library,
+  edged in the accent, then words — yours, from your notes and pages, and common ones — and after a space, the next.
+  A tap takes one. The keyboard says what is before the cursor (`setup/keyboard`, `--talk`): the program's own text
+  where it gives it, else what the keyboard typed. Nothing of a password's field.
+- **A thing of the library goes in as a mention** (`[@Charles Sampson](talaris:id)`), by Tab or a tap, where the field
+  takes them; by name in a plain field or another program.
+- **What you accept comes first**, lately above all: each is counted, a count halving every two months, kept sealed
+  and added up across your machines (`pick:<machine>`).
+- A sealed project's words are not learned: the strip shows in any program.
+
+**The writing block** is the strip's pen button: the same surface, grown down over all the letters but one row of
+buttons. Written in with a pen or a finger, one at a time; a hand resting is given up for the pen that comes after it.
+Once you pause (0.8 s; its button changes it), the box clears at once and its words go in as they are read, in order.
+A long stroke right is a space, left a backspace, down and then left a new line; buttons do each too. What is written
+and not typed yet is suggested on in the strip, and a tap there stands in its place.
+
+**Read by a model that sees, on the AI server** (`handwriting.ts`); tesseract, on the machine itself, when that is away
+or has not answered in 1.2 s. Of twelve short pieces the model read twelve, tesseract six: it misses what a block is
+given, a word or half of one. Reading starts as the pen lifts, not at the pause, and the model is loaded as the block
+opens (some seconds, once), so a word takes 0.15–0.45 s. It is asked for as it is loaded already: with another context
+size Ollama loads it over again. `handwriting: {url, model}` in `config.json` names another.
+
 ### @, and the people it finds
 
 **One `@` for everything**, wherever words are written — a writing page, a

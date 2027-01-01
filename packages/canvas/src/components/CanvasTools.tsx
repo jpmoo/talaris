@@ -17,8 +17,8 @@
  * without this having to know anything else about the surface it sits on.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Pointer, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
-import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, hasTouch, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, setTouch, undo } from "../ink.ts";
+import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
+import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, undo } from "../ink.ts";
 import { CustomColor } from "./CustomColor.tsx";
 import { ask, commit, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
 import { hearDrawer, tellDrawer } from "../protocol.ts";
@@ -728,11 +728,6 @@ export function CanvasTools() {
             })}
           </div>
           <div className="ink-row">
-            {hasTouch() && (
-              <button className={`ink-pick${ink.touch ? " on" : ""}`} aria-pressed={ink.touch}
-                title={ink.touch ? "Pen only: one touch draws, two move the canvas" : "Pen only: draw with a pen that works as a finger"}
-                onClick={() => setTouch(!ink.touch)}><Pointer size={15} /></button>
-            )}
             <button className="ink-pick" title="Undo (Ctrl+Z)" disabled={!canUndo()} onClick={() => undo()}><Undo2 size={15} /></button>
             <button className="ink-pick" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo()} onClick={() => redo()}><Redo2 size={15} /></button>
             <button className="ink-pick" title="Clear all ink…" disabled={!inkOf().length} onClick={() => setClearingInk(true)}><Trash2 size={15} /></button>

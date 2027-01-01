@@ -15,6 +15,15 @@ window.talarisSynced = (what) => dispatchEvent(new CustomEvent("talaris:synced",
   { detail: { what: typeof what === "string" && what ? what.split(",") : null } }));
 
 const Surface = (() => {
+  // Predictive text in the page's fields (predict.js), beside this file wherever the page is.
+  const PREDICT = new URL("predict.js", document.currentScript.src).href;
+  function predicting(bridge) {
+    if (!bridge || !bridge.predict || window.Predict) return;
+    const s = document.createElement("script");
+    s.src = PREDICT;
+    s.addEventListener("load", () => window.Predict && Predict.start(bridge));
+    document.head.append(s);
+  }
   // A press on the keyboard's button is no press off the panel. Each page puts itself away on a press outside its
   // box (Settings' window, the launcher's box, a drawer's panel), and the button — drawn over the page, in no box —
   // was one: a tap on it closed the panel it was for. Heard first, on the window as it goes down, and kept from the
@@ -148,6 +157,7 @@ const Surface = (() => {
         bridge.current(state);
         if (bridge.browsers && bridge.openUrlWith) browserMenu(bridge);
         if (bridge.keyboard) keyboardButton(bridge);
+        predicting(bridge);
         muses(bridge);
         if (window.Peek && bridge.glanceAt) Peek.glanceThrough((key) => bridge.glanceAt(key));
         if (window.Peek && bridge.libraryAt) Peek.cardThrough((key) => bridge.libraryAt(key));
@@ -228,6 +238,6 @@ const Surface = (() => {
   };
 
   // What connect() installs, for a page with its own channel (Morgan's): the keyboard's button, the links' menu.
-  return { connect, applyTheme, outside, keyboard: (bridge) => { if (bridge && bridge.keyboard) keyboardButton(bridge); },
+  return { connect, applyTheme, outside, keyboard: (bridge) => { if (bridge && bridge.keyboard) keyboardButton(bridge); predicting(bridge); },
     links: (bridge) => { if (bridge) muses(bridge); if (bridge && bridge.browsers && bridge.openUrlWith) browserMenu(bridge); } };
 })();

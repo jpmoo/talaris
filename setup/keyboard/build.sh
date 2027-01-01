@@ -7,6 +7,8 @@
 #   --autocap  Shift comes on by itself at the start of a sentence, and the keys show capitals while it is on. The text
 #              before the cursor is the app's own (input-method-v2's surrounding text) where the app gives it, else
 #              what the keyboard itself typed since it was shown.
+#   --talk     a socket (talk.h): what is before the cursor, and text to type, for the strip of suggestions and the
+#              writing block that stand on it (surfaces/kbstrip.py); --room keeps their place free above it.
 #   --auto     waits 300 ms before coming up, so a page that has the keys for an instant does not flash it.
 # Built in ~/.cache/talaris/wvkbd and put at ~/.local/bin/wvkbd-mobintl: no sudo. keyboard.py uses it when it is there
 # (and Squeekboard otherwise). Run again after changing the patch.

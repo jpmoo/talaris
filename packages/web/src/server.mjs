@@ -197,6 +197,15 @@ const CALLS = {
   track: async (page, id) => (page === "news" ? news.track(id) : null),
   untrack: async (page, key) => (page === "news" ? news.untrack(key) : null),
   places: async (page) => (page === "news" ? news.places() : null),
+  // Predictive text (predict.js): a field's line finished from the library, and one taken; answered on `guessed`.
+  predict: async (_page, n, before) => {
+    const r = await core("POST", "/predict", { before: String(before ?? "").slice(-200) });
+    return { emit: [["guessed", Number(n), r.status === 200 ? r.text : "[]"]] };
+  },
+  predicted: async (_page, n, what) => {
+    const r = await core("POST", "/predict/accepted", String(what ?? "{}").slice(0, 2000));
+    return { emit: [["guessed", Number(n), r.status === 200 ? String(replyData(r.text)?.id ?? "") : ""]] };
+  },
   // Files from this device's disk, Morgan's settings, a window's title: the desktop's, not the web's.
   pick: async () => "[]",
   calendarList: async () => JSON.stringify(replyData((await core("GET", "/calendar/view?from=0&to=0")).text)?.calendars ?? []),

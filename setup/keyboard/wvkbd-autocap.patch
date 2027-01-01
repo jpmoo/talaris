@@ -201,7 +201,7 @@ index 0000000..809625f
 +
 +#endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..a801f0c 100644
+index ea3be7e..df037e4 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -10,6 +10,10 @@
@@ -227,7 +227,7 @@ index ea3be7e..a801f0c 100644
  }
  
  void
-@@ -294,6 +303,108 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
+@@ -294,6 +303,111 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
          zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
  }
  
@@ -296,22 +296,25 @@ index ea3be7e..a801f0c 100644
 +        kbd_autoshift(kb, want, time);
 +}
 +
-+/* What a key typed, kept for a field that does not say what is before the cursor. */
++/* What a key typed, kept for a field that does not say what is before the cursor; and added to what one that does last
++ * said, as some say it only at the next key. */
 +static void
 +autocap_record(struct kbd *kb, struct key *k)
 +{
-+    char *typed = kb->ac.typed;
++    char *typed = kb->ac.typed, *before = kb->ac.before;
 +    if (k->type == Copy) {
 +        if (k->label)
-+            autocap_add(typed, k->label);
++            autocap_add(typed, k->label), autocap_add(before, k->label);
 +        return;
 +    }
 +    switch (k->code) {
 +    case KEY_SPACE:
 +        autocap_add(typed, " ");
++        autocap_add(before, " ");
 +        return;
 +    case KEY_BACKSPACE:
 +        autocap_backspace(typed);
++        autocap_backspace(before);
 +        return;
 +    case KEY_ENTER:
 +    case KEY_TAB:
@@ -328,7 +331,7 @@ index ea3be7e..a801f0c 100644
 +    const char *label = (kb->mods & Shift) && k->shift_label ? k->shift_label : k->label;
 +    // One character (of any length in UTF-8); a key named in words types nothing kept.
 +    if (label && *label && (label[1] == 0 || (((unsigned char)label[0] & 0x80) && strlen(label) <= 4)))
-+        autocap_add(typed, label);
++        autocap_add(typed, label), autocap_add(before, label);
 +    else
 +        typed[0] = 0;
 +}
@@ -336,7 +339,7 @@ index ea3be7e..a801f0c 100644
  void
  kbd_unpress_key(struct kbd *kb, uint32_t time)
  {
-@@ -329,6 +440,7 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -329,6 +443,7 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
  
          if (unlatch_shift) {
              if (kb->debug) fprintf(stderr, "unlatch shift");
@@ -344,7 +347,7 @@ index ea3be7e..a801f0c 100644
              kb->mods ^= Shift;
              zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, Shift, WL_KEYBOARD_KEY_STATE_RELEASED);
          }
-@@ -363,6 +475,7 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -363,6 +478,7 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
          }
  
          kb->last_press = NULL;
@@ -352,7 +355,7 @@ index ea3be7e..a801f0c 100644
      }
  }
  
-@@ -437,6 +550,13 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -437,6 +553,13 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
      }
  
@@ -366,7 +369,7 @@ index ea3be7e..a801f0c 100644
      switch (k->type) {
      case Code:
          if (k->code_mod) {
-@@ -474,6 +594,8 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -474,6 +597,8 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Mod:
@@ -405,20 +408,32 @@ index f1cf4c0..c952ede 100644
  int64_t monotime();
  
 diff --git a/main.c b/main.c
-index 221fecc..7035a62 100644
+index 221fecc..8404520 100644
 --- a/main.c
 +++ b/main.c
-@@ -74,6 +74,9 @@ static uint32_t height, normal_height, landscape_height;
+@@ -18,6 +18,7 @@
+ #include <wchar.h>
+ 
+ #include "keyboard.h"
++#include "talk.h"
+ #include "config.h"
+ 
+ /* lazy die macro */
+@@ -74,6 +75,13 @@ static uint32_t height, normal_height, landscape_height;
  static int rounding = DEFAULT_ROUNDING;
  static bool hidden = false;
  static bool im_auto = false;
 +/* --auto: shown once a field has kept the keys a moment (a page given the keys says so for an instant). */
 +#define AUTO_SHOW_DELAY_MS 300
 +static int64_t show_at = 0;
++/* --room: kept free above the keyboard too, for what stands on it (--talk). */
++static uint32_t room = 0;
++static struct zwp_input_method_v2 *input_method = NULL;
++static uint32_t im_serial = 0;
  static uint32_t custom_width = 0;
  static double width_ratio = 1.0;
  static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
-@@ -474,7 +477,7 @@ handle_global(void *data, struct wl_registry *registry, uint32_t name,
+@@ -474,7 +482,7 @@ handle_global(void *data, struct wl_registry *registry, uint32_t name,
                        zwp_virtual_keyboard_manager_v1_interface.name) == 0) {
          vkbd_mgr = wl_registry_bind(
              registry, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
@@ -427,7 +442,7 @@ index 221fecc..7035a62 100644
          im_mgr = wl_registry_bind(registry, name, &zwp_input_method_manager_v2_interface, 1);
      }
  }
-@@ -529,19 +532,35 @@ static const struct wp_fractional_scale_v1_listener
+@@ -529,19 +537,35 @@ static const struct wp_fractional_scale_v1_listener
  void
  im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
@@ -465,7 +480,7 @@ index 221fecc..7035a62 100644
  }
  
  void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
-@@ -552,11 +571,26 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
+@@ -552,11 +576,27 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
  void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
                       uint32_t hint, uint32_t purpose)
  {
@@ -488,11 +503,12 @@ index 221fecc..7035a62 100644
 +        ac->have_type = true;
 +    }
 +    ac->next_text = ac->next_type = false;
++    im_serial++;
 +    kbd_autocap_refresh(&keyboard, 0);
  }
  
  void
-@@ -657,6 +691,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+@@ -657,6 +697,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
      zwlr_layer_surface_v1_ack_configure(surface, serial);
  
      kbd_resize(&keyboard, layouts, NumLayouts);
@@ -503,15 +519,17 @@ index 221fecc..7035a62 100644
      drwsurf_attach(&draw_surf);
  }
  
-@@ -685,6 +723,7 @@ usage(char *argv0)
+@@ -685,6 +729,9 @@ usage(char *argv0)
      fprintf(stderr, "  -R [int]    - Rounding radius in pixels\n");
      fprintf(stderr, "  --fn [font] - Set font (e.g: DejaVu Sans 20)\n");
      fprintf(stderr, "  --hidden    - Start hidden (send SIGUSR2 to show)\n");
 +    fprintf(stderr, "  --autocap   - Shift on by itself at the start of a sentence\n");
++    fprintf(stderr, "  --talk [path] - A socket: what is before the cursor, and text to type (talk.h)\n");
++    fprintf(stderr, "  --room [int] - Keep this much free above the keyboard too\n");
      fprintf(stderr, "  --no-popup             - Disable the key-press popup\n");
      fprintf(stderr, "  --no-highlight         - Don't highlight a key while pressed\n");
      fprintf(stderr, "  --no-feedback          - Disable all key-press feedback "
-@@ -792,6 +831,7 @@ hide()
+@@ -792,6 +839,7 @@ hide()
      wl_surface_destroy(draw_surf.surf);
      draw_surf.attached = false;
  
@@ -519,17 +537,54 @@ index 221fecc..7035a62 100644
      hidden = true;
  }
  
-@@ -1115,6 +1155,9 @@ main(int argc, char **argv)
+@@ -837,7 +885,7 @@ show()
+     zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
+     zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
+     if (keyboard.exclusive) {
+-        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height);
++        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height + room);
+     }
+     zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface, false);
+     zwlr_layer_surface_v1_add_listener(layer_surface, &layer_surface_listener,
+@@ -1115,6 +1163,19 @@ main(int argc, char **argv)
          } else if ((!strcmp(argv[i], "-auto")) ||
                     (!strcmp(argv[i], "--auto"))) {
              im_auto = true;
 +        } else if ((!strcmp(argv[i], "-autocap")) ||
 +                   (!strcmp(argv[i], "--autocap"))) {
 +            keyboard.ac.on = true;
++        } else if (!strcmp(argv[i], "--talk") || !strcmp(argv[i], "--room")) {
++            if (i >= argc - 1) {
++                usage(argv[0]);
++                exit(1);
++            }
++            if (!strcmp(argv[i], "--room"))
++                room = atoi(argv[i + 1]);
++            else if (!talk_open(argv[i + 1]))
++                fprintf(stderr, "wvkbd: cannot listen at %s\n", argv[i + 1]);
++            i++;
          } else if ((!strcmp(argv[i], "-wayland-layer")) ||
                     (!strcmp(argv[i], "--wayland-layer"))) {
              if (i >= argc - 1) {
-@@ -1304,7 +1347,17 @@ main(int argc, char **argv)
+@@ -1263,7 +1324,7 @@ main(int argc, char **argv)
+              landscape_layer_names_list);
+ 
+     if (im_mgr != NULL) {
+-        struct zwp_input_method_v2 *input_method =
++        input_method =
+             zwp_input_method_manager_v2_get_input_method(im_mgr, seat);
+         zwp_input_method_v2_add_listener(input_method, &input_method_listener, NULL);
+     }
+@@ -1276,7 +1337,7 @@ main(int argc, char **argv)
+     if (!hidden)
+         show();
+ 
+-    struct pollfd fds[2];
++    struct pollfd fds[4];
+     int WAYLAND_FD = 0;
+     int SIGNAL_FD = 1;
+     fds[WAYLAND_FD].events = POLLIN;
+@@ -1304,7 +1365,27 @@ main(int argc, char **argv)
  
      while (run_display) {
          wl_display_flush(display);
@@ -540,7 +595,17 @@ index 221fecc..7035a62 100644
 +            if (wait < 0)
 +                wait = 0;
 +        }
-+        poll(fds, 2, (int)wait);
++        talk_tell(&keyboard, !hidden);
++        fds[2].fd = talk_listen_fd();
++        fds[3].fd = talk_client_fd();
++        fds[2].events = fds[3].events = POLLIN;
++        fds[2].revents = fds[3].revents = 0;
++        wl_display_flush(display);
++        poll(fds, 4, (int)wait);
++        if (fds[3].revents)
++            talk_read(&keyboard, input_method, im_serial);
++        if (fds[2].revents & POLLIN)
++            talk_accept();
 +        if (show_at && monotime() >= show_at) {
 +            show_at = 0;
 +            show();
@@ -548,3 +613,345 @@ index 221fecc..7035a62 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
+diff --git a/talk.c b/talk.c
+new file mode 100644
+index 0000000..4e57a7c
+--- /dev/null
++++ b/talk.c
+@@ -0,0 +1,298 @@
++#define _GNU_SOURCE
++#include <errno.h>
++#include <fcntl.h>
++#include <linux/input-event-codes.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mman.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
++#include <wayland-client-protocol.h>
++
++#include "talk.h"
++#include "os-compatibility.h"
++#include "proto/input-method-unstable-v2-client-protocol.h"
++#include "proto/virtual-keyboard-unstable-v1-client-protocol.h"
++
++#define TALK_LINE 4096
++
++static int listening = -1, client = -1;
++static char said[AUTOCAP_BEFORE * 2 + 8]; // the last T or X
++static int said_shown = -1;
++static char heard[TALK_LINE];
++static size_t heard_n;
++
++bool
++talk_open(const char *path)
++{
++	struct sockaddr_un at = {.sun_family = AF_UNIX};
++	if (strlen(path) >= sizeof at.sun_path)
++		return false;
++	strcpy(at.sun_path, path);
++	listening = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++	if (listening < 0)
++		return false;
++	unlink(path);
++	mode_t was = umask(0177); // its owner's alone
++	bool ok = bind(listening, (struct sockaddr *)&at, sizeof at) == 0 && listen(listening, 2) == 0;
++	umask(was);
++	if (!ok) {
++		close(listening);
++		listening = -1;
++	}
++	return ok;
++}
++
++int talk_listen_fd(void) { return listening; }
++int talk_client_fd(void) { return client; }
++
++static void
++talk_gone(void)
++{
++	if (client >= 0)
++		close(client);
++	client = -1;
++	heard_n = 0;
++}
++
++void
++talk_accept(void)
++{
++	int fd = accept4(listening, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
++	if (fd < 0)
++		return;
++	talk_gone(); // the newest is the one: Talaris, started again
++	client = fd;
++	said[0] = 0;
++	said_shown = -1;
++}
++
++static void
++talk_say(const char *line)
++{
++	size_t n = strlen(line);
++	// A few hundred bytes now and then: one that will not go means nobody is reading.
++	if (client >= 0 && send(client, line, n, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)n)
++		talk_gone();
++}
++
++void
++talk_tell(struct kbd *kb, bool shown)
++{
++	if (client < 0)
++		return;
++	struct autocap *ac = &kb->ac;
++	if (said_shown != (int)shown) {
++		said_shown = shown;
++		talk_say(shown ? "V 1\n" : "V 0\n");
++	}
++	if (!shown)
++		return;
++	char line[sizeof said];
++	bool private = ac->im_active && ac->have_type &&
++	               ((ac->hint & (AUTOCAP_HINT_HIDDEN_TEXT | AUTOCAP_HINT_SENSITIVE_DATA)) || ac->purpose == 8 || ac->purpose == 9);
++	if (private) {
++		strcpy(line, "X\n");
++	} else {
++		const char *s = ac->im_active && ac->have_text ? ac->before : ac->typed;
++		while (((unsigned char)*s & 0xc0) == 0x80)
++			s++; // cut in the middle of a character
++		char *d = line;
++		*d++ = 'T';
++		*d++ = ' ';
++		for (; *s; s++) {
++			if (*s == '\n' || *s == '\\') {
++				*d++ = '\\';
++				*d++ = *s == '\n' ? 'n' : '\\';
++			} else {
++				*d++ = *s;
++			}
++		}
++		*d++ = '\n';
++		*d = 0;
++	}
++	if (strcmp(line, said) != 0) {
++		strcpy(said, line);
++		talk_say(line);
++	}
++}
++
++static uint32_t
++next_char(const char **s)
++{
++	const unsigned char *p = (const unsigned char *)*s;
++	int n = *p < 0x80 ? 1 : *p >= 0xf0 ? 4 : *p >= 0xe0 ? 3 : 2;
++	uint32_t c = n == 1 ? *p : n == 2 ? *p & 0x1f : n == 3 ? *p & 0x0f : *p & 0x07;
++	for (int i = 1; i < n; i++) {
++		if ((p[i] & 0xc0) != 0x80) {
++			n = i;
++			break;
++		}
++		c = c << 6 | (p[i] & 0x3f);
++	}
++	*s += n;
++	return c;
++}
++
++static void
++tap(struct kbd *kb, uint32_t code)
++{
++	uint32_t now = (uint32_t)monotime();
++	zwp_virtual_keyboard_v1_key(kb->vkbd, now, code, WL_KEYBOARD_KEY_STATE_PRESSED);
++	zwp_virtual_keyboard_v1_key(kb->vkbd, now, code, WL_KEYBOARD_KEY_STATE_RELEASED);
++}
++
++/* Typed as keys, by a keymap of its own holding just these characters: for a program that takes no text. */
++static void
++type_text(struct kbd *kb, const char *text)
++{
++	uint32_t chars[200], codes[TALK_LINE];
++	size_t n = 0, m = 0;
++	for (const char *s = text; *s && m < TALK_LINE;) {
++		uint32_t c = next_char(&s);
++		size_t i = 0;
++		while (i < n && chars[i] != c)
++			i++;
++		if (i == n) {
++			if (n == 200)
++				continue;
++			chars[n++] = c;
++		}
++		codes[m++] = i + 1;
++	}
++	if (!m)
++		return;
++	size_t cap = 1024 + n * 64, len = 0;
++	char *map = malloc(cap);
++	if (!map)
++		return;
++	len += snprintf(map + len, cap - len, "xkb_keymap {\nxkb_keycodes \"(unnamed)\" {\nminimum = 8;\nmaximum = %zu;\n", n + 9);
++	for (size_t i = 0; i < n; i++)
++		len += snprintf(map + len, cap - len, "<K%zu> = %zu;\n", i + 1, i + 9);
++	len += snprintf(map + len, cap - len,
++	                "};\nxkb_types \"(unnamed)\" { include \"complete\" };\nxkb_compatibility \"(unnamed)\" { include \"complete\" };\nxkb_symbols \"(unnamed)\" {\n");
++	for (size_t i = 0; i < n; i++) {
++		if (chars[i] == '\n')
++			len += snprintf(map + len, cap - len, "key <K%zu> {[Return]};\n", i + 1);
++		else
++			len += snprintf(map + len, cap - len, "key <K%zu> {[U%04X]};\n", i + 1, chars[i]);
++	}
++	len += snprintf(map + len, cap - len, "};\n};\n");
++	int fd = os_create_anonymous_file(len + 1);
++	void *at = fd < 0 ? MAP_FAILED : mmap(NULL, len + 1, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++	if (at != MAP_FAILED) {
++		memcpy(at, map, len + 1);
++		munmap(at, len + 1);
++		zwp_virtual_keyboard_v1_keymap(kb->vkbd, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd, len + 1);
++		zwp_virtual_keyboard_v1_modifiers(kb->vkbd, 0, 0, 0, 0);
++		for (size_t i = 0; i < m; i++)
++			tap(kb, codes[i]);
++		create_and_upload_keymap(kb, kb->layout->keymap_name, 0);
++		zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++	}
++	if (fd >= 0)
++		close(fd);
++	free(map);
++}
++
++static void
++put(struct kbd *kb, struct zwp_input_method_v2 *im, uint32_t serial, unsigned back, const char *text)
++{
++	struct autocap *ac = &kb->ac;
++	// A program hears keys and text by two ways, and the text may come first: both by the one or both by the other.
++	bool as_text = im && ac->im_active && (!back || ac->have_text);
++	if (as_text) {
++		if (back) {
++			size_t n = strlen(ac->before), from = n;
++			for (unsigned i = 0; i < back && from > 0; i++)
++				do
++					from--;
++				while (from > 0 && ((unsigned char)ac->before[from] & 0xc0) == 0x80);
++			zwp_input_method_v2_delete_surrounding_text(im, n - from, 0);
++		}
++		if (*text)
++			zwp_input_method_v2_commit_string(im, text);
++		zwp_input_method_v2_commit(im, serial);
++	} else {
++		// Shift on for the next letter is none of this one's.
++		zwp_virtual_keyboard_v1_modifiers(kb->vkbd, 0, 0, 0, 0);
++		for (unsigned i = 0; i < back; i++)
++			tap(kb, KEY_BACKSPACE);
++		zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++		type_text(kb, text);
++	}
++	// Kept as it will be: some programs say what they have only at the next key.
++	for (unsigned i = 0; i < back; i++) {
++		autocap_backspace(ac->typed);
++		autocap_backspace(ac->before);
++	}
++	autocap_add(ac->typed, text);
++	autocap_add(ac->before, text);
++	kbd_autocap_refresh(kb, 0);
++}
++
++static void
++talk_do(struct kbd *kb, struct zwp_input_method_v2 *im, uint32_t serial, char *line)
++{
++	if (line[0] == 'C' && line[1] == ' ') {
++		char *end;
++		unsigned long back = strtoul(line + 2, &end, 10);
++		if (*end != ' ' || back > 200)
++			return;
++		char *s = end + 1, *d = s, *text = s;
++		while (*s) {
++			if (*s == '\\' && s[1]) {
++				s++;
++				*d++ = *s == 'n' ? '\n' : *s;
++				s++;
++			} else {
++				*d++ = *s++;
++			}
++		}
++		*d = 0;
++		put(kb, im, serial, back, text);
++	} else if (line[0] == 'K' && line[1] == ' ') {
++		unsigned long code = strtoul(line + 2, NULL, 10);
++		if (code == 0 || code > 120)
++			return;
++		zwp_virtual_keyboard_v1_modifiers(kb->vkbd, 0, 0, 0, 0);
++		tap(kb, code);
++		zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++		if (code == KEY_BACKSPACE) {
++			autocap_backspace(kb->ac.typed);
++			autocap_backspace(kb->ac.before);
++		} else {
++			kb->ac.typed[0] = 0;
++			if (code == KEY_ENTER)
++				autocap_add(kb->ac.before, "\n");
++		}
++		kbd_autocap_refresh(kb, 0);
++	}
++}
++
++void
++talk_read(struct kbd *kb, struct zwp_input_method_v2 *im, uint32_t serial)
++{
++	ssize_t n = recv(client, heard + heard_n, sizeof heard - 1 - heard_n, MSG_DONTWAIT);
++	if (n < 0 && (errno == EAGAIN || errno == EINTR))
++		return;
++	if (n <= 0) {
++		talk_gone();
++		return;
++	}
++	heard_n += n;
++	heard[heard_n] = 0;
++	char *from = heard, *nl;
++	while ((nl = memchr(from, '\n', heard + heard_n - from))) {
++		*nl = 0;
++		talk_do(kb, im, serial, from);
++		from = nl + 1;
++	}
++	heard_n -= from - heard;
++	memmove(heard, from, heard_n);
++	if (heard_n == sizeof heard - 1)
++		talk_gone(); // a line with no end
++}
+diff --git a/talk.h b/talk.h
+new file mode 100644
+index 0000000..ac6fd52
+--- /dev/null
++++ b/talk.h
+@@ -0,0 +1,32 @@
++#ifndef __TALK_H
++#define __TALK_H
++/*
++ * A word with another program (--talk PATH): Talaris's strip of suggestions
++ * and its writing block, which stand over this keyboard and type through it.
++ *
++ * A unix socket, one line to a message, `\n` and `\` in text written `\n`
++ * and `\\`. Said, when it changes:
++ *   V 1 | V 0      shown, or hidden
++ *   T text         what is before the cursor: the app's own text where it
++ *                  gives it, else what was typed here since it was shown
++ *   X              a field whose text is nobody's business (a password, a PIN)
++ * Heard:
++ *   C n text       n characters back, then this text
++ *   K code         one key (linux/input-event-codes.h), pressed and let go
++ */
++#include "keyboard.h"
++
++struct zwp_input_method_v2;
++
++/* Listen at `path`; false where that cannot be. */
++bool talk_open(const char *path);
++/* The sockets to poll (-1 for none): who knocks, and who is here. */
++int talk_listen_fd(void);
++int talk_client_fd(void);
++void talk_accept(void);
++/* What the other side said, done. */
++void talk_read(struct kbd *kb, struct zwp_input_method_v2 *im, uint32_t serial);
++/* Anything new to say, said. */
++void talk_tell(struct kbd *kb, bool shown);
++
++#endif

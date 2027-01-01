@@ -1120,6 +1120,18 @@
       grid);
   }
 
+  /** A daily page's days, back and forward, beside its name: the month calendar's are in the list, which a phone and a tucked list hide. */
+  function dayNav() {
+    if (daily.scope !== "daily" || !isDaily(writing.open)) return "";
+    const open = writing.open.slice(DAILY.length + 1), by = (n) => {
+      const [y, m, d] = open.split("-").map(Number), to = new Date(y, m - 1, d + n);
+      return `${DAILY}/${to.getFullYear()}-${pad(to.getMonth() + 1)}-${pad(to.getDate())}`;
+    };
+    const now = iconBtn(Icons.today(), "Today", () => edit(`${DAILY}/${today()}`));
+    now.disabled = open === today();
+    return el("span", { class: "day-nav" }, iconBtn(Icons.prev(), "Previous day", () => edit(by(-1))), now, iconBtn(Icons.next(), "Next day", () => edit(by(1))));
+  }
+
   function pageHeading() {
     if (!writing.open) return "";
     if (daily.scope === "daily" && isDaily(writing.open)) {
@@ -1229,7 +1241,7 @@
     // Both are a page's: with none open they are shown dimmed, as zen is, and say why.
     if (!writing.open) { attach.disabled = true; picture.disabled = true; }
     const pane = el("div", { class: "pane" },
-      el("div", { class: "pane-bar" }, el("span", { class: "label", id: "heading", oncontextmenu: (e) => { if (writing.open) rowMenu(e, (at) => pageItems({ path: writing.open, title: writing.open.split("/").pop() }, at)); } }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
+      el("div", { class: "pane-bar" }, dayNav(), el("span", { class: "label", id: "heading", oncontextmenu: (e) => { if (writing.open) rowMenu(e, (at) => pageItems({ path: writing.open, title: writing.open.split("/").pop() }, at)); } }, pageHeading()), el("span", { class: "spacer" }), attach, picture,
         // Zen is a page's: with none open it is shown dimmed, and says why.
         (() => { const b = el("button", { class: "icon-btn tw-btn" + (typewriterOn() ? " on" : ""), title: writing.open ? "Typewriter: the line you are on kept in the middle, the rest dimmed" : "Open a page first", onclick: () => setTypewriter(!typewriterOn()) });
           b.innerHTML = Icons.typewriter();

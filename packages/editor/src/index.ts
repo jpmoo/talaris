@@ -39,6 +39,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { COLOR_SPAN, colored, liveSpecs, type Spec } from "./live.ts";
 import { respell, spellingMarks, type Spelling } from "./spelling.ts";
 import { typewriter } from "./typewriter.ts";
+import { guessable } from "./guess.ts";
 export type { Spelling } from "./spelling.ts";
 
 class Bullet extends WidgetType {
@@ -659,6 +660,7 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
           ...historyKeymap,
         ]),
         options.mentions ? mentionPicker(options.mentions) : [],
+        guessable(Boolean(options.mentions)),
         options.placeholder ? placeholder(options.placeholder) : [],
         options.singleLine ? Prec.highest(keymap.of([{ key: "Enter", run: () => { options.onEnter?.(); return true; } }])) : findInText(),
         listFolding,

@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (c) 2026 Jeff Moore
+
+The on-screen keyboard's strip of suggestions, and its writing block (kbstrip.py, kbstrip.js).
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Talaris keyboard strip</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+html, body { height: 100%; margin: 0; overflow: hidden; user-select: none; }
+body { display: flex; flex-direction: column; background: var(--desk); color: var(--text); touch-action: none; }
+#strip { flex: none; height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; border-top: 1px solid var(--line); }
+#words { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+#words::-webkit-scrollbar { display: none; }
+button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; }
+button:active { background: var(--accent); border-color: var(--accent); color: var(--desk); }
+.word { flex: none; max-width: 340px; height: 34px; padding: 0 14px; font-size: var(--t-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Something in the library, apart from a word. */
+.word.thing { border-color: var(--accent); }
+#mode { flex: none; width: 44px; height: 34px; display: grid; place-items: center; }
+#mode svg, #row svg { width: 20px; height: 20px; }
+body.private #mode { visibility: hidden; }
+
+/* The writing block: all the letters' room but one row. */
+#block { flex: 1; min-height: 0; display: none; flex-direction: column; }
+body.writing #block { display: flex; }
+#pad { flex: 1; min-height: 0; margin: 0 8px; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
+#ink { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#pad::after { content: ""; position: absolute; left: 20px; right: 20px; top: 68%; border-top: 1px dashed var(--line); pointer-events: none; }
+#reading { position: absolute; left: 12px; top: 8px; font-size: var(--t-md); color: var(--muted); pointer-events: none; }
+#row { flex: none; height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 8px; }
+#row button { flex: 1; min-width: 0; height: 38px; display: grid; place-items: center; font-size: var(--t-lg); }
+#row .wide { flex: 4; }
+#pause { color: var(--muted); font-size: var(--t-sm) !important; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="strip"><button id="mode" aria-label="Write"></button><div id="words"></div></div>
+<div id="block">
+  <div id="pad"><canvas id="ink"></canvas><span id="reading"></span></div>
+  <div id="row"></div>
+</div>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="icons.js"></script>
+<script src="surface.js"></script>
+<script src="strokes.js"></script>
+<script src="kbstrip.js"></script>
+</body>
+</html>

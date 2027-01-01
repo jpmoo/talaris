@@ -13,8 +13,7 @@
 // **The pen draws; a finger pans.** With an ink tool chosen, a press of the pen
 // or the mouse draws, and one of a finger is the canvas's as ever — panning,
 // and two to zoom — so a hand resting on the screen draws nothing (the mini,
-// with its pen). The pen's pressure makes the line thicker as it is pressed. **Pen only**, one touch draws too, for a pen
-// the screen takes for a finger (touchpen.ts): switched on in the pen's tools, and kept on this computer.
+// with its pen). The pen's pressure makes the line thicker as it is pressed.
 //
 // **Undo** is ink's own: each stroke drawn, each sweep of the eraser, Clear —
 // undone and done again in order (Ctrl+Z, Ctrl+Shift+Z). Not the canvas's other
@@ -43,8 +42,6 @@ interface State {
   tool: InkTool;
   color: string;
   size: number;
-  /** Pen only: a touch draws (touchpen.ts). */
-  touch: boolean;
   /** The stroke being drawn, in canvas units, and its look. */
   live: { points: Pt[]; color: string; width: number; tool: "pen" | "highlighter" } | null;
   /** Bumped at every change, for the layer to draw again. */
@@ -61,14 +58,13 @@ const state: State = {
   tool: first.tool === "highlighter" || first.tool === "eraser" ? first.tool : "pen",
   color: typeof first.color === "string" ? first.color : "text",
   size: typeof first.size === "number" ? Math.max(0, Math.min(2, first.size)) : 1,
-  touch: first.touch === true,
   live: null,
   version: 0,
 };
 const listeners = new Set<() => void>();
 function changed() {
   state.version++;
-  try { localStorage.setItem(KEPT, JSON.stringify({ tool: state.tool, color: state.color, size: state.size, touch: state.touch })); } catch { /* private */ }
+  try { localStorage.setItem(KEPT, JSON.stringify({ tool: state.tool, color: state.color, size: state.size })); } catch { /* private */ }
   for (const f of listeners) f();
 }
 export const inkState = () => state;
@@ -115,17 +111,6 @@ export function chooseSize(size: number) {
   state.size = size;
   if (state.tool === "eraser") chooseTool("pen");
   else changed();
-}
-/** Whether there is a touchscreen, for Pen only to be offered: as the browser says, or once touched. */
-let touchscreen = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
-export const hasTouch = () => touchscreen;
-if (typeof window !== "undefined") window.addEventListener("pointerdown", (e) => {
-  if (e.pointerType === "touch" && !touchscreen) { touchscreen = true; changed(); }
-}, true);
-/** Pen only, or a finger the canvas's again. */
-export function setTouch(on: boolean) {
-  state.touch = on;
-  changed();
 }
 
 /** The two themes' text colors (Talaris's ui/tokens.css): a stroke kept in one before "text" was kept as itself. */

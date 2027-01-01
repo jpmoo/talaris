@@ -16,7 +16,7 @@
  */
 (() => {
   const WEB = window.TALARIS_WEB || { page: "", prefix: "/talaris" };
-  const ABSENT = new Set(["keyboard", "machine", "reading", "glanceAt", "then", "toJSON"]);
+  const ABSENT = new Set(["keyboard", "takesMentions", "putIn", "machine", "reading", "glanceAt", "then", "toJSON"]);
   const heard = new Map(); // signal → [fn]
   const emit = (name, ...args) => { for (const fn of heard.get(name) || []) { try { fn(...args); } catch (e) { console.error(e); } } };
 

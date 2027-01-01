@@ -160,6 +160,8 @@ for sync.
 - of the news, what is read, muted and tracked (`news:<day>`, `news:kept`; the
   core's `newsstate.ts`). A day's read links leave the log when their stories
   are gone (`records.ts`, `spent`); the news itself is each machine's to read
+- which suggestions you have accepted (`pick:<machine>`; the core's
+  `predict.ts`): each machine keeps its own count, and all are added up
 
 **What stays the machine's:**
 - `screen`, `text`, `touch`, `power`, `meaning` (the model server), `data`'s

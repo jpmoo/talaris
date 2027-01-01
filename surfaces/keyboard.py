@@ -34,6 +34,7 @@ import time
 from PySide6.QtCore import QObject, QPointF, QTimer
 
 import hypr
+import kbstrip
 import layershell
 from tokens import colors
 from views import log
@@ -81,6 +82,19 @@ END = "/* <<< Talaris */"
 #: Talaris's build of wvkbd (setup/keyboard/build.sh), where it was made; else Squeekboard.
 WVKBD = next((p for p in (shutil.which("wvkbd-mobintl"), os.path.expanduser("~/.local/bin/wvkbd-mobintl"))
               if p and os.access(p, os.X_OK)), None)
+
+
+def _talks() -> bool:
+    """Whether the wvkbd there is one that talks (setup/keyboard, `--talk`): one built before that stops at the word."""
+    try:
+        with open(WVKBD, "rb") as f:
+            return b"--talk" in f.read()
+    except (OSError, TypeError):
+        return False
+
+
+#: With a strip of suggestions and a writing block on it (kbstrip.py).
+TALKS = _talks()
 #: Its layer's name in Hyprland, either way.
 NAMESPACE = "wvkbd" if WVKBD else "osk"
 
@@ -122,6 +136,8 @@ class Keyboard(QObject):
         self._again.timeout.connect(self._measure)
         #: Folded back into a tablet (rotation.py): the keyboard comes up by itself in a field, as there is no other.
         self.auto = False
+        #: Its suggestions and its writing block (kbstrip.py), where it can be talked with.
+        self.strip = kbstrip.Strip(desktop.profile, desktop, self) if TALKS and available() else None
         # However it came up — asked by a button, or by itself in a tablet — panels keep clear of it.
         desktop.events.layer.connect(self._layer)
         if available():
@@ -176,7 +192,7 @@ class Keyboard(QObject):
         else:
             self._room.stop()
             self._again.stop()
-            layershell.set_keyboard(0)
+            self._clear(0)
 
     def theme(self) -> None:
         """
@@ -241,7 +257,8 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
         accent = ((t.get("accentLight") if light else t.get("accentDark")) or t.get("accent") or "#c98a5b").lstrip("#")
         c = {k: v.lstrip("#") for k, v in (LIGHT if light else DARK).items()}
         font = t.get("font") or "Barlow Semi Condensed"
-        return [WVKBD, "--hidden", "--autocap", *(["--auto"] if self.auto else []), "-R", "8", "--fn", f"{font} 17",
+        return [WVKBD, "--hidden", "--autocap", *(["--auto"] if self.auto else []),
+                *(["--talk", kbstrip.socket_path(), "--room", str(kbstrip.room())] if TALKS else []), "-R", "8", "--fn", f"{font} 17",
                 # Squeekboard's heights, which fit a finger (its own 120 in landscape did not): portrait, landscape.
                 "-H", "420", "-L", "270",
                 "--bg", c["desk"], "--fg", c["surface"], "--fg-sp", c["raised"], "--press", accent, "--press-sp", accent,
@@ -275,7 +292,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
         if self.up:
             self.up = False
             self._tell_bar()
-            layershell.set_keyboard(0)
+            self._clear(0)
         self._launched, self._launched_at = want, time.monotonic()
         QTimer.singleShot(400 if running else 0, lambda: hypr.launch(*want))
         log("keyboard: wvkbd started" + (" again" if running else ""))
@@ -319,7 +336,13 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
             self._room.start(250)
         else:
             self._room.stop()
-            layershell.set_keyboard(0)
+            self._clear(0)
+
+    def _clear(self, height: int) -> None:
+        """Kept clear of: the keyboard this high, and the strip on it; or neither (0)."""
+        if self.strip is not None:
+            self.strip.show(height)
+        layershell.set_keyboard(height + (kbstrip.room() if height and self.strip is not None else 0))
 
     def _tell_bar(self) -> None:
         bar = getattr(self.desktop, "bar", None)
@@ -335,7 +358,7 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
             for level in monitor.get("levels", {}).values():
                 for layer in level:
                     if layer.get("namespace") == NAMESPACE:
-                        layershell.set_keyboard(int(layer.get("h", 0)))
+                        self._clear(int(layer.get("h", 0)))
                         self._again.start()
                         return
         if self.up:
@@ -343,4 +366,4 @@ sq_button.change-view-3, sq_button.emoji-group, sq_button.character-group {{ bac
         else:
             # Gone without a word (its layer's closing missed): nothing kept clear of it any more.
             self._again.stop()
-            layershell.set_keyboard(0)
+            self._clear(0)

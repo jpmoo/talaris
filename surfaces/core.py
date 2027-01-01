@@ -300,6 +300,11 @@ def browsers() -> list[dict]:
     return found
 
 
+def _answer(got: tuple[int, str], otherwise: str) -> str:
+    """A call's answer as it came; `otherwise` for one that failed."""
+    return got[1] if got[0] == 200 else otherwise
+
+
 class Bridge(QObject):
     """
     What a page may ask of the process that holds it.
@@ -411,6 +416,39 @@ class Bridge(QObject):
         import keyboard as osk  # noqa: PLC0415
         if osk.current is not None:
             osk.current.field(focused)
+
+    #: What a field is probably going to say (`predict`), or what was made of one taken (`predicted`): the ask's number, and the answer.
+    guessed = Signal(int, str)
+    #: A mention tapped in the on-screen keyboard's strip, for the field with the keys: how much typed it stands in place of, and it.
+    putIn = Signal(int, str)
+
+    @Slot(int, str)
+    def predict(self, n: int, before: str) -> None:
+        """The line a field has up to its cursor (predict.js): finished from the library (core, predict.ts). Nothing
+        while the on-screen keyboard is up: its strip has them."""
+        import keyboard as osk  # noqa: PLC0415
+        if osk.current is not None and osk.current.up:
+            self.guessed.emit(n, "[]")
+            return
+        body = json.dumps({"before": before[-200:]})
+        _in_thread(lambda: self.guessed.emit(n, _answer(call("POST", "/predict", body, timeout=3), "[]")))
+
+    @Slot(int, str)
+    def predicted(self, n: int, what: str) -> None:
+        """One taken: counted, so it comes first again; answered with its entity, to mention it by."""
+        def told() -> None:
+            try:
+                made = json.loads(_answer(call("POST", "/predict/accepted", what, timeout=5), "{}")).get("id", "")
+            except (ValueError, AttributeError):
+                made = ""
+            self.guessed.emit(n, str(made))
+        _in_thread(told)
+
+    @Slot(bool)
+    def takesMentions(self, on: bool) -> None:  # noqa: N802 — called from the page by this name
+        """Whether the field that now has the keys takes mentions: a name tapped in the keyboard's strip goes in as one (kbstrip.py)."""
+        import kbstrip  # noqa: PLC0415
+        kbstrip.field_is(self, on)
 
     @Slot()
     def file(self) -> None:

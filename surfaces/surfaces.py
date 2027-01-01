@@ -1190,7 +1190,7 @@ class Desktop(QObject):
     def every_surface(self) -> list:
         """Everything that draws a page and wears the theme."""
         return [self.bar, self.bar.popup, self.dock, self.launcher, self.morgan, self.voice,
-                self.osd, self.settings, self.desk, *self.overlays()]
+                self.osd, self.settings, self.desk, *([self.keyboard.strip] if self.keyboard.strip else []), *self.overlays()]
 
     def _displays_changed(self) -> None:
         """The bar's display button, and its popup if it is out, told what is plugged in now."""
