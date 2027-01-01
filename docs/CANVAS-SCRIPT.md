@@ -219,8 +219,7 @@ buttons, a small flow chart.
   several selected items. It takes what is there: looks, size, text,
   attributes, scripts, and the connectors and regions among them. A name
   already used asks to update that scrap.
-- **Changing one:** on a canvas. Bring it in (or *Edit* in the list, which is
-  the same), change it, and *Update existing scrap* in its menu;
+- **Changing one:** on a canvas. Bring it in, change it, and *Update existing scrap* in its menu;
   *Save as a new scrap…* leaves the old one be. What was brought
   in together is saved together, whichever piece was clicked; select anything
   new along with it to add it. It asks first, and says so when the scrap has

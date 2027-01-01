@@ -5,7 +5,7 @@
  * asked for, as "Bring in…" does, so what is chosen lands where the pointer already said.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Pencil, TextCursorInput, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import type { Clip } from "@talaris/script";
 import { clipSize } from "@talaris/script";
 import { deleteScrap, fromHere, readScraps, renameScrap, savesOver, saveScrap, scrapNamed, scraps, subscribeScraps, type Scrap } from "../scraps.ts";
@@ -49,7 +49,7 @@ function Preview({ clip }: { clip: Clip }) {
 
 const said = (e: unknown) => String((e as Error).message || e);
 
-export function ScrapsPanel({ x, y, onPick, onEdit, onClose, say }: { x: number; y: number; onPick: (s: Scrap) => void; /** Brought in to be changed, and saved over. */ onEdit: (s: Scrap) => void; onClose: () => void; say: (text: string) => void }) {
+export function ScrapsPanel({ x, y, onPick, onClose, say }: { x: number; y: number; onPick: (s: Scrap) => void; onClose: () => void; say: (text: string) => void }) {
   const all = useSyncExternalStore(subscribeScraps, scraps);
   const mine = all.filter(fromHere);
   const [chosen, setChosen] = useState<"here" | "all" | null>(() => localStorage.getItem(WHICH) as "here" | "all" | null);
@@ -103,8 +103,7 @@ export function ScrapsPanel({ x, y, onPick, onEdit, onClose, say }: { x: number;
                     {which === "all" && s.canvasTitle && <span className="where">{s.canvasTitle} · {s.projectName}</span>}
                   </span>
                 </button>
-                <button className="icon-btn" title="Edit on this canvas" onClick={() => onEdit(s)}><Pencil size={13} /></button>
-                <button className="icon-btn" title="Rename" onClick={() => setNaming({ id: s.id, name: s.name })}><TextCursorInput size={13} /></button>
+                <button className="icon-btn" title="Rename" onClick={() => setNaming({ id: s.id, name: s.name })}><Pencil size={13} /></button>
                 <button className={`icon-btn${going === s.id ? " cv-going" : ""}`} title={going === s.id ? "Press again to delete" : "Delete"}
                   onClick={() => { if (going !== s.id) { setGoing(s.id); return; } setGoing(null); deleteScrap(s.id).catch((e) => say(said(e))); }}>
                   {going === s.id ? "Delete?" : <Trash2 size={13} />}

@@ -796,8 +796,7 @@ export function CanvasTools() {
           : scrapping.clip && scrapping.selected
           ? <SaveScrap key="save" x={scrapping.x} y={scrapping.y} clip={scrapping.clip} selected={scrapping.selected} onClose={closeScraps} say={say} />
           : <ScrapsPanel key={`${scrapping.x},${scrapping.y}`} x={scrapping.x} y={scrapping.y} onClose={closeScraps} say={say}
-              onPick={(s) => { closeScraps(); if (!isLocked()) void placeClip(s.clip, scrapping, s); }}
-              onEdit={(s) => { closeScraps(); if (!isLocked()) void placeClip(s.clip, scrapping, s).then(() => say(`Change it, then right-click: Update existing scrap`)); }} />,
+              onPick={(s) => { closeScraps(); if (!isLocked()) void placeClip(s.clip, scrapping, s); }} />,
         window.document.body,
       )}
       {bringing &&
