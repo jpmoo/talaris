@@ -463,9 +463,13 @@ is what fills; two that fill share what there is. Arranged on the board in Setti
 region, a menu of all that is off the bar — by dragging along the bar itself (into another pill, or into the
 open between two, for one of its own), or from an item's right-click menu. Everything on the bar has one, by its own name; a pill's empty space is its nearest
 item's, and only between pills is it the whole bar's (hide for now, autohide).
-Morgan's mutes it: its microphone on this machine shut, wake word and all, until
-unmuted there or in Morgan's pane (a button on both; not on the web), asked to
-listen, or restarted. Its button on the bar is struck through meanwhile.
+Morgan's stops it listening on this machine, or starts it (and so does a button in
+its pane; not on the web): its microphone, wake word and echo canceller all
+stopped, which is most of what it costs a battery. Kept over restarts; asked by
+its key meanwhile, it hears that one turn. Settings › Morgan › Voice has the same,
+with *Only when plugged in* and *Stop listening at* a battery level, on a
+machine with one (kept by Morgan, per machine). Its button on
+the bar has a small dot under it while it listens, and is dimmed without one when not.
 
 **The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-seven more
 things the bar can show, off until asked for: the day (next event, free until, tasks
@@ -2346,8 +2350,8 @@ the continuation is a draft again, and the approved section in the daily note sa
 Approved, it rewrites that section in place (found by markers round it, which Notes does not show); the tasks made
 the first time are kept as they are, and only the new ones made. Discarded, the section is as it was.
 
-**While listening**, three more things hold. *Morgan's wake word is not listened for* (Morgan muted, if it was not
-already, and unmuted after): "Morgan" said in a meeting does not wake it to answer into the meeting. *The machine
+**While listening**, three more things hold. *Morgan's wake word is not listened for* (Morgan held, what the
+user chose for it kept): "Morgan" said in a meeting does not wake it to answer into the meeting. *The machine
 stays awake*: Talaris's idle file is written without dimming, the lock, the screen going off or suspend — the desktop
 display still comes — and a sleep block is held. *Morgan out of reach* (the network, Tailscale, home-server down): a
 stretch that cannot be heard is held and tried again, soon and then every half minute, the pill saying how much is

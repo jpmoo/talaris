@@ -89,14 +89,14 @@ class ItemMenus(unittest.TestCase):
         self.assertEqual([(e["label"], e["enabled"]) for e in said["items"][:2]], [("Show date", True), ("Hide time", False)])
         self.assertEqual(choose(130), {"bar": {"hidden": []}})
 
-    def test_morgan_is_muted_and_back(self):
-        for (now, muted), label, enabled in ((("idle", False), "Mute Morgan", True), (("idle", True), "Unmute Morgan", True), (("absent", False), "Mute Morgan", False)):
+    def test_morgan_stops_listening_and_starts(self):
+        for (now, muted), label, enabled in ((("idle", False), "Stop listening", True), (("idle", True), "Start listening", True), (("absent", False), "Stop listening", False)):
             said, choose = menu("morgan", (now, muted))
             first = said["items"][0]
             self.assertEqual((first["id"], first["label"], first["enabled"]), (24, label, enabled))
             self.assertEqual(choose(24), not muted)
 
-    def test_morgan_says_whether_it_is_muted(self):
+    def test_morgan_says_whether_it_listens(self):
         import morgan  # noqa: PLC0415
         from PySide6.QtCore import QCoreApplication  # noqa: PLC0415
         app = QCoreApplication.instance() or QCoreApplication([])
@@ -104,13 +104,13 @@ class ItemMenus(unittest.TestCase):
             link = morgan.Link()
         told = []
         link.mute.connect(told.append)
-        lines = [b'{"type":"muted","on":true}\n{"type":"state","state":"idle"}\n']
+        lines = [b'{"type":"muted","on":true,"why":"battery"}\n{"type":"state","state":"idle"}\n']
         link._stream = types.SimpleNamespace(readAll=lambda: lines.pop())
         link._read()
-        self.assertEqual((link.muted, link.now, told), (True, "idle", [True]))
-        # Gone, and back: a Morgan started again hears.
+        self.assertEqual((link.muted, link.why, link.now, told), (True, "battery", "idle", [True]))
+        # Gone: whether it listens is asked again when it is back, not guessed.
         link._lost()
-        self.assertEqual((link.muted, told), (False, [True, False]))
+        self.assertEqual((link.muted, link.now, told), (True, "absent", [True]))
         del app
 
 

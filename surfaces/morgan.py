@@ -115,13 +115,15 @@ class Link(QObject):
     event = Signal(str)
     #: Morgan's state changed — `idle`, `listening`, `thinking`… or `absent`.
     state = Signal(str)
-    #: This machine's microphone muted, or not (`muted`).
+    #: Morgan not listening on this machine, or listening (`muted`; why, in `why`).
     mute = Signal(bool)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.now = "absent"
         self.muted = False
+        #: Why not, when it is not: `off` (the user), `held` (a meeting), `battery`.
+        self.why = ""
         self.mute.connect(self._mute_told)
         self.typed = False
         self._buffer = b""
@@ -132,7 +134,7 @@ class Link(QObject):
         # restarted and let go — and again every half hour, each time for two hours, so a demo that ends without
         # saying so leaves Morgan forgetful for two hours at most. Out of the demo, let go of at once.
         self._stream.connected.connect(self._hold)
-        # The stream says when it is muted, not whether it already was: asked once.
+        # The stream says when it stops listening, not whether it already was: asked once.
         self._stream.connected.connect(lambda: self._ask_mute("status"))
         self._holding = QTimer(self)
         self._holding.setInterval(30 * 60 * 1000)
@@ -149,20 +151,21 @@ class Link(QObject):
         threading.Thread(target=lambda: command(line, timeout=10), daemon=True).start()
 
     def _ask_mute(self, line: str) -> None:
-        """A command whose answer says whether the microphone is muted, off Qt's thread; one that does not say changes nothing."""
+        """A command whose answer says whether it listens, off Qt's thread; one that does not say changes nothing."""
         def ask() -> None:
             try:
                 answer = json.loads(command(line, timeout=10))
             except ValueError:
                 return
             if isinstance(answer, dict) and isinstance(answer.get("muted"), bool):
+                self.why = answer.get("why") or ""
                 self.mute.emit(answer["muted"])
             else:
                 log(f"morgan: {line}: {str(answer)[:120]}")
         threading.Thread(target=ask, daemon=True).start()
 
     def set_muted(self, on: bool) -> None:
-        """This machine's microphone closed to Morgan, wake word and all, or open again. Morgan's own word for it, so it ends with Morgan."""
+        """Morgan stops listening on this machine, its microphone and echo canceller with it, or starts again. Kept by Morgan, over restarts."""
         self._ask_mute("mute on" if on else "mute off")
 
     def _mute_told(self, on: bool) -> None:
@@ -174,9 +177,7 @@ class Link(QObject):
             self._stream.connectToServer(SOCKET)
 
     def _lost(self) -> None:
-        # Started again, it hears.
-        if self.muted:
-            self.mute.emit(False)
+        # Whether it listens is Morgan's to keep: asked again once it is back.
         self._set("absent")
         # The daemon's unit restarts it within seconds; look again a little after.
         QTimer.singleShot(3000, self._follow)
@@ -201,6 +202,7 @@ class Link(QObject):
                 self.typed = bool(e.get("typed"))
                 self._set(e["state"])
             elif e.get("type") == "muted":
+                self.why = e.get("why") or ""
                 self.mute.emit(bool(e.get("on")))
             self.event.emit(text)
 

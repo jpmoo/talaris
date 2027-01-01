@@ -606,7 +606,8 @@ class Listener(QObject):
     def _quiet_morgan(self, on: bool) -> None:
         """
         Morgan's wake word not listened for while a meeting is: "Morgan" said in it (a name, a mention) does not wake
-        it to answer into the meeting. Muted only if it was not already, and unmuted after only if muted here.
+        it to answer into the meeting. Held for now only, so that what the user chose is as it was after; a Morgan from
+        before it could be held (1.30) is muted only if it was not already, and unmuted only if muted here.
         """
         def run() -> None:
             if on:
@@ -614,11 +615,11 @@ class Listener(QObject):
                     status = json.loads(morgan_command("status", timeout=5) or "{}")
                 except ValueError:
                     status = {}
-                if status.get("ok") and not status.get("muted"):
-                    self._muted_morgan = json.loads(morgan_command("mute on", timeout=5) or "{}").get("ok", False) is not False
+                if status.get("ok") and ("held" in status or not status.get("muted")):
+                    self._muted_morgan = json.loads(morgan_command("mute on hold", timeout=5) or "{}").get("ok", False) is not False
             elif self._muted_morgan:
                 self._muted_morgan = False
-                morgan_command("mute off", timeout=5)
+                morgan_command("mute off hold", timeout=5)
         threading.Thread(target=run, daemon=True).start()
 
     def cancel(self, restart: bool = False, keep_notes: bool = False) -> None:

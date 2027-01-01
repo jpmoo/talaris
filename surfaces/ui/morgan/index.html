@@ -368,7 +368,7 @@ function showMuted(on) {
   muted = on;
   $("mute").hidden = false;
   $("mute").classList.toggle("on", on);
-  $("mute").title = on ? `${name} is muted: it hears nothing. Click to unmute` : `Mute ${name}`;
+  $("mute").title = on ? `${name} isn't listening. Click to start` : "Stop listening";
   $("mute").querySelector(".ti").textContent = glyph(on ? "microphone-off" : "microphone");
 }
 

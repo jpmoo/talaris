@@ -454,8 +454,27 @@ const Morgan = (() => {
 
   // ---------------------------------------------------------------- Morgan: voice
 
+  /** Whether Morgan listens on this computer, and when it stops by itself (heymorgan's 1.30; nothing from one before it). */
+  function mgListening(now) {
+    if (!now) return [];
+    const host = el("div", {});
+    const set = async (args) => { const r = await change("client.listen", args); if (r) draw(r.listening); };
+    const LEVELS = [0, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80];
+    const draw = (l) => {
+      const levels = (LEVELS.includes(l.below) ? LEVELS : [...LEVELS, l.below].sort((a, b) => a - b)).map((n) => [n, n ? `${n}%` : "Never"]);
+      host.replaceChildren(
+        mgRow("Listen for the wake word", l.why === "battery" ? "Off: on battery" : l.why === "held" ? "Off during this meeting" : "", mgSwitch(l.on, (on) => set({ on }))),
+        ...(l.battery ? [
+          mgRow("Only when plugged in", "", mgSwitch(l.plugged, (plugged) => set({ plugged }))),
+          ...(l.plugged ? [] : [mgRow("Stop listening at", "Battery left; starts again when plugged in", dropdown(levels, l.below, (below) => set({ below })))]),
+        ] : []));
+    };
+    draw(now);
+    return [el("h3", {}, "Listening on this computer"), host];
+  }
+
   async function mgVoice() {
-    const [v, heard] = await Promise.all([ask("voice.list"), ask("voices.status")]);
+    const [v, heard, here] = await Promise.all([ask("voice.list"), ask("voices.status"), ask("client.get")]);
     if (!mgLive() || failed(v)) return;
     let chosen = v.kokoroVoice;
     const grid = el("div", { class: "mg-chips mg-scroll" });
@@ -464,7 +483,7 @@ const Morgan = (() => {
         onclick: () => { chosen = name; drawGrid(); chosenName.textContent = name; } }, name)));
     const chosenName = el("span", { class: "n", style: "width:auto" }, chosen || "");
     drawGrid();
-    const parts = [el("h3", {}, "Morgan's voice")];
+    const parts = [...mgListening(here.listening), el("h3", {}, "Morgan's voice")];
     const made = heard.ok && heard.where === "here" ? "on this computer" : "by the brain";
     parts.push(el("p", { class: "note" }, `Morgan's speech is made ${made}, and heard here.`));
     if (!v.kokoroInstalled) parts.push(el("p", { class: "note err" }, `Kokoro is not installed where Morgan's speech is made (${made}).`));
