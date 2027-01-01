@@ -83,6 +83,7 @@ import * as files from "./files.js";
 import * as filelists from "./filelists.js";
 import * as threads from "./threads.js";
 import * as meaning from "./meaning.js";
+import { resting, setResting } from "./rest.js";
 import * as musings from "./musings.js";
 import { contextFor, projectsNamedIn } from "./context.js";
 import { MOST_ABOUT, aboutEntity } from "./about.js";
@@ -101,7 +102,7 @@ import { encryptedProjects, setProjectEncrypted } from "./sealed-projects.js";
 import * as activity from "./activity.js";
 import { shareClip, takeClip, unshareClip } from "./clipboard-share.js";
 import { addClip, clearClips, clipPicture, keepClips, listClips, pinClip, removeClip, type NewClip } from "./clipboard.js";
-import { setFolder as setSyncFolder, syncStatus, tick as syncTick } from "./sync-folder.js";
+import { round as syncRound, setFolder as setSyncFolder, syncStatus, tick as syncTick } from "./sync-folder.js";
 import { seed } from "./sync-seed.js";
 import { setDevice, setSyncing } from "./records.js";
 import { prefs, replacedFor, setPrefs } from "./sync-apply.js";
@@ -522,6 +523,13 @@ route("POST", "/meaning/read-again", async (req) => {
 });
 // Away, or back: Talaris's hypridle says (power.py) — what "while idle" reads files by.
 route("POST", "/meaning/idle", async (req) => { meaning.setIdle((await json<{ idle?: boolean }>(req)).idle !== false); return { ok: true }; });
+// The screen Morgan's alone, or the desktop back (surfaces/resting.py): what runs by itself waits; back, synced at once.
+route("POST", "/rest", async (req) => {
+  const was = resting();
+  setResting((await json<{ on?: boolean }>(req)).on !== false);
+  if (was && !resting()) setImmediate(syncRound);
+  return { resting: resting() };
+});
 route("POST", "/meaning/reindex", async () => ({ embedded: await meaning.reindex() }));
 route("GET", "/meaning/models", async (_r, _p, q) => {
   // The models a server offers that make vectors, for Settings to choose from.

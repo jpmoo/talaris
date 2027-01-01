@@ -50,6 +50,7 @@ import { members, membersMoved } from "./filelists.js";
 import type { CanvasNode } from "@talaris/model";
 
 import { MISSING, SHORTCUT, SHORTCUT_TO } from "./keys.js";
+import { resting } from "./rest.js";
 export { SHORTCUT, SHORTCUT_TO } from "./keys.js";
 const FROM_HERMES = "hermes-sync:origin";
 /** More folders than this in one project, and it is read when asked rather than watched. */
@@ -193,6 +194,7 @@ export function startWatching(): void {
   started.unref();
   void watchFolders().catch(() => undefined);
   foldersTimer = setInterval(() => {
+    if (resting()) return;
     void watchFolders().then(async (there) => { for (const { project, folder } of there) await syncFolder(project, folder).catch(() => undefined); }).catch(() => undefined);
   }, FOLDERS_EVERY_MS);
   foldersTimer.unref();

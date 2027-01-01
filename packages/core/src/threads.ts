@@ -51,6 +51,7 @@ import { Conflict, NotFound } from "./errors.js";
 import { seal, unseal } from "./seal.js";
 import { writeAtomic } from "./store.js";
 import { DATA_DIR, storeKey } from "./vault.js";
+import { resting } from "./rest.js";
 
 export interface Thread {
   id: string;
@@ -240,6 +241,6 @@ let timer: NodeJS.Timeout | null = null;
 export function startThreads(): void {
   if (timer) return;
   setTimeout(() => void syncThreads(), 60_000).unref();
-  timer = setInterval(() => void syncThreads(), 5 * 60_000);
+  timer = setInterval(() => { if (!resting()) void syncThreads(); }, 5 * 60_000);
   timer.unref();
 }

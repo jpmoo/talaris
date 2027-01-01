@@ -884,6 +884,8 @@ class Desktop(QObject):
 
     def _tapped(self, across: float, down: float) -> None:
         """A finger down somewhere: off the dock or the bar while either is out, it goes (sensor.py, `tapped_at`)."""
+        if self.appliance.up:
+            self.appliance.darkness.wake()
         self._finger_down_at = time.monotonic()
         try:
             mon = next(iter(json.loads(hypr.ask("j/monitors") or "[]")), None)
@@ -1163,6 +1165,8 @@ class Desktop(QObject):
             log(f"leaving: keys not given back ({e})")
         # The night light taken off: Talaris gone, the screen is not left tinted by it.
         self.location.stop()
+        # Nor the screen off, with nothing left to turn it on (darkness.py).
+        self.appliance.darkness.wake()
         log("down")
         sys.stdout.flush()
         sys.stderr.flush()

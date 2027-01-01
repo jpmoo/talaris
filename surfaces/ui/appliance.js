@@ -16,10 +16,10 @@ const Appliance = (() => {
   const { plain, wrap, short } = Pen;
 
   let bridge = null;
-  let s = { state: "absent", muted: false, linked: true, style: "pixels", color: "green", clock: { hours: "12" } };
+  let s = { state: "absent", muted: false, linked: true, style: "pixels", color: "green", clock: { hours: "12" }, screenOff: "night", dark: false };
   let weather = null, weatherError = "", timers = [], canSet = false, status = null, account = "", machine = [], stories = [], newsError = "", here = null;
   let at = 1, from = 1, slide = 0, sliding = null; // the page in front; how far off it the row is, in pages
-  let touched = performance.now(), resting = false, ringing = 0;
+  let touched = performance.now(), resting = false, saidRest = false, litAt = -1e9, ringing = 0;
   const now = () => performance.now();
 
   // ---------------------------------------------------------------- what is being said
@@ -57,10 +57,11 @@ const Appliance = (() => {
     }
   }
   function told(next) {
-    const was = s.state, wasBusy = busy();
+    const was = s.state, wasBusy = busy(), wasDark = s.dark;
     if (next.style !== s.style || next.color !== s.color) fresh();
     s = { ...s, ...next };
     if (was !== s.state) since = now();
+    if (wasDark && !s.dark) litAt = now();
     if (wasBusy || busy()) lastBusy = now();
     if (busy() && !wasBusy) {
       stir();
@@ -383,6 +384,12 @@ const Appliance = (() => {
       hit("status", bx, by - 6, bw, 76, () => wear(s.style, name2));
     });
     p.rule(x, W - 40, 530, .3);
+    p.text(x, 548, "SCREEN OFF", 3, .55);
+    [["never", "Never"], ["night", "Night"], ["idle", "10 min"]].forEach(([how, words], i) => {
+      const bw = (w - 32) / 3, bx = x + i * (bw + 16);
+      p.button(bx, 582, bw, 60, words, { on: how === s.screenOff });
+      hit("status", bx, 576, bw, 72, () => { s = { ...s, screenOff: how }; if (bridge) bridge.screenOff(how); });
+    });
     p.button(x, 690, w, 80, "Exit to the desktop", { c: 4 });
     hit("status", x, 680, w, 100, () => bridge && bridge.exit());
   }
@@ -489,6 +496,7 @@ const Appliance = (() => {
     const t = now();
     if (busy() || sliding) touched = t;
     if (!resting && t - touched > restAfter()) resting = true;
+    if (resting !== saidRest) { saidRest = resting; if (bridge) bridge.resting(resting); }
     // What was said goes once she has been quiet as long, whatever page is up.
     if (said.length && !busy() && t - Math.max(lastBusy, touched) > REST) forget();
     let moving = Boolean(sliding);
@@ -552,6 +560,8 @@ const Appliance = (() => {
 
   /** A touch at (x, y) of the page in front. */
   function tap(x, y) {
+    // The touch that turned the screen on does that and no more: nothing was there to be touched.
+    if (s.dark || now() - litAt < 700) { touched = now(); litAt = -1e9; if (s.dark && bridge) bridge.wake(); return; }
     if (resting || PAGES[at] === "asleep") {
       // Her face, and she listens at once, as for her wake word.
       const was = resting;
@@ -621,7 +631,7 @@ const Appliance = (() => {
     on("touchend", (e) => { if (!e.touches.length) up(true); });
     on("touchcancel", (e) => { if (!e.touches.length) up(false); });
     addEventListener("mousedown", (e) => down(place(e)));
-    addEventListener("mousemove", (e) => { document.documentElement.classList.remove("touch"); drag(place(e)); });
+    addEventListener("mousemove", (e) => { if (s.dark && bridge) bridge.wake(); document.documentElement.classList.remove("touch"); drag(place(e)); });
     addEventListener("mouseup", () => up(true));
     // A touchpad's two fingers come as a wheel: sideways slides a page at a time, up and down scrolls.
     let across = 0, last = 0, done = false;
@@ -633,6 +643,7 @@ const Appliance = (() => {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { across += e.deltaX; if (!done && Math.abs(across) > 60) { done = true; stir(); go(at + Math.sign(across)); } } else pull(-e.deltaY, place(e)[0]);
     }, { passive: false });
     addEventListener("keydown", (e) => {
+      if (s.dark) return bridge && bridge.wake();
       if (e.key === "Escape") return bridge && bridge.exit();
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") { stir(); go(at + (e.key === "ArrowRight" ? 1 : -1)); }
       if (e.key === " " || e.key === "Enter") { stir(); if (bridge && !e.repeat) bridge.press(); }

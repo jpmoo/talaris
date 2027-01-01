@@ -79,3 +79,15 @@ test("countdowns, and words in the font's own letters", () => {
   assert.deepEqual(Array.from(p.pen.wrap("one two three", 7)), ["one two", "three"]);
   assert.ok(Array.from(p.pen.wrap("x".repeat(40), 12)).every((l) => l.length <= 12));
 });
+test("the touch that turns the screen on does no more", () => {
+  const p = page();
+  p.a.take.state({ dark: true });
+  p.a.tap(100, 100);
+  assert.deepEqual(p.asked, [["wake"]]);
+  p.a.take.state({ dark: false });
+  p.a.tap(100, 100);
+  assert.equal(p.asked.length, 1);
+  p.t += 1000;
+  p.a.tap(100, 100);
+  assert.deepEqual(p.asked.at(-1), ["press"]);
+});

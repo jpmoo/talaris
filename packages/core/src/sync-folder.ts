@@ -32,6 +32,7 @@ import { compactOwnLog, compare, machine, syncing, type Rec } from "./records.js
 import { apply, known, tellScreens } from "./sync-apply.js";
 import { blobsAt, getBlob, scanFiles } from "./sync-files.js";
 import { isInstalled, pluginStateBlobs } from "./plugins.js";
+import { resting, SYNC_EVERY_MS } from "./rest.js";
 
 const STATE = () => join(DATA_DIR, "sync");
 const FOLDER_FILE = () => join(STATE(), "folder");
@@ -238,6 +239,7 @@ function whatOf(of: string): string {
 /** One round: in, the projects looked over, out. Says how many changes came in. */
 const TRIM_EVERY_MS = 60 * 60 * 1000;
 let lastTrim = 0;
+let lastRound = 0;
 
 /** The last round, for Settings, Sync: when, how many changes came in it and the last that did, and what went wrong. */
 const last = { at: null as string | null, came: null as string | null, error: null as string | null, what: [] as string[] };
@@ -267,22 +269,26 @@ export function tick(): number {
   }
 }
 
-/** From startup (index.ts): a round every few seconds, while this machine syncs to a folder. */
+/** A round, and the screens told of what came. */
+export function round(): void {
+  lastRound = Date.now();
+  try {
+    const n = tick();
+    if (n) {
+      last.what = [...touched];
+      console.log(`talaris-core: sync: ${n} change(s) from elsewhere (${last.what.join(", ")})`);
+      // The screens told, for whatever they have out to read again (surfaces.py, `synced`).
+      tellScreens(`synced ${last.what.join(",")}`);
+      touched.clear();
+    }
+  } catch (e) { console.log(`talaris-core: sync: ${(e as Error).message}`); }
+}
+
+/** From startup (index.ts): a round every few seconds, while this machine syncs to a folder; far fewer at rest (rest.ts). */
 export function startSync(): void {
   blobsAt(() => { const f = syncFolder(); return f ? join(f, "blobs") : join(STATE(), "blobs"); });
   if (timer) return;
-  timer = setInterval(() => {
-    try {
-      const n = tick();
-      if (n) {
-        last.what = [...touched];
-        console.log(`talaris-core: sync: ${n} change(s) from elsewhere (${last.what.join(", ")})`);
-        // The screens told, for whatever they have out to read again (surfaces.py, `synced`).
-        tellScreens(`synced ${last.what.join(",")}`);
-        touched.clear();
-      }
-    } catch (e) { console.log(`talaris-core: sync: ${(e as Error).message}`); }
-  }, 5000);
+  timer = setInterval(() => { if (!resting() || Date.now() - lastRound >= SYNC_EVERY_MS) round(); }, 5000);
   timer.unref();
 }
 

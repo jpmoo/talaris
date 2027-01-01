@@ -52,6 +52,7 @@ import { seal, unseal } from "./seal.js";
 import { readJson, writeAtomic, writeJson } from "./store.js";
 import { DATA_DIR, storeKey } from "./vault.js";
 import type { PageNode } from "@talaris/model";
+import { resting } from "./rest.js";
 
 export interface MeaningSettings {
   on?: boolean; url?: string; model?: string;
@@ -751,14 +752,15 @@ export async function scanFiles(): Promise<{ read: number; changed: number }> {
  */
 export function startMeaning(): void {
   if (timer) return;
-  const things = () => { void reindex(400, { files: false }).then(() => { if (status.pending > 0 && !status.error && !scanning) setTimeout(things, 5_000).unref(); }); };
+  const things = () => { if (resting()) return; void reindex(400, { files: false }).then(() => { if (status.pending > 0 && !status.error && !scanning) setTimeout(things, 5_000).unref(); }); };
   setTimeout(things, 60_000).unref();
   timer = setInterval(things, 4 * 60_000);
   timer.unref();
   let seen = -1, lastIdleScan = 0, lastChangeScan = 0;
   setInterval(() => {
     const s = meaningSettings();
-    if (!ready(s)) return;
+    // Before the files are looked at for a change: one made meanwhile is seen once this is over (rest.ts).
+    if (!ready(s) || resting()) return;
     const when = s.scan ?? "change";
     const v = filesVersion();
     const changed = seen !== -1 && v !== seen;

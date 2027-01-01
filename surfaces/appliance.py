@@ -30,8 +30,10 @@ from PySide6.QtCore import QTimer, QObject, Signal, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
 from core import Bridge
+from darkness import CHOICES, Darkness
 from layershell import KEYBOARD_ON_DEMAND, OVERLAY, LayerSurface, full_screen
 from morgan import command
+from resting import Resting
 from views import forget_view, log, make_view
 
 #: What she is drawn in, chosen on the status page (ui/appliance-pen.js draws them): the phosphors a terminal came in,
@@ -93,6 +95,15 @@ def timer_buttons() -> bool:
     return "no longer set" in str(said.get("error", ""))
 
 
+def wakes(text: str) -> bool:
+    """Whether one of Morgan's events turns the screen back on: her wake word, or a timer or reminder come due."""
+    try:
+        e = json.loads(text)
+    except ValueError:
+        return False
+    return e.get("type") == "wake" or (e.get("type") == "reminder" and not e.get("set") and not e.get("cancelled"))
+
+
 class ApplianceBridge(Bridge):
     #: Morgan's events as they come, each a line of JSON, and her timers as the bar has them (bar.py, `_got_reminders`).
     event = Signal(str)
@@ -143,6 +154,21 @@ class ApplianceBridge(Bridge):
         if style in STYLES and color in COLORS:
             self.owner.desktop.change_config({"appliance": {"style": style, "color": color}}, remembered=True)
 
+    @Slot(str)
+    def screenOff(self, how: str) -> None:  # noqa: N802 — called from the page by this name
+        if how in CHOICES:
+            self.owner.desktop.change_config({"appliance": {"screenOff": how}}, remembered=True)
+
+    @Slot(bool)
+    def resting(self, on: bool) -> None:
+        """Its clock up, left alone; or something done."""
+        self.owner.darkness.resting(on)
+
+    @Slot()
+    def wake(self) -> None:
+        """A key or the mouse, with the screen off."""
+        self.owner.darkness.wake()
+
     @Slot()
     def exit(self) -> None:
         self.owner.close()
@@ -170,8 +196,12 @@ class Appliance(QObject):
         #: Whether the Morgan here reaches her brain: looked at every minute while this is up (`look_for_brain`).
         self.linked = True
         self.bridge = ApplianceBridge(self, self)
+        #: What is under it at rest (resting.py), and the screen off while it is left alone (darkness.py).
+        self.rest = Resting(desktop)
+        self.darkness = Darkness(desktop, lambda: self.settings().get("screenOff", "night"))
+        self.darkness.changed.connect(self._tell)
         desktop.morgan_link.event.connect(self._heard)
-        desktop.morgan_link.state.connect(lambda _s: self._tell())
+        desktop.morgan_link.state.connect(self._state)
         desktop.morgan_link.mute.connect(lambda _on: self._tell())
         desktop.bar.popup.bridge.reminders.connect(lambda text: self.up and self.bridge.reminders.emit(text))
         desktop.news.bridge.stories.connect(self._stories)
@@ -193,14 +223,23 @@ class Appliance(QObject):
         link = self.desktop.morgan_link
         color, style = self.settings().get("color"), self.settings().get("style")
         return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked,
+                "screenOff": self.settings().get("screenOff", "night"), "dark": self.darkness.dark,
                 "color": color if color in COLORS else "green", "style": style if style in STYLES else "pixels", "clock": self.desktop.config["clock"]}
 
     def _tell(self) -> None:
         if self.up:
             self.bridge.state.emit(json.dumps(self.describe()))
 
+    def _state(self, now: str) -> None:
+        if self.up and now not in ("idle", "absent"):
+            self.darkness.wake()
+        self._tell()
+
     def _heard(self, text: str) -> None:
         if self.up:
+            # Her wake word, or a timer come due: the screen on for it.
+            if self.darkness.dark and wakes(text):
+                self.darkness.wake()
             self.bridge.event.emit(text)
 
     # ------------------------------------------------------------ what its pages show
@@ -298,6 +337,7 @@ class Appliance(QObject):
         self.surface = LayerSurface(self.view, "talaris-appliance", nudge=False)
         self.surface.apply(full_screen(KEYBOARD_ON_DEMAND, OVERLAY))
         self.desktop.power.keep_awake("Morgan Appliance Mode", key="appliance")
+        self.rest.start()
         self._sky.start(WEATHER_MS)
         self._brain.start(BRAIN_MS)
         log("appliance: up")
@@ -307,6 +347,8 @@ class Appliance(QObject):
         if not self.up:
             return
         self.up = False
+        self.darkness.resting(False)
+        self.rest.stop()
         self._sky.stop()
         self._brain.stop()
         self._feeds.stop()
