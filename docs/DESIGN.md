@@ -362,6 +362,14 @@ not always reach the window that is fullscreen. Super+Escape, which puts
 everything away and which Talaris binds itself, now also puts a fullscreen
 window back in its tile and tells it so.
 
+**The key that closes a window closes the panel first** (2027-01-01). A panel
+is a layer, so Hyprland's `killactive` passed it by and closed the program
+under it. While a panel, popup or the dock's menu is out, whichever keys are on
+`killactive` put away the one in front, one a press; with nothing out they are
+the person's own binds again, untouched, so closing a window never waits on
+Talaris (panelkeys.py). Escape stays each page's, the innermost thing first;
+it is bound only while a panel is out and the keyboard is elsewhere.
+
 **What is drawn on top takes the clicks** (2026-12-29). An X application's
 windows are drawn in Hyprland's order but clicked in Xwayland's own, and
 Hyprland raises one there only when it gives it the keys. Zoom's sharing bar

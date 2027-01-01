@@ -22,6 +22,8 @@ const Clips = (() => {
   const PREVIEW_CHARS = 800;
   let all = [];
   let current = "";
+  let copied = null; // the clip just copied, while it says so
+  let copiedSoon = 0;
   let shown = [];
   let at = 0; // the tile the keys are on
   let looking = null;
@@ -39,6 +41,7 @@ const Clips = (() => {
   function open() {
     q().value = "";
     at = 0;
+    copied = null;
     look(null);
     grid().replaceChildren();
     read();
@@ -87,7 +90,7 @@ const Clips = (() => {
   }
 
   function tile(c, i) {
-    const t = el("div", "clip" + (c.id === current ? " current" : "") + (c.pinned ? " pinned" : "") + (i === at ? " at" : ""));
+    const t = el("div", "clip" + (c.id === current ? " current" : "") + (c.id === copied ? " copied-now" : "") + (c.pinned ? " pinned" : "") + (i === at ? " at" : ""));
     t.dataset.id = c.id;
     t.append(face(c));
     const tools = el("div", "tools");
@@ -105,7 +108,7 @@ const Clips = (() => {
       t.append(w);
     }
     t.append(el("span", "copied", "Copied"));
-    t.addEventListener("click", () => copy(c, t, false));
+    t.addEventListener("click", () => copy(c, false));
     const cell = el("div", "cell");
     const when = el("div", "when", Kit.ago(c.at) + (c.from ? ` · ${c.from}` : ""));
     if (c.from) when.title = `Copied on ${c.from}`;
@@ -123,15 +126,18 @@ const Clips = (() => {
       : [Kit.empty(words ? "Nothing copied says that" : "Nothing copied yet")])));
   }
 
-  function copy(c, t, away) {
+  function copy(c, away) {
     if (!bridge.clipCopy) return;
     bridge.clipCopy(c.id, (ok) => {
       if (!ok) return;
       current = c.id;
       if (away) { bridge.file(); return; }
-      for (const x of grid().querySelectorAll(".clip.current")) x.classList.remove("current");
-      t.classList.add("current", "flash");
-      setTimeout(() => t.classList.remove("flash"), 900);
+      // Kept by clip, not on the tile: the copy changes the history, which draws every tile again — the note went
+      // with the old one before it was seen.
+      copied = c.id;
+      clearTimeout(copiedSoon);
+      copiedSoon = setTimeout(() => { copied = null; for (const x of grid().querySelectorAll(".clip.copied-now")) x.classList.remove("copied-now"); }, 1400);
+      draw();
     });
   }
 
@@ -177,7 +183,7 @@ const Clips = (() => {
     if (looking) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); look(null); } return; }
     const n = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns(), ArrowUp: -columns() }[e.key];
     if (n) { e.preventDefault(); move(n); return; }
-    if (e.key === "Enter" && shown[at]) { e.preventDefault(); copy(shown[at], null, true); return; }
+    if (e.key === "Enter" && shown[at]) { e.preventDefault(); copy(shown[at], true); return; }
     if (e.key === " " && !q().value && shown[at]) { e.preventDefault(); look(shown[at]); }
   }
 

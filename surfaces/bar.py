@@ -703,6 +703,7 @@ class Popup(QObject):
         else:
             self.surface.apply(Placement(OVERLAY, anchor | ANCHOR_RIGHT, zoom(w), zoom(h), keys))
         self.bridge.state.emit(json.dumps(self.describe()))
+        self.desktop.panel_keys.changed()
         if kind in ("network", "bluetooth", "battery"):
             self.desktop.machine.panel_read(kind)
             # Not on Wi-Fi: what is known shown at once, then looked for again — the list redrawn when the scan is in.
@@ -789,9 +790,14 @@ class Popup(QObject):
             return
         self.close()
 
+    def put_away(self) -> None:
+        """The closing key pressed (panelkeys.py): at once — `file_away`'s first moment is for the pointer settling."""
+        self.close()
+
     def close(self) -> None:
         if not self.kind:
             return
+        self.desktop.panel_keys.changed()
         # Remembered a moment: pressing a popup's own button closes it (the
         # popup loses the keyboard) just before the press arrives, which must
         # not open it again.

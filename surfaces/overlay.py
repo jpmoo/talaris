@@ -209,6 +209,7 @@ class Overlay(QObject):
                 self.desktop.dim.hold(self)
             self._place()
             log(f"{self.NAME}: open")
+            self.desktop.panel_keys.changed()
             self.opened()
         self.view.setFocus()
         self.touched()
@@ -269,6 +270,7 @@ class Overlay(QObject):
             self.desktop.dim.release(self)
             self.view.hide()
             self.surface.placement = None
+            self.desktop.panel_keys.changed()
         self._carry(self.view, self.window, fresh)
         self.windowed = True
         self.window.show()
@@ -345,6 +347,7 @@ class Overlay(QObject):
             self._aside = True
             self.view.hide()
             self.surface.placement = None
+            self.desktop.panel_keys.changed()
 
     def come_back(self) -> None:
         if not getattr(self, "_aside", False):
@@ -356,8 +359,13 @@ class Overlay(QObject):
             self._place()
             self.view.setFocus()
             self.touched()
+            self.desktop.panel_keys.changed()
 
     # ------------------------------------------------------------ going
+
+    def put_away(self) -> None:
+        """The closing key pressed (panelkeys.py)."""
+        self.file_away()
 
     def file_away(self) -> None:
         # A window stays: it is put away as windows are.
@@ -370,6 +378,7 @@ class Overlay(QObject):
         self.up = False
         self.idle.stop()
         self.desktop.dim.release(self)
+        self.desktop.panel_keys.changed()
         self.closed()
         # The page plays its leaving, then says so (`left`); then the surface goes.
         self.leaving = True

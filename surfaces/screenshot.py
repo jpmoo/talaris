@@ -827,6 +827,10 @@ class Shot(Overlay):
     def grow(self) -> None:
         """A sheet, not a window."""
 
+    def put_away(self) -> None:
+        """The closing key: as Escape is, so a shot drawn on is asked about before it is let go."""
+        self.view.page().runJavaScript('document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}))', 0)
+
     # ---- Print
 
     def start(self) -> None:

@@ -418,6 +418,8 @@
   $("close").hidden = !WINDOW;
   document.addEventListener("pointerdown", (e) => { if (!WINDOW && e.target === document.documentElement && bridge && surface.up) bridge.file(); });
   window.pressedAt = Surface.outside(() => !WINDOW && surface.up && bridge);
+  // Escape puts the panel away, once nothing in it wanted it (a pop-up, a search to clear).
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented && !WINDOW && bridge && surface.up) { e.preventDefault(); bridge.file(); } });
   for (const t of ["pointerdown", "keydown", "wheel"]) addEventListener(t, () => bridge && bridge.activity(), { capture: true, passive: true });
 
   function how() {

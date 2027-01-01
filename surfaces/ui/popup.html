@@ -213,9 +213,10 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
 #clipboard .tool.pin.on { color: var(--accent-text); }
 #clipboard .stale { position: absolute; left: 6px; bottom: 6px; color: var(--accent-text); }
 #clipboard .stale svg { width: 14px; height: 14px; display: block; }
-#clipboard .copied { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-sm); letter-spacing: 2px; text-transform: uppercase;
-  color: var(--accent-text); background: color-mix(in srgb, var(--surface) 82%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur); }
-#clipboard .clip.flash .copied { opacity: 1; }
+/* Said on the clip just copied, and gone by itself: small, and under the words it is about. */
+#clipboard .copied { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--t-xs); letter-spacing: 1px;
+  text-transform: uppercase; color: var(--surface); background: var(--accent-text); opacity: 0; pointer-events: none; transition: opacity var(--dur); }
+#clipboard .clip.copied-now .copied { opacity: 1; }
 #clipboard .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-xs); color: var(--muted); text-align: center; margin-top: 3px; font-variant-numeric: tabular-nums; }
 #clip-look { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; border-radius: inherit;
   background: color-mix(in srgb, var(--surface) 97%, transparent); }

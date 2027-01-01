@@ -118,6 +118,7 @@ and writes two small system files (or run `setup/location.sh` yourself;
 | Super+Shift+N | New: a task, an event, a person, a note, a project |
 | Super+V | Clipboard history |
 | Super+Shift+G | Glance at the project you're in |
+| Escape | Put away the panel in front; your key for closing a window (Super+Q) does too, while one is out |
 | Super+Escape | Put everything away; a fullscreen window back in its place |
 | Super+H | Hide this window; its dock item brings it back |
 | Super+G | Send this window to a project |

@@ -344,6 +344,7 @@ class DockMenu(QObject):
         self.away.shown()
         self.bridge.state.emit(json.dumps(self.describe()))
         self.idle.start(MENU_IDLE_MS)
+        self.desktop.panel_keys.changed()
 
     def file_away(self) -> None:
         """From the page — Escape, or the pointer gone elsewhere: not while it is still settling (sensor.ClickAway)."""
@@ -351,9 +352,14 @@ class DockMenu(QObject):
             return
         self.close()
 
+    def put_away(self) -> None:
+        """The closing key pressed (panelkeys.py): at once — `file_away`'s first moment is for the pointer settling."""
+        self.close()
+
     def close(self) -> None:
         if not self.key:
             return
+        self.desktop.panel_keys.changed()
         self.key = ""
         self.idle.stop()
         self.away.gone()

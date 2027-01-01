@@ -89,6 +89,7 @@ from stall import Stall
 from corners import Corners
 from activity import Activity
 from pins import Pins
+from panelkeys import PanelKeys
 from tip import Tip
 import desktop_api
 from followers import Followers
@@ -454,6 +455,7 @@ class Desktop(QObject):
         # The bar first: its reserved space is what the drawers keep clear of.
         #: Tucked away for now by a Ctrl-click, until the pointer touches the edge (`tuck`).
         self.tucked = {"bar": False, "dock": False}
+        self.panel_keys = PanelKeys(self)
         self.bar = Bar(self.config["bar"], profile, self)
         self.bar.place()
         # The dim behind every panel, the launcher and Settings: one, the same for all (dim.py).
@@ -1133,6 +1135,8 @@ class Desktop(QObject):
         hypr.bind(", switch:on:Lid Switch", f"{LAUNCHER} --lid closed", flags="l")
         hypr.bind(", switch:off:Lid Switch", f"{LAUNCHER} --lid open", flags="l")
         self.osd.bind(LAUNCHER)
+        # The closing keys, while a panel is out (panelkeys.py).
+        self.panel_keys.rebind()
         # A reload dropped plugins' window keys too.
         self.webapps.rebind()
 
@@ -1158,6 +1162,7 @@ class Desktop(QObject):
 
     def unbind(self) -> None:
         hypr.unbind_all()
+        self.panel_keys.leave()
         self.osd.unbind()
         self.rotation.leave()
         self.webapps.unbind()
@@ -1371,6 +1376,7 @@ class Desktop(QObject):
             {"keys": nice(DESK_KEYS), "does": "Show the desktop and its widgets (again to go back)"},
             {"keys": nice(DISPLAY_KEYS), "does": "The desktop display"},
             {"keys": nice(PROJECTS_KEYS), "does": "The projects, to go to one (again for the next; Space, Home)"},
+            {"keys": "Esc", "does": "Put away the panel in front; so does your key for closing a window, while one is out"},
             {"keys": nice(FILE_ALL_KEYS), "does": "Put everything away; a fullscreen window back in its place"},
             {"keys": nice(HIDE_KEYS), "does": "Hide this window; its dock item brings it back"},
             {"keys": nice(SEND_KEYS), "does": "Send this window to a project"},
@@ -1801,6 +1807,8 @@ class Desktop(QObject):
             "hide-window": lambda _a: hypr.hide(str(hypr.windows()["focused"] or "")),
             "send-window": lambda a: self.send_window(a == "follow"),
             "file-all": lambda _a: self.file_all(),
+            # The closing key or Escape, a panel out (panelkeys.py): the one in front.
+            "put-away": lambda _a: self.panel_keys.put_away(),
             "settings": lambda a: self.settings.open(a),
             "osd": lambda a: self.osd.show(a),
             "app": lambda a: self.webapps.open(a),
@@ -1866,7 +1874,7 @@ class Desktop(QObject):
 
 #: The control socket's verbs besides the panels' names: what main() sends on (Desktop._commands has their actions).
 COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "clip", "woke",
-            "tablet", "hide-window", "send-window", "file-all", "settings", "osd", "app", "display", "review-remind", "listen",
+            "tablet", "hide-window", "send-window", "file-all", "put-away", "settings", "osd", "app", "display", "review-remind", "listen",
             "lid", "launcher", "popup", "quit", "cover", "desk")
 
 
