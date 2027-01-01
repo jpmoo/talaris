@@ -403,7 +403,7 @@ const Appliance = (() => {
 
   function paintClock(p) {
     const d = new Date(), time = clockOf(d), some = running(), c = some.length ? 19 : 22, mid = weather ? 410 : W / 2;
-    const y = some.length ? 120 : 210;
+    const y = some.length ? 124 : 278; // either way, as much above it all as below
     p.text(mid - p.wide(time, c) / 2, y, time, c);
     p.centered(mid, y + c * 7 + 62, d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), 4, .8); // look: its words are the font's own, English
     if (weather) {
