@@ -170,9 +170,9 @@ class Appliance(QObject):
         #: Whether the Morgan here reaches her brain: looked at every minute while this is up (`look_for_brain`).
         self.linked = True
         self.bridge = ApplianceBridge(self, self)
-        desktop.link.event.connect(self._heard)
-        desktop.link.state.connect(lambda _s: self._tell())
-        desktop.link.mute.connect(lambda _on: self._tell())
+        desktop.morgan_link.event.connect(self._heard)
+        desktop.morgan_link.state.connect(lambda _s: self._tell())
+        desktop.morgan_link.mute.connect(lambda _on: self._tell())
         desktop.bar.popup.bridge.reminders.connect(lambda text: self.up and self.bridge.reminders.emit(text))
         desktop.news.bridge.stories.connect(self._stories)
         desktop.location.appliance_weather.connect(lambda text: self.up and self.bridge.weather.emit(text))
@@ -190,7 +190,7 @@ class Appliance(QObject):
         return self.desktop.config.get("appliance", {})
 
     def describe(self) -> dict:
-        link = self.desktop.link
+        link = self.desktop.morgan_link
         color, style = self.settings().get("color"), self.settings().get("style")
         return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked,
                 "color": color if color in COLORS else "green", "style": style if style in STYLES else "pixels", "clock": self.desktop.config["clock"]}
@@ -269,7 +269,7 @@ class Appliance(QObject):
         threading.Thread(target=lambda: command(line, timeout=10), daemon=True).start()
 
     def press(self) -> None:
-        link = self.desktop.link
+        link = self.desktop.morgan_link
         if link.now in ("idle", "absent"):
             # Not listening at all (muted): she starts again, as a speaker's own button has it.
             if link.muted:

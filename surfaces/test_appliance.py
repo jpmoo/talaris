@@ -7,6 +7,8 @@ import json
 import re
 from pathlib import Path
 
+from PySide6.QtCore import QCoreApplication, QObject, Signal
+
 import appliance
 from config import DEFAULTS
 from power import Power
@@ -36,4 +38,47 @@ assert not appliance.timer_buttons()
 
 s = appliance.story({"id": "a", "title": "T", "at": 1, "told": [{"outlet": "BBC"}] * 6, "place": None})
 assert s["place"] is None and len(s["outlets"]) == 4
+# What it takes from the Desktop is there by that name: one that was not stopped Talaris starting (2027-01-01).
+here = Path(__file__).parent
+desktop = (here / "surfaces.py").read_text()
+for name in set(re.findall(r"\bdesktop\.(\w+)", (here / "appliance.py").read_text())):
+    assert re.search(rf"self\.{name}\b[^\n=]*=|def {name}\b", desktop), f"Desktop has no {name}"
+
+
+# And it is made, opened and closed, its page and surface stood in for.
+class Any(QObject):
+    sig = Signal(str)
+    state = Signal(str)
+    event = Signal(str)
+    mute = Signal(bool)
+    now, typed, muted = "idle", False, False
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return lambda *a, **k: None
+
+
+app = QCoreApplication.instance() or QCoreApplication([])
+link, news, popup, sky = Any(), Any(), Any(), Any()
+told = []
+fake = Any()
+fake.config = {**DEFAULTS}
+fake.morgan_link = link
+fake.power = type("P", (), {"keep_awake": lambda _s, *a, **k: told.append("awake"), "let_sleep": lambda _s, *a: told.append("sleep")})()
+fake.bar = type("B", (), {"popup": type("Q", (), {"bridge": type("R", (), {"reminders": popup.sig})})})()
+fake.bar.read_reminders = lambda *_a: None
+fake.news = type("N", (), {"bridge": type("R", (), {"stories": news.sig}), "read": lambda _s, _a: None})()
+fake.location = type("L", (), {"appliance_weather": sky.sig, "forecast": lambda _s, _t: None, "on": lambda _s: False, "last": lambda _s: None})()
+appliance.make_view = lambda *a, **k: type("V", (), {"page": lambda _s: None, "close": lambda _s: None, "deleteLater": lambda _s: None})()
+appliance.LayerSurface = lambda *a, **k: type("S", (), {"apply": lambda _s, _p: None, "forget": lambda _s: None})()
+appliance.full_screen = lambda *a, **k: None
+appliance.forget_view = lambda _v: None
+it = appliance.Appliance(None, fake)
+it.open()
+it.showing("news")
+news.sig.emit(json.dumps({"stories": []}))
+assert it.up and it.describe()["style"] == "pixels"
+it.close()
+assert not it.up and told == ["awake", "sleep"]
 print("ok")
