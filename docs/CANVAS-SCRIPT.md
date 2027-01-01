@@ -218,15 +218,23 @@ buttons, a small flow chart.
 - **Saving one:** *Save as scrap…* in the menu of an item or a region, or of
   several selected items. It takes what is there: looks, size, text,
   attributes, scripts, and the connectors and regions among them. A name
-  already used asks to *Replace* that scrap, which is how one is changed:
-  bring it in, change it, save it again.
+  already used asks to update that scrap.
+- **Changing one:** on a canvas. Bring it in (or *Edit* in the list, which is
+  the same), change it, and *Update existing scrap* in its menu;
+  *Save as a new scrap…* leaves the old one be. What was brought
+  in together is saved together, whichever piece was clicked; select anything
+  new along with it to add it. It asks first, and says so when the scrap has
+  been saved again since that copy was brought in, offering to save a new one
+  instead. Updating from an older copy
+  is how a scrap is put back. Copies already on canvases are never changed.
 - **Bringing one in:** *Scraps…* on the canvas menu, or the puzzle piece in
   the tool strip. *From this canvas* shows those saved here, *From all* every
   one, each with its canvas and project. They are renamed and deleted there.
 - **In a script:** `create scrap "Counter" at 400 200`. Its first item is then
   `the new item`. Of two with the same name, this canvas's own is taken.
 - **A copy, always.** What is brought in has no tie to the scrap or to the
-  canvas it was saved from. Changing one changes nothing else.
+  canvas it was saved from, but for remembering which scrap it can be saved
+  over (`talaris:scrap`). Changing one changes nothing else.
 - **What can't be taken whole:** a canvas inside this one comes as a link to
   it; a note that stands for a person or an event comes as a plain note; ink
   stays where it is. Pictures are copied into the project they are brought to.

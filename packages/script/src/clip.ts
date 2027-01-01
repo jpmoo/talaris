@@ -33,6 +33,8 @@ export function takeClip(doc: Doc, ids: Iterable<string>, project: string): Clip
     // Ink is drawn on the canvas, not placed on it; a plugin's block is one thing, and is where it is.
     if (!wanted.has(i.id) || i.kind === "ink" || i.blockId) continue;
     const c = copy(i);
+    // Which scrap this one was brought in from is this one's, not its copy's.
+    delete c["talaris:scrap"];
     // A canvas inside this one is there once: a copy of its card is a link to it.
     if (c.kind === "canvas") c.kind = "canvas-link";
     if (c.kind === "canvas-link") c.project ??= project;
@@ -48,7 +50,7 @@ export function takeClip(doc: Doc, ids: Iterable<string>, project: string): Clip
     project,
     items,
     links: (doc.links ?? []).filter((l) => has.has(String(l.from)) && has.has(String(l.to))).map(copy),
-    regions: regions.map((r) => ({ ...copy(r), members: ((r.members as string[] | undefined) ?? []).filter((m) => has.has(m)) })),
+    regions: regions.map(({ "talaris:scrap": _from, ...r }) => ({ ...copy(r as Obj), members: ((r.members as string[] | undefined) ?? []).filter((m) => has.has(m)) })),
   };
 }
 

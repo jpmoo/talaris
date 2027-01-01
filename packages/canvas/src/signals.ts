@@ -25,6 +25,8 @@ export interface Asks {
   /** "Scraps…" at a screen point, and "Save as scrap…" with what it was asked of (CanvasTools). */
   "scraps": { x: number; y: number };
   "save-scrap": { x: number; y: number; selected: string[] };
+  /** "Update existing scrap": the scrap these were brought in from, by its name (CanvasTools). */
+  "save-over": { x: number; y: number; name: string; selected: string[] };
 }
 
 const hearers = new Map<keyof Asks, Set<(m: never) => void>>();

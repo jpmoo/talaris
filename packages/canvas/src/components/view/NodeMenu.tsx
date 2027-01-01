@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { savesOver } from "../../scraps.ts";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { copyItems, duplicateItems } from "../../clipboard.ts";
@@ -123,7 +124,8 @@ export function NodeMenu(p: NodeMenuProps) {
             <button className="menu-item" title="Ctrl+X" onClick={act(() => cutItems(picked))}>Cut{many}</button>
             <button className="menu-item" title="Ctrl+C" onClick={act(() => copyItems(picked))}>Copy{many}</button>
             <button className="menu-item" title="Ctrl+D" onClick={act(() => duplicateItems(picked))}>Duplicate{many}</button>
-            <button className="menu-item" onClick={act(() => signal("save-scrap", { x: nodeMenu.x, y: nodeMenu.y, selected: picked }))}>Save{many} as scrap…</button>
+            {(() => { const over = savesOver(picked); return over && <button className="menu-item" title={over.name} onClick={act(() => signal("save-over", { x: nodeMenu.x, y: nodeMenu.y, name: over.name, selected: over.whole }))}>Update existing scrap…</button>; })()}
+            <button className="menu-item" onClick={act(() => signal("save-scrap", { x: nodeMenu.x, y: nodeMenu.y, selected: picked }))}>{savesOver(picked) ? "Save as a new scrap…" : <>Save{many} as scrap…</>}</button>
             <div className="menu-sep" />
           </>
         );

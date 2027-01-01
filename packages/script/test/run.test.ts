@@ -396,3 +396,12 @@ test("a message along a connector waits to arrive while the page draws it going,
   assert.deepEqual(went, ["l1"]);
   assert.deepEqual(h.said, ["arrived", "after"]);
 });
+
+test("which scrap a piece came from is not its copy's", () => {
+  const from = { id: "sc_1", saved: 1, put: "p" };
+  const doc = { items: [{ id: "a", x: 0, y: 0, w: 9, h: 9, "talaris:scrap": from }], links: [], regions: [{ id: "r", members: ["a"], title: "R", "talaris:scrap": from }] } as unknown as Doc;
+  const c = takeClip(doc, ["r"], "pA")!;
+  assert.equal("talaris:scrap" in c.items[0]! || "talaris:scrap" in c.regions[0]!, false);
+  assert.equal(c.regions[0]!.title, "R");
+  assert.deepEqual(doc.items[0]!["talaris:scrap"], from);
+});

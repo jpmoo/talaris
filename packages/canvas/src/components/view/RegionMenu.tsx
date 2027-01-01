@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { savesOver } from "../../scraps.ts";
 import { copyItems, duplicateItems } from "../../clipboard.ts";
 import { signal } from "../../signals.ts";
 import { createPortal } from "react-dom";
@@ -57,7 +58,8 @@ export function RegionMenu(p: RegionMenuProps) {
       </button>
       <button className="menu-item" onClick={() => { setRegionMenu(null); copyItems([rg.id]); }}>Copy</button>
       <button className="menu-item" onClick={() => { setRegionMenu(null); duplicateItems([rg.id]); }}>Duplicate</button>
-      <button className="menu-item" onClick={() => { setRegionMenu(null); signal("save-scrap", { x: regionMenu.x, y: regionMenu.y, selected: [rg.id] }); }}>Save as scrap…</button>
+      {(() => { const over = savesOver([rg.id]); return over && <button className="menu-item" title={over.name} onClick={() => { setRegionMenu(null); signal("save-over", { x: regionMenu.x, y: regionMenu.y, name: over.name, selected: over.whole }); }}>Update existing scrap…</button>; })()}
+      <button className="menu-item" onClick={() => { setRegionMenu(null); signal("save-scrap", { x: regionMenu.x, y: regionMenu.y, selected: [rg.id] }); }}>{savesOver([rg.id]) ? "Save as a new scrap…" : "Save as scrap…"}</button>
       <div className="menu-sep" />
       <button
         className="menu-item"

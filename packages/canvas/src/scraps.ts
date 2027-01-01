@@ -6,7 +6,8 @@
  * can't wait, and read again whenever another open canvas saves one.
  */
 import type { Clip } from "@talaris/script";
-import { ask, where } from "./api.ts";
+import { ask, saveQuietly, where } from "./api.ts";
+import { broughtFrom, clipOf, markFrom, thingsOf } from "./clipboard.ts";
 
 export interface Scrap { id: string; name: string; project: string; canvas: string; clip: Clip; saved: number; projectName: string; canvasTitle: string }
 
@@ -31,10 +32,23 @@ async function changed(): Promise<void> {
 
 export const scrapNamed = (name: string) => all.find((s) => s.name.toLowerCase() === name.trim().toLowerCase());
 
-/** Saved from this canvas; one of that name already is replaced. */
-export async function saveScrap(name: string, clip: Clip): Promise<void> {
-  await ask("POST", "/scraps", { name, project: where.project, canvas: where.canvas, clip });
+/** The selection saved; one of that name already is replaced, and stays the canvas's it was first saved from. */
+export async function saveScrap(name: string, selected: string[]): Promise<void> {
+  const clip = clipOf(selected);
+  if (!clip) throw new Error("Nothing here can be a scrap");
+  const was = scrapNamed(name);
+  const made = await ask<Scrap>("POST", "/scraps", { name, project: was?.project ?? where.project, canvas: was?.canvas ?? where.canvas, clip });
+  // What it was saved from is now one of it, to be changed and saved over in its turn. Nothing to undo.
+  markFrom(thingsOf(selected), made);
+  saveQuietly();
   await changed();
+}
+
+/** What the selection can be saved over: the scrap it was brought in from, if that is still kept. */
+export function savesOver(selected: string[]): { name: string; whole: string[]; /** When it was saved again since these were brought in (ms): theirs is the older version. */ newer: number | null } | null {
+  const from = broughtFrom(selected);
+  const scrap = from && all.find((s) => s.id === from.id);
+  return scrap ? { name: scrap.name, whole: from.whole, newer: scrap.saved > from.saved ? scrap.saved : null } : null;
 }
 export async function renameScrap(id: string, name: string): Promise<void> {
   await ask("PATCH", `/scraps/${id}`, { name });

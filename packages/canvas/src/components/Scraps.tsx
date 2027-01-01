@@ -5,10 +5,10 @@
  * asked for, as "Bring in…" does, so what is chosen lands where the pointer already said.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, TextCursorInput, Trash2 } from "lucide-react";
 import type { Clip } from "@talaris/script";
 import { clipSize } from "@talaris/script";
-import { deleteScrap, fromHere, readScraps, renameScrap, saveScrap, scrapNamed, scraps, subscribeScraps, type Scrap } from "../scraps.ts";
+import { deleteScrap, fromHere, readScraps, renameScrap, savesOver, saveScrap, scrapNamed, scraps, subscribeScraps, type Scrap } from "../scraps.ts";
 import { PointerMenu } from "./PointerMenu.tsx";
 
 const WHICH = "talaris.scraps.from";
@@ -49,7 +49,7 @@ function Preview({ clip }: { clip: Clip }) {
 
 const said = (e: unknown) => String((e as Error).message || e);
 
-export function ScrapsPanel({ x, y, onPick, onClose, say }: { x: number; y: number; onPick: (s: Scrap) => void; onClose: () => void; say: (text: string) => void }) {
+export function ScrapsPanel({ x, y, onPick, onEdit, onClose, say }: { x: number; y: number; onPick: (s: Scrap) => void; /** Brought in to be changed, and saved over. */ onEdit: (s: Scrap) => void; onClose: () => void; say: (text: string) => void }) {
   const all = useSyncExternalStore(subscribeScraps, scraps);
   const mine = all.filter(fromHere);
   const [chosen, setChosen] = useState<"here" | "all" | null>(() => localStorage.getItem(WHICH) as "here" | "all" | null);
@@ -103,7 +103,8 @@ export function ScrapsPanel({ x, y, onPick, onClose, say }: { x: number; y: numb
                     {which === "all" && s.canvasTitle && <span className="where">{s.canvasTitle} · {s.projectName}</span>}
                   </span>
                 </button>
-                <button className="icon-btn" title="Rename" onClick={() => setNaming({ id: s.id, name: s.name })}><Pencil size={13} /></button>
+                <button className="icon-btn" title="Edit on this canvas" onClick={() => onEdit(s)}><Pencil size={13} /></button>
+                <button className="icon-btn" title="Rename" onClick={() => setNaming({ id: s.id, name: s.name })}><TextCursorInput size={13} /></button>
                 <button className={`icon-btn${going === s.id ? " cv-going" : ""}`} title={going === s.id ? "Press again to delete" : "Delete"}
                   onClick={() => { if (going !== s.id) { setGoing(s.id); return; } setGoing(null); deleteScrap(s.id).catch((e) => say(said(e))); }}>
                   {going === s.id ? "Delete?" : <Trash2 size={13} />}
@@ -118,26 +119,60 @@ export function ScrapsPanel({ x, y, onPick, onClose, say }: { x: number; y: numb
   );
 }
 
+/** Before a scrap is saved over, always: and told when what would go is a later save than this copy came from. */
+export function UpdateScrap({ x, y, name, selected, onNew, onClose, say }: { x: number; y: number; name: string; selected: string[]; /** Kept as another scrap instead. */ onNew: () => void; onClose: () => void; say: (text: string) => void }) {
+  useSyncExternalStore(subscribeScraps, scraps);
+  // One saved on another machine since counts too.
+  useEffect(() => { void readScraps(); }, []);
+  useAway(onClose);
+  const over = savesOver(selected);
+  const newer = over?.name === name ? over.newer : null;
+  const go = () => { onClose(); saveScrap(name, selected).then(() => say(`Updated “${name}” in Scraps`), (e) => say(said(e))); };
+  return (
+    <PointerMenu x={x} y={y} className="menu cv-menu cv-scraps">
+      <div className="cv-scrap-ask">Update “{name}”?</div>
+      {newer !== null && <div className="cv-scrap-newer">This copy is an older version. The newer one, saved {new Date(newer).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, will be replaced.</div>}
+      <div className="cv-scrap-answers" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } }}>
+        <button className="ghost" autoFocus onClick={onClose}>Cancel</button>
+        {newer !== null && <button className="ghost" onClick={onNew}>Save as new…</button>}
+        <button className={newer !== null ? "danger" : "primary"} onClick={go}>{newer !== null ? "Replace" : "Update"}</button>
+      </div>
+    </PointerMenu>
+  );
+}
+
+/** That name, or with the next number when there is one of it: "Counter 2". */
+function unused(name: string): string {
+  if (!name || !scrapNamed(name)) return name;
+  const stem = name.replace(/ \d+$/, "");
+  let n = 2;
+  while (scrapNamed(`${stem} ${n}`)) n++;
+  return `${stem} ${n}`;
+}
+
 /** *Save as scrap…*: its name, and one of that name already said to be replaced. */
-export function SaveScrap({ x, y, clip, onClose, say }: { x: number; y: number; clip: Clip; onClose: () => void; say: (text: string) => void }) {
+export function SaveScrap({ x, y, clip, selected, onClose, say }: { x: number; y: number; clip: Clip; selected: string[]; onClose: () => void; say: (text: string) => void }) {
   useSyncExternalStore(subscribeScraps, scraps);
   const first = String(clip.items[0]?.text ?? "").split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "").replace(/<[^>]+>/g, "").trim() ?? "";
-  // A counter's 0 is no name for it.
-  const [name, setName] = useState(/[\p{L}]/u.test(first) ? first.slice(0, 60) : "");
+  // A copy of a scrap by that one's name; else its first words, and a counter's 0 is no name for it. Never one that is taken.
+  const [name, setName] = useState(() => unused(savesOver(selected)?.name ?? (/[\p{L}]/u.test(first) ? first.slice(0, 60) : "")));
   useEffect(() => { void readScraps(); }, []);
   useAway(onClose);
   const there = scrapNamed(name);
+  const [asking, setAsking] = useState<string | null>(null);
   const go = () => {
     if (!name.trim()) return;
+    if (there) { setAsking(there.name); return; }
     onClose();
-    saveScrap(name.trim(), clip).then(() => say(`Saved “${name.trim()}” to Scraps`), (e) => say(said(e)));
+    saveScrap(name.trim(), selected).then(() => say(`Saved “${name.trim()}” to Scraps`), (e) => say(said(e)));
   };
+  if (asking) return <UpdateScrap x={x} y={y} name={asking} selected={selected} onNew={() => { setAsking(null); setName(unused(asking)); }} onClose={onClose} say={say} />;
   return (
     <PointerMenu x={x} y={y} className="menu cv-menu cv-scraps">
       <div className="cv-menu-hint">Save as scrap</div>
       <input className="cv-menu-filter" autoFocus placeholder="Name" maxLength={120} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } else if (e.key === "Escape") { e.preventDefault(); onClose(); } }} />
-      <button className="menu-item" disabled={!name.trim()} onClick={go}>{there ? `Replace “${there.name}”` : "Save"}</button>
+      <button className="menu-item" disabled={!name.trim()} onClick={go}>{there ? `Update “${there.name}”…` : "Save"}</button>
     </PointerMenu>
   );
 }

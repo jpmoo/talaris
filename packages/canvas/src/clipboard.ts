@@ -105,8 +105,39 @@ export async function bringPictures(items: Obj[], project: string): Promise<void
 
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
+/**
+ * What was brought in from a scrap, or saved as one, says which, and which bringing-in it was part of: so that it can be
+ * changed here and saved over that scrap, all of it, whichever piece was clicked. It ties nothing else to it.
+ */
+/** `saved`: which save of the scrap it was (ms), to tell a copy of an older one. */
+export interface Saved { id: string; saved: number }
+interface From extends Saved { put: string }
+const fromOf = (o: unknown) => (o as Record<string, unknown>)["talaris:scrap"] as From | undefined;
+export function markFrom(things: object[], scrap: Saved): void {
+  const from: From = { id: scrap.id, saved: scrap.saved, put: newId("") };
+  for (const o of things) (o as Record<string, unknown>)["talaris:scrap"] = from;
+}
+
+/** The selection's own items and regions, a region's items with it. */
+export function thingsOf(selected: string[]): object[] {
+  const ids = new Set(asItems(selected)), doc = document_();
+  const regions = (doc.regions ?? []).filter((r) => ids.has(r.id));
+  for (const r of regions) for (const m of r.members ?? []) ids.add(m);
+  return [...doc.items.filter((i) => ids.has(i.id)), ...regions];
+}
+
+/** The scrap the selection was brought in from, with everything that is now a part of it; null for none, or for more than one. */
+export function broughtFrom(selected: string[]): (Saved & { whole: string[] }) | null {
+  const froms = new Map(thingsOf(selected).map(fromOf).filter((f): f is From => !!f?.id).map((f) => [f.put, f]));
+  if (froms.size !== 1) return null;
+  const { id, put, saved } = [...froms.values()][0]!;
+  const doc = document_();
+  const rest = [...doc.items.filter((i) => fromOf(i)?.put === put).map((i) => `n:${i.id}`), ...(doc.regions ?? []).filter((r) => fromOf(r)?.put === put).map((r) => r.id)];
+  return { id, saved, whole: [...new Set([...selected, ...rest])] };
+}
+
 /** Put down with its middle here (canvas units), and selected: one step to undo. */
-async function putDown(from: Clip, midX: number, midY: number): Promise<void> {
+async function putDown(from: Clip, midX: number, midY: number, scrap?: Saved): Promise<void> {
   const clip = structuredClone(from);
   await bringPictures(clip.items, clip.project);
   // Read after the pictures came: the canvas may have changed meanwhile.
@@ -117,6 +148,7 @@ async function putDown(from: Clip, midX: number, midY: number): Promise<void> {
   const first = clip.items[0]!;
   while (doc.items.some((i) => Math.abs(Number(i.x) - x - Number(first.x)) < 8 && Math.abs(Number(i.y) - y - Number(first.y)) < 8)) { x += 24; y += 24; }
   const made = dropClip(doc, clip, x, y, newId);
+  if (scrap) markFrom([...made.items, ...made.regions], scrap);
   void commit();
   signal("select", { ids: made.items.map((i) => i.id) });
 }
@@ -132,10 +164,10 @@ export function middle(): { x: number; y: number } {
 }
 
 /** A piece of a canvas put at a point of the screen: where it was asked for; else under the pointer; else in the middle. */
-export function placeClip(clip: Clip, at?: { x: number; y: number }): Promise<void> {
+export function placeClip(clip: Clip, at?: { x: number; y: number }, scrap?: Saved): Promise<void> {
   const p = at ?? pointer ?? middle();
   const to = onCanvas(p.x, p.y);
-  return putDown(clip, to.x, to.y);
+  return putDown(clip, to.x, to.y, scrap);
 }
 export async function pasteItems(at?: { x: number; y: number }): Promise<void> {
   const held = heldClip();

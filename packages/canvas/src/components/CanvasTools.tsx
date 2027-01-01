@@ -17,7 +17,7 @@
  * without this having to know anything else about the surface it sits on.
  */
 import { clipOf, middle, placeClip } from "../clipboard.ts";
-import { ScrapsPanel, SaveScrap } from "./Scraps.tsx";
+import { ScrapsPanel, SaveScrap, UpdateScrap } from "./Scraps.tsx";
 import { ShapeMark } from "./ShapeMark.tsx";
 import type { Clip } from "@talaris/script";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -165,9 +165,10 @@ export function CanvasTools() {
   const closeBringing = useCallback(() => setBringing(null), []);
 
   // The scraps, and saving one: asked for by the canvas's menus, as "Bring in…" is.
-  const [scrapping, setScrapping] = useState<{ x: number; y: number; clip?: Clip } | null>(null);
+  const [scrapping, setScrapping] = useState<{ x: number; y: number; clip?: Clip; selected?: string[]; over?: string } | null>(null);
   useEffect(() => onSignal("scraps", (at) => setScrapping(at)), []);
-  useEffect(() => onSignal("save-scrap", ({ x, y, selected }) => { const clip = clipOf(selected); if (clip) setScrapping({ x, y, clip }); }), []);
+  useEffect(() => onSignal("save-scrap", ({ x, y, selected }) => { const clip = clipOf(selected); if (clip) setScrapping({ x, y, clip, selected }); }), []);
+  useEffect(() => onSignal("save-over", ({ x, y, name, selected }) => setScrapping({ x, y, selected, over: name })), []);
   const closeScraps = useCallback(() => setScrapping(null), []);
 
   /**
@@ -789,10 +790,14 @@ export function CanvasTools() {
           window.document.body,
         )}
       {scrapping && createPortal(
-        scrapping.clip
-          ? <SaveScrap key="save" x={scrapping.x} y={scrapping.y} clip={scrapping.clip} onClose={closeScraps} say={say} />
+        scrapping.over && scrapping.selected
+          ? <UpdateScrap key="over" x={scrapping.x} y={scrapping.y} name={scrapping.over} selected={scrapping.selected} onClose={closeScraps} say={say}
+              onNew={() => { const { x, y, selected = [] } = scrapping, clip = clipOf(selected); if (clip) setScrapping({ x, y, clip, selected }); }} />
+          : scrapping.clip && scrapping.selected
+          ? <SaveScrap key="save" x={scrapping.x} y={scrapping.y} clip={scrapping.clip} selected={scrapping.selected} onClose={closeScraps} say={say} />
           : <ScrapsPanel key={`${scrapping.x},${scrapping.y}`} x={scrapping.x} y={scrapping.y} onClose={closeScraps} say={say}
-              onPick={(s) => { closeScraps(); if (!isLocked()) void placeClip(s.clip, scrapping); }} />,
+              onPick={(s) => { closeScraps(); if (!isLocked()) void placeClip(s.clip, scrapping, s); }}
+              onEdit={(s) => { closeScraps(); if (!isLocked()) void placeClip(s.clip, scrapping, s).then(() => say(`Change it, then right-click: Update existing scrap`)); }} />,
         window.document.body,
       )}
       {bringing &&
