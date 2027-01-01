@@ -118,7 +118,8 @@ class Fold(QObject):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.tablet = False
+        #: None until it has been looked at: what it is at first is said too, a laptop as much as a tablet.
+        self.tablet: bool | None = None
         self._next: bool | None = None
         self._same = 0
         self._at = sensors()
@@ -140,7 +141,7 @@ class Fold(QObject):
             self._at = sensors() or self._at
             return
         at = angle(screen, base)
-        now = folded(self.tablet, at, lid_shut())
+        now = folded(bool(self.tablet), at, lid_shut())
         self._same = self._same + 1 if now == self._next else 1
         self._next = now
         needed = LOOKS_ROUND if at is not None and at < SHUT else LOOKS

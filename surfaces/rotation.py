@@ -140,6 +140,42 @@ def _built_in() -> dict | None:
 
 
 
+def configured(text: str, name: str, description: str = "") -> int | None:
+    """
+    The transform hyprland.conf's monitor lines start this screen with: its own line's (the last of them), else the
+    one for any screen; 0 where the line names none. None where there is no line to go by.
+    """
+    own: int | None = None
+    other: int | None = None
+    for line in text.splitlines():
+        m = re.match(r"\s*monitor\s*=\s*(.*)", line.split("#", 1)[0])
+        if not m:
+            continue
+        said = [p.strip() for p in m.group(1).split(",")]
+        mine = said[0] == name or (said[0].startswith("desc:") and description and description.startswith(said[0][5:].strip()))
+        if (not mine and said[0]) or len(said) < 2 or said[1] in ("disable", "addreserved"):
+            continue
+        at = said.index("transform") if "transform" in said else -1
+        turn = int(said[at + 1]) if 0 <= at < len(said) - 1 and said[at + 1].isdigit() else 0
+        own, other = (turn, other) if mine else (own, turn)
+    return own if own is not None else other
+
+
+def home_turn(mon: dict) -> int:
+    """
+    The built-in screen's own way round, as a laptop. From hyprland.conf and not from how it is now: Talaris started
+    while it was folded and turned took that for its own, and unfolding left it sideways (the Chuwi, 2027-01-01).
+    """
+    text = ""
+    for path in sorted(glob.glob(os.path.expanduser("~/.config/hypr/**/*.conf"), recursive=True)):
+        try:
+            text += open(path, encoding="utf-8", errors="replace").read() + "\n"
+        except OSError:
+            pass
+    said = configured(text, mon.get("name", ""), mon.get("description", ""))
+    return int(mon.get("transform", 0)) if said is None else said
+
+
 def say_turn(transform: int) -> None:
     """
     The screen's turn, written where the pen helper reads it (setup/pen/talaris-pen): it gives the pen as a pointer,
@@ -165,14 +201,15 @@ class Rotation(QObject):
         self.process: QProcess | None = None
         #: The way up the sensor last said.
         self.orientation = ""
-        #: The built-in screen's transform when this started: where it goes back to when turned off.
-        self.home: int | None = None
+        #: The built-in screen's own way round: where it goes back to as a laptop.
+        self.home: int | None = home_turn(mon) if mon is not None else None
         self._buffer = b""
         #: Held where it started (the bar's button), whatever the sensor says: a convertible's screen folded back on its
         #: hinge moves the screen and not the sensor, so it never hears it is a laptop again.
         self.locked = bool(desktop.config.get("screen", {}).get("rotateLocked"))
-        #: Folded back into a tablet, as the firmware's switch says (`tablet`). Until it first says, a laptop.
-        self.tablet = False
+        #: Folded back into a tablet, as the firmware's switch says (`tablet`). None until it first says: taken for a
+        #: laptop, and put its own way round once it is said to be one.
+        self.tablet: bool | None = None
         self.switch = False
         #: Where two accelerometers say it instead (fold.py): they are looked at whether or not the screen turns.
         self.fold = fold.Fold(self) if fold.available() else None
@@ -211,8 +248,8 @@ class Rotation(QObject):
     def tablet_mode(self, on: bool) -> None:
         """
         Folded back into a tablet, or a laptop again (the switch's binds). A tablet follows the device, whatever a
-        press of the button held; a laptop is put back the way it started, and the sensor — in its base, lying
-        flat or tilted with the desk — is not followed.
+        press of the button held; a laptop — its keys there to be typed on — is put back its own way round, a press
+        held or not, and the sensor — in its base, lying flat or tilted with the desk — is not followed.
         """
         if on == self.tablet:
             return
@@ -227,9 +264,13 @@ class Rotation(QObject):
             if self.locked:
                 self._release()
             self._turn()
-        elif self.home is not None and not self.locked:
-            self.orientation = ""
-            self._set(self.home)
+        else:
+            if self.locked:
+                self._release()
+                if getattr(self.desktop, "bar", None) is not None:
+                    self.desktop.bar.changed()
+            if self.home is not None:
+                self._set(self.home)
 
     def leave(self) -> None:
         """Talaris leaving: the machine's own keys never left off with nobody to turn them on."""
@@ -255,16 +296,15 @@ class Rotation(QObject):
                 self.process = None
             self.orientation = ""
         turned = self.desktop.config.get("screen", {}).get("turned")
-        # Turned by the button, with a sensor or without: kept turned across restarts.
-        if self.locked and isinstance(turned, int):
+        # Turned by the button, with a sensor or without: kept turned across restarts. Not where the machine says whether
+        # it is a laptop: that decides, as soon as it has said (tablet_mode).
+        if self.locked and isinstance(turned, int) and not self.switch:
             self._set(turned)
 
     def _start(self) -> None:
-        mon = _built_in()
-        if mon is None:
+        if _built_in() is None:
             log("rotation: no built-in screen")
             return
-        self.home = int(mon.get("transform", 0))
         self.process = QProcess(self)
         self.process.setProgram("monitor-sensor")
         self.process.setArguments(["--accel"])

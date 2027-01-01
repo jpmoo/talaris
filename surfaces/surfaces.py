@@ -645,7 +645,7 @@ class Desktop(QObject):
         # The on-screen keyboard, where there is a touchscreen and Squeekboard: up only when a field's button asks.
         self.keyboard = Keyboard(self)
         # Folded already as Talaris starts (the switch, read just above): the keyboard as a tablet's.
-        self.keyboard.set_auto(self.rotation.tablet)
+        self.keyboard.set_auto(bool(self.rotation.tablet))
 
     def _open(self) -> None:
         """Open for business: settings from the other machines, the screens watched, the keys bound, and the

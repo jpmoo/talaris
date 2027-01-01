@@ -60,5 +60,30 @@ devices = {"keyboards": [{"name": n} for n in ("power-button", "at-translated-se
 got = to_silence(devices, own_devices(listed))
 check("its own, and no other", got == ["at-translated-set-2-keyboard", "amr12174:00-0911:5288", "amr12174:00-0911:5288-1"], got)
 
+# Its own way round, from hyprland.conf: what a laptop is put back to, however it was turned when Talaris started.
+import rotation  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+conf = "monitor = DSI-1, preferred, 0x0, 1.5, transform, 3\nmonitor = , preferred, auto, 1\n"
+check("its line's", rotation.configured(conf, "DSI-1") == 3)
+check("any screen's", rotation.configured(conf, "eDP-1") == 0)
+check("off in a comment", rotation.configured("# monitor = DSI-1, preferred, auto, 1, transform, 1", "DSI-1") is None)
+check("the last one said", rotation.configured(conf + "monitor=DSI-1,preferred,auto,1,transform,1", "DSI-1") == 1)
+check("by what it is", rotation.configured("monitor = desc:BOE 0x1, preferred, auto, 1, transform, 2", "eDP-1", "BOE 0x1 (eDP-1)") == 2)
+
+turned, kept, keyed = [], [], []
+rotation.fold.keys = keyed.append
+desk = SimpleNamespace(change_config=lambda c, **_: kept.append(c), bar=SimpleNamespace(changed=lambda: None), config={"screen": {"rotate": True}})
+r = SimpleNamespace(tablet=None, fold=object(), locked=True, home=3, desktop=desk, _set=turned.append, _turn=lambda: turned.append("turn"))
+r._release = lambda: rotation.Rotation._release(r)
+rotation.Rotation.tablet_mode(r, False)
+check("a laptop at the start, held turned: its own way round, and not held", turned == [3] and not r.locked and kept[-1]["screen"]["turned"] is None, (turned, kept))
+rotation.Rotation.tablet_mode(r, False)
+check("said again: nothing", turned == [3])
+rotation.Rotation.tablet_mode(r, True)
+r.locked = True
+rotation.Rotation.tablet_mode(r, False)
+check("folded, turned by the button, unfolded: its own way round", turned == [3, "turn", 3] and not r.locked and keyed == [True, False, True], (turned, keyed))
+
 print(f"fold: {failed} failed" if failed else "fold: ok")
 sys.exit(1 if failed else 0)
