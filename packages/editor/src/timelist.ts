@@ -36,6 +36,25 @@ export function timed(text: string): Timed | null {
   return { lead: m[1]!, mark, time: m[3]!, from, to, words: m[0].length, running: m[3] === RUNNING };
 }
 
+/**
+ * `-:` and a space at a line's start begins one, as `-` and a space does a bulleted list. Seen in what the line has
+ * become, not in the key: the writing block puts a space and the next word in at once, and a hand's dash and colon are
+ * read as `–:` or `- :` as readily.
+ */
+const START = /^((?:\s{0,3}>\s?)*\s*)([-\u2013\u2014] ?:) (.*)$/;
+const starting = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !tr.isUserEvent("input") || tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop")) return tr;
+  let change: { from: number; to: number; insert: string } | null = null;
+  tr.changes.iterChangedRanges((fromA, _toA, _from, to) => {
+    const line = tr.newDoc.lineAt(to), m = START.exec(line.text), was = tr.startState.doc.lineAt(fromA);
+    if (!m || START.test(was.text) || inCode(tr.startState, was.from)) return;
+    const at = line.from + m[1]!.length;
+    // The space after is left where it is, and the cursor, past it, with it.
+    change = { from: at, to: at + m[2]!.length, insert: `- ${m[3]!.trim() ? clock() : RUNNING}` };
+  });
+  return change ? [tr, { changes: change, sequential: true } as TransactionSpec] : tr;
+});
+
 /** A running item given words: stopped at now, in the same change, so undoing them starts it again. */
 const stopping = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || tr.isUserEvent("undo") || tr.isUserEvent("redo")) return tr;
@@ -189,20 +208,9 @@ const ticking = ViewPlugin.fromClass(class {
   destroy() { clearTimeout(this.timer); }
 });
 
-/** `-:` and a space at a line's start begins one, as `-` and a space does a bulleted list. */
-const typedStart = EditorView.inputHandler.of((view, from, to, text) => {
-  if (!text.endsWith(" ") || from !== to || !view.state.selection.main.empty) return false;
-  const line = view.state.doc.lineAt(from), m = /^((?:\s{0,3}>\s?)*\s*)-: $/.exec(view.state.sliceDoc(line.from, from) + text);
-  if (!m || inCode(view.state, line.from)) return false;
-  // Typed a key at a time, or come at once from a screen keyboard: what of it is in the page already goes.
-  const at = Math.min(from, line.from + m[1]!.length), lead = m[1]!.slice(at - line.from), rest = view.state.sliceDoc(from, line.to), item = `${lead}- ${rest.trim() ? clock() : RUNNING} `;
-  view.dispatch({ changes: { from: at, to: from, insert: item }, selection: EditorSelection.cursor(at + item.length), userEvent: "input.list" });
-  return true;
-});
-
 export function timeList(): Extension {
   return [
-    stopping, asked, ticking, typedStart,
+    starting, stopping, asked, ticking,
     // Before the Markdown's own Enter and Backspace, which would go on with a plain bullet.
     Prec.highest(keymap.of([
       { key: "Enter", run: nextTime },

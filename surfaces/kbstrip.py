@@ -84,8 +84,11 @@ def unsaid(text: str) -> str:
 
 
 def joined(before: str, text: str) -> str:
-    """Written words, as they go after `before`: with a space between, where two words meet."""
-    if not before or not text or before[-1].isspace() or before[-1] in "([{“‘/@#-" or text[0] in ".,;:!?)]}”’'%":
+    """
+    Written words, as they go after `before`: with a space between, where two words meet. What a page draws in place
+    of its text (a time list's time) is said as U+FFFC, and has its own gap.
+    """
+    if not before or not text or before[-1].isspace() or before[-1] in "([{“‘/@#-\ufffc" or text[0] in ".,;:!?)]}”’'%":
         return text
     return f" {text}"
 

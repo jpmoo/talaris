@@ -151,13 +151,24 @@
     if (pen && !(pen.stroke.length < 4 && Strokes.box([pen.stroke]).w + Strokes.box([pen.stroke]).h < 10 && pen.id !== e.pointerId)) return;
     clearTimeout(readTimer); clearTimeout(pauseTimer);
     if ($("reading").textContent === "?") clear();
-    pen = { id: e.pointerId, stroke: [at(e)] };
+    pen = { id: e.pointerId, stroke: [at(e)], when: e.timeStamp, away: false };
     pad.setPointerCapture(e.pointerId);
     ink();
   });
   pad.addEventListener("pointermove", (e) => {
-    if (!pen || e.pointerId !== pen.id) return;
-    for (const m of e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e]) pen.stroke.push(at(m));
+    if (!pen) return;
+    // The hand's and the pen's numbers changed over: the one that goes on from where the pen was is the pen.
+    if (e.pointerId !== pen.id) {
+      if (!pen.away || !Strokes.follows(pen.stroke[pen.stroke.length - 1], at(e), 0, true)) return;
+      pen.id = e.pointerId;
+    }
+    for (const m of e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e]) {
+      const p = at(m);
+      pen.away = !Strokes.follows(pen.stroke[pen.stroke.length - 1], p, m.timeStamp - pen.when, pen.away);
+      if (pen.away) continue;
+      pen.stroke.push(p);
+      pen.when = m.timeStamp;
+    }
     ink();
   });
   const up = (e) => {
@@ -165,7 +176,7 @@
     const s = pen.stroke, r = pad.getBoundingClientRect();
     pen = null;
     if (e.type === "pointercancel") { ink(); return; }
-    const key = strokes.length ? null : Strokes.key(s, r.width, r.height);
+    const key = Strokes.key(s, r.width, r.height, strokes);
     if (key) { ink(); press(key === "space" ? " " : key); return; }
     strokes.push(s);
     ink();

@@ -2101,7 +2101,9 @@ What is being typed, finished from the library: "Cha" is Charles Sampson (2027-0
 **The writing block** is the strip's pen button: the same surface, grown down over all the letters but one row of
 buttons. Written in with a pen or a finger, one at a time; a hand resting is given up for the pen that comes after it.
 Once you pause (0.8 s; its button changes it), the box clears at once and its words go in as they are read, in order.
-A long stroke right is a space, left a backspace, down and then left a new line; buttons do each too. What is written
+A long stroke right is a space, left a backspace, down and then left a new line, in an empty box or after or under what
+is written there; buttons do each too. A point the pen cannot have got to is left out (a hand on the same screen is
+taken for the pen now and then, and the line dived to it). What is written
 and not typed yet is suggested on in the strip, and a tap there stands in its place.
 
 **Read by a model that sees, on the AI server** (`handwriting.ts`); tesseract, on the machine itself, when that is away

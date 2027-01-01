@@ -39,6 +39,18 @@ test("started on an empty line it runs; the first thing typed stops it; undone, 
   assert.equal(shown(run(run(s, undo), undo)), "Lesson\n- --:--:-- |");
 });
 
+test("`-:` and a space begins one, however it comes in", () => {
+  assert.equal(shown(type(type(type(at("Lesson\n|"), "-"), ":"), " ")), "Lesson\n- --:--:-- |");
+  assert.equal(shown(type(at("|"), "-: ")), "- --:--:-- |");
+  // The writing block: the space and the next words together.
+  assert.equal(shown(type(type(at("|"), "-:"), " Bell rings")), "- NOW Bell rings|");
+  assert.equal(shown(type(at("|"), "\u2013: ")), "- --:--:-- |");
+  assert.equal(shown(type(type(at("  - |"), ":"), " ")), "  - --:--:-- |");
+  assert.equal(shown(type(at("a -:|"), " ")), "a -: |", "not in the middle of a line");
+  assert.equal(shown(type(at("```\n-:|\n```"), " ")), "```\n-: |\n```", "nor in code");
+  assert.equal(shown(type(at("- 10:32:07 AM Bell|"), "s")), "- NOW Bells|");
+});
+
 test("Enter: the next, running; on an empty one, the list is over", () => {
   let s = run(at("- 10:32:07 AM Bell rings|"), nextTime);
   assert.equal(s.doc.toString(), "- 10:32:07 AM Bell rings\n- --:--:-- ");

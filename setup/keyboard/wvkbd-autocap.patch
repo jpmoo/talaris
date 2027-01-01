@@ -201,7 +201,7 @@ index 0000000..809625f
 +
 +#endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..df037e4 100644
+index ea3be7e..eacefd0 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -10,6 +10,10 @@
@@ -378,6 +378,26 @@ index ea3be7e..df037e4 100644
          kb->mods ^= k->code;
          if (kb->mods & k->code) {
              if (kb->debug)
+@@ -715,6 +840,11 @@ kbd_draw_layout(struct kbd *kb)
+         drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h, 0);
+     }
+ 
++    // A key that stays on (Caps Lock, a Shift put on for a capital) is lit in its place and not previewed: nothing lets
++    // it go to clear the preview, which stands over every other surface (Talaris's writing block).
++    bool previews = kb->show_popup;
++    kb->show_popup = false;
++    kbd_clear_last_popup(kb);
+     while (next_key->type != Last) {
+         if ((next_key->type == Pad) || (next_key->type == EndRow)) {
+             next_key++;
+@@ -728,6 +858,7 @@ kbd_draw_layout(struct kbd *kb)
+         }
+         next_key++;
+     }
++    kb->show_popup = previews;
+ }
+ 
+ void
 diff --git a/keyboard.h b/keyboard.h
 index f1cf4c0..c952ede 100644
 --- a/keyboard.h
