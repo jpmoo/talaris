@@ -454,6 +454,8 @@ const Morgan = (() => {
 
   // ---------------------------------------------------------------- Morgan: voice
 
+  // What draws the listening rows again when it is stopped or started elsewhere: the bar, the battery.
+  let mgHeard = () => {};
   /** Whether Morgan listens on this computer, and when it stops by itself (heymorgan's 1.30; nothing from one before it). */
   function mgListening(now) {
     if (!now) return [];
@@ -470,6 +472,10 @@ const Morgan = (() => {
         ] : []));
     };
     draw(now);
+    mgHeard = async () => {
+      const r = host.isConnected ? await ask("client.get") : {};
+      if (r.listening) draw(r.listening);
+    };
     return [el("h3", {}, "Listening on this computer"), host];
   }
 
@@ -904,5 +910,5 @@ const Morgan = (() => {
   const MG_PAGES = { where: mgWhere, assistant: mgAssistant, models: mgModels, voice: mgVoice, memory: mgMemory,
     reminders: mgReminders, connections: mgConnections, log: mgLog };
 
-  return { ask, mgSwitch, choiceOf, stepper, mgRow, loadMorgan, onMorganReply };
+  return { ask, mgSwitch, choiceOf, stepper, mgRow, loadMorgan, onMorganReply, onHearing: () => mgHeard() };
 })();

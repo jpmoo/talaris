@@ -463,6 +463,8 @@ class SettingsBridge(Bridge):
 
     #: Morgan's answer to `morganAsk`: {id, reply}.
     morganReply = Signal(str)
+    #: Morgan stopped listening on this machine, or started again: by the bar, the battery or here.
+    morganHearing = Signal()
 
     @Slot(str, str)
     def morganAsk(self, ident: str, request: str) -> None:  # noqa: N802 — called from the page by this name
@@ -795,6 +797,7 @@ class Settings(Overlay):
         self.bridge.pluginsTouched.connect(lambda: QTimer.singleShot(1500, self.desktop.webapps.refresh))
         # Wi-Fi and Bluetooth: the same readings and changes as the bar's panels.
         desktop.machine.panel.connect(self.bridge.panel.emit)
+        desktop.morgan_link.mute.connect(lambda _on: self.bridge.morganHearing.emit())
 
     def placement(self) -> Placement:
         # No anchors: the compositor puts it in the middle of the screen. Exclusive 0: clear of the bar and the dock.
