@@ -136,7 +136,9 @@ const Pen = (() => {
     const base = dim ? .42 : 1;
     // Nixie: a wire nearly white where it is hottest, its color the glow about it.
     const wire = style === "nixie" && !COLORS[look.color]?.[1] ? mixed(ink, "#ffffff", .5) : ink; // look: its own light, not the theme's
-    const glow = (g, r) => { if (style === "nixie") { g.shadowColor = ink; g.shadowBlur = r; } };
+    // On paper the glow is ink spreading, and fainter: dark on light shows more of it.
+    const lit = ground === "#000000"; // look: its own light, not the theme's
+    const glow = (g, r) => { if (style === "nixie") { g.shadowColor = lit ? ink : `${ink}8c`; g.shadowBlur = lit ? r : r * .8; } };
 
     /** One block of `c` pixels: the one thing every style but "smooth" is made of. */
     function block(g, x, y, c, by = 1) {
