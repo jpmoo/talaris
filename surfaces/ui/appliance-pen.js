@@ -3,8 +3,7 @@
 //
 // What Morgan Appliance Mode draws with (appliance.js): words in the old 5x7 dots, pictures in blocks, and her face —
 // heymorgan's pi/screen.py, which draws them on a 320 by 240 panel, for a wide screen and in five styles. "smooth" and
-// "nixie" draw the same things, in the same places, with curves and real type: nixie in glowing wire, its figures each
-// in a glass of their own.
+// "nixie" draw the same things, in the same places, with curves and real type: nixie in glowing wire.
 
 "use strict";
 
@@ -166,51 +165,6 @@ const Pen = (() => {
       g.globalAlpha = 1;
     }
 
-    /** A tube's glass: round at the top, standing on its base, the light on its shoulder; a mesh in front of the wire. */
-    function glass(x, y, w, h, c) {
-      const r = w / 2, foot = Math.min(h * .09, 26);
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h - foot, [r, r, r * .25, r * .25]);
-      const warm = ctx.createRadialGradient(x + r, y + h * .5, 0, x + r, y + h * .5, Math.max(r, h * .5));
-      warm.addColorStop(0, ink); warm.addColorStop(1, "transparent");
-      ctx.fillStyle = warm;
-      ctx.globalAlpha = .13 * base;
-      ctx.fill();
-      ctx.strokeStyle = "#c9d4dc"; // look: its own light, not the theme's
-      ctx.lineWidth = Math.max(1, Math.min(3, c * .14));
-      ctx.globalAlpha = .34;
-      ctx.stroke();
-      ctx.clip();
-      ctx.lineWidth = 1;
-      ctx.globalAlpha = .06;
-      const step = Math.max(7, c * .9);
-      ctx.beginPath();
-      for (let k = -h; k < w; k += step) { ctx.moveTo(x + k, y); ctx.lineTo(x + k + h, y + h); ctx.moveTo(x + k + h, y); ctx.lineTo(x + k, y + h); }
-      ctx.stroke();
-      ctx.restore();
-      ctx.save();
-      // Light from the window, along its left side; and the nipple it was sealed at.
-      ctx.strokeStyle = "#ffffff"; // look: its own light, not the theme's
-      ctx.lineCap = "round";
-      ctx.lineWidth = Math.max(1.5, w * .025);
-      ctx.globalAlpha = .2;
-      ctx.beginPath();
-      ctx.moveTo(x + w * .1, y + h * .62);
-      ctx.lineTo(x + w * .1, y + r);
-      ctx.arc(x + r, y + r, r - w * .1, Math.PI, Math.PI * 1.32);
-      ctx.stroke();
-      ctx.fillStyle = "#8d979e"; // look: its own light, not the theme's
-      ctx.globalAlpha = .4;
-      ctx.beginPath(); ctx.ellipse(x + r, y - 1, Math.max(2, w * .035), Math.max(3, w * .05), 0, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = "#3a3430"; // look: its own light, not the theme's
-      ctx.globalAlpha = .9;
-      ctx.beginPath(); ctx.roundRect(x + w * .04, y + h - foot, w * .92, foot * .7, 3); ctx.fill();
-      ctx.fillStyle = "#a08a5c"; // look: its own light, not the theme's
-      for (let k = 0; k < 5; k++) ctx.fillRect(x + w * (.16 + k * .16), y + h - foot * .3, Math.max(1.5, w * .025), foot * .5);
-      ctx.restore();
-    }
-
     const me = {
       ink, wire, ground, style, glow, smooth: style === "smooth" || style === "nixie",
       clear() { ctx.globalAlpha = 1; ctx.fillStyle = ground; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); },
@@ -251,18 +205,6 @@ const Pen = (() => {
         ctx.globalAlpha = 1;
         return x;
       },
-      /** A time or a figure to be read across the room: nixie, each of its figures in a tube of its own. */
-      figures(x, y, s, c, by = 1) {
-        if (style === "nixie") [...String(s)].forEach((ch, i) => {
-          const at = x + i * 6 * c;
-          if (!/\d/.test(ch)) return;
-          // The cathodes not lit, one behind another.
-          me.text(at, y, "8", c, .07);
-          glass(at - .3 * c, y - 2 * c, 5.6 * c, 11.2 * c, c);
-        });
-        return me.text(x, y, s, c, by);
-      },
-      glass: (x, y, w, h, c) => glass(x, y, w, h, c),
       wide: (s, c) => (6 * String(s).length - 1) * c,
       centered: (x, y, s, c, by) => me.text(x - me.wide(s, c) / 2, y, s, c, by),
       right: (x, y, s, c, by) => me.text(x - me.wide(s, c), y, s, c, by),
@@ -413,9 +355,7 @@ const Pen = (() => {
     [[24.5, 9.5, .6], [26.8, 6, 1.1], [29.6, 2.2, 1.8]].slice(0, spec.bubbles || 0).forEach(([bx, by, r]) => { ctx.beginPath(); ctx.arc(bx, by, r, 0, 7); ctx.fill(); });
     (spec.zs || []).forEach(([i, j], k) => { const s = k ? 2.2 : 3.2; ctx.beginPath(); ctx.moveTo(i, j); ctx.lineTo(i + s, j); ctx.lineTo(i, j + s); ctx.lineTo(i + s, j + s); ctx.stroke(); });
     if (spec.bell) {
-      // Nixie: smaller, outside her glass.
-      ctx.translate(thin ? 29.8 : 28.5, .6);
-      if (thin) ctx.scale(.6, .6);
+      ctx.translate(28.5, .6);
       ctx.rotate(spec.bell === 2 ? 0 : spec.bell * .25);
       ctx.beginPath(); ctx.moveTo(-2.4, 4.6); ctx.quadraticCurveTo(-1.6, 3.8, -1.6, 2); ctx.quadraticCurveTo(-1.6, 0, 0, 0); ctx.quadraticCurveTo(1.6, 0, 1.6, 2); ctx.quadraticCurveTo(1.6, 3.8, 2.4, 4.6); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.arc(0, 5.9, .7, 0, 7); ctx.fill();

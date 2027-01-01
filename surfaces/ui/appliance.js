@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Jeff Moore
 //
 // Morgan Appliance Mode's page (appliance.py): a row of pages 1280 by 800, each its own canvas — her asleep, her face
-// with what is being said, the weather, timers, the news, and how she is — slid between with two fingers; and over them,
-// left alone a while, the clock. One finger touches and scrolls; held still, it leaves. Each page is drawn only when
+// with what is being said, the weather, timers, the news, and how she is — slid between with a finger; and over them,
+// left alone a while, the clock. Up and down it scrolls; held still, it leaves. Each page is drawn only when
 // what it shows has changed (`sig`), at the pace that page needs: it is left on all day, on a small machine.
 
 "use strict";
@@ -140,14 +140,13 @@ const Appliance = (() => {
     asleep: {
       every: 120,
       sig: (t) => JSON.stringify(dozing(t, {})),
-      paint(p, t, ctx) { const d = Pen.pen(ctx, look(), true); glassed(d, 320); d.face(dozing(t, {}), 320, 160, 20); },
+      paint(p, t, ctx) { const d = Pen.pen(ctx, look(), true); d.face(dozing(t, {}), 320, 160, 20); },
     },
     morgan: {
       every: 80,
       sig: (t) => JSON.stringify([mood(t), Math.round(faceX), said, scroll.morgan || 0]),
       paint(p, t, ctx) {
         const spec = mood(t), d = spec.dim ? Pen.pen(ctx, look(), true) : p;
-        glassed(d, faceX);
         d.face(spec, Math.round(faceX), 160, 20);
         if (!said.length || faceX > 160) return;
         const lines = said.flatMap((l, k) => [...(k ? [null] : []), ...wrap(l.text, CHARS).map((w) => [w, l.who])]);
@@ -189,8 +188,6 @@ const Appliance = (() => {
     },
   };
 
-  /** Nixie: her face is the wire in one great tube. */
-  function glassed(p, x) { if (p.style === "nixie") p.glass(x + 60, 60, 520, 700, 22); }
   function bar(p, x, y, h, where, share) { p.fill(x, y, 4, h, .15); p.fill(x, y + (h - h * share) * where, 4, h * share, .7); }
 
   function hoursAhead() { return weather ? weather.hours.filter((h) => h.at.slice(0, 13) >= (weather.hour || "")).slice(0, 25) : []; }
@@ -199,7 +196,7 @@ const Appliance = (() => {
     if (!weather) return p.centered(W / 2, 360, short(weatherError || "Asking...", 50), 4);
     const n = weather.now, hours = hoursAhead(), days = weather.days.slice(0, 10);
     p.icon(40, 104, sky(n), 11);
-    p.figures(196, 112, `${n.temp}°`, 11);
+    p.text(196, 112, `${n.temp}°`, 11);
     const facts = [n.sky, `Feels ${n.feels}°`, n.wind ? `Wind ${n.wind}` : "", n.humidity !== undefined ? `Humidity ${n.humidity}%` : "", weather.sun ? `Sun ${weather.sun.map(timeOf).join(" - ")}` : ""].filter(Boolean);
     facts.forEach((f, i) => p.text(40, 232 + i * 36, short(f, 19), 3, i ? .75 : 1));
     // The next 24 hours: a line of warmth over bars of rain, each hour a step.
@@ -243,7 +240,7 @@ const Appliance = (() => {
     } else if (every.length === 1 && !later.length) {
       const one = every[0], text = left(one.at - Date.now()), c = text.length > 5 ? 22 : 30;
       p.centered(W / 2, 120, name(one), 5, .8);
-      p.figures(W / 2 - p.wide(text, c) / 2, 250, text, c);
+      p.text(W / 2 - p.wide(text, c) / 2, 250, text, c);
       buttons(p, one, W / 2, 560);
     } else {
       const rows = [...every, ...later], tall = 172;
@@ -256,7 +253,7 @@ const Appliance = (() => {
         if (y < -tall || y > floor) return;
         const d = new Date(r.at);
         p.text(40, y + 8, name(r), 3, .75);
-        if (counted) p.figures(44, y + 62, left(r.at - Date.now()), 10);
+        if (counted) p.text(44, y + 62, left(r.at - Date.now()), 10);
         else p.text(40, y + 62, `${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, ${clockOf(d)}`, 5); // look: its words are the font's own, English
         buttons(p, r, W - 40, y + 60, true, counted);
         p.rule(40, W - 40, y + tall - 8, .2);
@@ -398,7 +395,7 @@ const Appliance = (() => {
   function paintClock(p) {
     const d = new Date(), time = clockOf(d), some = running(), c = some.length ? 19 : 22, mid = weather ? 410 : W / 2;
     const y = some.length ? 120 : 210;
-    p.figures(mid - p.wide(time, c) / 2, y, time, c);
+    p.text(mid - p.wide(time, c) / 2, y, time, c);
     p.centered(mid, y + c * 7 + 62, d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), 4, .8); // look: its words are the font's own, English
     if (weather) {
       const n = weather.now, x = 1010, today = weather.days[0];
@@ -413,7 +410,7 @@ const Appliance = (() => {
       show.forEach((t, i) => {
         const x = 60 + cw * i + cw / 2, text = left(t.at - Date.now()), size = show.length > 2 || text.length > 5 ? 9 : 13;
         p.centered(x, 552, short(t.text || "Timer", Math.floor(cw / 19)), 3, .7);
-        p.figures(x - p.wide(text, size) / 2, 622, text, size);
+        p.text(x - p.wide(text, size) / 2, 622, text, size);
       });
     }
     if (timers.length || now() < ringing) p.sprite(W - 64, 24, Pen.rocked(now() < ringing ? (Math.floor(now() / 160) % 2 ? 1 : -1) : 2), 6);
@@ -589,45 +586,41 @@ const Appliance = (() => {
     soon();
   }
   function fingers() {
-    let one = null, two = false;
-    const middle = (e) => [...e.touches].reduce((a, t) => a + place(t)[0], 0) / e.touches.length;
-    const on = (type, f) => addEventListener(type, (e) => { if (e.cancelable) e.preventDefault(); document.documentElement.classList.add("touch"); f(e); }, { passive: false });
-    on("touchstart", (e) => {
-      if (e.touches.length === 1) { const [x, y] = place(e.touches[0]); one = { x, y, last: y, moved: false }; two = false; held = { at: now() }; soon(); return; }
-      one = held = null;
-      if (e.touches.length === 2 && !two) { two = true; if (resting) stir(); slide = 0; sliding = { x: middle(e), t: now(), v: 0 }; }
-    });
-    on("touchmove", (e) => {
-      if (two && sliding && e.touches.length >= 2) return slideTo(middle(e), now());
-      if (!one || e.touches.length !== 1) return;
-      const [x, y] = place(e.touches[0]);
-      if (!one.moved && Math.hypot(x - one.x, y - one.y) < 14) return;
-      one.moved = true; held = null;
-      if (!resting) pull(y - one.last, one.x);
+    /*
+     * One finger, or a mouse's button held: whichever way it first goes is what it does — sideways slides the row of
+     * pages, up and down scrolls the one in front; gone nowhere, a touch, or held still, the way out.
+     */
+    let one = null;
+    const down = ([x, y]) => { one = { x, y, last: y, way: "" }; held = { at: now() }; soon(); };
+    const drag = ([x, y]) => {
+      if (!one) return;
+      if (!one.way) {
+        const dx = Math.abs(x - one.x), dy = Math.abs(y - one.y);
+        if (Math.hypot(dx, dy) < 14) return;
+        held = null;
+        one.way = dx > dy ? "across" : "along";
+        // From where it is now, so the page does not jump by what it took to tell.
+        if (one.way === "across") { if (resting) stir(); slide = 0; sliding = { x, t: now(), v: 0 }; }
+      }
+      if (one.way === "across") slideTo(x, now());
+      else if (!resting) pull(y - one.last, one.x);
       one.last = y;
-    });
-    const up = (e) => {
-      // As the first of the two lifts: the one left is not a touch of its own.
-      if (two && sliding && e.touches.length < 2) drop();
-      if (e.touches.length) return;
+    };
+    const up = (real) => {
       const was = one, long = held && now() - held.at > 500;
-      one = held = null; two = false;
-      if (was && !was.moved && !long && e.type === "touchend") tap(was.x, was.y);
+      one = held = null;
+      if (sliding) drop();
+      if (was && !was.way && !long && real) tap(was.x, was.y);
       soon();
     };
-    on("touchend", up);
-    on("touchcancel", up);
-    let press = null;
-    addEventListener("mousedown", (e) => { const [x, y] = place(e); press = { x, y, last: y, moved: false }; held = { at: now() }; soon(); });
-    addEventListener("mousemove", (e) => {
-      document.documentElement.classList.remove("touch");
-      if (!press) return;
-      const [x, y] = place(e);
-      if (!press.moved && Math.hypot(x - press.x, y - press.y) < 8) return;
-      press.moved = true; held = null;
-      pull(y - press.last, press.x); press.last = y;
-    });
-    addEventListener("mouseup", () => { const was = press, long = held && now() - held.at > 500; press = held = null; if (was && !was.moved && !long) tap(was.x, was.y); soon(); });
+    const on = (type, f) => addEventListener(type, (e) => { if (e.cancelable) e.preventDefault(); document.documentElement.classList.add("touch"); f(e); }, { passive: false });
+    on("touchstart", (e) => { if (e.touches.length === 1) down(place(e.touches[0])); });
+    on("touchmove", (e) => { if (e.touches.length) drag(place(e.touches[0])); });
+    on("touchend", (e) => { if (!e.touches.length) up(true); });
+    on("touchcancel", (e) => { if (!e.touches.length) up(false); });
+    addEventListener("mousedown", (e) => down(place(e)));
+    addEventListener("mousemove", (e) => { document.documentElement.classList.remove("touch"); drag(place(e)); });
+    addEventListener("mouseup", () => up(true));
     // A touchpad's two fingers come as a wheel: sideways slides a page at a time, up and down scrolls.
     let across = 0, last = 0, done = false;
     addEventListener("wheel", (e) => {

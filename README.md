@@ -107,7 +107,7 @@ pages. The screenshots above come from it.
 
 Under it, **Morgan Appliance Mode** gives the whole screen to Morgan, as a
 smart speaker with a screen does: her face and the conversation, the weather,
-timers, the news, and a clock when left alone. Two fingers slide between the
+timers, the news, and a clock when left alone. A finger slides between the
 pages; the last has its looks and the way out. It can open as the machine
 starts.
 

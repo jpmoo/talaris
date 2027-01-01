@@ -3,7 +3,7 @@
 """
 Morgan Appliance Mode: the whole screen as Morgan's, as a small speaker with a screen is — her face in blocks of
 phosphor (heymorgan's pi/screen.py, made for a 320×240 panel, drawn here for a wide one), what the two of you are
-saying beside it, and pages to slide between with two fingers: the weather, timers, the news, and how she is. Left
+saying beside it, and pages to slide between with a finger: the weather, timers, the news, and how she is. Left
 alone, a clock.
 
 **How it comes and goes.** From Settings, Data (beside demo mode), or `talaris-surfaces --appliance`; as Talaris
@@ -37,8 +37,8 @@ from views import forget_view, log, make_view
 #: What she is drawn in, chosen on the status page (ui/appliance-pen.js draws them): the phosphors a terminal came in,
 #: some it did not, and ink on paper.
 COLORS = ("green", "amber", "orange", "red", "pink", "purple", "blue", "cyan", "white", "paper")
-#: And how: blocks, as on the small screen; round lamps; a CRT, its scanlines dark; glowing wire in glass (Nixie
-#: tubes); or drawn smoothly, with real type.
+#: And how: blocks, as on the small screen; round lamps; a CRT, its scanlines dark; glowing wire, as a Nixie
+#: tube's; or drawn smoothly, with real type.
 STYLES = ("pixels", "dots", "crt", "nixie", "smooth")
 #: The forecast asked for this often while it is up (location.py keeps it a quarter of an hour), and the news while on show.
 WEATHER_MS = 15 * 60 * 1000
