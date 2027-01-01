@@ -198,6 +198,7 @@ function draw() {
   $("bar-hide").classList.toggle("on", !!shared.cfg.bar.autohide);
   $("dock-hide").classList.toggle("on", !!shared.cfg.dock.autohide);
   $("dock-on").classList.toggle("on", shared.cfg.dock.enabled !== false);
+  $("appliance-start").classList.toggle("on", !!(shared.cfg.appliance || {}).start);
   Power.drawPower();
   System.drawNotifications();
   System.drawClipboard();
@@ -255,6 +256,9 @@ $("shadow").addEventListener("click", () => save({ panels: { shadow: !shared.cfg
 for (const part of ["bar", "dock"]) $(`${part}-shadow`).addEventListener("click", () => save({ [part]: { shadow: !shared.cfg[part].shadow } }));
 $("seconds").addEventListener("click", () => save({ clock: { seconds: !shared.cfg.clock.seconds } }));
 $("bar-hide").addEventListener("click", () => save({ bar: { autohide: !shared.cfg.bar.autohide } }));
+// Morgan Appliance Mode (appliance.py), beside demo mode.
+$("appliance-start").addEventListener("click", () => save({ appliance: { start: !(shared.cfg.appliance || {}).start } }));
+$("appliance-enter").addEventListener("click", () => shared.bridge && shared.bridge.appliance());
 $("dock-on").addEventListener("click", () => save({ dock: { enabled: shared.cfg.dock.enabled === false } }));
 $("dock-hide").addEventListener("click", () => save({ dock: { autohide: !shared.cfg.dock.autohide } }));
 // The tray: on or off, and each icon there is now shown or put away (kept by

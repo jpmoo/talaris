@@ -73,6 +73,7 @@ from listen import Listener, ListenPanel, MeetingWatch
 from meeting_panel import Meeting
 from webapps import WebApps
 from desk import Desk
+from appliance import Appliance
 from deskclock import DeskClock
 from notifications import Notifications
 import clipboard
@@ -576,6 +577,9 @@ class Desktop(QObject):
         self.location.calendar_weather.connect(self.calendar.bridge.weather.emit)
         # The desktop display: a clock over a picture, by hand or after a while idle (deskclock.py).
         self.deskclock = DeskClock(profile, self)
+        # Morgan Appliance Mode: the whole screen as Morgan's (appliance.py). Its page is made only as it opens.
+        self.appliance = Appliance(profile, self)
+        self.appliance.changed.connect(lambda: self.settings.up and self.settings.bridge.state.emit(json.dumps(self.settings.describe())))
         self.location.changed.connect(lambda: self.settings.up and self.settings.bridge.state.emit(json.dumps(self.settings.describe())))
 
     def _workspaces(self) -> None:
@@ -625,7 +629,7 @@ class Desktop(QObject):
         self._focus_moved_at = 0.0
         self.events.focus.connect(lambda _a: setattr(self, "_focus_moved_at", time.monotonic()))
         self._fingers_up.connect(self._lifted)
-        self.gestures = gestures.Gestures(lambda: False, tiling.slide, on_edge=self._edge_swiped.emit, on_down=self._finger_down.emit,
+        self.gestures = gestures.Gestures(lambda: False, lambda way: None if self.appliance.up else tiling.slide(way), on_edge=self._edge_swiped.emit, on_down=self._finger_down.emit,
                                           on_lift=self._fingers_up.emit)
         # Which end of the pen is near (setup/pen/talaris-pen writes it): the canvas erases with the eraser end.
         self._pen_end = ""
@@ -676,6 +680,8 @@ class Desktop(QObject):
         QLocalServer.removeServer(CONTROL)
         self.control.listen(CONTROL)
         self.control.newConnection.connect(self._command)
+        if self.config.get("appliance", {}).get("start"):
+            self.appliance.open()
         # The current project's own wallpaper, once hyprpaper (started beside this) is up.
         QTimer.singleShot(4000, lambda: wallpaper.show(self.config, self.project.get("id", "")))
 
@@ -895,6 +901,8 @@ class Desktop(QObject):
         A finger in from an edge: the dock or the bar there, if it hides itself, brought out (sensor.py, `swiped`).
         In the carousel, in from a side (where neither is) goes to the window that way: from the right, the next.
         """
+        if self.appliance.up:
+            return  # every touch is its page's
         if edge in ("left", "right") and self.carousel() and not any(it.edge == edge for it in (self.dock, self.bar)):
             log(f"gestures: in from the {edge} edge: the {'next' if edge == 'right' else 'previous'} window")
             # Gone to once the finger lifts: Hyprland gives the keys back to the window under the pointer as a touch
@@ -1228,6 +1236,7 @@ class Desktop(QObject):
         self.bar.place()
         self.bar.changed()
         self.dock.place()
+        self.appliance.placed()
         log("screen: placed again at its new size")
 
     def change_config(self, patch: dict, *, remembered: bool = False) -> str:
@@ -1813,6 +1822,7 @@ class Desktop(QObject):
             "osd": lambda a: self.osd.show(a),
             "app": lambda a: self.webapps.open(a),
             # By hand (a key, the power menu): up or away. From hypridle (power.py): "idle", and "back" on waking.
+            "appliance": lambda a: {"on": self.appliance.open, "off": self.appliance.close}.get(a, self.appliance.toggle)(),
             "display": lambda a: {"idle": self.deskclock.idle, "back": self.screen_back,
                                   "arrange": lambda: self.deskclock.open(arrange=True)}.get(a, self.deskclock.toggle)(),
             "review-remind": lambda _a: self.review.look(now=True),
@@ -1875,7 +1885,7 @@ class Desktop(QObject):
 #: The control socket's verbs besides the panels' names: what main() sends on (Desktop._commands has their actions).
 COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "clip", "woke",
             "tablet", "hide-window", "send-window", "file-all", "put-away", "settings", "osd", "app", "display", "review-remind", "listen",
-            "lid", "launcher", "popup", "quit", "cover", "desk")
+            "lid", "launcher", "popup", "quit", "cover", "desk", "appliance")
 
 
 def send(command: str) -> int:

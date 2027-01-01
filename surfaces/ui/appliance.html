@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (c) 2026 Jeff Moore
+
+Morgan Appliance Mode (appliance.py): her whole screen, drawn on canvases 1280 by 800 and fitted to the screen there is.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Morgan Appliance Mode</title>
+<style>
+html, body { height: 100%; margin: 0; overflow: hidden; background: black; touch-action: none; user-select: none; }
+#stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 800px; overflow: hidden; }
+#stage canvas { position: absolute; left: 0; top: 0; will-change: transform; }
+html.touch { cursor: none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="map-lines.js"></script>
+<script src="newsmap.js"></script>
+<script src="appliance-pen.js"></script>
+<script src="appliance.js"></script>
+</body>
+</html>

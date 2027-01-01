@@ -621,6 +621,11 @@ class SettingsBridge(Bridge):
         self.owner.choose_display_picture()
 
     @Slot()
+    def appliance(self) -> None:
+        """Into Morgan Appliance Mode, now (appliance.py); Settings is put away for it."""
+        QTimer.singleShot(0, self.owner.desktop.appliance.open)
+
+    @Slot()
     def showDisplay(self) -> None:  # noqa: N802 — called from the page by this name
         """The desktop display, now: to see what the settings look like."""
         self.owner.desktop.deskclock.open()

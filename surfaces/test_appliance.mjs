@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Jeff Moore
+//
+// Morgan Appliance Mode's page (ui/appliance.js): whose words it shows, when they go, and where she is asleep.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import vm from "node:vm";
+
+const source = ["appliance-pen.js", "appliance.js"].map((f) => readFileSync(new URL(`./ui/${f}`, import.meta.url), "utf8")).join("\n");
+/** The page with no screen: its clock is `t`, and what it asks of the process is kept in `asked`. */
+function page() {
+  const box = { t: 1_000_000, asked: [], frames: [] };
+  const ctx = vm.createContext({
+    performance: { now: () => box.t }, requestAnimationFrame: (f) => box.frames.push(f), setTimeout: () => 0, clearTimeout: () => {},
+    document: { getElementById: () => null, createElement: () => ({ getContext: () => ({}), style: {} }) }, Math, Date, JSON,
+  });
+  ctx.window = ctx;
+  box.a = vm.runInContext(`${source};Appliance`, ctx);
+  box.pen = vm.runInContext("Pen", ctx);
+  box.a.use(new Proxy({}, { get: (_, k) => (...x) => box.asked.push([k, ...x]) }));
+  box.a.take.state({ state: "idle", linked: true, muted: false, style: "pixels", color: "green" });
+  return box;
+}
+const words = (p) => Array.from(p.a.seen().said, (l) => `${l.who}: ${l.text}`);
+
+test("a conversation here is shown as it goes", () => {
+  const p = page();
+  p.a.take.state({ state: "listening" });
+  p.a.take.event({ type: "partial", text: "What is" });
+  p.a.take.event({ type: "partial", text: "What is the time" });
+  p.a.take.event({ type: "user", text: "What is the time?" });
+  p.a.take.state({ state: "speaking" });
+  p.a.take.event({ type: "sentence", text: "It is four." });
+  p.a.take.event({ type: "sentence", text: "Nearly five." });
+  assert.deepEqual(words(p), ["you: What is the time?", "her: It is four. Nearly five."]);
+  p.a.take.event({ type: "assistant", text: "It is four. Nearly five." });
+  assert.equal(words(p).length, 2);
+});
+test("another device's conversation is not, nor one typed here", () => {
+  const p = page();
+  p.t += 10_000;
+  p.a.take.event({ type: "user", text: "Said in the kitchen" });
+  p.a.take.event({ type: "assistant", text: "Heard in the kitchen" });
+  p.a.take.state({ state: "thinking", typed: true });
+  p.a.take.event({ type: "user", text: "Typed at the desk" });
+  assert.deepEqual(words(p), []);
+});
+test("a new conversation starts with nothing", () => {
+  const p = page();
+  p.a.take.state({ state: "listening" });
+  p.a.take.event({ type: "user", text: "Hello" });
+  p.a.take.event({ type: "new" });
+  assert.deepEqual(words(p), []);
+});
+test("her wake word brings her face from any page; asleep is a page of its own", () => {
+  const p = page();
+  p.a.go("weather");
+  p.a.take.state({ state: "listening" });
+  assert.equal(p.a.seen().page, "morgan");
+  p.a.take.state({ state: "idle" });
+  p.a.go("asleep");
+  assert.deepEqual(p.asked.filter(([k]) => k === "sleep"), [["sleep", true]]);
+  p.a.take.event({ type: "asleep", on: false });
+  assert.equal(p.a.seen().page, "morgan");
+  assert.equal(p.a.seen().asleep, false);
+});
+test("a touch of her face is her button; of her asleep, wakes her and listens", () => {
+  const p = page();
+  p.a.tap(600, 400);
+  p.a.go("asleep");
+  p.a.tap(600, 400);
+  assert.deepEqual(p.asked.filter(([k]) => k === "press" || k === "sleep"), [["press"], ["sleep", true], ["sleep", false], ["press"]]);
+});
+test("countdowns, and words in the font's own letters", () => {
+  const p = page();
+  assert.equal(p.a.left(245_000), "4:05"); assert.equal(p.a.left(3_729_000), "1:02:09"); assert.equal(p.a.left(-5), "0:00");
+  assert.equal(p.pen.plain("São Paulo’s “new” line — a year early…"), 'Sao Paulo\'s "new" line - a year early...');
+  assert.deepEqual(Array.from(p.pen.wrap("one two three", 7)), ["one two", "three"]);
+  assert.ok(Array.from(p.pen.wrap("x".repeat(40), 12)).every((l) => l.length <= 12));
+});

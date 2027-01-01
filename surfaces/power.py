@@ -275,8 +275,8 @@ class Power(QObject):
         self.sleep_block: QProcess | None = None
 
     def _active(self, key: str) -> bool:
-        """Whether this reason counts as in use (Settings, Power): the screen left alone, the desktop display too."""
-        return bool({**ACTIVE, **(self.desktop.config["power"].get("active") or {})}.get(key, False))
+        """Whether this reason counts as in use (Settings, Power; Morgan Appliance Mode always): the screen left alone, the desktop display too."""
+        return key == "appliance" or bool({**ACTIVE, **(self.desktop.config["power"].get("active") or {})}.get(key, False))
 
     def _effective(self) -> list[str]:
         """The reasons holding now: listening always (it must stay awake to listen); a call or sharing only as Settings says."""

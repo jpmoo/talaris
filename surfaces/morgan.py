@@ -365,7 +365,8 @@ class Voice(QObject):
 
     def show(self) -> None:
         # The conversation has its own meter; two at once is one too many.
-        if self.up or self.desktop.morgan.up:
+        # Nor over Morgan Appliance Mode, which is her whole screen.
+        if self.up or self.desktop.morgan.up or self.desktop.appliance.up:
             return
         # Anchored to the top alone, the compositor centers it under the bar.
         self.surface.apply(Placement(OVERLAY, ANCHOR_TOP, zoom(VOICE[0], "morgan"), zoom(VOICE[1], "morgan"), KEYBOARD_NONE))

@@ -202,7 +202,7 @@ class DeskClock(QObject):
 
     def idle(self) -> None:
         """hypridle's step: shown, unless something else has the screen (it is up already, or the screen is locked)."""
-        if not self.up:
+        if not self.up and not self.desktop.appliance.up:
             self.open(by_idle=True)
 
     def back(self) -> None:

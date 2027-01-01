@@ -223,6 +223,8 @@ class Location(QObject):
     display_weather = Signal(str)
     #: The forecast for the bar's library (barinfo.py): {state, error}, as the calendar's.
     bar_weather = Signal(str)
+    #: The same, for Morgan Appliance Mode (appliance.py).
+    appliance_weather = Signal(str)
     _forecast_fetched = Signal(str, str)
     _set_up = Signal(int, str)
     _finger = Signal()
@@ -719,9 +721,10 @@ class Location(QObject):
             self._forecast_out(to, kept, "")
             return
         q = {"latitude": fix["lat"], "longitude": fix["lon"], "timezone": "auto",
-             "current": "temperature_2m,weather_code,is_day,apparent_temperature",
+             "current": "temperature_2m,weather_code,is_day,apparent_temperature,wind_speed_10m,relative_humidity_2m",
              "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
-             "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+             "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
+             "wind_speed_unit": "mph" if unit == "f" else "kmh",
              "forecast_days": 10, "temperature_unit": "fahrenheit" if unit == "f" else "celsius"}
 
         def run() -> None:
@@ -744,6 +747,13 @@ class Location(QObject):
                                                               d.get("precipitation_probability_max") or [0] * len(d["time"]))
                              if hi is not None and lo is not None],
                 }
+                # The wind, the damp, and the sun's hours: Open-Meteo's only (the National Weather Service's has none of them).
+                if c.get("wind_speed_10m") is not None:
+                    state["now"]["wind"] = f"{round(c['wind_speed_10m'])} {'mph' if unit == 'f' else 'km/h'}"
+                if c.get("relative_humidity_2m") is not None:
+                    state["now"]["humidity"] = round(c["relative_humidity_2m"])
+                if d.get("sunrise") and d.get("sunset"):
+                    state["sun"] = [str(d["sunrise"][0])[11:16], str(d["sunset"][0])[11:16]]
                 # Where it is for: the place chosen (by hand, or by its Wi-Fi), else the fix's town, roughly.
                 state["place"] = fix.get("name") or place_name(fix["lat"], fix["lon"])
                 state["rough"] = not (fix.get("hand") or fix.get("known")) and fix.get("accuracy", 0) >= COARSE_M
@@ -766,6 +776,9 @@ class Location(QObject):
             return
         if to == "bar":
             self.bar_weather.emit(json.dumps({"state": state, "error": error}))
+            return
+        if to == "appliance":
+            self.appliance_weather.emit(json.dumps({"state": state, "error": error}))
             return
         if to == "display":
             self.display_weather.emit(json.dumps({"state": state, "error": error}))

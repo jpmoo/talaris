@@ -165,7 +165,9 @@ class Notifications(QObject):
     def shown(self, n: dict) -> bool:
         """Whether this one would pop up now: switched on, its application not muted, and not snoozed."""
         s = self.settings()
-        return s["enabled"] and self.app_key(n) not in s["muted"] and not self.snooze.on
+        # Nor over Morgan Appliance Mode (appliance.py), which is a room's: listed under the bell, for when it is left.
+        appliance = getattr(self.desktop, "appliance", None)
+        return s["enabled"] and self.app_key(n) not in s["muted"] and not self.snooze.on and not (appliance and appliance.up)
 
     def app_key(self, n: dict) -> str:
         """Who sent it, as the muting knows them: the desktop entry if it said, else its name."""
