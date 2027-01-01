@@ -273,7 +273,11 @@ const Pen = (() => {
         on2.fillRect(0, 0, w, h);
         ctx.drawImage(g, x, y);
       },
-      face: (spec, x, y, c) => (me.smooth ? drawn(ctx, me, spec, x, y, c, base) : blocks(me, spec, x, y, c)),
+      /** Lowered by what each way of drawing her leaves empty beneath her smile, so that she is in the middle, awake; asleep she is already. */
+      face: (spec, x, y, c) => {
+        const low = y + (spec.mouth === "snore" ? 0 : Math.round(c * (me.style === "nixie" ? 1.45 : me.smooth ? 1.1 : .5)));
+        return me.smooth ? drawn(ctx, me, spec, x, low, c, base) : blocks(me, spec, x, low, c);
+      },
     };
     return me;
   }
