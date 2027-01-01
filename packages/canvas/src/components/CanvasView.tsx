@@ -6,7 +6,8 @@ import { covers, type Box } from "../scribble.ts";
 import { Minimap } from "./Minimap.tsx";
 import { InkLayer } from "./InkLayer.tsx";
 import { Grid3x3, Grip, GripHorizontal, Square, Minus, Plus, Lock, Unlock, Undo2, Redo2, Eraser, Sun, Moon, ScrollText } from "lucide-react";
-import { bakeInherited, canvasRef, hasScript, isPrototype, madeFromHere, openScript, scriptMarks, scriptTakesClick, subscribeMarks } from "../scripts.ts";
+import { answerCopy, copyItems, duplicateItems, isOurs, pasteItems } from "../clipboard.ts";
+import { canvasRef, hasScript, openScript, scriptMarks, scriptTakesClick, subscribeMarks } from "../scripts.ts";
 import { readableOn } from "../lib/display.ts";
 import { canRedo, canUndo, document_, keepResized, onHistory, pictureAt, redo, setBackground, undo } from "../api.ts";
 import { toCollection } from "../document.ts";
@@ -1419,8 +1420,6 @@ export function CanvasView({
     if (focusNote) setFocusNote(null);
   }, [focusNote]);
   const [confirmRemove, setConfirmRemove] = useState<string[] | null>(null);
-  /** A prototype among them that notes here are made from: whether they keep what it gave them (the dialog asks). */
-  const [keepInherited, setKeepInherited] = useState(true);
   /** How many of those are only there because they are below one in a mind map, to be said. */
   const [removeBelow, setRemoveBelow] = useState(0);
   /**
@@ -1440,7 +1439,6 @@ export function CanvasView({
     const all = new Set(ids);
     for (const id of ids) if (id.startsWith("n:")) for (const d of descendantIds(id.slice(2))) all.add(`n:${d}`);
     setRemoveBelow(all.size - ids.length);
-    setKeepInherited(true);
     setConfirmRemove([...all]);
   };
   /**
@@ -1595,6 +1593,10 @@ export function CanvasView({
       // The canvas's undo (api.ts): ink, cards, notes, connections alike.
       e.preventDefault();
       if (e.key.toLowerCase() === "y" || e.shiftKey) redoNow(); else undoNow();
+    } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
+      // Kept from the browser's own (a bookmark) even with nothing selected.
+      e.preventDefault();
+      if (!locked) duplicateItems(selected);
     } else if ((e.key === "Delete" || e.key === "Backspace") && selected.length > 0) {
       e.preventDefault();
       askRemove([...selected]);
@@ -1609,7 +1611,32 @@ export function CanvasView({
   });
 
 
-
+  /** Cut: copied, then taken off without asking, since Undo or a paste brings them back. */
+  const cutItems = (ids: string[]) => {
+    if (!locked && copyItems(ids)) void removeMany(withBelow(ids));
+  };
+  /** A mind map's node goes with everything below it (mindmap.ts). */
+  const withBelow = (ids: string[]) => [...new Set(ids.flatMap((id) => (id.startsWith("n:") ? [id, ...descendantIds(id.slice(2)).map((d) => `n:${d}`)] : [id])))];
+  // Ctrl+C, X and V on the canvas itself: the browser's own events, so the system's clipboard may be written and read.
+  // Ahead of the strip's listener for a pasted picture, which leaves what is taken here alone.
+  const onClip = (e: ClipboardEvent) => {
+    const words = (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], .cm-editor");
+    if (e.defaultPrevented || words || window.getSelection()?.toString()) return;
+    if (e.type === "paste") {
+      if (locked || !isOurs(e)) return;
+      e.preventDefault();
+      void pasteItems();
+    } else if (selected.length && !(locked && e.type === "cut") && answerCopy(e, selected) && e.type === "cut") void removeMany(withBelow(selected));
+  };
+  const clipNow = useRef(onClip);
+  clipNow.current = onClip;
+  useEffect(() => {
+    const hear = (e: ClipboardEvent) => clipNow.current(e);
+    const kinds = ["copy", "cut", "paste"] as const;
+    for (const k of kinds) window.document.addEventListener(k, hear, true);
+    return () => { for (const k of kinds) window.document.removeEventListener(k, hear, true); };
+  }, []);
+  useEffect(() => onSignal("select", ({ ids }) => setSelected(ids.map((id) => `n:${id}`))), []);
 
   /**
    * A picture, pasted or dropped.
@@ -1915,7 +1942,7 @@ export function CanvasView({
       }${r.shape && SHAPES[r.shape] ? " cv-shaped" : ""}${
         // A canvas card and an entity card, for the stylesheet. Marked from outside React by main.tsx before, which
         // selecting a node undid by writing its class list whole (2026-12-09).
-        isNote && isCanvasCard(id) ? " cv-canvascard" : ""}${isNote && isPrototype(id.slice(2)) ? " cv-prototype" : ""}${isNote && document_().items.find((i) => `n:${i.id}` === id)?.kind === "card" ? " cv-entitycard" : ""}${
+        isNote && isCanvasCard(id) ? " cv-canvascard" : ""}${isNote && document_().items.find((i) => `n:${i.id}` === id)?.kind === "card" ? " cv-entitycard" : ""}${
         // The strongest mark on the canvas, and the only filled one — the Mac's
         // reasoning: "dropping a box on a box is a gesture whose outcome is
         // invisible until it has happened … so what it is going to connect to
@@ -2614,6 +2641,8 @@ export function CanvasView({
           setArmRemove={setArmRemove}
           askRemove={askRemove}
           removeMany={removeMany}
+          picked={selected.includes(nodeMenu.id) ? selected : [nodeMenu.id]}
+          cutItems={cutItems}
         />
       )}
       {entityPanel && <EntityPanelMenu entityPanel={entityPanel} setEntityPanel={setEntityPanel} notes={notes} learn={learn} setNodeEntity={setNodeEntity} placeEntities={placeEntities} />}
@@ -2630,19 +2659,9 @@ export function CanvasView({
         onConfirm={() => {
           const ids = confirmRemove ?? [];
           setConfirmRemove(null);
-          if (keepInherited) for (const id of ids) if (id.startsWith("n:") && isPrototype(id.slice(2))) bakeInherited(id.slice(2));
           void removeMany(ids);
         }}
       >
-        {(() => {
-          const made = (confirmRemove ?? []).filter((id) => id.startsWith("n:") && isPrototype(id.slice(2))).reduce((n, id) => n + madeFromHere(id.slice(2)), 0);
-          return made > 0 ? (
-            <label className="cv-confirm-check">
-              <input type="checkbox" checked={keepInherited} onChange={(e) => setKeepInherited(e.target.checked)} />
-              {made === 1 ? "1 note here is made from it: keep what it inherits" : `${made} notes here are made from it: keep what they inherit`}
-            </label>
-          ) : null;
-        })()}
       </ConfirmDialog>
       <ConfirmDialog
         open={confirmClear}

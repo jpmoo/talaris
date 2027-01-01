@@ -188,4 +188,13 @@ api.changeInk([ink("k")], []);
 check("a reader that has stopped listening is not told", told, 0);
 await api.flush();
 
+// A shape taken off is Rounded, which the document says by saying nothing; a note that doesn't mention one keeps it.
+api.hold({ items: [{ id: "sq", x: 0, y: 0, w: 9, h: 9, shape: "rectangle" }], links: [], regions: [], "talaris:rev": rev } as never);
+const shapeNow = () => (api.document_() as CanvasDocument).items[0]!.shape;
+const note = (shape: object) => api.api.patch("/collections/c", { canvas_notes: [{ id: "n:sq", x: 0, y: 0, w: 9, h: 9, ...shape }] });
+await note({});
+check("a note that doesn't say its shape keeps it", shapeNow(), "rectangle");
+await note({ shape: null });
+check("Rounded chosen for a square rounds it", shapeNow(), undefined);
+
 (globalThis as unknown as { process: { exit(code: number): void } }).process.exit(failed ? 1 : 0);

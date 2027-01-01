@@ -14,9 +14,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { WORDS_TO_COLOR, check, offers, type Ref } from "@talaris/script";
 import { BlocksView } from "./BlocksView.tsx";
-import { attributesOf, canReset, goToPrototype, libraryAllowed, resetAttribute, setAttribute, setLibraryAllowed } from "../scripts.ts";
+import { attributesOf, canReset, libraryAllowed, resetAttribute, setAttribute, setLibraryAllowed } from "../scripts.ts";
 import { document_, subscribe } from "../api.ts";
-import { scriptMarks, scriptPane, closeScript, openScript, scriptContext, scriptName, setScriptText, subscribeMarks, subscribeScriptPane, scriptText, prototypesOf } from "../scripts.ts";
+import { scriptMarks, scriptPane, closeScript, openScript, scriptContext, scriptName, setScriptText, subscribeMarks, subscribeScriptPane, scriptText } from "../scripts.ts";
 
 interface Problem { line: number; col?: number; severity: "error" | "warning"; message: string }
 interface CodeEditor { readonly text: string; set(t: string): void; focus(): void; goTo(line: number): void; destroy(): void }
@@ -87,7 +87,6 @@ export function ScriptPane() {
   // What stopped it as it ran; a mistake found as it was read is in the list already.
   const mark = marks.errors.get(owner.id);
   const stopped = mark && !problems.some((p) => `Line ${p.line}: ${p.message}` === mark) ? mark : undefined;
-  const protos = owner.ref === "item" ? prototypesOf(owner.id) : [];
   return (
     <aside className={`cv-script-pane${view === "blocks" ? " blocks" : ""}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) closeScript(); }}>
       <header>
@@ -113,15 +112,6 @@ export function ScriptPane() {
           ))}
         </ul>
       )}
-      {protos.map((p) => (
-        <section key={p.id} className="cv-script-inherited">
-          <header>
-            <span>From {scriptName(p)}</span>
-            <button className="ghost" onClick={() => (p.id.includes("/") ? goToPrototype(p) : openScript(p))}>Edit on {scriptName(p)}</button>
-          </header>
-          {scriptText(p).trim() ? <Editor owner={p} readOnly /> : <p className="hint">No script</p>}
-        </section>
-      ))}
     </aside>
   );
 }
@@ -129,8 +119,8 @@ export function ScriptPane() {
 const shown = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 /**
- * Its attributes, own and inherited: an inherited one dimmed, with whose it is; typing makes it its own, *Reset* takes
- * its own off so it inherits again.
+ * Its attributes: its own, and the canvas's declared defaults, dimmed; typing makes one its own, *Reset* takes its own
+ * off so the default shows again.
  */
 function Attributes({ owner }: { owner: Ref }) {
   useSyncExternalStore(subscribe, document_);
@@ -156,9 +146,9 @@ function Attributes({ owner }: { owner: Ref }) {
                   />
                 </td>
                 <td className="whose">
-                  {a.from ? <span title={`Inherited from ${a.from}`}>from {a.from}</span>
+                  {a.from ? <span title={`The default, from ${a.from}`}>from {a.from}</span>
                     : canReset(owner, a.name)
-                      ? <button className="ghost" title="Take this value off, so it inherits again" onClick={() => resetAttribute(owner, a.name)}>Reset</button>
+                      ? <button className="ghost" title="Take this value off: the canvas's default again" onClick={() => resetAttribute(owner, a.name)}>Reset</button>
                       : null}
                 </td>
               </tr>

@@ -16,8 +16,12 @@
  * keeps them (signals.ts, `viewport`): a screen point becomes a document point
  * without this having to know anything else about the surface it sits on.
  */
+import { clipOf, middle, placeClip } from "../clipboard.ts";
+import { ScrapsPanel, SaveScrap } from "./Scraps.tsx";
+import { ShapeMark } from "./ShapeMark.tsx";
+import type { Clip } from "@talaris/script";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Redo2, Search, SquareDashed, StickyNote, Trash2, Type, Undo2, User } from "lucide-react";
+import { Calendar, CheckSquare, Eraser, FileText, Hash, Highlighter, Image as ImageIcon, Network, PenLine, PenOff, Puzzle, Redo2, Search, SquareDashed, StickyNote, Trash2, Undo2, User } from "lucide-react";
 import { canRedo, canUndo, chooseColor, chooseSize, chooseTool, clearInk, inkState, INK_COLORS, INK_SIZES, onInk, redo, resolveColor, setInk, undo } from "../ink.ts";
 import { CustomColor } from "./CustomColor.tsx";
 import { ask, commit, document_, inkOf, keep, keepResized, onHistory, pictureAt, pictureKept, where } from "../api.ts";
@@ -59,26 +63,6 @@ const SHAPES: { key: string; name: string }[] = [
   { key: "triangle", name: "Triangle" },
   { key: "postIt", name: "Post-it" },
 ];
-
-/** A small drawing of a shape, for the button that will drop it. */
-function ShapeMark({ shape }: { shape: string }) {
-  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.6 } as const;
-  // Plain text wears the letter it is, which is also the glyph this button had
-  // before it started showing shapes.
-  if (shape === "plain") return <Type size={15} />;
-  if (shape === "ellipse") return <svg viewBox="0 0 16 16" width="15" height="15"><circle cx="8" cy="8" r="6" {...common} /></svg>;
-  if (shape === "triangle") return <svg viewBox="0 0 16 16" width="15" height="15"><path d="M8 2.2 14 13.4H2z" {...common} strokeLinejoin="round" /></svg>;
-  if (shape === "rectangle") return <svg viewBox="0 0 16 16" width="15" height="15"><rect x="2" y="3" width="12" height="10" {...common} /></svg>;
-  if (shape === "postIt") {
-    return (
-      <svg viewBox="0 0 16 16" width="15" height="15">
-        <path d="M2.5 3h11v6.5L10 13H2.5z" {...common} strokeLinejoin="round" />
-        <path d="M13.5 9.5H10V13" {...common} strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  return <svg viewBox="0 0 16 16" width="15" height="15"><rect x="2" y="3" width="12" height="10" rx="3" {...common} /></svg>;
-}
 
 /** What the daemon gives a shape when nobody has said otherwise. */
 function defaults(shape: string): { fill: string | null; strokeWidth: number } {
@@ -179,6 +163,12 @@ export function CanvasTools() {
   const [bringing, setBringing] = useState<{ x: number; y: number; kind?: BringKind } | null>(null);
   useEffect(() => onSignal("bring-in", (at) => setBringing(at)), []);
   const closeBringing = useCallback(() => setBringing(null), []);
+
+  // The scraps, and saving one: asked for by the canvas's menus, as "Bring in…" is.
+  const [scrapping, setScrapping] = useState<{ x: number; y: number; clip?: Clip } | null>(null);
+  useEffect(() => onSignal("scraps", (at) => setScrapping(at)), []);
+  useEffect(() => onSignal("save-scrap", ({ x, y, selected }) => { const clip = clipOf(selected); if (clip) setScrapping({ x, y, clip }); }), []);
+  const closeScraps = useCallback(() => setScrapping(null), []);
 
   /**
    * An entity, placed as a card at the point the canvas was right-clicked.
@@ -574,8 +564,9 @@ export function CanvasTools() {
     setFinding(false);
     setTagging(null);
     setBringing(null);
+    setScrapping(null);
     return true;
-  }, shapesOpen || fileOpen || pictureOpen || finding || tagging !== null || bringing !== null);
+  }, scrapping !== null || shapesOpen || fileOpen || pictureOpen || finding || tagging !== null || bringing !== null);
 
   return (
     <div className="tools">
@@ -663,6 +654,10 @@ export function CanvasTools() {
         const box = wrapBox();
         setTagging({ x: (box?.left ?? 0) + (box?.width ?? 800) / 2, y: (box?.top ?? 0) + (box?.height ?? 600) / 2 });
       })}
+
+      <button className="tool" title="Scraps" onClick={() => { const at = middle(); setScrapping((s) => (s ? null : at)); }}>
+        <Puzzle size={15} />
+      </button>
 
       <button
         className={`tool${selecting ? " armed" : ""}`}
@@ -793,6 +788,13 @@ export function CanvasTools() {
           <TagPicker x={tagging.x} y={tagging.y} onClose={() => setTagging(null)} onPick={(t) => void placeTagged(t)} />,
           window.document.body,
         )}
+      {scrapping && createPortal(
+        scrapping.clip
+          ? <SaveScrap key="save" x={scrapping.x} y={scrapping.y} clip={scrapping.clip} onClose={closeScraps} say={say} />
+          : <ScrapsPanel key={`${scrapping.x},${scrapping.y}`} x={scrapping.x} y={scrapping.y} onClose={closeScraps} say={say}
+              onPick={(s) => { closeScraps(); if (!isLocked()) void placeClip(s.clip, scrapping); }} />,
+        window.document.body,
+      )}
       {bringing &&
         createPortal(
           <BringIn

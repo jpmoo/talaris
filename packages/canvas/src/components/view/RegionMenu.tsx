@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Jeff Moore
 
+import { copyItems, duplicateItems } from "../../clipboard.ts";
+import { signal } from "../../signals.ts";
 import { createPortal } from "react-dom";
 import { openScript } from "../../scripts.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
@@ -53,6 +55,9 @@ export function RegionMenu(p: RegionMenuProps) {
       <button className="menu-item" onClick={() => { setRegionMenu(null); openScript({ ref: "region", id: rg.id }); }}>
         Script…
       </button>
+      <button className="menu-item" onClick={() => { setRegionMenu(null); copyItems([rg.id]); }}>Copy</button>
+      <button className="menu-item" onClick={() => { setRegionMenu(null); duplicateItems([rg.id]); }}>Duplicate</button>
+      <button className="menu-item" onClick={() => { setRegionMenu(null); signal("save-scrap", { x: regionMenu.x, y: regionMenu.y, selected: [rg.id] }); }}>Save as scrap…</button>
       <div className="menu-sep" />
       <button
         className="menu-item"

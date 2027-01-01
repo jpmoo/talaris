@@ -1,6 +1,6 @@
 # Canvas scripts
 
-The design of the language, agreed; nothing here is built yet.
+The design of the language, and how it is built (see *Order*).
 
 A canvas can have scripts: one for the whole canvas, and one on any note, card,
 shape, region or connector. The aim is **Scratch-level ease**, with blocks you
@@ -9,7 +9,7 @@ typeable as text. Two older programs shape what the scripts can do:
 
 - **From HyperCard:** a script lives on the thing it belongs to (`me`). Clicks
   and other events arrive as **messages**, and a message nothing answers
-  travels up from the item to its prototype, its region and the canvas.
+  travels up from the item to its region and the canvas.
 - **From Tinderbox:** every item has **attributes**, built-in and your own.
   You can **ask the canvas for items** (`items where status is "late"`). A
   **heartbeat** keeps rules running while the canvas is open, and regions
@@ -167,8 +167,7 @@ A hat can carry a condition: `when clicked if status of me is "open"`.
 - `broadcast "tally"`: every script with `when I receive "tally"` runs. This is
   Scratch's broadcast. `broadcast "tally" and wait` waits until they are done.
 - `send "refresh" to item "Totals"` is HyperCard's: only that item gets it.
-  If it has no handler for it, the message goes to its prototype, then its region, then the
-  canvas. `pass` inside a handler sends it on up anyway.
+  If it has no handler for it, the message goes to its region, then the canvas. `pass` inside a handler sends it on up anyway.
 - **Along connectors:** `send "pulse" along outgoing` delivers the message to
   every item at the far end of this item's outgoing connectors. The connectors'
   own scripts hear it on the way (`when a message passes`), and can count it
@@ -210,62 +209,34 @@ A page on the canvas also reads its writing: `words of card`, `title of
 card`, `modified of card`. A chapter note can keep `words of card` against its
 own `goal`.
 
-## Prototypes
+## Scraps
 
-From Tinderbox, and much like HyperCard's backgrounds: **an item can be made
-from another,** and it takes on whatever it doesn't set for itself.
+**A scrap is a piece of a canvas saved under a name,** to bring in on any
+canvas of any project: a box that counts up when it's clicked, a card with its
+buttons, a small flow chart.
 
-- **Any item can be a prototype.** *Use as prototype* in its menu marks it, and
-  it is shown with a small stamp. **Prototypes are system-wide:** one can sit
-  on any canvas of any project, and every canvas can make from it, so a
-  *Person* set up once serves every project. It stays an ordinary item that
-  can be moved, edited and scripted, and it is changed only on its own canvas.
-- **Making one:** *New from prototype* on the canvas menu (this canvas's
-  first, then every other's, with the project each is in, and a filter when
-  there are many), `create note "Call Ann" from prototype "Task"` in a script
-  (this canvas's *Task* first, then any), or `set prototype of me to item
-  "Task"` to change an existing item. *Detach from Task* in an item's menu
-  takes it off.
-- **What it passes on:** your own attributes and the looks (fill, stroke,
-  text color, shape, size, and an empty note's starting text, when it has
-  more than its own name). Not its place,
-  its connectors or its region. An attribute is looked up on the item, then on
-  its prototype, then the prototype's prototype, then the canvas's declared
-  default.
-- **What its script passes on:** a message the item doesn't answer goes next
-  to its prototype's script, with `me` still the item, and then to the region
-  and the canvas. So one `when clicked` on *Task* makes every task clickable,
-  and an item with its own `when clicked` overrides it. `pass` inside the
-  item's handler lets the prototype's run as well.
-- **Live:** changing the prototype changes every item made from it at once,
-  except for what they've set for themselves. Its looks are drawn, never copied
-  into the item. A canvas open elsewhere hears the change as the prototype's
-  canvas saves, and every canvas reads its prototypes again when it's shown.
-- **Chains** are allowed (*Urgent task* made from *Task*), up to eight deep. A
-  loop is refused when it is set.
+- **Saving one:** *Save as scrap…* in the menu of an item or a region, or of
+  several selected items. It takes what is there: looks, size, text,
+  attributes, scripts, and the connectors and regions among them. A name
+  already used asks to *Replace* that scrap, which is how one is changed:
+  bring it in, change it, save it again.
+- **Bringing one in:** *Scraps…* on the canvas menu, or the puzzle piece in
+  the tool strip. *From this canvas* shows those saved here, *From all* every
+  one, each with its canvas and project. They are renamed and deleted there.
+- **In a script:** `create scrap "Counter" at 400 200`. Its first item is then
+  `the new item`. Of two with the same name, this canvas's own is taken.
+- **A copy, always.** What is brought in has no tie to the scrap or to the
+  canvas it was saved from. Changing one changes nothing else.
+- **What can't be taken whole:** a canvas inside this one comes as a link to
+  it; a note that stands for a person or an event comes as a plain note; ink
+  stays where it is. Pictures are copied into the project they are brought to.
 
-**Everything inherited is visible where it lands,** so a note is never red for
-a reason you can't find:
+**Copy, cut, paste and duplicate** work the same way (Ctrl+C, X, V and D, and
+the same menus), from one canvas to another too.
 
-- In an item's *Attributes* section, an inherited value is shown dimmed, with
-  "from *Task*" beside it. Changing it makes it the item's own. *Reset* goes
-  back to the prototype's.
-- In an item's script editor, the prototype's handlers are shown below its own,
-  in both views, dimmed and read-only, with *Edit on Task*. A handler the item
-  overrides is marked as overridden.
-- The item's menu says *Made from Task*, which goes to the prototype: on this
-  canvas, to it; on another, that canvas opens (another project's is looked
-  through, as a mention's is).
-
-**Deleting a prototype** asks first, with "12 notes here are made from it:
-keep what they inherit" ticked. Kept, each gets its looks, attributes and
-script (if it has none) as its own, and is made from whatever the prototype
-was made from. Unticked, they're left with only what they set themselves.
-Either way, one undo brings everything back. Only notes on the same canvas are
-asked about: ones elsewhere lose what it gave them.
-
-In scripts: `prototype of me`, `items made from "Task"` (those made from it at
-any depth), `me is made from "Task"` (a test).
+Scraps took the place of prototypes (2027-01-01), where an item kept drawing
+its looks, attributes and script from another. Live inheritance was harder to
+follow than it was useful: a saved copy is what was wanted.
 
 ## Finding items
 
@@ -308,6 +279,7 @@ arithmetic with them:
 - **Motion:** `move [item] to x y`, `move [item] by dx dy`, `glide to x y in 1
   second`, `resize to w h`, `bring to front`, `bring to back`, `put in region …`.
 - **Make:** `create note "text" at x y` (the new note becomes `the new item`),
+  `create scrap "name" at x y`,
   `connect [a] to [b]`, `duplicate [item]`, `delete [item]`.
 - **Control:** `if … else … end`, `repeat 5 … end`, `repeat until … end`,
   `for each`, `wait 1 second`, `wait until …`, `stop this script`, `stop all`.
@@ -431,11 +403,9 @@ The language table is her vocabulary.
 
 - **An item, connector or region:** `talaris:script` holds the text and
   `talaris:attrs` holds your attributes, as keys on the item.
-  `talaris:prototype` holds the prototype's id: the item's own id when it's on
-  the same canvas, `project/canvas/item` when it's on another, and
-  `talaris:isPrototype` marks a prototype. The core lists every prototype in
-  the system (`GET /prototypes`) from the canvases themselves. Builds that don't
-  know scripts carry them through untouched.
+  Builds that don't know scripts carry them through untouched.
+- **Scraps:** kept by the core (`/scraps`, `packages/core/src/scraps.ts`),
+  sealed, and carried between machines by sync, a scrap whole (`scrap:<id>`).
 - **The canvas:** `talaris:script` holds its text, at the top level of
   `canvas.json`.
 - **Not stored:** the block layout. Blocks are drawn from the text each time.
@@ -456,7 +426,7 @@ use and touch (the mini and the Pi deck).
   fonts and the workspace.
 - **Loaded only when a script editor opens,** since it's about a megabyte.
 - **Our own blocks where Blockly has none:** the red block that holds a line
-  that didn't parse, and the dimmed, read-only handlers a prototype passes on.
+  that didn't parse.
 
 ## Order
 
@@ -465,7 +435,7 @@ use and touch (the mini and the Pi deck).
    in the table must have a sample in its tests, so nothing gets added
    untested.
 2. **Done:** the interpreter, in `packages/script`: `World` is the canvas
-   document as scripts see it (attributes, prototypes, regions, connectors),
+   document as scripts see it (attributes, regions, connectors),
    `Runtime` runs the scripts on it, and `Host` is what the page does for them
    (bubbles, questions, the clock). Tested with a fake clock and host, no
    screen.
@@ -484,8 +454,7 @@ use and touch (the mini and the Pi deck).
    `createCodeEditor`, which knows no language of its own), colored and
    offering blocks and values from the table as you type, a block's places
    filled with Tab, `end` and `else` stepping back to their block. What is
-   wrong is tinted on its line and listed under it. An item's prototypes'
-   scripts show below its own, read-only. Saved as typed, a burst of typing
+   wrong is tinted on its line and listed under it. Saved as typed, a burst of typing
    one undo step. Everything is drawn in the theme's tokens, light and dark.
 5. **Done:** the block editor. *Text* and *Blocks* at the top of the pane, the
    same script either way. Blockly with the Zelos renderer, in the theme's
@@ -512,6 +481,4 @@ use and touch (the mini and the Pi deck).
 
 ## Still to come
 
-- An item's prototype's scripts shown as read-only, dimmed blocks in the
-  blocks view (they show as dimmed text there now).
 - System-wide scripts, outside any canvas (*The heartbeat*).

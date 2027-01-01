@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Jeff Moore
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Runtime, World, type Doc, type Host, type Library, type Obj, type Ref, type Value } from "../src/index.js";
+import { Runtime, World, dropClip, takeClip, type Doc, type Host, type Library, type Obj, type Ref, type Value } from "../src/index.js";
 
 /** A host that keeps a clock of its own and writes down what it was asked to do. */
 function host(start = new Date(2026, 11, 21, 9, 0, 0).getTime()) {
@@ -62,25 +62,22 @@ end
   assert.equal(h.settledCount(), 2, "once at the glide's wait, once at the end");
 });
 
-test("a message goes up: the item, its prototype, its region, the canvas", async () => {
+test("a message goes up: the item, its region, the canvas", async () => {
   const { rt, h } = canvas({
     "talaris:script": 'when clicked\n  log join "canvas heard " name of the clicked item\nend\n',
     items: [
-      note("p", "Task", { "talaris:isPrototype": true, "talaris:script": 'when clicked\n  log join "task script, me is " name of me\nend\n' }),
-      note("a", "Call Ann", { "talaris:prototype": "p" }),
-      note("b", "Own one", { "talaris:prototype": "p", "talaris:script": 'when clicked\n  log "my own"\nend\n' }),
-      note("c", "Passes", { "talaris:prototype": "p", "talaris:script": 'when clicked\n  log "mine, then"\n  pass\nend\n' }),
+      note("b", "Own one", { "talaris:script": 'when clicked\n  log "my own"\nend\n' }),
+      note("c", "Passes", { "talaris:script": 'when clicked\n  log "mine, then"\n  pass\nend\n' }),
       note("d", "In a region"),
       note("e", "Plain"),
     ],
     regions: [{ id: "r1", title: "Box", members: ["d"], "talaris:script": 'when clicked\n  log join "region heard " name of the clicked item\n  pass\nend\n' }],
   });
-  for (const id of ["a", "b", "c", "d", "e"]) await rt.clicked(ref(id));
+  for (const id of ["b", "c", "d", "e"]) await rt.clicked(ref(id));
   assert.deepEqual(h.errors, []);
   assert.deepEqual(h.said, [
-    "task script, me is Call Ann",
     "my own",
-    "mine, then", "task script, me is Passes",
+    "mine, then", "canvas heard Passes",
     "region heard In a region", "canvas heard In a region",
     "canvas heard Plain",
   ]);
@@ -95,33 +92,22 @@ test("a hat's condition: not holding, the message goes on up", async () => {
   assert.deepEqual(h.said, ["canvas"]);
 });
 
-test("attributes: own, inherited from prototypes, declared defaults", async () => {
-  const { world, rt, h } = canvas({
+test("attributes: its own, then the declared default", async () => {
+  const { rt, h } = canvas({
     "talaris:script": 'attribute priority, number, default 3\n',
     items: [
-      note("p", "Task", { fill: "#ff0", "talaris:attrs": { owner: "Jeff" } }),
-      note("u", "Urgent", { "talaris:prototype": "p", "talaris:attrs": { priority: 1 } }),
-      note("a", "Call Ann", { "talaris:prototype": "u" }),
-      note("b", "Mine", { "talaris:prototype": "u", fill: "#0f0" }),
+      note("u", "Urgent", { fill: "#ff0", "talaris:attrs": { priority: 1 } }),
       note("x", "Runner", { "talaris:script": [
         "when clicked",
-        '  log join "a fill " fill of item "Call Ann"',
-        '  log join "b fill " fill of item "Mine"',
-        '  log join "a owner " owner of item "Call Ann"',
-        '  log join "a priority " priority of item "Call Ann"',
-        '  log join "p priority " priority of item "Task"',
-        '  log join "made from Task: " count of items made from "Task"',
-        '  if item "Call Ann" is made from "Task"',
-        '    log "yes, at two removes"',
-        "  end",
+        '  log fill of item "Urgent"',
+        '  log priority of item "Urgent"',
+        "  log priority of me",
         "end", ""].join("\n") }),
     ],
   });
   await rt.clicked(ref("x"));
   assert.deepEqual(h.errors, []);
-  assert.deepEqual(h.said, ["a fill #ff0", "b fill #0f0", "a owner Jeff", "a priority 1", "p priority 3", "made from Task: 3", "yes, at two removes"]);
-  // A prototype can't be made from what is made from it.
-  assert.throws(() => world.set(ref("p"), "prototype", ref("a")), /made from itself/);
+  assert.deepEqual(h.said, ["#ff0", "1", "3"]);
 });
 
 test("lists: items where, sums, sorted, for each, attributes of a list", async () => {
@@ -183,7 +169,6 @@ test("the heartbeat: whole intervals, all together, and nothing caught up", asyn
     "talaris:script": 'every 2 seconds\n  log "canvas beat"\nend\nat "9:01" on "weekdays"\n  log "nine oh one"\nend\n',
     items: [
       note("p", "Task", { "talaris:script": 'every 2 seconds\n  log join "beat " name of me\nend\n' }),
-      note("a", "Made", { "talaris:prototype": "p" }),
     ],
   }, h);
   const start = h.now();
@@ -193,7 +178,7 @@ test("the heartbeat: whole intervals, all together, and nothing caught up", asyn
   await rt.beat(start + 1000);
   assert.deepEqual(h.said, []);
   await rt.beat(start + 2000);
-  assert.deepEqual(h.said.sort(), ["beat Made", "beat Task", "canvas beat"]);
+  assert.deepEqual(h.said.sort(), ["beat Task", "canvas beat"]);
   h.said.length = 0;
   await rt.closing();
   await rt.beat(start + 60_000);
@@ -311,21 +296,69 @@ test("stamps, a timeline, and a tour", async () => {
   assert.deepEqual(h.said, ["zoom b", "zoom a", "zoom b"].map((s) => s), "B (1) then A (2), and round again");
 });
 
-test("making things: create from a prototype, connect, and the new item", async () => {
+test("making things: create, connect, and the new item", async () => {
   const { world, rt, h } = canvas({
-    items: [
-      note("p", "Task", { "talaris:isPrototype": true, w: 300, fill: "#abc" }),
-      note("m", "Maker", { x: 100, y: 50, "talaris:script": 'when clicked\n  create note "Call Ann" from prototype "Task"\n  connect me to the new item with label "next"\n  log fill of the new item\nend\n' }),
-    ],
+    items: [note("m", "Maker", { x: 100, y: 50, "talaris:script": 'when clicked\n  create note "Call Ann"\n  connect me to the new item with label "next"\n  log name of the new item\nend\n' })],
   });
   await rt.clicked(ref("m"));
   assert.deepEqual(h.errors, []);
-  const made = world.doc.items[2]!;
+  const made = world.doc.items[1]!;
   assert.equal(made.text, "Call Ann");
-  assert.equal(made.w, 300);
   assert.equal(made.x, 340, "beside the maker");
   assert.equal(world.doc.links[0]!.label, "next");
-  assert.deepEqual(h.said, ["#abc"]);
+  assert.deepEqual(h.said, ["Call Ann"]);
+});
+
+test("a scrap: taken, kept, made again by name, and each copy its own", async () => {
+  const from = {
+    id: "cv0", title: "Bits", regions: [],
+    items: [
+      note("n", "0", { x: 40, y: 40, fill: "#abc", "talaris:attrs": { step: 2 }, "talaris:script": "when clicked\n  change text of me by step of me\nend\n" }),
+      note("k", "Count", { x: 40, y: 200 }),
+      note("far", "Not taken", { x: 900, y: 900 }),
+    ],
+    links: [{ id: "l1", from: "n", to: "k" }, { id: "l2", from: "n", to: "far" }],
+  } as Doc;
+  const clip = takeClip(from, ["n", "k"], "pB")!;
+  assert.deepEqual([clip.items.map((i) => [i.x, i.y]), clip.links.length], [[[0, 0], [0, 160]], 1]);
+  const { world, rt, h } = canvas({
+    items: [note("m", "Maker", { "talaris:script": 'when clicked\n  create scrap "counter" at 500 60\n  log text of the new item\nend\nwhen I receive "no"\n  create scrap "Nothing"\nend\n' })],
+  });
+  world.scraps = () => [{ name: "Counter", clip: { ...clip, items: [note("x", "elsewhere")] } }, { name: "Counter", here: true, clip }];
+  const brought: number[] = [];
+  world.broughtIn = (_s, items) => { brought.push(items.length); };
+  await rt.clicked(ref("m"));
+  await rt.clicked(ref("m"));
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual([h.said, brought], [["0", "0"], [2, 2]], "this canvas's own first");
+  const [, a, , b] = world.doc.items;
+  assert.deepEqual([a!.x, a!.y, a!.fill], [500, 60, "#abc"]);
+  assert.equal(world.doc.links[0]!.from, a!.id);
+  rt.reload();
+  await rt.clicked(ref(a!.id));
+  assert.deepEqual([a!.text, b!.text, from.items[0]!.text], ["2", "0", "0"]);
+  await rt.broadcast("no");
+  assert.match(JSON.stringify(h.errors), /no scrap named/);
+});
+
+test("what a copy is: a child canvas a link to it, a card its card still, a note no one's, a map its own", () => {
+  const doc = {
+    items: [
+      note("c", "", { kind: "canvas", canvas: "cv9" }), note("e", "", { kind: "card", entity: "e1" }), note("n", "Ann", { entity: "e2" }),
+      note("top", "Map", { mind: { flow: "right" } }), note("kid", "Branch", { mind: { parent: "top", order: 0 } }), note("leaf", "Leaf", { mind: { parent: "kid", order: 0 } }),
+      note("ink", "", { kind: "ink" }),
+    ],
+    links: [], regions: [{ id: "r", title: "Box", members: ["c", "n"] }],
+  } as Doc;
+  const c = takeClip(doc, ["r", "e", "kid", "leaf", "ink"], "pA")!;
+  let n = 0;
+  const into = { items: [], links: [], regions: [] } as unknown as Doc;
+  const made = dropClip(into, c, 10, 10, (p) => `${p}${n++}`);
+  const by = (text: string) => made.items.find((i) => i.text === text)!;
+  assert.deepEqual(made.items.map((i) => [i.kind, i.canvas, i.project, i.entity]), [["canvas-link", "cv9", "pA", undefined], ["card", undefined, undefined, "e1"], [undefined, undefined, undefined, undefined], [undefined, undefined, undefined, undefined], [undefined, undefined, undefined, undefined]]);
+  assert.deepEqual([by("Branch").mind, by("Leaf").mind], [{ order: 0 }, { parent: by("Branch").id, order: 0 }]);
+  assert.deepEqual(made.regions[0]!.members, [made.items[0]!.id, by("Ann").id]);
+  assert.equal(takeClip(doc, ["ink"], "pA"), null);
 });
 
 test("a wait lets the canvas go on, and closing stops what is waiting", async () => {
@@ -362,42 +395,4 @@ test("a message along a connector waits to arrive while the page draws it going,
   assert.deepEqual(h.errors, [], "a wait, not work: no time limit tripped");
   assert.deepEqual(went, ["l1"]);
   assert.deepEqual(h.said, ["arrived", "after"]);
-});
-
-test("a prototype on another canvas, in another project: looks, attributes, script, chains, by name", async () => {
-  // The stencil canvas: Urgent is made from Task, by Task's bare id there.
-  const stencils: Doc = {
-    id: "cvS", title: "Stencils", links: [], regions: [],
-    items: [
-      note("task", "Task", { "talaris:isPrototype": true, fill: "#ffd", "talaris:attrs": { status: "open" }, "talaris:script": 'when clicked\n  log name of me\nend\n' }),
-      note("urg", "Urgent", { "talaris:isPrototype": true, "talaris:prototype": "task", stroke: "#f00" }),
-    ],
-  };
-  const h = host();
-  const world = new World({ id: "cv1", title: "Here", links: [], regions: [], items: [
-    note("a", "Call Ann", { "talaris:prototype": "pB/cvS/urg" }),
-    note("m", "Maker", { "talaris:script": 'when clicked\n  create note "Pay bill" from prototype "Task"\n  log status of the new item\n  log (the new item is made from "Task")\nend\n' }),
-  ] } as Doc, (place) => (place === "pB/cvS" ? stencils : null));
-  world.here = "pA/cv1";
-  world.elsewhere = () => [{ id: "pB/cvS/task", name: "Task" }, { id: "pB/cvS/urg", name: "Urgent" }];
-  const rt = new Runtime(world, h);
-  // Looks and attributes come down the chain across canvases.
-  assert.equal(world.get(ref("a"), "fill"), "#ffd");
-  assert.equal(world.get(ref("a"), "stroke"), "#f00");
-  assert.equal(world.get(ref("a"), "status"), "open");
-  assert.deepEqual(world.chain(ref("a")).map((r) => r.id), ["a", "pB/cvS/urg", "pB/cvS/task"]);
-  // Its script answers for the item, `me` still the item.
-  await rt.clicked(ref("a"));
-  assert.deepEqual(h.said, ["Call Ann"]);
-  // Found by name in the system catalog.
-  h.said.length = 0;
-  await rt.clicked(ref("m"));
-  assert.deepEqual(h.errors, []);
-  assert.deepEqual(h.said, ["open", "true"]);
-  // Changed only where it lives.
-  assert.throws(() => world.set(ref("pB/cvS/task"), "fill", "#000"), /changed there/);
-  // A prototype that names this canvas is an item here.
-  world.doc.items.push(note("local", "Local", { "talaris:isPrototype": true, fill: "#abc" }));
-  world.doc.items.push(note("b", "B", { "talaris:prototype": "pA/cv1/local" }));
-  assert.equal(world.get(ref("b"), "fill"), "#abc");
 });

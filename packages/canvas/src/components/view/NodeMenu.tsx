@@ -3,7 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { detach, goToPrototype, isPrototype, madeFrom, openScript, setPrototypeMark } from "../../scripts.ts";
+import { copyItems, duplicateItems } from "../../clipboard.ts";
+import { openScript } from "../../scripts.ts";
 import { PointerMenu } from "../PointerMenu.tsx";
 import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Image as ImageIcon } from "lucide-react";
 import { commit, document_, pictureAt } from "../../api.ts";
@@ -14,6 +15,7 @@ import { signal } from "../../signals.ts";
 import { CustomColor } from "../CustomColor.tsx";
 import { KindMark } from "../EntityPanel.tsx";
 import { fieldEditor } from "../LongTextField.tsx";
+import { ShapeMark } from "../ShapeMark.tsx";
 import {
   BORDER_STYLES, BORDER_WIDTHS, NODE_COLORS, NODE_COLORS_MUTED, SHAPE_CHOICES, TEXT_COLORS, TEXT_SIZES,
   type CanvasNote, type NodeCtx, type Rect,
@@ -46,6 +48,9 @@ interface NodeMenuProps {
   setArmRemove: (id: string | null) => void;
   askRemove: (ids: string[]) => void;
   removeMany: (ids: string[]) => Promise<void>;
+  /** What a menu on one of several selected is for: all of them. */
+  picked: string[];
+  cutItems: (ids: string[]) => void;
 }
 
 /** Pin for today, or Unpin, for a card that is a task. Nothing until it is known which. */
@@ -64,17 +69,18 @@ function PinItem({ entity, close }: { entity: string; close: () => void }) {
 
 /** A node's own menu (a right-click on it): its clipboard, a mind map's moves, colors, pictures, border, shape, text, entity and removal. Moved out of CanvasView as it was. */
 export function NodeMenu(p: NodeMenuProps) {
-  const { nodeMenu, setNodeMenu, setEditingNode, notes, rectOf, known, colorOf, setNodeColor, colorWords, setShowImage, addPictureTo, choosePicture, setBorder, setNodeShape, setNodeAlign, isCanvasCard, cardOf, isChildCard, setEntityPanel, setNodeEntity, makeNodeEntity, armRemove, setArmRemove, askRemove, removeMany } = p;
+  const { nodeMenu, setNodeMenu, setEditingNode, notes, rectOf, known, colorOf, setNodeColor, colorWords, setShowImage, addPictureTo, choosePicture, setBorder, setNodeShape, setNodeAlign, isCanvasCard, cardOf, isChildCard, setEntityPanel, setNodeEntity, makeNodeEntity, armRemove, setArmRemove, askRemove, removeMany, picked, cutItems } = p;
   const menuNote = nodeMenu.id.startsWith("n:") ? notes.find((n) => n.id === nodeMenu.id) : null;
+  const shapeNow = (menuNote ?? (rectOf(nodeMenu.id) as NodeCtx | null))?.shape;
   return createPortal(
     <PointerMenu x={nodeMenu.x} y={nodeMenu.y}>
       {nodeMenu.field && (nodeMenu.field.text || nodeMenu.field.writable) && (
         <>
           {(
             [
-              ["Cut", "cut", Boolean(nodeMenu.field.text) && nodeMenu.field.writable],
-              ["Copy", "copy", Boolean(nodeMenu.field.text)],
-              ["Paste", "paste", nodeMenu.field.writable],
+              ["Cut text", "cut", Boolean(nodeMenu.field.text) && nodeMenu.field.writable],
+              ["Copy text", "copy", Boolean(nodeMenu.field.text)],
+              ["Paste text", "paste", nodeMenu.field.writable],
             ] as const
           )
             .filter(([, , on]) => on)
@@ -108,6 +114,20 @@ export function NodeMenu(p: NodeMenuProps) {
           <div className="menu-sep" />
         </>
       )}
+      {(nodeMenu.id.startsWith("n:") || picked.length > 1) && (() => {
+        // The items themselves, all that are selected: whole, with their scripts and what joins them (clipboard.ts).
+        const many = picked.length > 1 ? ` ${picked.length} items` : "";
+        const act = (f: () => void) => () => { setNodeMenu(null); f(); };
+        return (
+          <>
+            <button className="menu-item" title="Ctrl+X" onClick={act(() => cutItems(picked))}>Cut{many}</button>
+            <button className="menu-item" title="Ctrl+C" onClick={act(() => copyItems(picked))}>Copy{many}</button>
+            <button className="menu-item" title="Ctrl+D" onClick={act(() => duplicateItems(picked))}>Duplicate{many}</button>
+            <button className="menu-item" onClick={act(() => signal("save-scrap", { x: nodeMenu.x, y: nodeMenu.y, selected: picked }))}>Save{many} as scrap…</button>
+            <div className="menu-sep" />
+          </>
+        );
+      })()}
       {(() => {
         /*
          * A node of a mind map (mindmap.ts): a parent, a child, a brother
@@ -338,18 +358,16 @@ export function NodeMenu(p: NodeMenuProps) {
         {SHAPE_CHOICES.map((c) => (
           <button
             key={c.name}
-            className="cv-swatch cv-shape-swatch"
-            // The shape decides the swatch's own geometry in CSS. Setting
-            // only a clip path left three of the five identical: `.cv-swatch`
-            // carries a 6px radius, and a clip cannot take a corner radius
-            // off — so rounded, square and post-it were the same blob.
-            data-shape={c.key ?? "rounded"}
+            className={`cv-swatch cv-align${(shapeNow ?? null) === c.key ? " is-on" : ""}`}
             title={c.name}
+            aria-label={c.name}
             onClick={() => {
               setNodeShape(nodeMenu.id, c.key);
               setNodeMenu(null);
             }}
-          />
+          >
+            <ShapeMark shape={c.key ?? ""} />
+          </button>
         ))}
       </div>
       {/* Talaris: "Convert to…" — making a library block from a note — is a
@@ -482,28 +500,6 @@ export function NodeMenu(p: NodeMenuProps) {
           }}>
             Script…
           </button>
-          {(() => {
-            const id = nodeMenu.id.slice(2);
-            const from = madeFrom(id);
-            const marked = isPrototype(id);
-            return (
-              <>
-                <button className="menu-item" onClick={() => { setNodeMenu(null); setPrototypeMark(id, !marked); }}>
-                  {marked ? "Stop using as prototype" : "Use as prototype"}
-                </button>
-                {from && (
-                  <>
-                    <button className="menu-item" title={from.where ? `On ${from.where}` : undefined} onClick={() => { setNodeMenu(null); goToPrototype(from.ref); }}>
-                      Made from {from.name}{from.where ? " ›" : ""}
-                    </button>
-                    <button className="menu-item" onClick={() => { setNodeMenu(null); detach(id); }}>
-                      Detach from {from.name}
-                    </button>
-                  </>
-                )}
-              </>
-            );
-          })()}
         </>
       )}
       {!isChildCard(nodeMenu.id) && <div className="menu-sep" />}

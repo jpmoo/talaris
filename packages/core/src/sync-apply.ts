@@ -33,6 +33,7 @@ import { applyHealth, applyHealthDay, applyHealthProfile } from "./fitness.js";
 import { applyGut } from "./gut.js";
 import { applyNews } from "./newsstate.js";
 import { applyPicks } from "./predict.js";
+import { applyScrap } from "./scraps.js";
 import { applyHiddenEvent } from "./hidden-events.js";
 import { applyFeed } from "./calendar-feeds.js";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -131,7 +132,7 @@ export function replacedFor(of?: string): Replaced[] {
 // ------------------------------------------------------------ applying
 
 /** Whether this Talaris knows what a record is about: one from a newer Talaris may not be, yet (sync-folder.ts keeps it). */
-const KINDS = ["runner:", "pstate:", "plugin:", "e:", "page:", "canvas:", "item:", "clink:", "region:", "project:", "pfile:", "sealed:", "file:", "once:", "wallpaper:", "calview:", "clock:", "feed:", "health:", "hday:", "gut:", "news:", "pick:", "hidev:", "hprof:"];
+const KINDS = ["runner:", "pstate:", "plugin:", "e:", "page:", "canvas:", "item:", "clink:", "region:", "project:", "pfile:", "sealed:", "file:", "once:", "wallpaper:", "calview:", "clock:", "feed:", "health:", "hday:", "gut:", "news:", "pick:", "hidev:", "hprof:", "scrap:"];
 export function known(r: Rec): boolean {
   return KINDS.some((k) => r.of.startsWith(k)) || ["merged", "suggest", "prefs"].includes(r.of);
 }
@@ -558,6 +559,8 @@ export function apply(r: Rec): boolean {
         if (r.of.startsWith("gut:")) return applyGut(r);
         // The news read, muted and tracked on another machine (newsstate.ts).
         if (r.of.startsWith("news:")) return applyNews(r);
+        // A piece of a canvas saved, renamed or deleted on another machine (scraps.ts).
+        if (r.of.startsWith("scrap:")) return applyScrap(r);
         // What was accepted as it was typed on another machine (predict.ts).
         if (r.of.startsWith("pick:")) return applyPicks(r);
         // An event hidden or shown again on another machine (hidden-events.ts).

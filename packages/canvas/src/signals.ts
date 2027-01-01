@@ -20,6 +20,11 @@ export interface Asks {
   "bring-in": { x: number; y: number };
   /** The canvas's own menu: "Paste picture" at a screen point (CanvasTools). */
   "paste-picture": { x: number; y: number };
+  /** Items just put down: selected (CanvasView). By their items' ids. */
+  "select": { ids: string[] };
+  /** "Scraps…" at a screen point, and "Save as scrap…" with what it was asked of (CanvasTools). */
+  "scraps": { x: number; y: number };
+  "save-scrap": { x: number; y: number; selected: string[] };
 }
 
 const hearers = new Map<keyof Asks, Set<(m: never) => void>>();

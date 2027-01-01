@@ -713,7 +713,9 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
  * with a hairline, which a color somebody picks (`cv-shaded`) still overrides.
  * The face is words to read, not to edit, so it takes no text selection.
  */
-.cv-node.cv-entitycard .cv-paper { border: 1px solid var(--border); border-radius: 10px; box-sizing: border-box; }
+.cv-node.cv-entitycard .cv-paper { border: 1px solid var(--border); box-sizing: border-box; }
+/* A shape chosen for it is its own (canvas-forked.css); a card of none is rounded. */
+.cv-node.cv-entitycard:not([data-shape]) .cv-paper { border-radius: 10px; }
 .cv-node.cv-entitycard:not(.cv-shaded) .cv-paper { background: var(--surface) !important; }
 .cv-card { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; padding: 8px 10px; font-size: 12px; line-height: 1.35; }
 .cv-card-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -880,12 +882,6 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   z-index: var(--z-sheet, 30);
 }
 .cv-script-pane > header,
-.cv-script-inherited > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .cv-script-pane > header .title {
   font-weight: 600;
   font-size: var(--t-md, 14px);
@@ -922,13 +918,6 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
 .cv-script-problems li.error { color: var(--danger); }
 .cv-script-problems li.warning { color: var(--warn); }
 .cv-script-problems li:hover { background: var(--accent-wash); }
-.cv-script-inherited {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: var(--t-xs, 12px);
-  color: var(--muted);
-}
 
 /* The blocks (components/BlocksView.tsx): the pane wider, Blockly's parts in the theme's tokens. */
 .cv-script-pane.blocks { width: min(860px, 72vw); }
@@ -974,19 +963,6 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
 .cv-script-switch { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
 .cv-script-switch input { accent-color: var(--accent); }
 
-/* Prototypes (docs/CANVAS-SCRIPT.md, "Prototypes"): a small stamp in the corner of one, and the menus that make from them. */
-.cv-node.cv-prototype::after {
-  content: "";
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 3px var(--accent), inset 0 0 0 4.5px var(--surface);
-  pointer-events: none;
-}
 .cv-menu-filter {
   margin: 4px 8px;
   padding: 4px 8px;
@@ -999,10 +975,24 @@ li.task.is-done > span { text-decoration: line-through; color: var(--muted); }
   outline: none;
 }
 .cv-menu-filter:focus { border-color: var(--accent); }
-.cv-menu-proto { display: flex; align-items: baseline; gap: 10px; }
-.cv-menu-proto .where { margin-left: auto; font-size: var(--t-xs, 12px); color: var(--muted); }
+/* The scraps (Scraps.tsx): a small picture, its name, where it is from; what is done to one shown on the row in hand. */
+.cv-scraps { width: 290px; }
+.cv-scraps .cv-seg { margin: 4px 8px; }
+.cv-scraps .cv-seg button { flex: 1; }
+.cv-scraps .cv-menu-filter { box-sizing: border-box; width: calc(100% - 16px); }
+.cv-scrap-list { max-height: min(360px, 50vh); overflow-y: auto; }
+.cv-scrap-row { display: flex; align-items: center; gap: 2px; padding-right: 6px; border-radius: var(--radius-row); }
+.cv-scrap-row.active { background: var(--accent-wash); }
+.cv-scrap-row .cv-scrap-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; }
+.cv-scrap-row .icon-btn { visibility: hidden; }
+.cv-scrap-row.active .icon-btn { visibility: visible; }
+.cv-scrap-row .icon-btn.cv-going { width: auto; padding: 0 6px; font-size: var(--t-xs, 12px); color: var(--danger); }
+.cv-scrap-look { flex: none; width: 38px; height: 28px; stroke: var(--muted); stroke-width: 1; fill: var(--surface); }
+.cv-scrap-name { min-width: 0; display: flex; flex-direction: column; text-align: left; }
+.cv-scrap-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-scrap-name .where { font-size: var(--t-xs, 12px); color: var(--muted); }
+@media (hover: none) { .cv-scrap-row .icon-btn { visibility: visible; } }
 .cv-menu-empty { padding: 4px 10px; font-size: var(--t-xs, 12px); color: var(--muted); }
-.cv-confirm-check { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm, 13px); color: var(--text); }
 
 .cv-script-attrs { font-size: var(--t-xs, 12px); }
 .cv-script-attrs-head {

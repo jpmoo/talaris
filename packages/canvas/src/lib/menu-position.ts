@@ -25,8 +25,9 @@ export function useMenuPosition(x: number, y: number) {
     top: y,
     right: "auto",
     // Hidden for the frame between mounting and measuring, so the menu is never
-    // seen in the wrong place.
-    visibility: "hidden",
+    // seen in the wrong place. By being clear, not `visibility`: a field in it that
+    // asks for the keyboard as it mounts can't have it while it is not visible.
+    opacity: 0,
   });
 
   useLayoutEffect(() => {

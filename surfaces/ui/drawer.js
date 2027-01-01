@@ -666,7 +666,7 @@
     "zen": (m) => zen(m.leave ? false : !document.body.hasAttribute("data-zen")),
     "open-canvas": async (m) => {
       if (m.project && m.project !== here().id) {
-        // Another project's canvas (a prototype's, a link's): looked through, the workspace left as it is.
+        // Another project's canvas (a link's): looked through, the workspace left as it is.
         const whose = (await core("GET", "/projects").catch(() => [])).find((p) => p.id === m.project);
         if (!whose) { status("That canvas's project isn't here"); return; }
         browsing = whose.id === state.project.id ? null : { id: whose.id, code: whose.code || "", name: whose.name, home: Boolean(whose.home) };

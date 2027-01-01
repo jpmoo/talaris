@@ -52,6 +52,8 @@ class DrawerBridge(Bridge):
         r"|^/gut\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$|^/gut/\d{4}-\d\d-\d\d$"
         # The day's measures with the calendar's suggested effort (scores.ts): what the gauges draw.
         r"|^/health/days\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$"
+        # Scraps (the canvas's Scraps.tsx): pieces of a canvas kept under a name.
+        r"|^/scraps(/[A-Za-z0-9_-]+)?$"
         # Recent (drawer.js): the pages or canvases written in last, in any project.
         r"|^/recent\?kind=(page|canvas)&limit=\d+$")
 

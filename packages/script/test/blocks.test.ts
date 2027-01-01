@@ -51,7 +51,8 @@ end when
   ask "Ready?" with choices "Yes" "Not yet"
   stamp the selection with status "decision", fill "green"
   arrange items where start of it is not empty by start along x from 0 to 1000 in 1 second
-  create note "Call Ann" at 50 60 from prototype "Task"
+  create note "Call Ann" at 50 60
+  create scrap "Counter" at 50 60
   -- a comment of its own
   frob the knob
   repeat 3 times

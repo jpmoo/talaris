@@ -66,7 +66,8 @@ const COMMAND_SAMPLES: Record<string, string> = {
   "put-in": 'put me in region "Waiting on"',
   "arrange-grid": 'arrange items in region "Ideas" in a grid by name',
   "arrange": "arrange items where kind of it is \"card\" by due along x from 100 to 900 in 1 second",
-  "create": 'create note "Call Ann" at 50 60 from prototype "Task"',
+  "create": 'create note "Call Ann" at 50 60',
+  "create-scrap": 'create scrap "Counter" at 50 60',
   "connect": 'connect me to the new item with label "next"',
   "duplicate": "duplicate me",
   "delete": "delete the new item",
@@ -93,7 +94,6 @@ const REPORTER_SAMPLES: Record<string, string> = {
   "items-where": 'items where status of it is "late"',
   "items-in": 'items in region "Done"',
   "items-connected": "items connected to me",
-  "items-made": 'items made from "Task"',
   "items-from": "items from me",
   "items-to": "items to me",
   "items": "items",
@@ -325,10 +325,11 @@ test("the checker: where hats go, and what they can see", () => {
 });
 
 test("the checker: against what the canvas holds", () => {
-  const ctx = { kind: "item" as const, attributes: ["status"], items: ["Budget"], regions: ["Done"], prototypes: ["Task"], library: false };
+  const ctx = { kind: "item" as const, attributes: ["status"], items: ["Budget"], regions: ["Done"], scraps: ["Counter"], library: false };
   const msgs = (t: string) => check(t, ctx).diagnostics.map((d) => `${d.line} ${d.severity}: ${d.message}`);
   assert.deepEqual(msgs('when clicked\n  hide item "Budget"\n  put me in region "Done"\nend\n'), []);
   assert.deepEqual(msgs('when clicked\n  hide item "Budgte"\nend\n'), ["2 warning: There's no item named “Budgte” on this canvas."]);
+  assert.deepEqual(msgs('when clicked\n  create scrap "Counter"\n  create scrap "Clock"\nend\n'), ["3 warning: There's no scrap named “Clock”."]);
   assert.deepEqual(msgs('when clicked\n  put me in region "Doing"\nend\n'), ["2 warning: There's no region named “Doing” on this canvas."]);
   assert.deepEqual(msgs('when clicked\n  log priority of me\nend\n'), ["2 warning: No item has “priority” yet. It will be made when a script sets it."]);
   assert.deepEqual(msgs('when clicked\n  set priority of me to 1\nend\n'), []);

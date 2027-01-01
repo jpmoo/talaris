@@ -2,13 +2,14 @@
 // Copyright (c) 2026 Jeff Moore
 /*
  * A canvas document as a script sees it: items, connectors and regions with
- * attributes, built-in and their own, and prototypes behind them.
+ * attributes, built-in and their own.
  *
  * The document is the canvas's own `canvas.json`, changed in place. What a script
  * adds is kept under `talaris:` keys (docs/CANVAS-SCRIPT.md, "How it's stored"), so
  * a build that has never heard of scripts carries it through untouched. Everything
  * changed is noted, for the runtime to answer with `when … changes` and the rest.
  */
+import { dropClip, takeClip, type Clip } from "./clip.js";
 import { ScriptError, isDate, isRef, type Ref, type Value } from "./values.js";
 
 /* The document, loosely: the canvas's types live in @talaris/model, and this must not lose a key it doesn't know. */
@@ -24,8 +25,9 @@ export interface Doc {
 
 export const SCRIPT = "talaris:script";
 export const ATTRS = "talaris:attrs";
-export const PROTOTYPE = "talaris:prototype";
-export const IS_PROTOTYPE = "talaris:isPrototype";
+
+/** Something saved from a canvas under a name, to bring in on any (docs/CANVAS-SCRIPT.md, "Scraps"). */
+export interface Scrap { name: string; here?: boolean; clip: Clip }
 
 export type Change =
   | { k: "attr"; ref: Ref; attr: string }
@@ -42,14 +44,13 @@ export interface Library {
   set(entity: string, field: string, value: Value): void;
 }
 
-/** The looks a prototype passes on, by attribute and the item's own key. */
-const INHERITED_LOOKS: Record<string, string> = { fill: "fill", stroke: "stroke", "text color": "textColor", shape: "shape" };
-const ITEM_KEYS: Record<string, string> = { x: "x", y: "y", width: "w", height: "h", ...INHERITED_LOOKS, picture: "image" };
+/** An item's looks, by attribute and its own key: what `stamp … like …` gives. */
+const LOOKS: Record<string, string> = { fill: "fill", stroke: "stroke", "text color": "textColor", shape: "shape" };
+const ITEM_KEYS: Record<string, string> = { x: "x", y: "y", width: "w", height: "h", ...LOOKS, picture: "image" };
 const LINK_KEYS: Record<string, string> = { label: "label", color: "color", width: "width", style: "style" };
 const REGION_KEYS: Record<string, string> = { title: "title", fill: "fill", stroke: "stroke", "text color": "textColor" };
 const NUMERIC = new Set(["x", "y", "width", "height"]);
 const READ_ONLY = new Set(["kind", "region", "connectors", "card", "members"]);
-const MAX_CHAIN = 8;
 
 let counter = 0;
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -66,19 +67,18 @@ export class World {
   /** Declared defaults, from the canvas script's `attribute` lines. */
   defaults = new Map<string, Value>();
   library: Library | null = null;
-  /** Where this canvas is, `project/canvas`: an item elsewhere is `project/canvas/item`, and one here just `item`. */
-  here = "";
-  /** Every prototype on other canvases, anywhere in the system, by its full id: for finding one by name. */
-  elsewhere: () => { id: string; name: string }[] = () => [];
+  /** The scraps that can be brought in, and which were saved from this canvas: for making one by name. */
+  scraps: () => Scrap[] = () => [];
+  /** A scrap just put down by a script: the page brings its pictures over from another project. */
+  broughtIn: (scrap: Scrap, items: Obj[]) => void = () => {};
 
   private readonly source: () => Doc;
 
   /**
    * `doc`: the document, or how to get the one held now — a canvas page replaces it whole on undo and on reading it
-   * anew, and a script waiting through that must change the new one. `other`: another canvas, by its place
-   * (`project/canvas`), for a prototype that lives there — in any project.
+   * anew, and a script waiting through that must change the new one.
    */
-  constructor(doc: Doc | (() => Doc), readonly other: (place: string) => Doc | null = () => null) {
+  constructor(doc: Doc | (() => Doc)) {
     this.source = typeof doc === "function" ? doc : () => doc;
   }
 
@@ -100,37 +100,12 @@ export class World {
 
   obj(r: Ref): Obj | null {
     switch (r.ref) {
-      case "item": return this.findItem(r.id);
+      case "item": return this.doc.items.find((i) => i.id === r.id) ?? null;
       case "connector": return this.doc.links.find((l) => l.id === r.id) ?? null;
       case "region": return this.doc.regions.find((x) => x.id === r.id) ?? null;
       case "canvas": return this.doc as unknown as Obj;
       default: return null;
     }
-  }
-
-  /** An item, here or (`project/canvas/id`) on another canvas — a prototype may live there. */
-  private findItem(id: string): Obj | null {
-    const slash = id.lastIndexOf("/");
-    if (slash > 0) {
-      const place = id.slice(0, slash);
-      if (place === this.here) return this.doc.items.find((i) => i.id === id.slice(slash + 1)) ?? null;
-      const doc = this.other(place);
-      return doc?.items.find((i) => i.id === id.slice(slash + 1)) ?? null;
-    }
-    return this.doc.items.find((i) => i.id === id) ?? null;
-  }
-
-  /** Whether an item's id names one on another canvas. */
-  isElsewhere(r: Ref): boolean {
-    if (r.ref !== "item") return false;
-    const slash = r.id.lastIndexOf("/");
-    return slash > 0 && r.id.slice(0, slash) !== this.here;
-  }
-
-  /** The canvas an item elsewhere is on, `project/canvas`; "" for one here. */
-  placeOf(r: Ref): string {
-    if (!this.isElsewhere(r)) return "";
-    return r.id.slice(0, r.id.lastIndexOf("/"));
   }
 
   exists(r: Ref): boolean { return r.ref === "canvas" || r.ref === "card" || this.obj(r) !== null; }
@@ -147,14 +122,11 @@ export class World {
     return r ? { ref: "region", id: r.id } : null;
   }
 
-  /** A prototype by name: one marked so on this canvas, then on any other, then any item here of that name. */
-  prototypeNamed(name: string): Ref | null {
+  /** A scrap by name: one saved from this canvas, then any other. */
+  scrapNamed(name: string): Scrap | null {
     const n = name.trim().toLowerCase();
-    const i = this.doc.items.find((x) => x[IS_PROTOTYPE] && this.nameOf(x).toLowerCase() === n);
-    if (i) return { ref: "item", id: i.id };
-    const far = this.elsewhere().find((p) => p.name.trim().toLowerCase() === n && !p.id.startsWith(this.here + "/"));
-    if (far) return { ref: "item", id: far.id };
-    return this.itemNamed(name);
+    const all = this.scraps().filter((s) => s.name.trim().toLowerCase() === n);
+    return all.find((s) => s.here) ?? all[0] ?? null;
   }
 
   nameOf(o: Obj): string {
@@ -184,42 +156,12 @@ export class World {
 
   linksOf(item: string): Obj[] { return this.doc.links.filter((l) => l.from === item || l.to === item); }
 
-  // --- scripts and prototypes ---------------------------------------------------
+  // --- scripts -------------------------------------------------------------------
 
   script(r: Ref): string {
     const o = this.obj(r);
     const s = o?.[SCRIPT];
     return typeof s === "string" ? s : "";
-  }
-
-  /** The item this one is made from, by its own key: never more than eight deep, never round. */
-  prototype(r: Ref): Ref | null {
-    if (r.ref !== "item") return null;
-    const own = this.obj(r)?.[PROTOTYPE];
-    if (typeof own !== "string" || !own) return null;
-    let p: string = own;
-    // An item elsewhere names its own prototype as its canvas would: a bare id is on that canvas.
-    const place = this.placeOf(r);
-    if (place && !p.includes("/")) p = `${place}/${p}`;
-    // …and one that names this canvas is an item here.
-    if (this.here && p.startsWith(this.here + "/") && p.lastIndexOf("/") === this.here.length) p = p.slice(this.here.length + 1);
-    const ref: Ref = { ref: "item", id: p };
-    return this.obj(ref) ? ref : null;
-  }
-
-  /** The item, then what it is made from, and so on. */
-  chain(r: Ref): Ref[] {
-    const out = [r];
-    let p = this.prototype(r);
-    while (p && out.length <= MAX_CHAIN && !out.some((x) => x.id === p!.id)) {
-      out.push(p);
-      p = this.prototype(p);
-    }
-    return out;
-  }
-
-  madeFrom(r: Ref, proto: Ref): boolean {
-    return this.chain(r).slice(1).some((x) => x.id === proto.id);
   }
 
   // --- attributes -----------------------------------------------------------------
@@ -231,17 +173,9 @@ export class World {
     if (!o) throw new ScriptError(`That ${r.ref} isn't on the canvas any more.`);
     const own = this.builtIn(r, o, a);
     if (own !== undefined) return own;
-    // Its own attributes, then its prototype's, then the canvas's declared default.
-    for (const x of this.chain(r)) {
-      const ox = this.obj(x);
-      if (!ox) continue;
-      if (x !== r && a in INHERITED_LOOKS) {
-        const v = ox[INHERITED_LOOKS[a]!];
-        if (v !== undefined && v !== null) return v as Value;
-      }
-      const attrs = ox[ATTRS] as Record<string, unknown> | undefined;
-      if (attrs && a in attrs) return load(attrs[a]);
-    }
+    // Its own attributes, then the canvas's declared default.
+    const attrs = o[ATTRS] as Record<string, unknown> | undefined;
+    if (attrs && a in attrs) return load(attrs[a]);
     return this.defaults.get(a) ?? null;
   }
 
@@ -265,14 +199,10 @@ export class World {
       case "kind": return String(o.kind ?? "note");
       case "region": return this.regionOf(o.id);
       case "connectors": return this.linksOf(o.id).map((l) => ({ ref: "connector" as const, id: l.id }));
-      case "prototype": return this.prototype(r);
       case "card": return typeof o.entity === "string" ? { ref: "card", id: o.entity } : null;
     }
     if (a in ITEM_KEYS) {
-      const v = o[ITEM_KEYS[a]!];
-      // A look the item doesn't set comes from its prototype.
-      if ((v === undefined || v === null) && a in INHERITED_LOOKS) return undefined;
-      return load(v);
+      return load(o[ITEM_KEYS[a]!]);
     }
     return undefined;
   }
@@ -294,7 +224,6 @@ export class World {
     }
     const o = this.obj(r);
     if (!o) throw new ScriptError(`That ${r.ref} isn't on the canvas any more.`);
-    if (this.isElsewhere(r)) throw new ScriptError("A prototype on another canvas is changed there.");
     const before = this.get(r, a);
     if (!this.setBuiltIn(r, o, a, value)) {
       const attrs = ((o[ATTRS] as Record<string, unknown> | undefined) ??= {});
@@ -335,15 +264,6 @@ export class World {
         else { lines[i] = (/^#+\s*/.exec(lines[i]!)?.[0] ?? "") + (str ?? ""); o.text = lines.join("\n"); }
         return true;
       }
-      case "prototype": {
-        if (value === null) { delete o[PROTOTYPE]; return true; }
-        const p = isRef(value) ? value : this.prototypeNamed(String(value));
-        if (!p || p.ref !== "item") throw new ScriptError(`There's no prototype named “${String(value)}”.`);
-        if (p.id === o.id || this.chain(p).some((x) => x.id === o.id)) throw new ScriptError("An item can't be made from itself, even through another.");
-        if (this.chain(p).length >= MAX_CHAIN) throw new ScriptError("Prototypes go eight deep at most.");
-        o[PROTOTYPE] = p.id;
-        return true;
-      }
     }
     if (a in ITEM_KEYS) {
       if (NUMERIC.has(a)) {
@@ -360,8 +280,8 @@ export class World {
   stamp(target: Ref, like: Ref) {
     const from = this.obj(like);
     if (!from) return;
-    for (const a of Object.keys(INHERITED_LOOKS)) {
-      const v = from[INHERITED_LOOKS[a]!];
+    for (const a of Object.keys(LOOKS)) {
+      const v = from[LOOKS[a]!];
       if (v !== undefined) this.set(target, a, v as Value);
     }
     const attrs = from[ATTRS] as Record<string, unknown> | undefined;
@@ -370,30 +290,31 @@ export class World {
 
   // --- making and moving ------------------------------------------------------------
 
-  create(text: string, x: number, y: number, prototype: Ref | null): Ref {
+  create(text: string, x: number, y: number): Ref {
     const item: Obj = { id: newId("it"), x, y, w: 200, h: 120, text };
-    if (prototype) {
-      const p = this.obj(prototype);
-      if (p) {
-        item.w = p.w ?? item.w;
-        item.h = p.h ?? item.h;
-        // Its starting text, when it has some beyond its name: a prototype that is only "Task" makes empty tasks.
-        if (!text && typeof p.text === "string" && p.text.trim().replace(/^#+\s*/, "") !== this.nameOf(p)) item.text = p.text;
-      }
-      item[PROTOTYPE] = prototype.id;
-    }
     this.doc.items.push(item);
     const ref: Ref = { ref: "item", id: item.id };
     this.note({ k: "created", ref });
     return ref;
   }
 
+  /** A scrap put down here: the first of its items. */
+  createScrap(name: string, x: number, y: number): Ref {
+    const scrap = this.scrapNamed(name);
+    if (!scrap) throw new ScriptError(`There's no scrap named “${name}”.`);
+    const made = dropClip(this.doc, scrap.clip, x, y, newId);
+    for (const i of made.items) this.note({ k: "created", ref: { ref: "item", id: i.id } });
+    for (const l of made.links) this.note({ k: "connected", link: { ref: "connector", id: l.id }, from: { ref: "item", id: String(l.from) }, to: { ref: "item", id: String(l.to) } });
+    this.broughtIn(scrap, made.items);
+    return { ref: "item", id: made.items[0]!.id };
+  }
+
   duplicate(r: Ref): Ref {
     const o = this.obj(r);
     if (!o || r.ref !== "item") throw new ScriptError("Only an item can be duplicated.");
-    const copy: Obj = { ...JSON.parse(JSON.stringify(o)), id: newId("it"), x: Number(o.x ?? 0) + 24, y: Number(o.y ?? 0) + 24 };
-    delete copy.entity;
-    this.doc.items.push(copy);
+    const clip = takeClip(this.doc, [r.id], "");
+    if (!clip) throw new ScriptError("That can't be duplicated.");
+    const copy = dropClip(this.doc, clip, Number(o.x ?? 0) + 24, Number(o.y ?? 0) + 24, newId).items[0]!;
     const ref: Ref = { ref: "item", id: copy.id };
     this.note({ k: "created", ref });
     return ref;
@@ -451,7 +372,7 @@ export class World {
   /** Where an item would go to sit in a region: below what is in it already. */
   spotIn(region: Ref, item: Ref): { x: number; y: number } {
     const members = ((this.obj(region)?.members as string[] | undefined) ?? []).filter((id) => id !== item.id);
-    const boxes = members.map((id) => this.findItem(id)).filter((o): o is Obj => !!o);
+    const boxes = members.map((id) => this.obj({ ref: "item", id: id })).filter((o): o is Obj => !!o);
     if (!boxes.length) {
       const o = this.obj(item)!;
       return { x: Number(o.x ?? 0), y: Number(o.y ?? 0) };

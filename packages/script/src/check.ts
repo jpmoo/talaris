@@ -18,10 +18,10 @@ export interface CheckContext {
   kind: ScriptKind;
   /** Attributes some item on the canvas has, or the canvas script declares. */
   attributes?: string[];
-  /** Items' names, regions' titles, prototypes' names. */
+  /** Items' names, regions' titles, scraps' names. */
   items?: string[];
   regions?: string[];
-  prototypes?: string[];
+  scraps?: string[];
   /** Whether this canvas allows the Library's blocks. */
   library?: boolean;
 }
@@ -40,7 +40,7 @@ export function check(text: string, context: CheckContext): { script: Script; di
   const lower = (xs?: string[]) => (xs ? new Set(xs.map((x) => x.toLowerCase())) : undefined);
   const items = lower(context.items);
   const regions = lower(context.regions);
-  const prototypes = lower(context.prototypes);
+  const scraps = lower(context.scraps);
   const declared = new Set<string>();
   for (const s of script.stmts) if (s.k === "decl") {
     const n = s.name.toLowerCase();
@@ -108,7 +108,7 @@ export function check(text: string, context: CheckContext): { script: Script; di
           libraryUse(name, s.args.item as Expr, s.line);
         }
         if (s.id === "ask" || s.id === "ask-along") hat.asked = true;
-        if (s.id === "create" && s.args.prototype) named(s.args.prototype as Expr, prototypes, "prototype", s.line);
+        if (s.id === "create-scrap") named(s.args.name as Expr, scraps, "scrap", s.line);
         if (s.id === "put-in") named(s.args.region as Expr, regions, "region", s.line);
       } else if (s.k === "block") {
         args(s.args, s.line, hat);
@@ -158,7 +158,6 @@ export function check(text: string, context: CheckContext): { script: Script; di
       case "op":
         value(e.a, line, hat, inWhere);
         value(e.b, line, hat, inWhere);
-        if (e.op === "is made from") named(e.b, prototypes, "prototype", line);
         if (e.op === "is in") named(e.b, regions, "region", line);
         return;
       case "post": case "not": case "neg": value(e.a, line, hat, inWhere); return;
@@ -166,7 +165,6 @@ export function check(text: string, context: CheckContext): { script: Script; di
       case "call": {
         if (e.id === "item") named(e.args.name as Expr, items, "item", line);
         if (e.id === "region" || e.id === "items-in") named((e.args.name ?? e.args.region) as Expr, regions, "region", line);
-        if (e.id === "items-made") named(e.args.prototype as Expr, prototypes, "prototype", line);
         if (e.id === "sorted") attrRead((e.args.attr as { v: string }).v, line);
         for (const [k, v] of Object.entries(e.args)) {
           if (e.id === "items-where" && k === "test") value(v as Expr, line, hat, true);
@@ -181,7 +179,7 @@ export function check(text: string, context: CheckContext): { script: Script; di
   function named(e: Expr | undefined, names: Set<string> | undefined, what: string, line: number) {
     if (!e || !names) return;
     const inner = e.t === "call" && (e.id === "region" || e.id === "item") ? (e.args.name as Expr) : e;
-    if (inner.t === "str" && !names.has(inner.v.toLowerCase())) say(line, "warning", `There's no ${what} named “${inner.v}” on this canvas.`);
+    if (inner.t === "str" && !names.has(inner.v.toLowerCase())) say(line, "warning", `There's no ${what} named “${inner.v}”${what === "scrap" ? "" : " on this canvas"}.`);
   }
 
   function attrRead(name: string, line: number) {

@@ -179,7 +179,7 @@ const CLEAR = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const missing = new Set<string>();
 export const pictureAt = (name: string) => pictureUrls.get(name) ?? (missing.has(name) ? NO_PICTURE : CLEAR);
 
-const typeOf = (name: string) => ({ jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" } as Record<string, string>)[
+export const typeOf = (name: string) => ({ jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" } as Record<string, string>)[
   name.slice(name.lastIndexOf(".") + 1).toLowerCase()] ?? "image/png";
 
 /** The pictures a canvas names and this page has not got, asked for. Whether any came, or is now known to be missing. */
@@ -274,8 +274,6 @@ import {
   isNoteId,
   noteIdOf,
   noteOf,
-  inheritedLooks,
-  LOOK_KEYS,
   getDocument,
   putDocument,
   type CanvasDocument,
@@ -305,12 +303,6 @@ function changed() {
   held = { ...held };
   for (const f of readers) f();
 }
-/** Drawn again with nothing changed in it: what it inherits from elsewhere (a prototype on another canvas) came or changed. */
-export function redraw() { changed(); }
-
-const written = new Set<() => void>();
-/** Told after each write the core took: scripts.ts tells other open canvases when a prototype here changed. */
-export function onWritten(f: () => void): () => void { written.add(f); return () => { written.delete(f); }; }
 
 /** Bumped as the document is read anew or put back by undo: what was drawn over it is about the one before. */
 let readings = 0;
@@ -453,7 +445,6 @@ function write(): Promise<unknown> {
   writing = writing.then(() => putDocument(held).then((answer) => {
     kept = structuredClone(answer);
     adoptRev(answer);
-    for (const f of written) f();
   }, refused));
   return writing;
 }
@@ -582,7 +573,6 @@ function itemFromNote(note: Record<string, unknown>, was: CanvasItem | undefined
   if (was?.kind === "card") return cardFromNote(note, was);
   const base: CanvasItem = was ?? { id, x: 0, y: 0, w: 200, h: 120 };
   const item = itemOverlaid(note, base, id);
-  if (was) keepInherited(item, note, was);
   /*
    * The entity a note stands for. Said only when the note says it: a string
    * links, `null` is "Unlink" and takes the key off, and a note that does not
@@ -641,22 +631,6 @@ export function keepSeen(entity: string, seen: { title: string; kind: string }) 
   if (changed) save();
 }
 
-/**
- * A look the item had none of, handed back as its prototype's (`noteOf` draws it so): still none of its own, or the
- * prototype's next change would not reach it.
- */
-function keepInherited(item: CanvasItem, note: Record<string, unknown>, was: CanvasItem) {
-  const from = inheritedLooks(was) as Record<string, unknown>;
-  const own = was as unknown as Record<string, unknown>;
-  const out = item as unknown as Record<string, unknown>;
-  for (const [key, noteKey] of LOOK_KEYS) {
-    if (own[key] !== undefined && own[key] !== null) continue;
-    if (from[key] === undefined || from[key] === null || note[noteKey] !== from[key]) continue;
-    if (key in own) out[key] = own[key];
-    else delete out[key];
-  }
-}
-
 function itemOverlaid(note: Record<string, unknown>, base: CanvasItem, id: string): CanvasItem {
   return {
     ...base,
@@ -666,7 +640,9 @@ function itemOverlaid(note: Record<string, unknown>, base: CanvasItem, id: strin
     w: Number(note.w) || base.w,
     h: Number(note.h) || base.h,
     text: typeof note.text === "string" ? note.text : base.text,
-    shape: typeof note.shape === "string" ? note.shape : base.shape,
+    // None is Rounded, which the document says by saying nothing: a note that says none has been made so, and keeping
+    // what it was left a square square however often Rounded was chosen (2027-01-01).
+    shape: "shape" in note ? ((note.shape as string | null) ?? undefined) : base.shape,
     // `color` on the way in, `fill` in the file — one of the three names that
     // differ between the vocabularies.
     fill: "color" in note ? ((note.color as string) ?? null) : base.fill,
@@ -785,7 +761,7 @@ function patchMember(blockId: string, context: Record<string, unknown>) {
   if ("stroke" in from) item.stroke = (from.stroke as string) ?? null;
   if (typeof from.strokeWidth === "number") item.strokeWidth = from.strokeWidth;
   if (typeof from.strokeStyle === "string") item.strokeStyle = from.strokeStyle;
-  if (typeof from.shape === "string") item.shape = from.shape;
+  if (typeof from.shape === "string") item.shape = from.shape; else if (from.shape === null) delete item.shape;
   // Only when said. A context that does not mention alignment is not a context
   // that cleared it — see `itemFromNote`.
   // A member's picture arrives as a name when it was chosen, and as a URL when

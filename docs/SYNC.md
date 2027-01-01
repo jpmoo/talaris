@@ -157,6 +157,7 @@ for sync.
   settings, `shown`, windows, location's on/off and units, each project's
   wallpaper (where it is a color, or a picture in the Library)
 - each plugin's synced storage (*Plugins*)
+- the canvas scraps, each whole (`scrap:<id>`);
 - of the news, what is read, muted and tracked (`news:<day>`, `news:kept`; the
   core's `newsstate.ts`). A day's read links leave the log when their stories
   are gone (`records.ts`, `spent`); the news itself is each machine's to read

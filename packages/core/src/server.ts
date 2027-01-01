@@ -12,6 +12,7 @@ import * as newsState from "./newsstate.js";
 import * as predict from "./predict.js";
 import { readHandwriting, warm as warmHandwriting } from "./handwriting.js";
 import * as scores from "./scores.js";
+import * as scraps from "./scraps.js";
 import * as hiddenEvents from "./hidden-events.js";
 import { publish as publishView, viewRange } from "./calendar-view.js";
 import * as calendarFeeds from "./calendar-feeds.js";
@@ -38,7 +39,6 @@ import { BadRequest, Conflict, NotFound } from "./errors.js";
 import {
   backlinks,
   canvasTree,
-  listPrototypes,
   renameCanvas,
   orderCanvases,
   starCanvas,
@@ -298,7 +298,11 @@ route("GET", "/projects/:id", (_r, [id]) => {
 });
 
 route("GET", "/projects/:id/canvases", (_r, [id]) => canvasTree(id!));
-route("GET", "/prototypes", () => listPrototypes());
+// Scraps (scraps.ts): pieces of a canvas kept under a name, to bring in on any.
+route("GET", "/scraps", () => scraps.listScraps());
+route("POST", "/scraps", async (req) => scraps.saveScrap(await json(req)));
+route("PATCH", "/scraps/:id", async (req, [id]) => scraps.renameScrap(id!, (await json<{ name?: string }>(req)).name));
+route("DELETE", "/scraps/:id", (_r, [id]) => scraps.deleteScrap(id!));
 // The top level, where a canvas is no other's: `root` in a path or a body (`/canvases/root/children`, `parent: "root"`
 // or none), as a project's pages are made at the top level by having no parent.
 const TOP = "root";

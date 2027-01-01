@@ -9,8 +9,7 @@
  * question): that is the Host. The canvas is the World, changed in place.
  *
  * A message goes to the thing it is for, then — if no hat there answers it, or
- * the one that does says `pass` — to what that thing is made from, its region,
- * and the canvas. A script that is stopped by its limits says so, on its line,
+ * the one that does says `pass` — to its region, and the canvas. A script that is stopped by its limits says so, on its line,
  * and the rest of the canvas goes on.
  */
 import type { Args, Block, Cmd, Diagnostic, Expr, Hat, Stmt } from "./ast.js";
@@ -171,8 +170,6 @@ export class Runtime {
   private scriptOf(ref: Ref): Loaded | null {
     const k = key(ref);
     if (this.loaded.has(k)) return this.loaded.get(k)!;
-    // A prototype on another canvas has a script too.
-    if (ref.ref === "item" && ref.id.includes("/")) return this.loadOne(ref, "item", []);
     return null;
   }
 
@@ -224,25 +221,11 @@ export class Runtime {
     await Promise.all(runs);
   }
 
-  /** Every owner's `every` and `at` hats, its prototypes' among them unless it has its own of that beat. */
+  /** Every owner's `every` and `at` hats. */
   private *beatHats(): Generator<[{ script: Ref; me: Ref }, Hat]> {
     for (const l of this.loaded.values()) {
-      if (l.owner.ref === "item") continue;
-      for (const h of l.hats) if ((h.id === "every" || h.id === "at") && !l.broken) yield [{ script: l.owner, me: l.owner }, h];
-    }
-    for (const item of this.world.items()) {
-      const seen = new Set<string>();
-      for (const r of this.world.chain(item)) {
-        const l = this.scriptOf(r);
-        if (!l || l.broken) continue;
-        for (const h of l.hats) {
-          if (h.id !== "every" && h.id !== "at") continue;
-          const sig = h.id + JSON.stringify(h.args);
-          if (seen.has(sig)) continue;
-          seen.add(sig);
-          yield [{ script: r, me: item }, h];
-        }
-      }
+      if (l.broken || !this.world.exists(l.owner)) continue;
+      for (const h of l.hats) if (h.id === "every" || h.id === "at") yield [{ script: l.owner, me: l.owner }, h];
     }
   }
 
@@ -275,11 +258,11 @@ export class Runtime {
 
   // --- messages --------------------------------------------------------------------------
 
-  /** Who hears a message for `r`, in turn: what it is made from, its region, the canvas. `me` stays the item while in it and its prototypes. */
+  /** Who hears a message for `r`, in turn: itself, its region, the canvas. */
   private chainFor(r: Ref): { script: Ref; me: Ref }[] {
     const out: { script: Ref; me: Ref }[] = [];
     if (r.ref === "item") {
-      for (const x of this.world.chain(r)) out.push({ script: x, me: r });
+      out.push({ script: r, me: r });
       const reg = this.world.regionOf(r.id);
       if (reg) out.push({ script: reg, me: reg });
     } else if (r.ref !== "canvas") out.push({ script: r, me: r });
@@ -333,17 +316,7 @@ export class Runtime {
       const ev: Event = { hat: "receive", message, value };
       for (const hat of l.hats) {
         if (!this.matches(hat, ev, l.owner)) continue;
-        // Items made from this one hear it too, unless something nearer them answers it.
-        const mes: Ref[] = [l.owner];
-        if (l.owner.ref === "item") {
-          for (const i of this.world.items()) {
-            if (i.id === l.owner.id || !this.world.madeFrom(i, l.owner)) continue;
-            const nearer = this.world.chain(i);
-            const upTo = nearer.findIndex((x) => x.id === l.owner.id);
-            if (!nearer.slice(0, upTo).some((x) => this.scriptOf(x)?.hats.some((h) => this.matches(h, ev, x)))) mes.push(i);
-          }
-        }
-        for (const me of mes) runs.push(this.runHat(hat, l.owner, me, me, { message: { name: message, value, stopped: false } }, depth));
+        runs.push(this.runHat(hat, l.owner, l.owner, l.owner, { message: { name: message, value, stopped: false } }, depth));
       }
     }
     if (wait) await Promise.all(runs);
@@ -577,8 +550,7 @@ export class Runtime {
         if (ms) await this.pause(f, ms);
         return;
       }
-      case "create": {
-        const proto = a.prototype ? this.prototype(ev("prototype")) : null;
+      case "create": case "create-scrap": {
         let x: number, y: number;
         if (a.x) { x = mustNum(ev("x"), "create"); y = mustNum(ev("y"), "create"); }
         else {
@@ -586,7 +558,7 @@ export class Runtime {
           x = me ? (num(w.get(me, "x")) ?? 0) + (num(w.get(me, "width")) ?? 0) + 40 : 0;
           y = me ? num(w.get(me, "y")) ?? 0 : 0;
         }
-        this.newItem = w.create(this.str(ev("text")), x, y, proto);
+        this.newItem = s.id === "create" ? w.create(this.str(ev("text")), x, y) : w.createScrap(this.str(ev("name")), x, y);
         return;
       }
       case "connect": w.connect(one("from"), one("to"), a.label ? this.str(ev("label")) : null); return;
@@ -748,11 +720,6 @@ export class Runtime {
             if (typeof b === "string" && isRef(a) && a.ref === "item") return w.regionOf(a.id)?.id === w.regionNamed(b)?.id && !!w.regionNamed(b);
             return contains(b, a);
           }
-          case "is made from": {
-            if (!isRef(a) || a.ref !== "item") return false;
-            const p = isRef(b) ? b : w.prototypeNamed(text(b));
-            return !!p && w.madeFrom(a, p);
-          }
           case "as": {
             const d = asDate(a, now);
             if (d === null) throw new ScriptError(`“${this.str(a)}” isn't a date to show.`);
@@ -843,10 +810,6 @@ export class Runtime {
           if (id !== "items-from" && l.to === r.id) out.push({ ref: "item", id: String(l.from) });
         }
         return out.filter((x) => w.exists(x));
-      }
-      case "items-made": {
-        const p = this.prototype(ev("prototype"));
-        return w.items().filter((r) => w.madeFrom(r, p));
       }
       case "item": {
         const v = ev("name");
@@ -943,13 +906,6 @@ export class Runtime {
     if (isRef(v) && v.ref === "region") return v;
     const r = this.world.regionNamed(this.str(v));
     if (!r) throw new ScriptError(`There's no region named “${this.str(v)}”.`);
-    return r;
-  }
-
-  private prototype(v: Value): Ref {
-    if (isRef(v) && v.ref === "item") return v;
-    const r = this.world.prototypeNamed(this.str(v));
-    if (!r) throw new ScriptError(`There's no prototype named “${this.str(v)}”.`);
     return r;
   }
 

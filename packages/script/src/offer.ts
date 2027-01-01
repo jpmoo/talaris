@@ -7,7 +7,7 @@
  * At the start of a line, the blocks: a hat or a C-block comes with its `end` and
  * a place inside, a stack block with places for its slots (Tab goes from one to the
  * next). Anywhere else, values: the words (`me`, `today`), the reporters, and the
- * attributes. After `item`, `region` or `from prototype`, the canvas's own names;
+ * attributes. After `item`, `region` or `create scrap`, the names there are;
  * after `broadcast`, `send` or `when I receive`, the messages already used.
  */
 import { els, firstWords, type El } from "./pattern.js";
@@ -24,7 +24,7 @@ export interface Offer {
 export interface OfferContext {
   items?: string[];
   regions?: string[];
-  prototypes?: string[];
+  scraps?: string[];
   attributes?: string[];
   sounds?: string[];
 }
@@ -91,7 +91,7 @@ export function offers(before: string, text: string, ctx: OfferContext = {}): Of
   const begun = LINE_START.filter((o) => o.label.toLowerCase().startsWith(trimmed + " "));
   if (/\b(item|items connected to|items from|items to)\s$/i.test(b) || /\bstamp\b.*\blike\s$/i.test(b)) return [...quoted(ctx.items, "item"), ...VALUES.filter((v) => v.type === "value")];
   if (/\b(region|in region|items in)\s$/i.test(b)) return quoted(ctx.regions, "region");
-  if (/\b(prototype|made from)\s$/i.test(b)) return quoted(ctx.prototypes, "prototype");
+  if (/\bcreate scrap\s$/i.test(b)) return quoted(ctx.scraps, "scrap");
   if (/\b(broadcast|receive)\s$/i.test(b) || /^\s*send\s$/i.test(b)) return quoted(messagesIn(text), "message");
   if (/\bplay sound\s$/i.test(b)) return quoted(ctx.sounds, "sound");
   // The canvas's own first: a `status` its items have is theirs, though a card has one too.
