@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (c) 2026 Jeff Moore
 """
-The screen off while Morgan Appliance Mode is left alone (appliance.py): never, at night, or ten minutes after the
-clock comes — chosen on its status page. hypridle does not do it there: the mode counts as in use, and the screen must
+The screen off while Morgan Appliance Mode is left alone (appliance.py): never, at night, or after ten minutes
+with nothing done — chosen on its status page. hypridle does not do it there: the mode counts as in use, and the screen must
 come back for her wake word and a timer as well as for a hand.
 
 Back on with a touch (heard from the touchscreen itself, gestures.py), a key or the mouse (its page says so), "Hey
@@ -21,8 +21,9 @@ from power import backlight_off
 from views import log
 
 CHOICES = ("never", "night", "idle")
-#: Night is from ten until seven; then the clock is left this long before the screen goes, and ten minutes by "idle".
-NIGHT, NIGHT_AFTER_S, IDLE_AFTER_S = (22, 7), 120, 600
+#: Night is from ten until seven; then the clock is left this long before the screen goes. By "idle", ten
+#: minutes from the last touch: the clock comes forty seconds after it (ui/appliance.js, `REST`).
+NIGHT, NIGHT_AFTER_S, IDLE_AFTER_S = (22, 7), 120, 560
 LOOK_MS = 15_000
 TIMER_SOON_S = 3600
 #: There while the screen is off by this: a Talaris that ended so puts it back on as it starts again.

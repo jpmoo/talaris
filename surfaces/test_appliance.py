@@ -158,7 +158,7 @@ assert other._view and fake.launcher._view and fake.settings._view is None
 # When: at night, or after a while, and never with a timer nearly due.
 w = darkness.wanted
 assert w("night", 200, 23, None) and w("night", 200, 3, None) and not w("night", 200, 7, None) and not w("night", 60, 23, None)
-assert w("idle", 600, 12, None) and not w("idle", 599, 12, None) and not w("never", 9999, 3, None)
+assert w("idle", 560, 12, None) and not w("idle", 559, 12, None) and not w("never", 9999, 3, None)
 assert not w("idle", 9999, 12, 1800) and w("idle", 9999, 12, 7200)
 assert DEFAULTS["appliance"]["screenOff"] in darkness.CHOICES
 assert not it.up and told == ["awake", "sleep"]

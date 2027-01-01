@@ -16,7 +16,7 @@ const Appliance = (() => {
   const { plain, wrap, short } = Pen;
 
   let bridge = null;
-  let s = { state: "absent", muted: false, linked: true, style: "pixels", color: "green", clock: { hours: "12" }, screenOff: "night", dark: false };
+  let s = { state: "absent", muted: false, linked: true, style: "pixels", color: "green", clock: { hours: "12" }, screenOff: "idle", dark: false };
   let weather = null, weatherError = "", timers = [], canSet = false, status = null, account = "", machine = [], stories = [], newsError = "", here = null;
   let at = 1, from = 1, slide = 0, sliding = null; // the page in front; how far off it the row is, in pages
   let touched = performance.now(), resting = false, saidRest = false, litAt = -1e9, ringing = 0;

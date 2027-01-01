@@ -198,7 +198,7 @@ class Appliance(QObject):
         self.bridge = ApplianceBridge(self, self)
         #: What is under it at rest (resting.py), and the screen off while it is left alone (darkness.py).
         self.rest = Resting(desktop)
-        self.darkness = Darkness(desktop, lambda: self.settings().get("screenOff", "night"))
+        self.darkness = Darkness(desktop, lambda: self.settings().get("screenOff", "idle"))
         self.darkness.changed.connect(self._tell)
         desktop.morgan_link.event.connect(self._heard)
         desktop.morgan_link.state.connect(self._state)
@@ -223,7 +223,7 @@ class Appliance(QObject):
         link = self.desktop.morgan_link
         color, style = self.settings().get("color"), self.settings().get("style")
         return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked,
-                "screenOff": self.settings().get("screenOff", "night"), "dark": self.darkness.dark,
+                "screenOff": self.settings().get("screenOff", "idle"), "dark": self.darkness.dark,
                 "color": color if color in COLORS else "green", "style": style if style in STYLES else "pixels", "clock": self.desktop.config["clock"]}
 
     def _tell(self) -> None:
