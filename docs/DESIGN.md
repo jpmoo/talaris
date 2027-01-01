@@ -469,7 +469,7 @@ stopped, which is most of what it costs a battery. Kept over restarts; asked by
 its key meanwhile, it hears that one turn. Settings › Morgan › Voice has the same,
 with *Only when plugged in* and *Stop listening at* a battery level, on a
 machine with one (kept by Morgan, per machine). Its icon on
-the bar is a dot with two arcs beside it while it listens, and a ring alone when not.
+the bar is a dot with arcs to either side while it listens, and its usual ring and dot when not.
 
 **The library** (barlist.js `library`, baritems.js, barinfo.py): thirty-seven more
 things the bar can show, off until asked for: the day (next event, free until, tasks
