@@ -40,6 +40,7 @@ import { COLOR_SPAN, colored, liveSpecs, type Spec } from "./live.ts";
 import { respell, spellingMarks, type Spelling } from "./spelling.ts";
 import { typewriter } from "./typewriter.ts";
 import { guessable } from "./guess.ts";
+import { TimeMark, timeList, toggleTimes } from "./timelist.ts";
 export type { Spelling } from "./spelling.ts";
 
 class Bullet extends WidgetType {
@@ -132,7 +133,7 @@ const inCodeHere = (state: EditorState): boolean => inCode(state, state.selectio
  * is then drawn with its indent as part of the line, so typing, which draws
  * lines again, never takes it away for a moment.
  */
-const LIST_START = /^(\s*)([-*+]|\d+[.)])(\s+)(\[[ xX]\]\s+)?/;
+const LIST_START = /^(\s*)([-*+]|\d+[.)])(\s+)(\[[ xX]\]\s+|(?:--:--:--|\d{1,2}:\d\d:\d\d [AP]M)(?: |$))?/;
 const remeasured = StateEffect.define<null>();
 const hangingIndent = ViewPlugin.fromClass(class {
   decorations: DecorationSet = Decoration.none;
@@ -151,7 +152,7 @@ const hangingIndent = ViewPlugin.fromClass(class {
   /** What is drawn before a list item's words, as a key: the spaces, the bullet or number, a box; and the look. */
   keyOf(view: EditorView, m: RegExpExecArray): string {
     const mark = /^[-*+]$/.test(m[2]!) ? "•" : m[2]!;
-    return `${m[1]!.replace(/\t/g, "    ").length}|${mark}|${m[3]!.length}|${m[4] ? 1 : 0}|${view.dom.classList.contains("raw") ? "raw" : "live"}`;
+    return `${m[1]!.replace(/\t/g, "    ").length}|${mark}|${m[3]!.length}|${!m[4] ? 0 : m[4].startsWith("[") ? 1 : view.dom.classList.contains("raw") ? m[4] : "time"}|${view.dom.classList.contains("raw") ? "raw" : "live"}`;
   }
   build(view: EditorView): DecorationSet {
     const ranges = [];
@@ -189,7 +190,8 @@ const hangingIndent = ViewPlugin.fromClass(class {
           const start = v.coordsAtPos(u.from, 1), words = v.coordsAtPos(u.words, 1);
           if (!start || !words || words.top > start.bottom) continue;
           seen.add(u.key);
-          got.push([u.key, Math.max(0, Math.round(words.left - start.left))]);
+          // On a canvas zoomed, what is measured is larger or smaller than the page it is drawn in.
+          got.push([u.key, Math.max(0, Math.round((words.left - start.left) / (v.scaleX || 1)))]);
         }
         return got;
       },
@@ -296,6 +298,9 @@ function decorations(view: EditorView): DecorationSet {
         case "bullet":
           ranges.push(Decoration.replace({ widget: new Bullet() }).range(s.from, s.to));
           break;
+        case "time":
+          ranges.push(Decoration.replace({ widget: new TimeMark(s.time) }).range(s.from, s.to));
+          break;
         case "rule":
           // The whole line becomes the rule, drawn by the line itself so it
           // spans the width; the `---` is hidden on it.
@@ -325,7 +330,11 @@ const livePreview = ViewPlugin.fromClass(
       }
     }
   },
-  { decorations: (v) => v.decorations },
+  {
+    decorations: (v) => v.decorations,
+    // A time is passed over whole by the cursor, never stood in (timelist.ts).
+    provide: (p) => EditorView.atomicRanges.of((view) => view.plugin(p)?.decorations.update({ filter: (_f, _t, d) => d.spec.widget instanceof TimeMark }) ?? Decoration.none),
+  },
 );
 
 /*
@@ -585,8 +594,8 @@ export interface Editor {
   reveal(text: string): boolean;
   /** A quote level in (1) or out (-1) on the lines chosen (quote.ts). */
   quote(dir: 1 | -1): void;
-  /** The lines chosen made a bulleted or numbered list, or their markers taken away (lists.ts). */
-  list(kind: "bullet" | "number"): void;
+  /** The lines chosen made a bulleted, a numbered or a time list, or their markers taken away (lists.ts, timelist.ts). */
+  list(kind: "bullet" | "number" | "time"): void;
   /** A list item nested a step in or out, as Tab and Shift+Tab; code indented. Answers whether there was one to. */
   indent(dir: 1 | -1): boolean;
   /** The lines chosen fenced as code, or the block the cursor is in unfenced. */
@@ -661,6 +670,7 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
         ]),
         options.mentions ? mentionPicker(options.mentions) : [],
         guessable(Boolean(options.mentions)),
+        options.singleLine ? [] : timeList(),
         options.placeholder ? placeholder(options.placeholder) : [],
         options.singleLine ? Prec.highest(keymap.of([{ key: "Enter", run: () => { options.onEnter?.(); return true; } }])) : findInText(),
         listFolding,
@@ -790,7 +800,7 @@ export function createEditor(host: HTMLElement, text: string, options: EditorOpt
       view.focus();
       return did;
     },
-    list(kind: "bullet" | "number") { toggleList(kind)(view); view.focus(); },
+    list(kind: "bullet" | "number" | "time") { (kind === "time" ? toggleTimes : toggleList(kind))(view); view.focus(); },
     codeBlock() { toggleCodeBlock(view); view.focus(); },
     get at() { return { list: inList(view.state), quote: quoted(view.state) }; },
     /** The word under a point on screen (a right-click's), for spelling: letters and inner apostrophes. */

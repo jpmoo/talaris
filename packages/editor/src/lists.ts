@@ -15,6 +15,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { EditorState, StateCommand } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import { chosenLines, inCode } from "./quote.ts";
+import { timed } from "./timelist.ts";
 
 export interface ListRef {
   /** The sibling items, as line-aligned ranges, in document order. */
@@ -73,7 +74,8 @@ export function moveListItem(state: EditorState, ref: ListRef, to: number): { fr
 const PARTS = /^((?:\s{0,3}>\s?)*)(\s*)(?:([-*+]|\d+[.)])(?:\s+|$))?(\[[ xX]\]\s+)?/;
 const HEADING = /^\s*(?:>\s?)*#{1,6}(\s|$)/;
 const numbered = (mark: string | undefined): boolean => mark !== undefined && /^\d/.test(mark);
-const listed = (text: string) => { const m = PARTS.exec(text)!; return { quote: m[1]!, indent: m[2]!, mark: m[3], box: m[3] ? m[4] ?? "" : "", lead: m[3] ? m[0].length : m[1]!.length + m[2]!.length }; };
+/** (A time list's running time, timelist.ts, is part of its marker: made another list, there is no time to keep.) */
+const listed = (text: string) => { const m = PARTS.exec(text)!, t = timed(text); if (t?.running) m[0] = text.slice(0, t.words); return { quote: m[1]!, indent: m[2]!, mark: m[3], box: m[3] ? m[4] ?? "" : "", lead: m[3] ? m[0].length : m[1]!.length + m[2]!.length }; };
 
 /** Whether any line chosen is a list's: what nests. */
 export const inList = (state: EditorState): boolean => chosenLines(state).some((l) => listed(l.text).mark !== undefined);

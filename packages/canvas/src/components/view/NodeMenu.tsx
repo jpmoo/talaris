@@ -91,6 +91,20 @@ export function NodeMenu(p: NodeMenuProps) {
                 {label}
               </button>
             ))}
+          {/* Each line led by when it was written: what happens, as it happens (the editor's timelist.ts). */}
+          {nodeMenu.field.writable && fieldEditor(nodeMenu.field.el)?.list && (
+            <button
+              className="menu-item"
+              title="Ctrl+Shift+9"
+              onClick={() => {
+                const editor = fieldEditor(nodeMenu.field?.el);
+                setNodeMenu(null);
+                editor?.list?.("time");
+              }}
+            >
+              Time list
+            </button>
+          )}
           <div className="menu-sep" />
         </>
       )}

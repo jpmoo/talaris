@@ -27,6 +27,7 @@
 /** A colored span, as `setColor` writes it: the color is a hex `#rrggbb`. */
 export const COLOR_SPAN = /<span style="color:\s*(#[0-9a-fA-F]{6})">([^<\n]*)<\/span>/g;
 
+import { timed } from "./timelist.ts";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { drawsPictures, picturesOn } from "./pictures.ts";
@@ -36,6 +37,7 @@ export type Spec =
   | { kind: "mark"; from: number; to: number; cls: string; url?: string; color?: string }
   | { kind: "line"; at: number; cls: string }
   | { kind: "bullet"; from: number; to: number }
+  | { kind: "time"; from: number; to: number; time: string }
   | { kind: "check"; from: number; to: number; checked: boolean }
   | { kind: "rule"; from: number; to: number }
   | { kind: "count"; at: number; done: number; total: number };
@@ -216,6 +218,9 @@ export function liveSpecs(state: EditorState, from = 0, to = state.doc.length): 
         if (node.from > lineFrom) specs.push({ kind: "mark", from: lineFrom, to: node.from, cls: "cm-nest" });
         const mark = state.doc.sliceString(node.from, node.to);
         if (!/^[-*+]$/.test(mark)) return; // a number stays a number
+        // A time list's (timelist.ts): the time in its place, wherever the cursor is.
+        const at = timed(state.doc.lineAt(node.from).text);
+        if (at && lineFrom + at.mark === node.from) { specs.push({ kind: "time", from: node.from, to: lineFrom + at.words, time: at.time }); return; }
         const after = state.doc.sliceString(node.to, node.to + 1) === " " ? 1 : 0;
         // A task's bullet gives way to its box entirely, as in Obsidian.
         const task = node.node.parent?.getChild("Task")?.getChild("TaskMarker");

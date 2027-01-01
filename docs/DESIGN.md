@@ -1221,6 +1221,15 @@ A rendered link opens on a click, in the browser.
 - **Every list item can be dragged** by the grip in its margin. It moves with
   everything nested under it, among its own siblings; the spacing between items
   stays where it is, and a numbered list renumbers from where it started.
+- **A time list leads each item with when it was written**, `10:32:07 AM`, in
+  place of a bullet: a lesson being observed, a meeting, as it happens (asked
+  for 2027-01-01; `timelist.ts`). An item with no words yet shows the time now,
+  running; the first thing typed stops it. Enter starts the next one running;
+  Enter on an empty one ends the list. A press on a time asks to reset it to
+  now, on the line the cursor is on only. Started with Ctrl+Shift+9, by typing
+  `-:` and a space, or from the right-click menu, on a page or a canvas note.
+  In the file it is a plain bullet, `- 10:32:07 AM words`; one still running is
+  `- --:--:-- `, so nothing ticks in the file and nothing is saved by it.
 
 ### Daily notes
 

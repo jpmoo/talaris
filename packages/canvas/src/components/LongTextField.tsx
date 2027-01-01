@@ -18,6 +18,8 @@ interface Field {
   /** Color the selected words, or the colored words round the caret (editor's setColor). */
   setColor?(color: string | null): boolean;
   readonly selecting?: boolean;
+  /** The lines chosen made a list, or plain again (the editor's). */
+  list?(kind: "bullet" | "number" | "time"): void;
   focus(): void;
   destroy(): void;
 }

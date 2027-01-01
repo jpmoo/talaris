@@ -2111,6 +2111,7 @@
       el("div", { class: "menu-sep" }),
       shape("Bulleted list", "Ctrl+Shift+8", (ed) => ed.list("bullet")),
       shape("Numbered list", "Ctrl+Shift+7", (ed) => ed.list("number")),
+      shape("Time list", "Ctrl+Shift+9", (ed) => ed.list("time")),
       shape("Indent", "Tab", (ed) => ed.indent(1), at.list),
       shape("Outdent", "Shift+Tab", (ed) => ed.indent(-1), at.list),
       shape("Quote", "Ctrl+Shift+.", (ed) => ed.quote(1)),
