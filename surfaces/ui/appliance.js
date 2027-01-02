@@ -46,6 +46,8 @@ const Appliance = (() => {
     const t = now();
     if (e.type === "level") { loud[e.who === "morgan" ? "morgan" : "user"] = [Number(e.value) || 0, t]; return; }
     if (e.type === "wake") stir();
+    // Something she says of herself, here: she has begun it, so nothing said before is part of it.
+    else if (e.type === "aloud") { if (!greeted) forget(); say("her", e.text, false); greeted = false; lastBusy = t; }
     else if (e.type === "asleep") {
       asleep = Boolean(e.on);
       stir();
@@ -62,9 +64,24 @@ const Appliance = (() => {
       else if (e.type === "voice" && !e.name) say("her", "Not a voice I know.", false);
     }
   }
+  /**
+   * Someone she knows come into view: from the clock, her face, and a hello. What she says aloud, if she does (not to
+   * one gone only a few minutes), takes its place. Any other page is somebody's, and is left.
+   */
+  let greeted = false;
+  function met(was) {
+    const before = was && was.on ? was.names : [], now2 = (s.sees || {}).names || [], who = now2.find((n) => !before.includes(n));
+    if (!was || !who || !resting || asleep || busy()) return;
+    stir();
+    if (PAGES[at] !== "morgan") go(1, true);
+    forget();
+    say("her", `Hi, ${who.split(" ")[0]}.`, true);
+    greeted = true;
+    lastBusy = now();
+  }
   let wore = s; // what its pages were last drawn in
   function told(next) {
-    const was = s.state, wasBusy = busy(), wasDark = s.dark;
+    const was = s.state, wasBusy = busy(), wasDark = s.dark, saw = s.sees;
     s = { ...s, ...next };
     if (s.style !== wore.style || s.color !== wore.color || s.dark !== wore.dark) { wore = s; fresh(); }
     if (was !== s.state) since = now();
@@ -75,6 +92,7 @@ const Appliance = (() => {
       // Her face, for the conversation, from any page but where she is asleep.
       if (!asleep && PAGES[at] !== "morgan") go(1, true);
     }
+    met(saw);
     soon();
   }
   /** Something done, by hand or by her: no longer resting. */
@@ -450,7 +468,7 @@ const Appliance = (() => {
 
   // ---------------------------------------------------------------- the headlines going by, at the clock's foot
 
-  const TICKER = { h: 76, c: 4, speed: 90, most: 12 }; // its height and its dots, pixels a second, and how many
+  const TICKER = { h: 76, c: 4, speed: 120, most: 12 }; // its height and its dots, pixels a second (two each time the screen is drawn: one and a half is a stutter), and how many
   /** What is breaking, then what is major, each the newest first as the news has them. */
   const pressing = () => stories.filter((n) => n.urgency === "breaking" || n.major).slice(0, TICKER.most);
   let strip = null, going = "", waiting = false;

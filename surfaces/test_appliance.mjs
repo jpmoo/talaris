@@ -152,3 +152,22 @@ test("who she sees is named, and nobody when there is nobody", () => {
   assert.equal(sees([], 1), "Someone");
   assert.equal(sees(["Ann Leddy", "Ben"], 1), "Ann, Ben, 1 unknown");
 });
+
+test("someone she knows is met from the clock with her face and a hello", () => {
+  const sees = (p, names, unknown = 0) => p.a.take.state({ sees: { on: true, names, unknown } });
+  const resting = (k) => { const p = page(); sees(p, []); p.a.go(k); p.a.rest(); p.frames.splice(0).forEach((f) => { try { f(); } catch { /* no screen */ } }); return p; };
+  const p = resting("weather");
+  assert.equal(p.a.seen().resting, true);
+  sees(p, [], 1);
+  assert.equal(p.a.seen().resting, true, "someone unknown is not greeted");
+  sees(p, ["Ann Leddy"]);
+  assert.deepEqual([p.a.seen().page, p.a.seen().resting], ["morgan", false]);
+  assert.deepEqual(words(p), ["her: Hi, Ann."]);
+  // What she says aloud is what is shown.
+  p.a.take.event({ type: "aloud", text: "Good morning, Ann." });
+  assert.deepEqual(words(p), ["her: Good morning, Ann."]);
+  // A page in use is left.
+  const q = page();
+  sees(q, []); q.a.go("news"); sees(q, ["Ann Leddy"]);
+  assert.deepEqual([q.a.seen().page, words(q).length], ["news", 0]);
+});
