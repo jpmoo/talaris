@@ -33,9 +33,13 @@ const Appliance = (() => {
     text = plain(text);
     if (!text) return;
     const last = said.at(-1);
+    // An answer held back till it was whole is sent whole, then again a sentence at a time as it is spoken; and any
+    // answer's last sentence comes after the whole. Already up, they are not put up twice.
+    if (add && last && last.who === who && !last.live && bare(last.text).includes(bare(text))) return;
     if (last && last.who === who && last.live) { last.text = add ? `${last.text} ${text}` : text; last.live = live; } else said.push({ who, text, live });
     scroll.morgan = 0;
   }
+  const bare = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   function forget() { said = []; scroll.morgan = 0; }
 
   function heard(e) {
@@ -54,6 +58,8 @@ const Appliance = (() => {
       else if (e.type === "user") say("you", e.text, false);
       else if (e.type === "sentence") say("her", e.text, true, true);
       else if (e.type === "assistant") say("her", e.text, false);
+      // Heard, and not a voice she was taught: said, or she only seems not to have listened.
+      else if (e.type === "voice" && !e.name) say("her", "Not a voice I know.", false);
     }
   }
   let wore = s; // what its pages were last drawn in

@@ -37,6 +37,27 @@ test("a conversation here is shown as it goes", () => {
   p.a.take.event({ type: "assistant", text: "It is four. Nearly five." });
   assert.equal(words(p).length, 2);
 });
+test("an answer sent whole, then spoken, is shown once", () => {
+  const p = page();
+  p.a.take.state({ state: "thinking" });
+  p.a.take.event({ type: "user", text: "And then?" });
+  p.a.take.event({ type: "assistant", text: "It was **long** ago.\n\nThen it was done." });
+  p.a.take.state({ state: "speaking" });
+  p.a.take.event({ type: "sentence", text: "It was long ago." });
+  p.a.take.event({ type: "sentence", text: "Then it was done." });
+  assert.equal(words(p).length, 2);
+  p.a.take.event({ type: "sentence", text: "Shall I go on?" });
+  assert.equal(words(p).at(-1), "her: Shall I go on?");
+});
+test("a voice she does not know is told so", () => {
+  const p = page();
+  p.a.take.event({ type: "voice", name: null, score: 0.1 });
+  assert.equal(words(p).length, 0);
+  p.a.take.state({ state: "transcribing" });
+  p.a.take.event({ type: "voice", name: "Someone", score: 0.6 });
+  p.a.take.event({ type: "voice", name: null, score: 0.1 });
+  assert.deepEqual(words(p), ["her: Not a voice I know."]);
+});
 test("another device's conversation is not, nor one typed here", () => {
   const p = page();
   p.t += 10_000;
