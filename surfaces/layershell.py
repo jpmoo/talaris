@@ -35,6 +35,7 @@ from PySide6.QtCore import QEvent, QMargins, QObject, QTimer
 from PySide6.QtWidgets import QApplication, QWidget
 
 import hypr
+from evenly import even_up
 
 _LIB = ctypes.CDLL("libLayerShellQtInterface.so.6")
 _get = _LIB._ZN12LayerShellQt6Window3getEP7QWindow
@@ -287,6 +288,24 @@ def keys_let_go(then) -> None:
         then()
 
 
+def evened(placement: Placement) -> Placement:
+    """
+    A size that comes out even on the screen (evenly.py), a unit or three larger: the popup under the bell, 299 across,
+    was drawn 468 pixels wide and shown in 467, and an "n" on the column left out had one thin leg (2027-01-02). What
+    is stretched between two edges has the screen's size, and is left at it.
+    """
+    screen = QApplication.primaryScreen()
+    if screen is None:
+        return placement
+    scale, a = screen.devicePixelRatio() / QT_SCALE, placement.anchors
+    w, h = placement.width, placement.height
+    if w and not (a & ANCHOR_LEFT and a & ANCHOR_RIGHT):
+        w = even_up(w, scale)
+    if h and not (a & ANCHOR_TOP and a & ANCHOR_BOTTOM):
+        h = even_up(h, scale)
+    return placement if (w, h) == (placement.width, placement.height) else dataclasses.replace(placement, width=w, height=h)
+
+
 class LayerSurface:
     """One widget, drawn as a layer surface, re-placed on demand."""
 
@@ -355,7 +374,7 @@ class LayerSurface:
         """
         if self.asked is None or self.placement is None:
             return
-        placement = clear_of_keyboard(fitted(self.asked))
+        placement = evened(clear_of_keyboard(fitted(self.asked)))
         if placement == self.placement:
             return
         if (placement.layer, placement.keyboard) != (self.placement.layer, self.placement.keyboard):
@@ -373,7 +392,7 @@ class LayerSurface:
     def apply(self, placement: Placement) -> None:
         """Put the surface where `placement` says, by making it anew there."""
         self.asked = placement
-        placement = clear_of_keyboard(fitted(placement))
+        placement = evened(clear_of_keyboard(fitted(placement)))
         if placement == self.placement and self.widget.isVisible():
             return
         # Sized before it is shown, so the compositor is never handed Qt's

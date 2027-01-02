@@ -36,6 +36,11 @@ def even(units: int, screen: float, qt: float = QT_SCALE) -> int:
     return units
 
 
+def even_up(units: int, screen: float, qt: float = QT_SCALE) -> int:
+    """The shortest such length from `units` on: for what is sized by what is in it, which a shorter one would cut."""
+    return next((u for u in range(units, units + 16) if even(u, screen, qt) == u), units)
+
+
 class Evenly(QObject):
     """
     Keeps one window to such a size, whatever size it is given. A size that is not is answered at once with one that
