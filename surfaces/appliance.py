@@ -162,7 +162,7 @@ class ApplianceBridge(Bridge):
 
     @Slot()
     def wake(self) -> None:
-        """Something done there, by hand or by her: the wait for the screen to go off begun again."""
+        """Something done there, by hand or by her: the wait for it to dim begun again."""
         self.owner.darkness.wake()
 
     @Slot()
@@ -192,7 +192,7 @@ class Appliance(QObject):
         #: Whether the Morgan here reaches her brain: looked at every minute while this is up (`look_for_brain`).
         self.linked = True
         self.bridge = ApplianceBridge(self, self)
-        #: What is under it at rest (resting.py), and the screen off while it is left alone (darkness.py).
+        #: What is under it at rest (resting.py), and it dimmed while it is left alone (darkness.py).
         self.rest = Resting(desktop)
         self.darkness = Darkness(desktop, lambda: self.times().get("screenOff", 0))
         self.darkness.changed.connect(self._tell)
@@ -210,7 +210,7 @@ class Appliance(QObject):
         self._brain = QTimer(self)
         self._brain.timeout.connect(self.look_for_brain)
         self._feeds = QTimer(self)
-        self._feeds.timeout.connect(lambda: self.darkness.dark or desktop.news.read(False))
+        self._feeds.timeout.connect(lambda: desktop.news.read(False))
 
     def settings(self) -> dict:
         return self.desktop.config.get("appliance", {})
@@ -238,7 +238,7 @@ class Appliance(QObject):
 
     def _heard(self, text: str) -> None:
         if self.up:
-            # Her wake word, or a timer come due: the screen on for it.
+            # Her wake word, or a timer come due: lit for it.
             if self.darkness.dark and wakes(text):
                 self.darkness.wake()
             self.bridge.event.emit(text)

@@ -131,11 +131,13 @@ const Pen = (() => {
 
   /** A pen on `ctx`, in `look` ({style, color}); `dim`: all of it darker (asleep, out of reach). */
   function pen(ctx, look, dim = false) {
-    const [ink, ground = "#000000"] = COLORS[look.color] || COLORS.green; // look: its own light, not the theme's
+    // At night (`look.night`) all of it dim, on black: paper's words in the paper's own color.
+    const [own, under] = COLORS[look.color] || COLORS.green;
+    const ink = look.night && under ? under : own, ground = !look.night && under ? under : "#000000"; // look: its own light, not the theme's
     const style = STYLES.includes(look.style) ? look.style : "pixels";
-    const base = dim ? .42 : 1;
+    const base = (dim ? .42 : 1) * (look.night ? .36 : 1);
     // Nixie: a wire nearly white where it is hottest, its color the glow about it.
-    const wire = style === "nixie" && !COLORS[look.color]?.[1] ? mixed(ink, "#ffffff", .5) : ink; // look: its own light, not the theme's
+    const wire = style === "nixie" && ground === "#000000" ? mixed(ink, "#ffffff", .5) : ink; // look: its own light, not the theme's
     // On paper the glow is ink spreading, and fainter: dark on light shows more of it.
     const lit = ground === "#000000"; // look: its own light, not the theme's
     const glow = (g, r) => { if (style === "nixie") { g.shadowColor = lit ? ink : `${ink}8c`; g.shadowBlur = lit ? r : r * .8; } };
@@ -179,7 +181,7 @@ const Pen = (() => {
         const pad = Math.ceil(c * (style === "nixie" ? 2.4 : 1));
         for (const ch of String(s)) {
           if (ch !== " ") {
-            const key = `${ch}|${c}|${style}|${look.color}`;
+            const key = `${ch}|${c}|${style}|${ink}`;
             let g = glyphs.get(key);
             if (!g) {
               if (glyphs.size > 1500) glyphs.clear();

@@ -1165,8 +1165,6 @@ class Desktop(QObject):
             log(f"leaving: keys not given back ({e})")
         # The night light taken off: Talaris gone, the screen is not left tinted by it.
         self.location.stop()
-        # Nor the screen off, with nothing left to turn it on (darkness.py).
-        self.appliance.darkness.wake()
         log("down")
         sys.stdout.flush()
         sys.stderr.flush()

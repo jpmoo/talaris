@@ -78,11 +78,7 @@ appliance.make_view = lambda *a, **k: type("V", (), {"page": lambda _s: None, "c
 appliance.LayerSurface = lambda *a, **k: type("S", (), {"apply": lambda _s, _p: None, "forget": lambda _s: None})()
 appliance.full_screen = lambda *a, **k: None
 appliance.forget_view = lambda _v: None
-# The screen and the core stood in for too: a test turns nothing off.
-asked_of = []
-darkness.hypr.ask = lambda line: asked_of.append(line) or ""
-darkness.backlight_off = lambda _p: False
-darkness.MARK = str(Path(tempfile.mkdtemp()) / "off")
+# The core stood in for too.
 resting.core.call = lambda *a, **k: (200, "{}")
 
 
@@ -143,28 +139,26 @@ assert it.up and it.describe()["style"] == "pixels"
 assert not fake.bar.view.shown and not fake.bar._health_poll.isActive() and not fake.musings._step.isActive()
 it.rest.let_go()
 assert other._view is None and fake.launcher._view is None and fake.meeting._view and fake.new._view
-# Left alone long enough, the screen off; on for her wake word, not for her being asked elsewhere.
+# Left alone long enough, dimmed; lit for her wake word, not for a timer being set. The screen itself is left on.
 assert it.describe()["clockAfter"] == 180
 it.darkness._since -= 600
 it.darkness.look()
-assert it.darkness.dark and it.describe()["dark"] and asked_of[-1] == "/dispatch dpms off" and Path(darkness.MARK).exists()
+assert it.darkness.dark and it.describe()["dark"]
 it._heard(json.dumps({"type": "reminder", "set": True}))
 assert it.darkness.dark
 it._heard(json.dumps({"type": "wake"}))
-assert not it.darkness.dark and asked_of[-1] == "/dispatch dpms on" and not Path(darkness.MARK).exists()
+assert not it.darkness.dark
 it.darkness.look()
 assert not it.darkness.dark
-# And never left off by the mode ending.
 it.darkness._since -= 600
 it.darkness.look()
 it.close()
-assert asked_of[-1] == "/dispatch dpms on"
+assert not it.darkness.dark
 assert fake.bar.view.shown and fake.bar._health_poll.isActive() and not off.isActive()
 it.rest._made_again()
 assert other._view and fake.launcher._view and fake.settings._view is None
-# When: as Talaris's power settings say, never where they say never, and not with a timer nearly due.
+# When: as Talaris's power settings say; never where they say never.
 w = darkness.wanted
-assert w(600, 600, None) and not w(600, 599, None) and not w(0, 9999, None)
-assert not w(600, 9999, 1800) and w(600, 9999, 7200)
+assert w(420, 420) and not w(420, 419) and not w(0, 9999)
 assert not it.up and told == ["awake", "sleep"]
 print("ok")

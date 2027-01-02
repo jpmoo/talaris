@@ -56,10 +56,11 @@ const Appliance = (() => {
       else if (e.type === "assistant") say("her", e.text, false);
     }
   }
+  let wore = s; // what its pages were last drawn in
   function told(next) {
     const was = s.state, wasBusy = busy(), wasDark = s.dark;
-    if (next.style !== s.style || next.color !== s.color) fresh();
     s = { ...s, ...next };
+    if (s.style !== wore.style || s.color !== wore.color || s.dark !== wore.dark) { wore = s; fresh(); }
     if (was !== s.state) since = now();
     if (wasDark && !s.dark) litAt = now();
     if (wasBusy || busy()) lastBusy = now();
@@ -73,7 +74,7 @@ const Appliance = (() => {
   /** Something done, by hand or by her: no longer resting. */
   function stir() {
     touched = now(); resting = false;
-    // The wait for the screen to go off is the process's (darkness.py): told, but not with every move of a finger.
+    // The wait for it to dim is the process's (darkness.py): told, but not with every move of a finger.
     if (bridge && touched - toldAt > 2000) { toldAt = touched; bridge.wake(); }
     soon();
   }
@@ -120,7 +121,7 @@ const Appliance = (() => {
   const cv = {}, sigs = {}, hits = {}, scroll = {}, most = {};
   const fresh = () => { for (const k of Object.keys(sigs)) delete sigs[k]; lights(); };
   const hit = (page, x, y, w, h, act) => hits[page].push({ x, y, w, h, act });
-  const look = () => ({ style: s.style, color: s.color });
+  const look = () => ({ style: s.style, color: s.color, night: s.dark });
   const clockOf = (d) => { const h = d.getHours(), m = String(d.getMinutes()).padStart(2, "0"); return (s.clock || {}).hours === "24" ? `${h}:${m}` : `${h % 12 || 12}:${m}`; };
   /** An hour of a forecast's, "2027-01-01T15:00": "3pm", or "15". */
   const hourOf = (iso) => { const h = Number(iso.slice(11, 13)); return (s.clock || {}).hours === "24" ? String(h) : `${h % 12 || 12}${h < 12 ? "am" : "pm"}`; };
@@ -438,13 +439,16 @@ const Appliance = (() => {
    */
   function ticker(now2 = false) {
     if (!strip) return;
-    const list = pressing(), want = JSON.stringify([s.style, s.color, list.map((n) => [n.title, n.urgency])]);
-    const on = resting && !s.dark && list.length > 0;
+    const list = pressing(), want = JSON.stringify([s.style, s.color, s.dark, list.map((n) => [n.title, n.urgency])]);
+    const on = resting && list.length > 0;
     strip.parentNode.style.visibility = on ? "visible" : "hidden";
     strip.style.animationPlayState = on ? "running" : "paused";
     if (want === going) return;
-    const same = going && JSON.stringify(JSON.parse(going).slice(0, 2)) === JSON.stringify([s.style, s.color]);
+    const same = going && JSON.stringify(JSON.parse(going).slice(0, 3)) === JSON.stringify([s.style, s.color, s.dark]);
     if (same && on && !now2) { waiting = true; return; }
+    // Only dimmed, or lit again: the same words, going on from where they are.
+    const moving = (strip.getAnimations ? strip.getAnimations() : [])[0];
+    const from2 = moving && going && JSON.stringify({ ...JSON.parse(going), 2: 0 }) === JSON.stringify({ ...JSON.parse(want), 2: 0 }) ? moving.currentTime : 0;
     going = want; waiting = false;
     strip.replaceChildren();
     const { h, c } = TICKER;
@@ -465,6 +469,7 @@ const Appliance = (() => {
     strip.style.setProperty("--far", `${-x}px`);
     strip.style.animation = `by ${(x + W) / TICKER.speed}s linear infinite`;
     strip.style.animationPlayState = on ? "running" : "paused";
+    if (from2) strip.getAnimations()[0].currentTime = from2;
   }
 
   // ---------------------------------------------------------------- the row of pages, drawn as they change
@@ -497,7 +502,7 @@ const Appliance = (() => {
   /** What lies over every page: a CRT's lines and its darker, rounder edge; a Nixie's dusk. Still, so it costs nothing. */
   function lights() {
     if (!glass) return;
-    const [, ground = "#000"] = Pen.COLORS[s.color] || []; // look: its own light, not the theme's
+    const ground = (!s.dark && (Pen.COLORS[s.color] || [])[1]) || "#000"; // look: its own light, not the theme's
     document.body.style.background = stage.style.background = ground;
     glass.style.background = s.style === "crt"
       ? "repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.34) 2px 4px), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%)" // look: its own light, not the theme's
@@ -611,7 +616,7 @@ const Appliance = (() => {
 
   /** A touch at (x, y) of the page in front. */
   function tap(x, y) {
-    // The touch that turned the screen on does that and no more: nothing was there to be touched.
+    // The touch that lit it again does that and no more.
     if (s.dark || now() - litAt < 700) { touched = now(); litAt = -1e9; if (s.dark && bridge) bridge.wake(); return; }
     if (resting || PAGES[at] === "asleep") {
       // Her face, and she listens at once, as for her wake word.

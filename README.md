@@ -112,8 +112,8 @@ alone. A finger slides between the
 pages; the last has its looks and the way out. It can open as the machine
 starts.
 While it is up the desktop under it rests. Its clock comes where the idle
-screen would, and the display goes off when Settings → Power says; a touch or
-"Hey Morgan" brings it back.
+screen would; and when Settings → Power would put the display off, it goes dim
+on black instead, until a touch or "Hey Morgan".
 
 Location (Settings → Location) is off until you turn it on. For apps to be
 able to ask for your location, and for the time zone to follow you without a
