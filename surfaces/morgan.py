@@ -117,11 +117,16 @@ class Link(QObject):
     state = Signal(str)
     #: Morgan not listening on this machine, or listening (`muted`; why, in `why`).
     mute = Signal(bool)
+    #: The camera watched on this machine, or not (`watching`, heymorgan's 1.32).
+    camera = Signal(bool)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.now = "absent"
         self.muted = False
+        #: Whether its camera is watched now; and what holds it: a meeting listened to, the screen shared.
+        self.watching = False
+        self._watch_holds: set[str] = set()
         #: Why not, when it is not: `off` (the user), `held` (a meeting), `battery`.
         self.why = ""
         self.mute.connect(self._mute_told)
@@ -134,6 +139,8 @@ class Link(QObject):
         # restarted and let go — and again every half hour, each time for two hours, so a demo that ends without
         # saying so leaves Morgan forgetful for two hours at most. Out of the demo, let go of at once.
         self._stream.connected.connect(self._hold)
+        self.camera.connect(self._camera_told)
+        self._stream.connected.connect(self._ask_camera)
         # The stream says when it stops listening, not whether it already was: asked once.
         self._stream.connected.connect(lambda: self._ask_mute("status"))
         self._holding = QTimer(self)
@@ -168,6 +175,46 @@ class Link(QObject):
         """Morgan stops listening on this machine, its microphone and echo canceller with it, or starts again. Kept by Morgan, over restarts."""
         self._ask_mute("mute on" if on else "mute off")
 
+    def hold_camera(self, why: str, on: bool) -> None:
+        """The camera not watched for now: a meeting listened to, or the screen shared. What the user chose is left as it is."""
+        had = bool(self._watch_holds)
+        (self._watch_holds.add if on else self._watch_holds.discard)(why)
+        if had != bool(self._watch_holds):
+            self._tell(f"camera {'off' if self._watch_holds else 'on'} hold")
+
+    def set_camera(self, on: bool) -> None:
+        """Watched on this machine, or not: the user's own word, kept by Morgan over restarts."""
+        self._tell(f"camera {'on' if on else 'off'}")
+
+    def hush(self, on: bool) -> None:
+        """Nothing said unasked while notifications are snoozed."""
+        self._tell("camera quiet" if on else "camera quiet off")
+
+    def mention(self, words: str) -> None:
+        """A musing, said aloud if Morgan sees the user there and may (its own to judge)."""
+        if self.watching:
+            self._tell("mention " + " ".join(words.split()))
+
+    def _tell(self, line: str) -> None:
+        threading.Thread(target=lambda: command(line, timeout=60), daemon=True).start()
+
+    def _ask_camera(self) -> None:
+        """Whether it is watched, asked on each connection; and told again what holds it, the daemon having started afresh."""
+        def ask() -> None:
+            try:
+                answer = json.loads(command(f"camera {'off' if self._watch_holds else 'on'} hold", timeout=10))
+            except ValueError:
+                return
+            if isinstance(answer, dict) and "watching" in answer:
+                self.camera.emit(bool(answer["watching"]))
+                snooze = getattr(getattr(self.parent(), "notifications", None), "snooze", None)
+                if snooze and snooze.by:
+                    command("camera quiet", timeout=10)
+        threading.Thread(target=ask, daemon=True).start()
+
+    def _camera_told(self, on: bool) -> None:
+        self.watching = on
+
     def _mute_told(self, on: bool) -> None:
         self.muted = on
 
@@ -201,6 +248,8 @@ class Link(QObject):
             if e.get("type") == "state" and e.get("state"):
                 self.typed = bool(e.get("typed"))
                 self._set(e["state"])
+            elif e.get("type") == "watching":
+                self.camera.emit(bool(e.get("watching")))
             elif e.get("type") == "muted":
                 self.why = e.get("why") or ""
                 self.mute.emit(bool(e.get("on")))

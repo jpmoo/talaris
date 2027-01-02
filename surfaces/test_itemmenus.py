@@ -34,7 +34,7 @@ def menu(item, morgan=("idle", False), sensor=True, **look):
     b.desktop.notifications.unread = lambda: 0
     b.desktop.notifications.snooze.on = False
     b.desktop.news.any_unread = lambda: False
-    b.desktop.morgan_link = types.SimpleNamespace(now=morgan[0], muted=morgan[1], set_muted=kept.append)
+    b.desktop.morgan_link = types.SimpleNamespace(now=morgan[0], muted=morgan[1], watching=False, set_muted=kept.append, set_camera=lambda on: kept.append(("camera", on)))
     b.desktop.settings.apply = lambda change: kept.append(change) or ""
     for name in ("ITEM_NAMES", "OPT_IN", "REGROUP", "PERCENT", "BADGES", "TODAY_COUNTS", "NEWS_COUNTS", "WEATHER", "UNITS", "STAYS", "REVIEW", "TRAY", "APPS"):
         setattr(b, name, getattr(bar.Bar, name))
@@ -95,6 +95,8 @@ class ItemMenus(unittest.TestCase):
             first = said["items"][0]
             self.assertEqual((first["id"], first["label"], first["enabled"]), (24, label, enabled))
             self.assertEqual(choose(24), not muted)
+            self.assertEqual((said["items"][1]["label"], said["items"][1]["enabled"]), ("Turn the camera on", enabled))
+            self.assertEqual(choose(25), ("camera", True))
 
     def test_morgan_says_whether_it_listens(self):
         import morgan  # noqa: PLC0415
@@ -108,6 +110,16 @@ class ItemMenus(unittest.TestCase):
         link._stream = types.SimpleNamespace(readAll=lambda: lines.pop())
         link._read()
         self.assertEqual((link.muted, link.why, link.now, told), (True, "battery", "idle", [True]))
+        # The camera: as it says; held by either of two things until both are over, and told once each way.
+        lines.append(b'{"type":"watching","watching":true}\n')
+        link._read()
+        self.assertTrue(link.watching)
+        sent = []
+        link._tell = sent.append
+        for why, on in (("meeting", True), ("sharing", True), ("meeting", False), ("sharing", False)):
+            link.hold_camera(why, on)
+        link.mention("It looks like\nyou're working on X.")
+        self.assertEqual(sent, ["camera off hold", "camera on hold", "mention It looks like you're working on X."])
         # Gone: whether it listens is asked again when it is back, not guessed.
         link._lost()
         self.assertEqual((link.muted, link.now, told), (True, "absent", [True]))

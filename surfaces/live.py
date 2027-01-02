@@ -59,6 +59,19 @@ def trimmed(items: list) -> list:
     return out
 
 
+def aloud(m: dict) -> str:
+    """A musing as Morgan says it: what it is about, and never more of the words than its name. "" for one said only on the pill."""
+    name = str(m.get("name") or "").strip().rstrip(".")
+    if not name:
+        return ""
+    return {"task": f"It looks like you're working on {name}.",
+            "project": f"This looks like part of {name}.", "belongs": f"This looks like part of {name}.",
+            "finished": f"{name} looks finished.",
+            "promise": f"You said you would do something: {name}.",
+            "earlier": f"You wrote something like this before: {name}.",
+            "coming": f"Before {name}, there's something worth a look."}.get(str(m.get("kind")), "")
+
+
 class Live(QObject):
     _events_read = Signal(str)
     _pins_read = Signal(str)
@@ -225,6 +238,9 @@ class Live(QObject):
                     self._extra_at = time.monotonic()
                 self.muse = said
                 self._say_muse()
+                snooze = getattr(getattr(self.desktop, "notifications", None), "snooze", None)
+                if aloud(said) and not (snooze and snooze.by):
+                    self.desktop.morgan_link.mention(aloud(said))
         elif self.muse and self.muse["id"] not in {m["id"] for m in now}:
             self._muse_off.stop()
             self._held.stop()

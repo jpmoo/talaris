@@ -118,6 +118,7 @@
     b.accountsChanged.connect(() => { if ($("accounts").classList.contains("on")) Accounts.drawAccounts(); });
     b.morganReply.connect(Morgan.onMorganReply);
     b.morganHearing.connect(Morgan.onHearing);
+    b.morganSeeing.connect(Morgan.onSeeing);
     b.coreReply.connect((text) => asked.reply(JSON.parse(text)));
     if (b.activityState) b.activityState.connect(System.showActivity);
     if (b.locationFound) b.locationFound.connect(System.showFound);

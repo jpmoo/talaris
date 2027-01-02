@@ -27,7 +27,8 @@ class Bar(QObject):
         self.view = NS(isVisible=lambda: True)
         self.panel = NS(up=False)
         self.may = True
-        self.desktop = NS(config={"bar": {}}, overlays=lambda: [self.panel],
+        self.aloud = []
+        self.desktop = NS(config={"bar": {}}, overlays=lambda: [self.panel], morgan_link=NS(mention=self.aloud.append),
                           notifications=NS(snooze=NS(by=""), shown=lambda n: self.may))
 
     def changed(self):
@@ -81,6 +82,17 @@ class LivePill(unittest.TestCase):
         self.assertEqual((self.live.muse["id"], len(self.live.describe()["musings"])), ("c", 2))
         self.live._got_musings(json.dumps([row("a")]))
         self.assertIsNone(self.live.muse, "answered: not said any more")
+
+    def test_a_musing_is_handed_to_morgan_to_say(self):
+        import json
+        row = lambda i, **more: {"id": i, "kind": "task", "name": "Draft the talk.", "title": "A page", "at": 1, **more}  # noqa: E731
+        self.live._got_musings("[]")
+        self.live._got_musings(json.dumps([row("a")]))
+        self.assertEqual(self.bar.aloud, ["It looks like you're working on Draft the talk."])
+        self.bar.desktop.notifications.snooze.by = "you"
+        self.live._got_musings(json.dumps([row("b"), row("a")]))
+        self.assertEqual(len(self.bar.aloud), 1, "snoozed, it is only its dot")
+        self.assertEqual(live_mod.aloud(row("c", kind="meeting")), "", "never into a meeting")
 
     def test_some_only_wait_in_today(self):
         import json

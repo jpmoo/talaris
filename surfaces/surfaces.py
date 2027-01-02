@@ -568,6 +568,9 @@ class Desktop(QObject):
         self.notifications.sharing.changed.connect(
             lambda on: self.power.keep_awake("Sharing the screen", key="sharing") if on else self.power.let_sleep("sharing"))
         self.notifications.sharing.changed.connect(lambda _on: self.followers.tell())
+        # Nor is the camera watched then; and Morgan says nothing unasked while notifications are snoozed.
+        self.notifications.sharing.changed.connect(lambda on: self.morgan_link.hold_camera("sharing", on))
+        self.notifications.snoozing.connect(lambda: self.morgan_link.hush(bool(self.notifications.snooze.by)))
         # Where you are, and what is done with it — all off until Settings, Location says (location.py).
         self.location = Location(self)
         self.location.changed.connect(lambda: self.bar.changed())

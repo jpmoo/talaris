@@ -609,6 +609,11 @@ class Listener(QObject):
         it to answer into the meeting. Held for now only, so that what the user chose is as it was after; a Morgan from
         before it could be held (1.30) is muted only if it was not already, and unmuted only if muted here.
         """
+        # Nor is the camera watched in one: who is there is the meeting's.
+        link = getattr(self.desktop, "morgan_link", None)
+        if link:
+            link.hold_camera("meeting", on)
+
         def run() -> None:
             if on:
                 try:

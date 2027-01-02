@@ -155,6 +155,8 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 - `surfaces/musings.py`: what is in front that is not a page (hypr.py's events, docs.py). *Built.* The bubble's quiet rules go
   are live.py's. Today is today.js's; what each kind says and offers, livepill.js's.
 - `packages/core/src/musings.ts`: the likeness, what Morgan is asked, what was made and turned down; routes under `/musings`. *Built.*
+- Aloud (2027-01-02): a musing as it is said on the pill is handed to Morgan (`mention`, protocol 1.32), who says it only where the
+  camera is watched and sees you there alone, with nothing else going on; not snoozed, never in a meeting, never a page's title. *Built.*
 - heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out (protocol 1.28); and `notice`, for
   what is finished, promised or written before (1.29). *Built.* Morgan down means
   no new musings; what is pinned still works.

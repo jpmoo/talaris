@@ -74,7 +74,7 @@ DATE_STYLES = ("full", "weekday-month-day", "weekday-day-month", "month-day", "d
 #: answers the "where its brain is" ones and the voices heard here itself, and hands the rest to
 #: its brain, on this computer or another.
 MORGAN_OPS = {
-    "config.get", "config.set", "client.get", "client.set", "client.listen", "log.recent",
+    "config.get", "config.set", "client.get", "client.set", "client.listen", "client.watch", "client.watch.install", "faces.list", "faces.forget", "log.recent",
     "devices.list", "devices.add", "devices.remove",
     "voice.list", "voice.preview", "voices.status", "voices.enroll", "voices.forget",
     "ollama.models", "oracle.account",
@@ -465,6 +465,8 @@ class SettingsBridge(Bridge):
     morganReply = Signal(str)
     #: Morgan stopped listening on this machine, or started again: by the bar, the battery or here.
     morganHearing = Signal()
+    #: Its camera turned on, held or let go elsewhere.
+    morganSeeing = Signal()
 
     @Slot(str, str)
     def morganAsk(self, ident: str, request: str) -> None:  # noqa: N802 — called from the page by this name
@@ -803,6 +805,7 @@ class Settings(Overlay):
         # Wi-Fi and Bluetooth: the same readings and changes as the bar's panels.
         desktop.machine.panel.connect(self.bridge.panel.emit)
         desktop.morgan_link.mute.connect(lambda _on: self.bridge.morganHearing.emit())
+        desktop.morgan_link.camera.connect(lambda _on: self.bridge.morganSeeing.emit())
 
     def placement(self) -> Placement:
         # No anchors: the compositor puts it in the middle of the screen. Exclusive 0: clear of the bar and the dock.

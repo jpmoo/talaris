@@ -863,6 +863,7 @@ class Bar(QObject):
         # Morgan's state, from the stream the process follows: the button wears it.
         desktop.morgan_link.state.connect(lambda _now: self.bridge.state.emit(json.dumps(self.describe())))
         desktop.morgan_link.mute.connect(lambda _on: self.bridge.state.emit(json.dumps(self.describe())))
+        desktop.morgan_link.camera.connect(lambda _on: self.bridge.state.emit(json.dumps(self.describe())))
         # Morgan's timers and reminders: beside the bell, and in its list. Asked when Morgan says one was set, changed
         # or went off, when its stream comes back, and each minute (one cancelled by voice says nothing).
         self.timers: list[dict] = []
@@ -1007,6 +1008,7 @@ class Bar(QObject):
             "morgan": self.desktop.morgan_link.now,
             "morganMuted": self.desktop.morgan_link.muted,
             "morganWhy": self.desktop.morgan_link.why,
+            "morganSees": self.desktop.morgan_link.watching,
             "morganHere": self.desktop.morgan_here,
             # Turning with the device (rotation.py): its button, and whether the screen is held.
             "rotation": self.desktop.rotation.describe() if getattr(self.desktop, "rotation", None) else {},
@@ -1373,7 +1375,8 @@ class Bar(QObject):
             entries.append({"id": 3, "label": "Hide percentage" if self._shown(self.PERCENT[item]) else "Show percentage"})
         if item == "morgan":
             link = self.desktop.morgan_link
-            entries[:0] = [{"id": 24, "label": "Start listening" if link.muted else "Stop listening", "enabled": link.now != "absent"}, {"type": "separator"}]
+            entries[:0] = [{"id": 24, "label": "Start listening" if link.muted else "Stop listening", "enabled": link.now != "absent"},
+                           {"id": 25, "label": "Turn the camera off" if link.watching else "Turn the camera on", "enabled": link.now != "absent"}, {"type": "separator"}]
         if item == "bell":
             badge = self.desktop.config["bar"].get("badge", "dot")
             entries.insert(0, {"id": 20, "label": "Mark all read", "enabled": self.desktop.notifications.unread() > 0})
@@ -1427,6 +1430,8 @@ class Bar(QObject):
             error = self._set_shown(part, not self._shown(part))
         elif entry == 24:
             self.desktop.morgan_link.set_muted(not self.desktop.morgan_link.muted)
+        elif entry == 25:
+            self.desktop.morgan_link.set_camera(not self.desktop.morgan_link.watching)
         elif 90 <= entry < 90 + len(self.REVIEW):
             error = self.desktop.settings.apply({"bar": {"reviewShows": self.REVIEW[entry - 90][0]}})
         elif 120 <= entry < 120 + len(self.BADGES):

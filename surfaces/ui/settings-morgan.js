@@ -35,7 +35,7 @@ const Morgan = (() => {
     if (done) done(r.reply || { ok: false, error: "No answer" });
   }
 
-  const MG_TABS = [["where", "Where"], ["assistant", "Assistant"], ["models", "Models"], ["voice", "Voice"], ["memory", "Memory"],
+  const MG_TABS = [["where", "Where"], ["assistant", "Assistant"], ["models", "Models"], ["voice", "Voice"], ["camera", "Camera"], ["memory", "Memory"],
     ["reminders", "Reminders"], ["connections", "Connections"], ["log", "Log"]];
   let mgTab = "where";
   // Which drawing is current: an answer to an older one (another sub-page since) is dropped.
@@ -536,6 +536,42 @@ const Morgan = (() => {
     mgBody(...parts);
   }
 
+  // ---------------------------------------------------------------- Morgan: camera
+
+  // What draws the camera's rows again when it is turned on, held or let go elsewhere.
+  let mgSeen = () => {};
+  /** This computer's camera, watched (heymorgan's 1.32): on or off here alone; what may be said unasked; and the faces known, everywhere. */
+  async function mgCamera() {
+    const [here, known] = await Promise.all([ask("client.get"), ask("faces.list")]);
+    if (!mgLive() || failed(here)) return;
+    if (!here.watching) { mgBody(el("p", { class: "note" }, "Morgan here needs an update first.")); return; }
+    const host = el("div", {}), faces = el("div", {});
+    const WHY = { held: "Off during a meeting or while sharing", battery: "Off: on battery", busy: "Off: another app has the camera", dark: "The camera shows only black", none: "No camera here", failed: "Not working" };
+    const set = async (args) => { const r = await change("client.watch", args); if (r) draw(r.watching); };
+    const draw = (w) => host.replaceChildren(
+      ...(w.ready ? [
+        mgRow("Watch the camera", w.on ? (w.why === "failed" && w.failed) || WHY[w.why] || "" : w.camera ? "" : WHY.none, mgSwitch(w.on, (on) => set({ on }))),
+        ...(w.battery ? [mgRow("Only when plugged in", "", mgSwitch(w.plugged, (plugged) => set({ plugged })))] : []),
+        el("h3", {}, "Speaks up, when you're there"),
+        mgRow("About what she sees", "", mgSwitch(w.remarks, (remarks) => set({ remarks }))),
+        mgRow("Musings", "", mgSwitch(w.musings, (musings) => set({ musings }))),
+        mgRow("Upcoming events", "Ten minutes before", mgSwitch(w.events, (events) => set({ events }))),
+        mgRow("Chat and questions", "Now and then, 8 a.m. to 9 p.m.", mgSwitch(w.chat, (chat) => set({ chat }))),
+      ] : [
+        mgRow("Recognizing people", w.failed || "66 MB to download", el("button", { class: "t-btn", disabled: w.installing ? "" : null, onclick: async () => { const r = await change("client.watch.install"); if (r) draw(r.watching); } }, w.installing ? "Installing…" : "Install")),
+      ]));
+    draw(here.watching);
+    mgSeen = async () => {
+      const r = host.isConnected ? await ask("client.get") : {};
+      if (r.watching) draw(r.watching);
+    };
+    const drawFaces = (r) => faces.replaceChildren(...(r.faces || []).map((f) => mgRow(f.name, f.person ? "" : "No card in Talaris",
+      twiceBtn("Forget", "Forget on every device?", async () => { const now = await change("faces.forget", { id: f.id }, `${f.name} forgotten`); if (now) drawFaces(now); }))),
+    ...((r.faces || []).length ? [] : [Kit.empty(r.ok ? "None yet" : r.error || "Morgan did not say")]));
+    drawFaces(known);
+    mgBody(el("h3", {}, "This computer"), host, el("h3", {}, "Faces she knows"), faces);
+  }
+
   // ---------------------------------------------------------------- Morgan: memory
 
   const mgOpen = new Set(); // topics shown open, kept across readings
@@ -907,8 +943,8 @@ const Morgan = (() => {
     box.scrollTop = box.scrollHeight;
   }
 
-  const MG_PAGES = { where: mgWhere, assistant: mgAssistant, models: mgModels, voice: mgVoice, memory: mgMemory,
+  const MG_PAGES = { where: mgWhere, assistant: mgAssistant, models: mgModels, voice: mgVoice, camera: mgCamera, memory: mgMemory,
     reminders: mgReminders, connections: mgConnections, log: mgLog };
 
-  return { ask, mgSwitch, choiceOf, stepper, mgRow, loadMorgan, onMorganReply, onHearing: () => mgHeard() };
+  return { ask, mgSwitch, choiceOf, stepper, mgRow, loadMorgan, onMorganReply, onHearing: () => mgHeard(), onSeeing: () => mgSeen() };
 })();
