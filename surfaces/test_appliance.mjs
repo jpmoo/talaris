@@ -27,8 +27,6 @@ const words = (p) => Array.from(p.a.seen().said, (l) => `${l.who}: ${l.text}`);
 test("a conversation here is shown as it goes", () => {
   const p = page();
   p.a.take.state({ state: "listening" });
-  p.a.take.event({ type: "partial", text: "What is" });
-  p.a.take.event({ type: "partial", text: "What is the time" });
   p.a.take.event({ type: "user", text: "What is the time?" });
   p.a.take.state({ state: "speaking" });
   p.a.take.event({ type: "sentence", text: "It is four." });
@@ -36,6 +34,24 @@ test("a conversation here is shown as it goes", () => {
   assert.deepEqual(words(p), ["you: What is the time?", "her: It is four. Nearly five."]);
   p.a.take.event({ type: "assistant", text: "It is four. Nearly five." });
   assert.equal(words(p).length, 2);
+});
+test("an answer is one piece, written, spoken and whole", () => {
+  // As the daemon sends it (daemon.mjs, morgan() and speakDelta; docs/protocol.md): `partial` is hers, not the user's.
+  const p = page();
+  const her = [];
+  const take = (type, text) => { p.a.take.event({ type, text }); her.push(words(p)); };
+  p.a.take.state({ state: "thinking" });
+  p.a.take.event({ type: "user", text: "What of it?" });
+  take("sentence", "It was long ago.");
+  take("partial", "It was **long** ago.\n\nMen went");
+  p.a.take.state({ state: "speaking" });
+  take("sentence", "Men went west.");
+  take("partial", "It was **long** ago.\n\nMen went west. Then it");
+  take("assistant", "It was **long** ago.\n\nMen went west. Then it was done.");
+  take("sentence", "Then it was done.");
+  for (const seen of her) assert.deepEqual(seen.map((l) => l.slice(0, 4)), ["you:", "her:"]);
+  assert.equal(her.at(-1)[1].match(/long/g).length, 1);
+  assert.equal(her.at(-1)[1].match(/done/g).length, 1);
 });
 test("an answer sent whole, then spoken, is shown once", () => {
   const p = page();

@@ -33,9 +33,9 @@ const Appliance = (() => {
     text = plain(text);
     if (!text) return;
     const last = said.at(-1);
-    // An answer held back till it was whole is sent whole, then again a sentence at a time as it is spoken; and any
-    // answer's last sentence comes after the whole. Already up, they are not put up twice.
-    if (add && last && last.who === who && !last.live && bare(last.text).includes(bare(text))) return;
+    // Her answer comes more than one way: all of it so far, as she writes it (`partial`); a sentence at a time, as it is
+    // spoken; and whole (`assistant`), which may be before its sentences. Already up, a sentence is not put up twice.
+    if (add && last && last.who === who && bare(last.text).includes(bare(text))) return;
     if (last && last.who === who && last.live) { last.text = add ? `${last.text} ${text}` : text; last.live = live; } else said.push({ who, text, live });
     scroll.morgan = 0;
   }
@@ -54,7 +54,7 @@ const Appliance = (() => {
     } else if (e.type === "new") forget();
     else if (e.type === "reminder" && !e.set && !e.cancelled) { ringing = t + 15_000; lastBusy = t; stir(); }
     else if (mine()) {
-      if (e.type === "partial") say("you", e.text, true);
+      if (e.type === "partial") say("her", e.text, true);
       else if (e.type === "user") say("you", e.text, false);
       else if (e.type === "sentence") say("her", e.text, true, true);
       else if (e.type === "assistant") say("her", e.text, false);
