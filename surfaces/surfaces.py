@@ -683,8 +683,7 @@ class Desktop(QObject):
         QLocalServer.removeServer(CONTROL)
         self.control.listen(CONTROL)
         self.control.newConnection.connect(self._command)
-        if self.config.get("appliance", {}).get("start"):
-            self.appliance.open()
+        self.appliance.resume()
         # The current project's own wallpaper, once hyprpaper (started beside this) is up.
         QTimer.singleShot(4000, lambda: wallpaper.show(self.config, self.project.get("id", "")))
 
@@ -1150,6 +1149,7 @@ class Desktop(QObject):
         self.osd.bind(LAUNCHER)
         # The closing keys, while a panel is out (panelkeys.py).
         self.panel_keys.rebind()
+        self.appliance.rebind()
         # A reload dropped plugins' window keys too.
         self.webapps.rebind()
 
@@ -1872,7 +1872,9 @@ class Desktop(QObject):
                 conn.disconnectFromServer()
                 return
             verb, _, arg = line.partition(" ")
-            if verb in PANELS:
+            if self.appliance.barred.held and (verb in PANELS or verb in OPENERS):
+                log(f"appliance: {verb} not opened over it")
+            elif verb in PANELS:
                 panel = self.panel(verb)
                 if panel:
                     panel.toggle()
@@ -1891,6 +1893,10 @@ class Desktop(QObject):
 COMMANDS = ("toggle", "grow", "away", "slide", "bright", "screenshot", "projects", "window", "mem", "prefs", "synced", "clip", "woke",
             "tablet", "hide-window", "send-window", "file-all", "put-away", "settings", "osd", "app", "display", "review-remind", "listen",
             "lid", "launcher", "popup", "quit", "cover", "desk", "appliance")
+
+
+#: Those that bring something of yours out: nothing, while Morgan Appliance Mode is kept to her (barred.py).
+OPENERS = ("toggle", "grow", "screenshot", "projects", "window", "settings", "app", "launcher", "popup", "listen", "hide-window", "send-window", "slide", "desk")
 
 
 def send(command: str) -> int:

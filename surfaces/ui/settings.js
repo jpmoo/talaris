@@ -198,6 +198,9 @@ function draw() {
   $("bar-hide").classList.toggle("on", !!shared.cfg.bar.autohide);
   $("dock-hide").classList.toggle("on", !!shared.cfg.dock.autohide);
   $("dock-on").classList.toggle("on", shared.cfg.dock.enabled !== false);
+  $("appliance-pin-note").textContent = shared.appliancePin ? "Set: the desktop and Settings are behind it" : "None: anyone can leave it for the desktop";
+  $("appliance-pin-set").textContent = shared.appliancePin ? "Change" : "Set";
+  $("appliance-pin-off").hidden = !shared.appliancePin;
   $("appliance-start").classList.toggle("on", !!(shared.cfg.appliance || {}).start);
   Power.drawPower();
   System.drawNotifications();
@@ -259,6 +262,16 @@ $("bar-hide").addEventListener("click", () => save({ bar: { autohide: !shared.cf
 // Morgan Appliance Mode (appliance.py), beside demo mode.
 $("appliance-start").addEventListener("click", () => save({ appliance: { start: !(shared.cfg.appliance || {}).start } }));
 $("appliance-enter").addEventListener("click", () => shared.bridge && shared.bridge.appliance());
+// The PIN to leave it: never shown, and not kept in the page once it is set.
+function setPin(pin) {
+  shared.bridge.appliancePin(pin, (error) => {
+    if (!error) $("appliance-pin").value = "";
+    say(error || (pin ? "PIN set" : "PIN removed"), !!error);
+  });
+}
+$("appliance-pin-set").addEventListener("click", () => setPin($("appliance-pin").value || "-"));
+$("appliance-pin").addEventListener("keydown", (e) => { if (e.key === "Enter") setPin($("appliance-pin").value || "-"); });
+$("appliance-pin-off").addEventListener("click", () => setPin(""));
 $("dock-on").addEventListener("click", () => save({ dock: { enabled: shared.cfg.dock.enabled === false } }));
 $("dock-hide").addEventListener("click", () => save({ dock: { autohide: !shared.cfg.dock.autohide } }));
 // The tray: on or off, and each icon there is now shown or put away (kept by

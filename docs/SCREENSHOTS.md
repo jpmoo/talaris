@@ -1,6 +1,6 @@
 # Talaris, in pictures
 
-Taken in demo mode (Settings, Data): a made-up world of four projects —
+Taken in demo mode (Settings, Modes): a made-up world of four projects —
 a board report, a community garden, a kitchen remodel, a website refresh —
 with their people, tasks, pages, files and events.
 

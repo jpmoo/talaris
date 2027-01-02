@@ -65,6 +65,11 @@ class Any(QObject):
         return lambda *a, **k: None
 
 
+# Nothing of this machine's own PIN or keys.
+keys = []
+appliance_barred = __import__("barred")
+appliance_barred.STATE, appliance_barred.MARK = (str(Path(tempfile.mkdtemp()) / n) for n in ("pin.json", "mark"))
+appliance_barred.hypr.ask = lambda line: keys.append(line) or "[]"
 app = QCoreApplication.instance() or QCoreApplication([])
 link, news, popup, sky = Any(), Any(), Any(), Any()
 told = []
@@ -164,3 +169,22 @@ w = darkness.wanted
 assert w(420, 420) and not w(420, 419) and not w(0, 9999)
 assert not it.up and told == ["awake", "sleep"]
 print("ok")
+
+# With a PIN: the desktop's keys put aside, and no way out but by it; Talaris started again, back to it.
+assert not keys
+assert it.choose_pin("4821") == ""
+it.open()
+assert json.loads(it.bridge.describe())["pin"] and "/dispatch submap talaris-appliance" in keys
+it.toggle(), it.file_away(), it.bridge.exit()
+assert it.up
+assert json.loads(it.bridge.tryPin("1111")) == {"ok": False} and it.up
+it.up = False
+it.resume()
+assert it.up
+assert json.loads(it.bridge.tryPin("4821"))["ok"]
+QTimer.singleShot(50, app.quit)
+app.exec()
+assert not it.up and keys[-1] == "/dispatch submap reset"
+it.resume()
+assert not it.up
+print("ok, and behind a PIN")

@@ -336,6 +336,7 @@ footer #msg.err, .note.err { color: var(--danger); }
     <button data-page="location-page">Location</button>
     <button data-page="health">Health</button>
     <button data-page="apps-page">Applications</button>
+    <button data-page="modes-page">Modes</button>
     <span class="group">Your data</span>
     <button data-page="data">Data</button>
     <button data-page="sync-page">Sync</button>
@@ -579,6 +580,16 @@ footer #msg.err, .note.err { color: var(--danger); }
       <div id="hl-problems"></div>
       <p class="note" id="hl-msg"></p>
     </section>
+    <section id="modes-page">
+      <h2>Modes</h2>
+      <h3>Morgan Appliance Mode</h3>
+      <div class="row"><span class="name">Morgan Appliance Mode<small>The whole screen as Morgan's: conversation, weather, timers, news, a clock</small></span><span class="what"><button class="t-btn" id="appliance-enter">Enter</button></span></div>
+      <div class="row"><span class="name">Open at start<small>Straight to it when this machine starts</small></span><span class="what"><button class="switch" id="appliance-start"></button></span></div>
+      <div class="row"><span class="name">PIN to leave<small id="appliance-pin-note"></small></span><span class="what"><input type="password" id="appliance-pin" inputmode="numeric" maxlength="8" size="9" autocomplete="off"><button class="t-btn" id="appliance-pin-set">Set</button><button class="t-btn" id="appliance-pin-off">Remove</button></span></div>
+      <h3>Demo</h3>
+      <p class="note" id="demo-note"></p>
+      <div class="row"><span class="name">Demo mode<small id="demo-what"></small></span><span class="what" id="demo-buttons"></span></div>
+    </section>
     <section id="location-page">
       <h2>Location</h2>
       <div class="row"><span class="name">Location<small id="lc-status"></small></span><span class="what"><button class="switch" id="lc-on"></button></span></div>
@@ -691,12 +702,6 @@ footer #msg.err, .note.err { color: var(--danger); }
         <p class="note">What files say — PDFs, documents, sheets, slides, pictures of words — read so search, Morgan and suggestions find them by it: those in projects' folders, on things, linked from elsewhere, and in linked folders. Pages, tasks and people are read as they change.</p>
         <div id="reading"></div>
       </div>
-      <h3>Demo</h3>
-      <p class="note" id="demo-note"></p>
-      <div class="row"><span class="name">Demo mode<small id="demo-what"></small></span><span class="what" id="demo-buttons"></span></div>
-      <h3>Morgan Appliance Mode</h3>
-      <div class="row"><span class="name">Morgan Appliance Mode<small>The whole screen as Morgan's: conversation, weather, timers, news, a clock</small></span><span class="what"><button class="t-btn" id="appliance-enter">Enter</button></span></div>
-      <div class="row"><span class="name">Open at start<small>Straight to it when this machine starts</small></span><span class="what"><button class="switch" id="appliance-start"></button></span></div>
     </section>
     <section id="keys">
       <h2>Keys</h2>

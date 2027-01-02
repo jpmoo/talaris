@@ -191,7 +191,6 @@ const Data = (() => {
   }
 
   function drawData() {
-    drawDemo();
     IO.drawExport();
     const v = vaultNow;
     if (!v) return;
@@ -258,5 +257,5 @@ const Data = (() => {
     }));
   }
 
-  return { drawData, loadData };
+  return { drawData, drawDemo, loadData };
 })();

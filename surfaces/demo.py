@@ -41,7 +41,7 @@ def enter() -> None:
     _wipe()
     os.makedirs(os.path.dirname(MARK), exist_ok=True)
     with open(MARK, "w") as f:
-        f.write("Talaris starts in its demo world while this file is here (Settings, Data).\n")
+        f.write("Talaris starts in its demo world while this file is here (Settings, Modes).\n")
     _restart()
 
 

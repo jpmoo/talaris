@@ -40,6 +40,7 @@
     if (page === "power") Power.showPower();
     if (page === "health") Health.load();
     if (page === "data") Data.loadData();
+    if (page === "modes-page") Data.drawDemo();
     if (page === "sync-page") Sync.loadSync();
     if (page === "plugins") Plugins.loadPlugins();
     if (page === "types") Plugins.loadTypes();
@@ -83,6 +84,7 @@
       if (shared.canRotate !== !!s.canRotate) { shared.canRotate = !!s.canRotate; if (shared.cfg) draw(); }
       if (shared.canType !== !!s.canType) { shared.canType = !!s.canType; if (shared.cfg) draw(); }
       if (shared.canTurn !== !!s.canTurn) { shared.canTurn = !!s.canTurn; if (shared.cfg) draw(); }
+      if (shared.appliancePin !== !!s.appliancePin) { shared.appliancePin = !!s.appliancePin; if (shared.cfg) draw(); }
       if (shared.canCarousel !== !!s.canCarousel) { shared.canCarousel = !!s.canCarousel; if (shared.cfg) draw(); }
       if (s.project && s.project.id !== shared.project.id) { shared.project = s.project; if (shared.cfg) draw(); }
       if (shared.blueBubbles !== !!s.blueBubbles) { shared.blueBubbles = !!s.blueBubbles; if (shared.cfg) System.drawClipboard(); }

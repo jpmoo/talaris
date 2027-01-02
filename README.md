@@ -110,7 +110,8 @@ smart speaker with a screen does: her face and the conversation, the weather,
 timers, the news, and a clock with the day's headlines going by when left
 alone. A finger slides between the
 pages; the last has its looks and the way out. It can open as the machine
-starts.
+starts, and with a PIN set (Settings, Modes) only that leads back to the
+desktop.
 While it is up the desktop under it rests. Its clock comes where the idle
 screen would; and when Settings → Power would put the display off, it goes dim
 on black instead, until a touch or "Hey Morgan".

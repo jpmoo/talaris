@@ -171,3 +171,25 @@ test("someone she knows is met from the clock with her face and a hello", () => 
   sees(q, []); q.a.go("news"); sees(q, ["Ann Leddy"]);
   assert.deepEqual([q.a.seen().page, words(q).length], ["news", 0]);
 });
+
+test("kept to her, the way out asks for a PIN", () => {
+  const p = page(), tried = [];
+  let answer = { ok: false };
+  p.a.use(new Proxy({}, { get: (_, k) => (...x) => { if (k === "tryPin") { tried.push(x[0]); x[1](JSON.stringify(answer)); } else p.asked.push([k, ...x]); } }));
+  p.a.leave();
+  assert.deepEqual(p.asked.at(-1), ["exit"]);
+  p.asked.length = 0;
+  p.a.take.state({ pin: true });
+  p.a.leave();
+  for (const k of ["4", "8", "9", "Del", "2", "1", "OK"]) p.a.typed(k);
+  assert.deepEqual(tried, ["4821"]);
+  // By touch: the 5, in the middle of the pad; then outside it, and it goes.
+  answer = { ok: false, wait: 30 };
+  p.a.tap(640, 404);
+  p.a.typed("OK");
+  assert.deepEqual(tried, ["4821", "5"]);
+  p.a.tap(20, 20);
+  p.a.typed("7"); p.a.typed("OK");
+  assert.equal(tried.length, 2);
+  assert.ok(!p.asked.some(([k]) => k === "exit" || k === "press"));
+});

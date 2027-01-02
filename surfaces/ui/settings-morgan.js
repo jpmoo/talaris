@@ -326,6 +326,9 @@ const Morgan = (() => {
     let units = m.weatherUnits || "auto";
     const unitsPick = choiceOf([["auto", "By time zone"], ["f", "°F"], ["c", "°C"]], units, (u) => { units = u; });
     inputs.followUpSeconds.value = m.followUpSeconds ?? "";
+    // How she is (protocol 1.33); a brain older than that says nothing of it.
+    let being = m.personality;
+    const beingPick = being && choiceOf([["friendly", "Friendly"], ["flirty", "Flirty"], ["sarcastic", "Sarcastic"], ["proper", "Proper"]], being, (p) => { being = p; });
     const known = mgSwitch(!!m.knownVoicesOnly, (on, sw) => sw.classList.toggle("on", on));
     const save = async () => {
       const values = {};
@@ -340,12 +343,14 @@ const Morgan = (() => {
       const kv = known.classList.contains("on");
       if (kv !== !!m.knownVoicesOnly) values.knownVoicesOnly = kv;
       if (units !== (m.weatherUnits || "auto")) values.weatherUnits = units;
+      if (being !== m.personality) values.personality = being;
       if (!Object.keys(values).length) { say("Nothing changed"); return; }
       setConfig(values);
     };
     mgBody(
       mgRow("Name", "What it answers to", inputs.name),
       mgRow("Your name", "What it calls you; empty, nothing", inputs.userName),
+      ...(beingPick ? [mgRow("Personality", "Flirty and sarcastic only with you alone; Proper is business only", beingPick)] : []),
       mgRow("Wake word", "Empty turns it off", inputs.wakeWord),
       mgRow("Interrupt word", "Said while it speaks, stops it; empty turns it off", inputs.interruptWord),
       mgRow("Follow-up", "Seconds it listens after answering", stepper(inputs.followUpSeconds, { min: 0, max: 30 })),

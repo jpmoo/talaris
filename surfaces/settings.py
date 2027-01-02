@@ -622,6 +622,13 @@ class SettingsBridge(Bridge):
         """The desktop display's own picture (deskclock.py), from the desktop's chooser."""
         self.owner.choose_display_picture()
 
+    @Slot(str, result=str)
+    def appliancePin(self, pin: str) -> str:  # noqa: N802 — called from the page by this name
+        """The PIN to leave Morgan Appliance Mode (barred.py), set; "" takes it away. What is wrong with it, or ""."""
+        error = self.owner.desktop.appliance.choose_pin(pin)
+        self.state.emit(json.dumps(self.owner.describe()))
+        return error
+
     @Slot()
     def appliance(self) -> None:
         """Into Morgan Appliance Mode, now (appliance.py); Settings is put away for it."""
@@ -823,6 +830,8 @@ class Settings(Overlay):
                 "canTurn": rotation.can_turn(),
                 # An on-screen keyboard to bring up (keyboard.py), for its place on the bar.
                 "canType": keyboard.available(),
+                # Whether leaving Morgan Appliance Mode asks for a PIN (barred.py).
+                "appliancePin": self.desktop.appliance.barred.on(),
                 # Whether Carousel can be had here (tiling.py): the scrolling layout's plugin installed.
                 "canCarousel": __import__("tiling").available(),
                 # The project in front: its own tiling is set beside the machine's default.

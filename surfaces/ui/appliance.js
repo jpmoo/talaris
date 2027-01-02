@@ -429,7 +429,7 @@ const Appliance = (() => {
       hit("status", bx, by - 6, bw, 76, () => wear(s.style, name2));
     });
     p.button(x, 690, w, 80, "Exit to the desktop", { c: 4 });
-    hit("status", x, 680, w, 100, () => bridge && bridge.exit());
+    hit("status", x, 680, w, 100, leave);
   }
   function wear(style, color) {
     s = { ...s, style, color };
@@ -587,7 +587,7 @@ const Appliance = (() => {
   function tick() {
     frame = 0;
     const t = now();
-    if (busy() || sliding) touched = t;
+    if (busy() || sliding || pad) touched = t;
     if (!resting && t - touched > restAfter()) resting = true;
     if (resting !== saidRest) { saidRest = resting; if (bridge) bridge.resting(resting); }
     // What was said goes once she has been quiet as long, whatever page is up.
@@ -616,6 +616,7 @@ const Appliance = (() => {
     if (resting) { paint("clock", t); wait.push(draw.clock.every); }
     over(t);
     if (held) moving = true;
+    if (pad) wait.push(250);
     if (moving) frame = requestAnimationFrame(tick);
     else timer = setTimeout(() => { if (!frame) frame = requestAnimationFrame(tick); }, Math.min(1000, ...wait));
   }
@@ -628,18 +629,72 @@ const Appliance = (() => {
     if (Math.abs(to - now2) < 2) { scroll.news = to; keepInView = false; } else { scroll.news = now2 + (to - now2) * .2; soon(); }
   }
 
+  /*
+   * Kept to her (barred.py): the way out asks for a PIN, on buttons of its own over whatever page is up. Left alone a
+   * while, or touched outside it, it goes.
+   */
+  let pad = null; // { typed, said, until, at }
+  const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Del", "0", "OK"], PAD = { x: W / 2 - 240, y: 40, w: 480, h: 720, key: 124, tall: 92, gap: 16, top: 250 };
+  const keyAt = (i) => [PAD.x + 38 + (i % 3) * (PAD.key + PAD.gap), PAD.top + Math.floor(i / 3) * (PAD.tall + PAD.gap)];
+  function leave() {
+    if (!bridge) return;
+    if (!s.pin) return bridge.exit();
+    stir();
+    pad = { typed: "", said: "", until: 0, at: now() };
+    soon();
+  }
+  function typed(key) {
+    if (!pad || !key) return;
+    pad.at = now();
+    if (key === "Cancel") pad = null;
+    else if (key === "Del") pad.typed = pad.typed.slice(0, -1);
+    else if (key !== "OK") { if (pad.typed.length < 8) pad.typed += key; pad.said = ""; }
+    else if (pad.typed.length) {
+      const was = pad.typed;
+      pad.typed = "";
+      bridge.tryPin(was, (text) => {
+        const v = JSON.parse(text);
+        if (!pad) return;
+        if (v.ok) pad = null;
+        else if (v.wait) pad.until = now() + v.wait * 1000;
+        else pad.said = "Not that one";
+        soon();
+      });
+    }
+    soon();
+  }
+  function padTap(x, y) {
+    if (x < PAD.x || x > PAD.x + PAD.w || y < PAD.y || y > PAD.y + PAD.h) return typed("Cancel");
+    KEYS.forEach((k, i) => { const [kx, ky] = keyAt(i); if (x >= kx - 8 && x < kx + PAD.key + 8 && y >= ky - 8 && y < ky + PAD.tall + 8) typed(k); });
+    if (y > 690) typed("Cancel");
+  }
+  const padSaid = () => { const n = pad.until - now(); return n > 0 ? `Wait ${n > 90_000 ? `${Math.ceil(n / 60_000)} min` : `${Math.ceil(n / 1000)} s`}` : pad.said; };
+  function paintPad(ctx, p) {
+    ctx.fillStyle = p.ground; ctx.fillRect(PAD.x, PAD.y, PAD.w, PAD.h);
+    ctx.strokeStyle = p.ink; ctx.lineWidth = 3; ctx.strokeRect(PAD.x, PAD.y, PAD.w, PAD.h);
+    p.centered(W / 2, PAD.y + 30, "PIN", 4);
+    const n = Math.max(4, pad.typed.length);
+    for (let i = 0; i < n; i++) p.fill(W / 2 - n * 20 + i * 40 + 8, PAD.y + 92, 24, 24, i < pad.typed.length ? 1 : .2);
+    p.centered(W / 2, PAD.y + 150, padSaid(), 3, .8);
+    KEYS.forEach((k, i) => p.button(...keyAt(i), PAD.key, PAD.tall, k, { c: 4 }));
+    p.centered(W / 2, 706, "Cancel", 4, .7);
+  }
+
   /** Over it all: which page this is, for a moment after a slide; and a finger held, how long until it leaves. */
   function over(t) {
-    const hold = held && t - held.at > 500 ? Math.min(1, (t - held.at - 500) / (HOLD - 500)) : 0, marked = t < markTill && !resting;
-    const sig = JSON.stringify([Math.round(hold * 60), marked && at, s.style, s.color]);
-    cv.over.style.visibility = hold || marked ? "visible" : "hidden";
+    const hold = held && t - held.at > 500 ? Math.min(1, (t - held.at - 500) / (HOLD - 500)) : 0, marked = t < markTill && !resting && !pad;
+    if (pad && t - pad.at > 20_000) pad = null;
+    if (pad && !s.pin) pad = null;
+    const sig = JSON.stringify([Math.round(hold * 60), marked && at, s.style, s.color, pad && [pad.typed.length, padSaid()]]);
+    cv.over.style.visibility = hold || marked || pad ? "visible" : "hidden";
     if (marked && !frame) setTimeout(soon, markTill - t + 20);
     if (sig !== over.sig) {
       over.sig = sig;
       const ctx = cv.over.getContext("2d"), p = Pen.pen(ctx, look());
       ctx.clearRect(0, 0, W, H);
       if (marked) PAGES.forEach((k, i) => p.fill(W / 2 - PAGES.length * 13 + i * 26, H - 16, i === at ? 18 : 8, 8, i === at ? 1 : .4));
-      if (hold) {
+      if (pad) paintPad(ctx, p);
+      else if (hold) {
         ctx.fillStyle = p.ground; ctx.fillRect(W / 2 - 260, H / 2 - 70, 520, 140);
         ctx.strokeStyle = p.ink; ctx.lineWidth = 3; ctx.strokeRect(W / 2 - 260, H / 2 - 70, 520, 140);
         p.centered(W / 2, H / 2 - 42, "To the desktop", 4);
@@ -647,7 +702,7 @@ const Appliance = (() => {
         p.fill(W / 2 - 220, H / 2 + 20, 440 * hold, 18);
       }
     }
-    if (held && t - held.at >= HOLD) { held = null; if (bridge) bridge.exit(); }
+    if (held && t - held.at >= HOLD) { held = null; leave(); }
   }
 
   // ---------------------------------------------------------------- fingers, a mouse, and keys
@@ -656,6 +711,7 @@ const Appliance = (() => {
   function tap(x, y) {
     // The touch that lit it again does that and no more.
     if (s.dark || now() - litAt < 700) { touched = now(); litAt = -1e9; if (s.dark && bridge) bridge.wake(); return; }
+    if (pad) return padTap(x, y);
     if (resting || PAGES[at] === "asleep") {
       // Her face, and she listens at once, as for her wake word.
       const was = resting;
@@ -697,9 +753,9 @@ const Appliance = (() => {
      * pages, up and down scrolls the one in front; gone nowhere, a touch, or held still, the way out.
      */
     let one = null;
-    const down = ([x, y]) => { one = { x, y, last: y, way: "" }; held = { at: now() }; soon(); };
+    const down = ([x, y]) => { one = { x, y, last: y, way: "" }; held = pad ? null : { at: now() }; soon(); };
     const drag = ([x, y]) => {
-      if (!one) return;
+      if (!one || pad) return;
       if (!one.way) {
         const dx = Math.abs(x - one.x), dy = Math.abs(y - one.y);
         if (Math.hypot(dx, dy) < 14) return;
@@ -738,7 +794,8 @@ const Appliance = (() => {
     }, { passive: false });
     addEventListener("keydown", (e) => {
       if (s.dark) return bridge && bridge.wake();
-      if (e.key === "Escape") return bridge && bridge.exit();
+      if (pad) return typed(/^[0-9]$/.test(e.key) ? e.key : { Backspace: "Del", Enter: "OK", Escape: "Cancel" }[e.key]);
+      if (e.key === "Escape") return leave();
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") { stir(); go(at + (e.key === "ArrowRight" ? 1 : -1)); }
       if (e.key === " " || e.key === "Enter") { stir(); if (bridge && !e.repeat) bridge.press(); }
     });
@@ -772,7 +829,7 @@ const Appliance = (() => {
       bridge.describe((text) => { json(take.state)(text); bridge.ready(); });
     });
   }
-  return { start, take, wrap, left, go: (k) => { go(PAGES.indexOf(k), true); slide = 0; }, tap, PAGES, pressing,
+  return { start, take, wrap, left, leave, typed, go: (k) => { go(PAGES.indexOf(k), true); slide = 0; }, tap, PAGES, pressing,
     rest: () => { touched = -1e9; soon(); }, seen: () => ({ page: PAGES[at], resting, said, asleep, sight: sight(), style: s.style, color: s.color, chosen }), use: (b) => { bridge = b; } };
 })();
 if (typeof window !== "undefined" && document.getElementById("stage")) Appliance.start();

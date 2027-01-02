@@ -6,7 +6,7 @@ phosphor (heymorgan's pi/screen.py, made for a 320×240 panel, drawn here for a 
 saying beside it, and pages to slide between with a finger: the weather, timers, the news, and how she is. Left
 alone, a clock.
 
-**How it comes and goes.** From Settings, Data (beside demo mode), or `talaris-surfaces --appliance`; as Talaris
+**How it comes and goes.** From Settings, Modes (beside demo mode), or `talaris-surfaces --appliance`; as Talaris
 starts, if Settings says so. It stays until its Exit button (the status page), a long press anywhere, or Escape.
 
 **Over everything**, on the `overlay` layer. While it is up the screen counts as in use (power.py): no dimming, lock,
@@ -31,7 +31,8 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 
 from core import Bridge
 from darkness import Darkness
-from layershell import KEYBOARD_ON_DEMAND, OVERLAY, LayerSurface, full_screen
+from barred import Barred
+from layershell import KEYBOARD_EXCLUSIVE, KEYBOARD_ON_DEMAND, OVERLAY, LayerSurface, full_screen
 from morgan import command
 from power import on_mains, times
 from resting import Resting
@@ -167,7 +168,15 @@ class ApplianceBridge(Bridge):
 
     @Slot()
     def exit(self) -> None:
-        self.owner.close()
+        self.owner.leave()
+
+    @Slot(str, result=str)
+    def tryPin(self, pin: str) -> str:  # noqa: N802 — called from the page by this name
+        """The PIN put in to leave (barred.py): right, it leaves."""
+        said = self.owner.barred.tried(pin)
+        if said["ok"]:
+            QTimer.singleShot(0, self.owner.close)
+        return json.dumps(said)
 
 
 class Appliance(QObject):
@@ -196,6 +205,8 @@ class Appliance(QObject):
         self.rest = Resting(desktop)
         self.darkness = Darkness(desktop, lambda: self.times().get("screenOff", 0))
         self.darkness.changed.connect(self._tell)
+        #: Kept to her: the way out behind a PIN, if one is set.
+        self.barred = Barred()
         desktop.morgan_link.event.connect(self._heard)
         desktop.morgan_link.state.connect(self._state)
         desktop.morgan_link.mute.connect(lambda _on: self._tell())
@@ -225,7 +236,7 @@ class Appliance(QObject):
     def describe(self) -> dict:
         link = self.desktop.morgan_link
         color, style = self.settings().get("color"), self.settings().get("style")
-        return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked, "sees": link.sees(),
+        return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked, "pin": self.barred.held, "sees": link.sees(),
                 "clockAfter": self.times().get("display", 0), "dark": self.darkness.dark,
                 "color": color if color in COLORS else "green", "style": style if style in STYLES else "pixels", "clock": self.desktop.config["clock"]}
 
@@ -347,7 +358,9 @@ class Appliance(QObject):
         self.page, self.at_rest = "morgan", False
         self.view = make_view(self.profile, "appliance", "talaris-ui://ui/appliance.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-appliance", nudge=False)
-        self.surface.apply(full_screen(KEYBOARD_ON_DEMAND, OVERLAY))
+        if self.barred.on():
+            self.barred.hold()
+        self._place()
         self.desktop.power.keep_awake("Morgan Appliance Mode", key="appliance")
         self.rest.start()
         self.darkness.start()
@@ -360,6 +373,8 @@ class Appliance(QObject):
         if not self.up:
             return
         self.up = False
+        if self.barred.held:
+            self.barred.free()
         self.darkness.stop()
         self.rest.stop()
         self._sky.stop()
@@ -382,16 +397,40 @@ class Appliance(QObject):
         self.changed.emit()
 
     def toggle(self) -> None:
-        self.close() if self.up else self.open()
+        self.leave() if self.up else self.open()
+
+    def leave(self) -> None:
+        """By hand. Behind a PIN, its page asks for that (`tryPin`)."""
+        if not self.barred.held:
+            self.close()
 
     def placed(self) -> None:
         """The screen is another shape: placed across it again."""
         if self.up:
-            self.surface.apply(full_screen(KEYBOARD_ON_DEMAND, OVERLAY))
+            self._place()
+
+    def _place(self) -> None:
+        # Kept to her, the keyboard is its own: on a window underneath, what was typed went to that, unseen.
+        self.surface.apply(full_screen(KEYBOARD_EXCLUSIVE if self.barred.held else KEYBOARD_ON_DEMAND, OVERLAY))
+
+    def rebind(self) -> None:
+        """A config reload dropped every key of Talaris's: those put aside, put aside again."""
+        if self.barred.held:
+            self.barred.hold()
+
+    def resume(self) -> None:
+        """At start: up again if it was up and kept as Talaris ended, or if it is to be at every start."""
+        if self.barred.left_up() and not self.barred.on():
+            self.barred.free()
+        if self.barred.left_up() or self.settings().get("start"):
+            self.open()
+
+    def choose_pin(self, pin: str) -> str:
+        return self.barred.choose(pin)
 
     # What a page's bridge may call on its owner.
     def file_away(self) -> None:
-        self.close()
+        self.leave()
 
     def left(self) -> None:
         pass

@@ -346,7 +346,7 @@ function drawWhere(s, p, shows) {
     const badge = document.createElement("span");
     badge.className = "demo-badge";
     badge.textContent = "DEMO";
-    badge.title = "The demo: made up, none of it yours (Settings, Data to leave)";
+    badge.title = "The demo: made up, none of it yours (Settings, Modes to leave)";
     $("where").append(badge);
   }
 }

@@ -25,6 +25,9 @@ import hypr
 
 def answer(desktop, req: dict) -> dict:
     do = str(req.get("do", ""))
+    # Kept to Morgan (barred.py): nothing of the user's is brought out, whoever asks it of her.
+    if do not in ("now", "windows", "changed", "mused") and desktop.appliance.barred.held:
+        return {"ok": False, "error": "This screen is in Morgan Appliance Mode, and its desktop is behind a PIN"}
     try:
         if do == "now":
             return {"ok": True, "now": now(desktop)}
