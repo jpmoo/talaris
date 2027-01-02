@@ -90,7 +90,11 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
 .td-check.on { background: var(--accent) !important; color: var(--on-accent); }
 #td-more[hidden] { display: none; }
 #td-more { color: var(--muted); }
-#td-add { margin: 6px 10px 4px; flex: none; }
+#td-new { display: flex; align-items: center; gap: 6px; margin: 6px 10px 4px; flex: none; }
+#td-add { flex: 1; min-width: 0; }
+#td-proj { flex: none; max-width: 40%; font-size: var(--t-md); }
+#td-proj .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#td-proj.none { color: var(--muted); }
 #td-msg { flex: none; padding: 0 10px; font-size: var(--t-sm); }
 #td-msg:empty { display: none; }
 /* The weather: now, large; then the hours or the days, a row each, scrolling. */
@@ -383,7 +387,7 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
     <div id="td-tasks"></div>
     <button class="menu-item" id="td-more" hidden></button>
   </div>
-  <input type="text" id="td-add" placeholder="Add a task for today" title="!fri sets the day, #word a tag" autocomplete="off">
+  <div id="td-new"><input type="text" id="td-add" placeholder="Add a task for today" title="!fri sets the day, #word a tag" autocomplete="off"><button class="pick none" id="td-proj" title="Its project"><span class="lbl">Project</span><span class="kit-caret">▾</span></button></div>
   <div id="td-msg"></div>
 </div>
 <div class="panel menu" id="trayicons">

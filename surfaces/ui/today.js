@@ -126,13 +126,37 @@ const Today = (() => {
     box("td-more").textContent = `${more} more in Tasks`;
     refit();
   }
+  // The project the next one is made in: chosen beside the line, and none again once it is added.
+  let project = null, projects = [];
+  const readProjects = async () => { try { projects = (await asked.call("GET", "/tasks/projects") || []).filter((p) => !p.archived); } catch { /* as they were */ } };
+  function setProject(p) {
+    project = p;
+    box("td-proj").querySelector(".lbl").textContent = p ? p.title : "Project";
+    box("td-proj").classList.toggle("none", !p);
+  }
+  /** Chosen from a menu under the line. The panel is only as tall as what is in it, so it is made taller while the menu is out. */
+  async function pickProject() {
+    const b = box("td-proj"), panel = box("today"), MENU = 300;
+    if (Kit.openedBy() === b) { Kit.popAway(); return; }
+    if (!projects.length) await readProjects();
+    const choose = (p) => { setProject(p); box("td-add").focus(); };
+    const items = [...(project ? [{ label: "No project", act: () => choose(null) }, "sep"] : []),
+      ...projects.map((p) => ({ label: p.title, on: Boolean(project) && p.id === project.id, act: () => choose(p) }))];
+    if (!items.length) { Kit.say(box("td-msg"), "No projects"); refit(); return; }
+    if (innerHeight - b.getBoundingClientRect().bottom < MENU) {
+      panel.style.minHeight = `${Math.ceil(b.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + MENU)}px`;
+      await new Promise((done) => { addEventListener("resize", done, { once: true }); setTimeout(done, 250); refit(); });
+    }
+    Kit.menu(b, items, { dots: true, onClose: () => { panel.style.minHeight = ""; refit(); } });
+  }
   async function add() {
     const q = Kit.quickTask(box("td-add").value);
     if (!q.title) return;
     const due = q.due || Kit.isoDay(new Date());
     try {
-      await asked.call("POST", "/tasks", { title: q.title, due, ...(q.tags.length ? { tags: q.tags } : {}) });
+      await asked.call("POST", "/tasks", { title: q.title, due, ...(q.tags.length ? { tags: q.tags } : {}), ...(project ? { projects: [project.id] } : {}) });
       box("td-add").value = "";
+      setProject(null);
       Kit.say(box("td-msg"), due === Kit.isoDay(new Date()) ? "" : `Added for ${Kit.day(new Date(`${due}T12:00`))}`);
       readTasks();
     } catch (e) { Kit.say(box("td-msg"), e.message, true); }
@@ -147,6 +171,9 @@ const Today = (() => {
     box("td-day").textContent = Kit.day(new Date(), { month: "long" });
     box("td-add").value = "";
     Kit.say(box("td-msg"), "");
+    Kit.popAway();
+    setProject(null);
+    readProjects();
     told(now);
     drawTasks();
     readTasks();
@@ -161,6 +188,7 @@ const Today = (() => {
     }, 1000);
   }
   box("td-add").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  box("td-proj").addEventListener("click", (e) => { e.stopPropagation(); pickProject(); });
   box("td-cal").addEventListener("click", () => go("calendar"));
   box("td-more").addEventListener("click", () => bridge && bridge.openPanel("tasks"));
   return { open, told, reply: (text) => asked.reply(JSON.parse(text)) };

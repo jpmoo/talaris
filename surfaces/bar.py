@@ -99,9 +99,9 @@ def _keyboard_state() -> dict:
     k = osk.current
     return {"on": bool(k is not None and osk.available()), "up": bool(k is not None and k.up)}
 
-#: What the live pill's panel (today.js) may ask of the core: the day's events and tasks, one done, one made.
+#: What the live pill's panel (today.js) may ask of the core: the day's events and tasks, one done, one made, and the projects one may be made in.
 TODAY_ROUTES = re.compile(r"^/calendar/view\?from=\d+&to=\d+$|^/tasks/days\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d&overdue=1$|"
-                          r"^/musings(/mu_[0-9a-f]{16})?$|^/tasks/pinned$|^/tasks/[A-Za-z0-9_.:-]+/(done|pin)$|^/tasks$")
+                          r"^/musings(/mu_[0-9a-f]{16})?$|^/tasks/pinned$|^/tasks/[A-Za-z0-9_.:-]+/(done|pin)$|^/tasks$|^/tasks/projects$")
 
 
 class BarBridge(Bridge):
@@ -137,7 +137,7 @@ class BarBridge(Bridge):
     @Slot(str, str, str, str)
     def core(self, ident: str, method: str, path: str, body: str) -> None:
         """The live pill's panel asking the core: answered later, on `coreReply` (core.Bridge.answer_core)."""
-        self.answer_core(ident, method, path, body, TODAY_ROUTES, writes=lambda m, _p: m == "POST", who="the live pill's panel")
+        self.answer_core(ident, method, path, body, TODAY_ROUTES, writes=lambda m, p: m == "POST" and p != "/tasks/projects", who="the live pill's panel")
 
     @Slot(str)
     def todayDo(self, request: str) -> None:  # noqa: N802 — called from the page by this name
