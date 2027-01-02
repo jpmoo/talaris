@@ -74,7 +74,7 @@ DATE_STYLES = ("full", "weekday-month-day", "weekday-day-month", "month-day", "d
 #: answers the "where its brain is" ones and the voices heard here itself, and hands the rest to
 #: its brain, on this computer or another.
 MORGAN_OPS = {
-    "config.get", "config.set", "client.get", "client.set", "client.listen", "client.watch", "client.watch.install", "faces.list", "faces.mine", "faces.forget", "log.recent",
+    "config.get", "config.set", "client.get", "client.set", "client.listen", "client.watch", "client.watch.install", "client.watch.teach", "faces.list", "faces.mine", "faces.forget", "log.recent",
     "devices.list", "devices.add", "devices.remove",
     "voice.list", "voice.preview", "voices.status", "voices.enroll", "voices.forget",
     "ollama.models", "oracle.account",

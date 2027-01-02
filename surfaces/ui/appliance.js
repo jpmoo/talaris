@@ -462,7 +462,6 @@ const Appliance = (() => {
         p.text(x - p.wide(text, size) / 2, 622 - lift, text, size);
       });
     }
-    if (lift) p.rule(60, W - 60, H - TICKER.h - 3, .3);
     if (timers.length || now() < ringing) p.sprite(W - 64, 24, Pen.rocked(now() < ringing ? (Math.floor(now() / 160) % 2 ? 1 : -1) : 2), 6);
   }
 

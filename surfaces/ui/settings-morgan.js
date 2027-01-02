@@ -552,6 +552,7 @@ const Morgan = (() => {
       ...(w.ready ? [
         mgRow("Watch the camera", w.on ? (w.why === "failed" && w.failed) || WHY[w.why] || "" : w.camera ? "" : WHY.none, mgSwitch(w.on, (on) => set({ on }))),
         ...(w.battery ? [mgRow("Only when plugged in", "", mgSwitch(w.plugged, (plugged) => set({ plugged })))] : []),
+        ...(w.watching ? [mgRow("Your face", "Look at the camera first", el("button", { class: "t-btn", onclick: async () => { const r = await change("client.watch.teach"); if (r) { say(r.said); draw(r.watching); const k = await ask("faces.list"); if (k.ok) drawFaces(k); } } }, "Learn it here"))] : []),
         el("h3", {}, "Speaks up, when you're there"),
         mgRow("Hello, and what she sees", "", mgSwitch(w.remarks, (remarks) => set({ remarks }))),
         mgRow("Musings", "And what's coming up", mgSwitch(w.musings, (musings) => set({ musings }))),
