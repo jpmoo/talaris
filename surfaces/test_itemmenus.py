@@ -34,7 +34,7 @@ def menu(item, morgan=("idle", False), sensor=True, **look):
     b.desktop.notifications.unread = lambda: 0
     b.desktop.notifications.snooze.on = False
     b.desktop.news.any_unread = lambda: False
-    b.desktop.morgan_link = types.SimpleNamespace(now=morgan[0], muted=morgan[1], watching=False, set_muted=kept.append, set_camera=lambda on: kept.append(("camera", on)))
+    b.desktop.morgan_link = types.SimpleNamespace(now=morgan[0], muted=morgan[1], hers=False, watching=False, set_muted=kept.append, set_camera=lambda on: kept.append(("camera", on)))
     b.desktop.settings.apply = lambda change: kept.append(change) or ""
     for name in ("ITEM_NAMES", "OPT_IN", "REGROUP", "PERCENT", "BADGES", "TODAY_COUNTS", "NEWS_COUNTS", "WEATHER", "UNITS", "STAYS", "REVIEW", "TRAY", "APPS"):
         setattr(b, name, getattr(bar.Bar, name))
@@ -52,6 +52,18 @@ def menu(item, morgan=("idle", False), sensor=True, **look):
 
 
 class ItemMenus(unittest.TestCase):
+    def test_the_popup_is_not_for_what_morgan_began(self):
+        import types
+        import morgan
+        shown = []
+        v = types.SimpleNamespace(_refused=False, up=False, show=lambda: shown.append(1), _linger=types.SimpleNamespace(stop=lambda: None, start=lambda _ms: None),
+                                  bridge=types.SimpleNamespace(event=types.SimpleNamespace(emit=lambda _t: None)))
+        for state in ("thinking", "speaking", "idle", "listening"):
+            morgan.Voice._heard(v, json.dumps({"type": "state", "state": state, "typed": False, "unasked": True}))
+        self.assertEqual(shown, [])
+        morgan.Voice._heard(v, '{"type": "state", "state": "listening", "typed": false}')
+        self.assertEqual(shown, [1])
+
     def test_everything_has_one_by_its_own_name(self):
         for item in ITEMS + TOO:
             said, _ = menu(item)

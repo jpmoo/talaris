@@ -183,6 +183,7 @@ function onState(s) {
   $("morgan").dataset.state = now;
   $("morgan").classList.toggle("absent", now === "absent");
   $("morgan").classList.toggle("on", !!s.morganOpen);
+  $("morgan").classList.toggle("hers", !!s.morganHers);
   // Its icon says whether it listens for its name (its right-click menu stops and starts it): arcs, or its ring.
   drawn($("morgan-ic"), now === "absent" || s.morganMuted ? Icons.morgan(now !== "absent" && !!s.morganSees) : Icons.morganHears(!!s.morganSees));
   $("morgan").title = now === "absent" ? "Morgan is not running"

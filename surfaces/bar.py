@@ -1006,6 +1006,7 @@ class Bar(QObject):
             # `absent`, `idle`, `listening`, `thinking`… and whether its
             # conversation is out.
             "morgan": self.desktop.morgan_link.now,
+            "morganHers": self.desktop.morgan_link.hers and self.desktop.morgan_link.now not in ("idle", "absent"),
             "morganMuted": self.desktop.morgan_link.muted,
             "morganWhy": self.desktop.morgan_link.why,
             "morganSees": self.desktop.morgan_link.watching,

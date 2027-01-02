@@ -18,7 +18,7 @@ answer, over the daemon's socket.
 idle, `--file-all`, and a long idle — long, because a conversation is read,
 and only counted while Morgan is idle.
 
-**The voice popup** is for a turn said aloud while the conversation is shut:
+**The voice popup** is for a turn said aloud while the conversation is shut, and not for one she began herself (the bar's icon says so):
 who has the floor, a waveform of their voice, what was asked and the answer as
 it is spoken — as Morgan's Noctalia plugin showed it. It comes up when Morgan
 leaves idle on a spoken turn (a typed one is watched where it was typed),
@@ -133,6 +133,8 @@ class Link(QObject):
         self.why = ""
         self.mute.connect(self._mute_told)
         self.typed = False
+        #: Whether what goes on is a conversation she began herself: on the bar's icon alone, and no popup.
+        self.hers = False
         self._buffer = b""
         self._stream = QLocalSocket(self)
         self._stream.readyRead.connect(self._read)
@@ -255,6 +257,7 @@ class Link(QObject):
                 continue
             if e.get("type") == "state" and e.get("state"):
                 self.typed = bool(e.get("typed"))
+                self.hers = e.get("unasked") is True
                 self._set(e["state"])
             elif e.get("type") == "watching":
                 self.camera.emit(bool(e.get("watching")))
@@ -408,7 +411,7 @@ class Voice(QObject):
             if e.get("state") == "idle":
                 if self.up:
                     self._linger.start(LINGER_MS * 4 if self._refused else LINGER_MS)
-            elif not e.get("typed") and e.get("state") in ("listening", "transcribing", "thinking", "consulting", "speaking"):
+            elif not e.get("typed") and not e.get("unasked") and e.get("state") in ("listening", "transcribing", "thinking", "consulting", "speaking"):
                 if e.get("state") == "listening":
                     self._refused = False
                 self._linger.stop()

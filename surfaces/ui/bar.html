@@ -164,6 +164,10 @@ body[data-shape="pills"][data-flex] .pill:not([data-fill]) .space { flex: none; 
 #morgan[data-state="listening"], #morgan[data-state="transcribing"], #morgan[data-state="speaking"] { color: var(--accent-text); }
 #morgan[data-state="listening"] .ic, #morgan[data-state="transcribing"] .ic { animation: breathe 1.6s ease-in-out infinite; }
 #morgan[data-state="speaking"] .ic { animation: breathe .7s ease-in-out infinite; }
+/* Begun by Morgan, with no popup: the button itself is lit, and ringed while an answer is listened for. */
+#morgan.hers { background: var(--accent-wash); color: var(--accent-text); }
+#morgan.hers[data-state="listening"] .arc, #morgan.hers[data-state="transcribing"] .arc { display: block; inset: 1px; border-color: var(--accent); animation: ring 1.6s ease-in-out infinite; }
+@keyframes ring { 50% { transform: scale(.86); opacity: .35; } }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes breathe { 50% { transform: scale(.8); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { #morgan * { animation: none !important; } }
