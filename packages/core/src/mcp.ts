@@ -2,7 +2,10 @@
 // Copyright (c) 2026 Jeff Moore
 
 import { localDate } from "./localtime.js";
+import { spawn } from "node:child_process";
 import { request } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { SOCKET } from "./paths.js";
 import { desktopTools, SCREEN_TOOLS } from "./mcp-desktop.js";
@@ -332,7 +335,32 @@ async function projectId(name: string): Promise<string | null> {
   return p.entity;
 }
 
+/** The news in words (surfaces/news_told.py, beside this package, as the web's news is): the feeds are read there, by the News page's own rules. */
+const NEWS_TOLD = process.env.TALARIS_NEWS_TOLD ?? join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "surfaces", "news_told.py");
+function newsTold(ask: Record<string, unknown>): Promise<string> {
+  return new Promise((ok, fail) => {
+    const child = spawn("python3", [NEWS_TOLD], { stdio: ["pipe", "pipe", "pipe"], timeout: 45_000, env: { ...process.env, TALARIS_SOCKET: SOCKET } });
+    let out = "", why = "";
+    child.stdout.setEncoding("utf8").on("data", (d: string) => { out += d; });
+    child.stderr.setEncoding("utf8").on("data", (d: string) => { why = (why + d).slice(-500); });
+    child.stdin.on("error", () => { /* gone: said by its exit */ });
+    child.on("error", (e) => fail(new Error(`The news could not be read: ${e.message}`)));
+    child.on("close", (code) => (code === 0 && out.trim() ? ok(out.trim()) : fail(new Error(`The news could not be read: ${why.trim().split("\n").pop() || `it ended with ${code}`}`))));
+    child.stdin.end(JSON.stringify(ask) + "\n");
+  });
+}
+
 TOOLS.push(
+  {
+    name: "talaris_news",
+    description: "The news now, as the user sees it on Talaris's News page and the headlines on their clock: world news from a dozen outlets, the event at the top of it, what has come of the stories they track, and the most pressing else. With `about`, the stories that speak of something (\"the earthquake\", \"Gaza\"). Headlines and openings only, never whole articles: for more than is here, ask whoever can search the web.",
+    inputSchema: { type: "object", properties: {
+      about: { type: "string", description: "A few words of the story or subject asked about; leave out for the news at large." },
+      unread: { type: "boolean", description: "true to leave out what the user has already read." },
+    } },
+    annotations: { readOnlyHint: true, title: "The news" },
+    run: async (a) => newsTold({ ...await core<Record<string, unknown>>("GET", "/news/state"), about: str(a.about).slice(0, 200), unread: a.unread === true }),
+  },
   {
     name: "talaris_tasks",
     description: "Find tasks in Talaris: by when (overdue, today — which includes overdue, tomorrow, week, available (available now), 'available tomorrow' or 'available YYYY-MM-DD' (what becomes available that day), unscheduled, or a YYYY-MM-DD date to mean due by then), status (one of the task statuses; or open; or complete), project, tag, words, or a list's id.",

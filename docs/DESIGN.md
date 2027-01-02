@@ -2228,6 +2228,10 @@ if what is kept is ten minutes old, and every ten minutes while it is out; close
   on the laptop. Done here it is so at once, and told to the core after (`newsread.py`); with the core away it waits. The
   time shown, the filters, the grouping and the map's look are each machine's own, and so is the news: each reads the feeds
   for itself, and one a little behind may not have a story yet.
+- **Told to Morgan** (2027-01-02). The core's tool `talaris_news` gives the same stories in words (`news_told.py`, by these same
+  rules): the event at the top, what has come of those tracked, the most pressing else, or those that speak of something
+  asked about; which are read, and who tells each. A headline and its opening is all there is of a story, and it says so,
+  so that nothing is filled in. Read where the core runs, kept ten minutes; telling a story does not mark it read.
 - **The bar's badge**, as the bell's: a dot, a dot and a number, or none; for all, major or breaking stories unread, within
   the time the panel shows. By its right-click, with *Mark all read*, or Settings, Bar. While it is worn the feeds are read
   every fifteen minutes with the panel closed, and a minute later when none answered (just woken, the Wi-Fi not yet up).

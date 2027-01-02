@@ -382,5 +382,57 @@ class Stories(unittest.TestCase):
         self.assertEqual([badged(shown=["apps"]), badged(), badged(shown=["talaris"], newsBadge="none")], [False] * 3)
 
 
+class Told(unittest.TestCase):
+    """The news in words, for Morgan (news_told.py)."""
+
+    def setUp(self) -> None:
+        import news_told
+        self.told = news_told
+        items = [("Floods cut off Lagos", "Roads are under water.", "https://a/1", 600), ("Parliament votes in Oslo", "A narrow vote.", "https://a/2", 7200)]
+        self.got = {"stories": news.told([*news.read_feed("BBC", feed(*items), ""), *news.read_feed("NPR", feed(("Floods cut off Lagos again", "Water rises.", "https://b/1", 300)), "")], NOW),
+                    "at": NOW - 120, "sources": {"BBC": [1, 1], "NPR": [1, 1], "DW": [0, 1]}, "missing": ["DW"]}
+
+    def ask(self, **ask) -> str:
+        return self.told.told(self.got, {"links": {}, "muted": [], "tracked": [], **ask}, now=NOW)
+
+    def test_what_there_is_with_who_says_so(self) -> None:
+        text = self.ask()
+        self.assertIn("read 2 min ago from 2 sources", text)
+        self.assertIn("Parliament votes in Oslo — A narrow vote. (BBC; 2 h ago; Oslo)", text)
+
+    def test_asked_about(self) -> None:
+        self.assertIn("Floods", self.ask(about="the flooding in Lagos"))
+        self.assertNotIn("Oslo", self.ask(about="the flooding in Lagos"))
+        self.assertIn('No story of the last two days speaks of "zebras".', self.ask(about="zebras"))
+        self.assertIn("No story", self.ask(about="the news"))
+
+    def test_what_is_read_is_said_or_left_out(self) -> None:
+        read = {"https://a/2": NOW}
+        self.assertIn("Oslo; already read)", self.ask(links=read))
+        self.assertNotIn("Oslo", self.ask(links=read, unread=True))
+        every = {link: NOW for s in self.got["stories"] for link in newsread.links(s)}
+        self.assertIn("has read everything pressing", self.ask(links=every, unread=True))
+
+    def test_what_is_tracked(self) -> None:
+        story = next(s for s in self.got["stories"] if "Lagos" in s["title"])
+        text = self.ask(tracked=[news.tracks(story)])
+        self.assertIn(f'A story the user tracks, "{story["title"]}":', text)
+        self.assertEqual(text.count(f"{story['title']} —"), 1)
+
+    def test_no_feed_answering_is_not_no_news(self) -> None:
+        self.got["stories"] = []
+        self.assertIn("could not be read", self.ask())
+
+    def test_kept_a_while(self) -> None:
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(news, "gather", return_value={**self.got, "at": int(time.time())}) as gather:
+            path = os.path.join(d, "n.json")
+            self.told.gathered(set(), path)
+            self.told.gathered({"DW"}, path)
+            self.assertEqual(gather.call_count, 1)
+            self.told.gathered({"DW"}, os.path.join(d, "m.json"))
+            self.told.gathered(set(), os.path.join(d, "m.json"))
+            self.assertEqual(gather.call_count, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
