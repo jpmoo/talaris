@@ -546,7 +546,7 @@ const Morgan = (() => {
     if (!mgLive() || failed(here)) return;
     if (!here.watching) { mgBody(el("p", { class: "note" }, "Morgan here needs an update first.")); return; }
     const host = el("div", {}), faces = el("div", {});
-    const WHY = { held: "Off during a meeting or while sharing", battery: "Off: on battery", busy: "Off: another app has the camera", dark: "The camera shows only black", none: "No camera here", failed: "Not working" };
+    const WHY = { held: "Off during a meeting or while sharing", battery: "Off: on battery", busy: "Off: another app has the camera", lid: "Off: the lid is closed", dark: "The camera shows only black", none: "No camera here", failed: "Not working" };
     const set = async (args) => { const r = await change("client.watch", args); if (r) draw(r.watching); };
     const draw = (w) => host.replaceChildren(
       ...(w.ready ? [
