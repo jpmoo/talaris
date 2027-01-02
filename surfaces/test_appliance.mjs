@@ -91,3 +91,18 @@ test("the touch that turns the screen on does no more", () => {
   p.a.tap(100, 100);
   assert.deepEqual(p.asked.at(-1), ["press"]);
 });
+test("what goes by on the clock: the breaking and the major, and nothing else", () => {
+  const p = page(), n = (title, urgency, major) => ({ id: title, title, urgency, major, at: 0, outlets: [], summary: "" });
+  p.a.take.news({ stories: [n("a", "breaking", false), n("b", "major", true), n("c", "new", false), n("d", "new", true)] });
+  assert.deepEqual(Array.from(p.a.pressing(), (x) => x.id), ["a", "b", "d"]);
+});
+test("the clock comes when Talaris's idle screen would, and being touched is told", () => {
+  const p = page(), run = () => p.frames.splice(0).forEach((f) => { try { f(); } catch { /* no canvas here */ } });
+  p.a.take.state({ clockAfter: 180 });
+  p.a.tap(600, 400);
+  assert.ok(p.asked.some(([k]) => k === "wake"));
+  p.t += 100_000; run();
+  assert.equal(p.a.seen().resting, false);
+  p.a.take.state({}); p.t += 90_000; run();
+  assert.equal(p.a.seen().resting, true);
+});

@@ -30,9 +30,10 @@ from PySide6.QtCore import QTimer, QObject, Signal, Slot
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
 from core import Bridge
-from darkness import CHOICES, Darkness
+from darkness import Darkness
 from layershell import KEYBOARD_ON_DEMAND, OVERLAY, LayerSurface, full_screen
 from morgan import command
+from power import on_mains, times
 from resting import Resting
 from views import forget_view, log, make_view
 
@@ -154,19 +155,14 @@ class ApplianceBridge(Bridge):
         if style in STYLES and color in COLORS:
             self.owner.desktop.change_config({"appliance": {"style": style, "color": color}}, remembered=True)
 
-    @Slot(str)
-    def screenOff(self, how: str) -> None:  # noqa: N802 — called from the page by this name
-        if how in CHOICES:
-            self.owner.desktop.change_config({"appliance": {"screenOff": how}}, remembered=True)
-
     @Slot(bool)
     def resting(self, on: bool) -> None:
-        """Its clock up, left alone; or something done."""
-        self.owner.darkness.resting(on)
+        """Its clock up, left alone; or gone again."""
+        self.owner.clock(on)
 
     @Slot()
     def wake(self) -> None:
-        """A key or the mouse, with the screen off."""
+        """Something done there, by hand or by her: the wait for the screen to go off begun again."""
         self.owner.darkness.wake()
 
     @Slot()
@@ -191,14 +187,14 @@ class Appliance(QObject):
         self.up = False
         self.page = "morgan"
         self.view = self.surface = None
-        self.stories: list[dict] = []
+        self.at_rest = False  # its clock up
         self._last_news = ""
         #: Whether the Morgan here reaches her brain: looked at every minute while this is up (`look_for_brain`).
         self.linked = True
         self.bridge = ApplianceBridge(self, self)
         #: What is under it at rest (resting.py), and the screen off while it is left alone (darkness.py).
         self.rest = Resting(desktop)
-        self.darkness = Darkness(desktop, lambda: self.settings().get("screenOff", "idle"))
+        self.darkness = Darkness(desktop, lambda: self.times().get("screenOff", 0))
         self.darkness.changed.connect(self._tell)
         desktop.morgan_link.event.connect(self._heard)
         desktop.morgan_link.state.connect(self._state)
@@ -214,16 +210,21 @@ class Appliance(QObject):
         self._brain = QTimer(self)
         self._brain.timeout.connect(self.look_for_brain)
         self._feeds = QTimer(self)
-        self._feeds.timeout.connect(lambda: desktop.news.read(False))
+        self._feeds.timeout.connect(lambda: self.darkness.dark or desktop.news.read(False))
 
     def settings(self) -> dict:
         return self.desktop.config.get("appliance", {})
+
+    def times(self) -> dict:
+        """Talaris's own times, as they are now (power.py): its clock comes where the idle screen would."""
+        p = self.desktop.config["power"]
+        return {k: int(v) for k, v in times(p, on_mains()).items()} if p.get("managed", True) else {}
 
     def describe(self) -> dict:
         link = self.desktop.morgan_link
         color, style = self.settings().get("color"), self.settings().get("style")
         return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked,
-                "screenOff": self.settings().get("screenOff", "idle"), "dark": self.darkness.dark,
+                "clockAfter": self.times().get("display", 0), "dark": self.darkness.dark,
                 "color": color if color in COLORS else "green", "style": style if style in STYLES else "pixels", "clock": self.desktop.config["clock"]}
 
     def _tell(self) -> None:
@@ -257,15 +258,24 @@ class Appliance(QObject):
         self.page = page
         if page == "news":
             self._last_news = ""
+        self._follow_news()
+        if page == "status":
+            self.ask_status()
+
+    def clock(self, on: bool) -> None:
+        self.at_rest = on
+        self._follow_news()
+
+    def _follow_news(self) -> None:
+        """The feeds read while something shows them: the news page, or the clock's headlines going by."""
+        if self.page == "news" or self.at_rest:
             self.desktop.news.read(False)
             self._feeds.start(NEWS_MS)
         else:
             self._feeds.stop()
-        if page == "status":
-            self.ask_status()
 
     def _stories(self, text: str) -> None:
-        if not self.up or self.page != "news":
+        if not self.up or not (self.page == "news" or self.at_rest):
             return
         got = json.loads(text)
         here = self.desktop.location.last() if self.desktop.location.on() else None
@@ -332,12 +342,13 @@ class Appliance(QObject):
             return
         self.desktop.file_all()
         self.up = True
-        self.page = "morgan"
+        self.page, self.at_rest = "morgan", False
         self.view = make_view(self.profile, "appliance", "talaris-ui://ui/appliance.html", self.bridge, self)
         self.surface = LayerSurface(self.view, "talaris-appliance", nudge=False)
         self.surface.apply(full_screen(KEYBOARD_ON_DEMAND, OVERLAY))
         self.desktop.power.keep_awake("Morgan Appliance Mode", key="appliance")
         self.rest.start()
+        self.darkness.start()
         self._sky.start(WEATHER_MS)
         self._brain.start(BRAIN_MS)
         log("appliance: up")
@@ -347,7 +358,7 @@ class Appliance(QObject):
         if not self.up:
             return
         self.up = False
-        self.darkness.resting(False)
+        self.darkness.stop()
         self.rest.stop()
         self._sky.stop()
         self._brain.stop()

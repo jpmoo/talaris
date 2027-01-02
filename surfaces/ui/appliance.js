@@ -11,12 +11,12 @@
 const Appliance = (() => {
   const W = 1280, H = 800;
   const PAGES = ["asleep", "morgan", "weather", "timers", "news", "status"];
-  /** Left alone this long, the clock; the news and a timer's own times are in `restAfter`. What was said goes with it. */
+  /** Left alone this long, what was said goes; and the clock comes, where Talaris has no time of its own for it (`restAfter`). */
   const REST = 40_000, HOLD = 1800;
   const { plain, wrap, short } = Pen;
 
   let bridge = null;
-  let s = { state: "absent", muted: false, linked: true, style: "pixels", color: "green", clock: { hours: "12" }, screenOff: "idle", dark: false };
+  let s = { state: "absent", muted: false, linked: true, style: "pixels", color: "green", clock: { hours: "12" }, clockAfter: 0, dark: false };
   let weather = null, weatherError = "", timers = [], canSet = false, status = null, account = "", machine = [], stories = [], newsError = "", here = null;
   let at = 1, from = 1, slide = 0, sliding = null; // the page in front; how far off it the row is, in pages
   let touched = performance.now(), resting = false, saidRest = false, litAt = -1e9, ringing = 0;
@@ -71,7 +71,13 @@ const Appliance = (() => {
     soon();
   }
   /** Something done, by hand or by her: no longer resting. */
-  function stir() { touched = now(); resting = false; soon(); }
+  function stir() {
+    touched = now(); resting = false;
+    // The wait for the screen to go off is the process's (darkness.py): told, but not with every move of a finger.
+    if (bridge && touched - toldAt > 2000) { toldAt = touched; bridge.wake(); }
+    soon();
+  }
+  let toldAt = -1e9;
 
   // ---------------------------------------------------------------- her face: what she does, moment to moment (pi/screen.py, `emote`)
 
@@ -186,7 +192,7 @@ const Appliance = (() => {
     },
     clock: {
       every: 200,
-      sig: () => JSON.stringify([clockOf(new Date()), new Date().getDate(), weather && weather.fetched, running().map((t) => [t.text, left(t.at - Date.now())]), now() < ringing && Math.floor(now() / 160) % 2]),
+      sig: () => JSON.stringify([clockOf(new Date()), new Date().getDate(), weather && weather.fetched, running().map((t) => [t.text, left(t.at - Date.now())]), now() < ringing && Math.floor(now() / 160) % 2, pressing().length > 0]),
       paint: paintClock,
     },
   };
@@ -383,13 +389,6 @@ const Appliance = (() => {
       if (name2 === s.color) { ctx.strokeStyle = p.ink; ctx.lineWidth = 4; ctx.strokeRect(bx + 2, by + 2, bw - 4, 60); }
       hit("status", bx, by - 6, bw, 76, () => wear(s.style, name2));
     });
-    p.rule(x, W - 40, 530, .3);
-    p.text(x, 548, "SCREEN OFF", 3, .55);
-    [["never", "Never"], ["night", "Night"], ["idle", "10 min"]].forEach(([how, words], i) => {
-      const bw = (w - 32) / 3, bx = x + i * (bw + 16);
-      p.button(bx, 582, bw, 60, words, { on: how === s.screenOff });
-      hit("status", bx, 576, bw, 72, () => { s = { ...s, screenOff: how }; if (bridge) bridge.screenOff(how); });
-    });
     p.button(x, 690, w, 80, "Exit to the desktop", { c: 4 });
     hit("status", x, 680, w, 100, () => bridge && bridge.exit());
   }
@@ -403,7 +402,8 @@ const Appliance = (() => {
 
   function paintClock(p) {
     const d = new Date(), time = clockOf(d), some = running(), c = some.length ? 19 : 22, mid = weather ? 410 : W / 2;
-    const y = some.length ? 124 : 278; // either way, as much above it all as below
+    const lift = pressing().length ? (some.length ? 32 : TICKER.h / 2) : 0; // the headlines have the foot of it
+    const y = (some.length ? 124 : 278) - lift; // either way, as much above it all as below
     p.text(mid - p.wide(time, c) / 2, y, time, c);
     p.centered(mid, y + c * 7 + 62, d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), 4, .8); // look: its words are the font's own, English
     if (weather) {
@@ -414,15 +414,57 @@ const Appliance = (() => {
       if (today) p.centered(x, y + 262, `H ${today.hi}°  L ${today.lo}°`, 3, .7);
     }
     if (some.length) {
-      p.rule(60, W - 60, 520, .3);
+      p.rule(60, W - 60, 520 - lift, .3);
       const show = some.slice(0, 3), cw = (W - 120) / show.length;
       show.forEach((t, i) => {
         const x = 60 + cw * i + cw / 2, text = left(t.at - Date.now()), size = show.length > 2 || text.length > 5 ? 9 : 13;
-        p.centered(x, 552, short(t.text || "Timer", Math.floor(cw / 19)), 3, .7);
-        p.text(x - p.wide(text, size) / 2, 622, text, size);
+        p.centered(x, 552 - lift, short(t.text || "Timer", Math.floor(cw / 19)), 3, .7);
+        p.text(x - p.wide(text, size) / 2, 622 - lift, text, size);
       });
     }
+    if (lift) p.rule(60, W - 60, H - TICKER.h - 3, .3);
     if (timers.length || now() < ringing) p.sprite(W - 64, 24, Pen.rocked(now() < ringing ? (Math.floor(now() / 160) % 2 ? 1 : -1) : 2), 6);
+  }
+
+  // ---------------------------------------------------------------- the headlines going by, at the clock's foot
+
+  const TICKER = { h: 76, c: 4, speed: 90, most: 12 }; // its height and its dots, pixels a second, and how many
+  /** What is breaking, then what is major, each the newest first as the news has them. */
+  const pressing = () => stories.filter((n) => n.urgency === "breaking" || n.major).slice(0, TICKER.most);
+  let strip = null, going = "", waiting = false;
+  /**
+   * Each headline drawn once, on a canvas of its own, and the row of them moved by the browser's own animation: nothing
+   * is drawn again as it goes by. New ones come in as a round ends, not in the middle of a word.
+   */
+  function ticker(now2 = false) {
+    if (!strip) return;
+    const list = pressing(), want = JSON.stringify([s.style, s.color, list.map((n) => [n.title, n.urgency])]);
+    const on = resting && !s.dark && list.length > 0;
+    strip.parentNode.style.visibility = on ? "visible" : "hidden";
+    strip.style.animationPlayState = on ? "running" : "paused";
+    if (want === going) return;
+    const same = going && JSON.stringify(JSON.parse(going).slice(0, 2)) === JSON.stringify([s.style, s.color]);
+    if (same && on && !now2) { waiting = true; return; }
+    going = want; waiting = false;
+    strip.replaceChildren();
+    const { h, c } = TICKER;
+    let x = 0;
+    for (const n of list) {
+      const lead = n.urgency === "breaking" ? "BREAKING " : "", text = short(n.title, 150), cv2 = document.createElement("canvas");
+      cv2.width = (lead.length + text.length) * 6 * c + 2 * h; cv2.height = h;
+      const p = Pen.pen(cv2.getContext("2d"), look()), y = (h - 7 * c) / 2;
+      // A square before each, where one ends and the next begins.
+      p.fill(h / 2, h / 2 - c, 2 * c, 2 * c, .6);
+      p.text(p.text(h, y, lead, c, .6), y, text, c);
+      cv2.style.cssText = `position:absolute;top:0;left:${x}px`;
+      strip.append(cv2);
+      x += cv2.width;
+    }
+    strip.style.animation = "none";
+    void strip.offsetWidth; // from its start
+    strip.style.setProperty("--far", `${-x}px`);
+    strip.style.animation = `by ${(x + W) / TICKER.speed}s linear infinite`;
+    strip.style.animationPlayState = on ? "running" : "paused";
   }
 
   // ---------------------------------------------------------------- the row of pages, drawn as they change
@@ -437,6 +479,13 @@ const Appliance = (() => {
       cv[k] = c;
       stage.append(c);
     }
+    const foot = document.createElement("div");
+    foot.id = "ticker";
+    foot.style.height = `${TICKER.h}px`;
+    strip = document.createElement("div");
+    strip.addEventListener("animationiteration", () => { if (waiting) ticker(true); });
+    foot.append(strip);
+    stage.append(foot);
     glass = document.createElement("div");
     glass.style.cssText = "position:absolute;inset:0;pointer-events:none";
     stage.append(glass);
@@ -486,7 +535,8 @@ const Appliance = (() => {
   /** How long this page stays before the clock: a timer running is for watching, and the news for reading. */
   function restAfter() {
     if (PAGES[at] === "timers" && running().some((t) => t.at - Date.now() < 3_600_000)) return Infinity;
-    return PAGES[at] === "news" ? 5 * 60_000 : REST;
+    const own = s.clockAfter ? s.clockAfter * 1000 : REST; // as the idle screen's, in Talaris's power settings
+    return PAGES[at] === "news" ? Math.max(5 * 60_000, own) : own;
   }
 
   let timer = 0, frame = 0, still = -1;
@@ -519,6 +569,7 @@ const Appliance = (() => {
     });
     if (keepInView && PAGES[at] === "news") follow();
     cv.clock.style.visibility = resting ? "visible" : "hidden";
+    ticker();
     if (resting) { paint("clock", t); wait.push(draw.clock.every); }
     over(t);
     if (held) moving = true;
@@ -678,7 +729,7 @@ const Appliance = (() => {
       bridge.describe((text) => { json(take.state)(text); bridge.ready(); });
     });
   }
-  return { start, take, wrap, left, go: (k) => { go(PAGES.indexOf(k), true); slide = 0; }, tap, PAGES,
+  return { start, take, wrap, left, go: (k) => { go(PAGES.indexOf(k), true); slide = 0; }, tap, PAGES, pressing,
     rest: () => { touched = -1e9; soon(); }, seen: () => ({ page: PAGES[at], resting, said, asleep, style: s.style, color: s.color, chosen }), use: (b) => { bridge = b; } };
 })();
 if (typeof window !== "undefined" && document.getElementById("stage")) Appliance.start();

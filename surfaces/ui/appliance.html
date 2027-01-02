@@ -13,6 +13,10 @@ Morgan Appliance Mode (appliance.py): her whole screen, drawn on canvases 1280 b
 html, body { height: 100%; margin: 0; overflow: hidden; background: black; touch-action: none; user-select: none; }
 #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 800px; overflow: hidden; }
 #stage canvas { position: absolute; left: 0; top: 0; will-change: transform; }
+#ticker { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; visibility: hidden; }
+#ticker div { position: absolute; left: 0; top: 0; will-change: transform; }
+#stage #ticker canvas { will-change: auto; }
+@keyframes by { from { transform: translateX(1280px); } to { transform: translateX(var(--far)); } }
 html.touch { cursor: none; }
 </style>
 </head>

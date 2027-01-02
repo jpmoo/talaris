@@ -107,11 +107,13 @@ pages. The screenshots above come from it.
 
 Under it, **Morgan Appliance Mode** gives the whole screen to Morgan, as a
 smart speaker with a screen does: her face and the conversation, the weather,
-timers, the news, and a clock when left alone. A finger slides between the
+timers, the news, and a clock with the day's headlines going by when left
+alone. A finger slides between the
 pages; the last has its looks and the way out. It can open as the machine
 starts.
-While it is up the desktop under it rests, and the screen can go off at night
-or when left alone; a touch or "Hey Morgan" brings it back.
+While it is up the desktop under it rests. Its clock comes where the idle
+screen would, and the display goes off when Settings → Power says; a touch or
+"Hey Morgan" brings it back.
 
 Location (Settings → Location) is off until you turn it on. For apps to be
 able to ask for your location, and for the time zone to follow you without a

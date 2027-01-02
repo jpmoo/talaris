@@ -67,7 +67,7 @@ app = QCoreApplication.instance() or QCoreApplication([])
 link, news, popup, sky = Any(), Any(), Any(), Any()
 told = []
 fake = Any()
-fake.config = {**DEFAULTS}
+fake.config = {**DEFAULTS, "power": {"managed": True, **{k: {"display": 180, "screenOff": 600} for k in ("ac", "battery")}}}
 fake.morgan_link = link
 fake.power = type("P", (), {"keep_awake": lambda _s, *a, **k: told.append("awake"), "let_sleep": lambda _s, *a: told.append("sleep")})()
 fake.bar = type("B", (), {"popup": type("Q", (), {"bridge": type("R", (), {"reminders": popup.sig})})})()
@@ -130,15 +130,22 @@ it = appliance.Appliance(None, fake)
 it.open()
 it.showing("news")
 news.sig.emit(json.dumps({"stories": []}))
+# The feeds read while the news is up, or the clock, its headlines going by; not otherwise.
+assert it._feeds.isActive()
+it.showing("weather")
+assert not it._feeds.isActive()
+it.bridge.resting(True)
+assert it._feeds.isActive()
+it.bridge.resting(False)
+assert not it._feeds.isActive()
 assert it.up and it.describe()["style"] == "pixels"
 # The desktop under it at rest; a meeting listened to, and New's words, left alone.
 assert not fake.bar.view.shown and not fake.bar._health_poll.isActive() and not fake.musings._step.isActive()
 it.rest.let_go()
 assert other._view is None and fake.launcher._view is None and fake.meeting._view and fake.new._view
 # Left alone long enough, the screen off; on for her wake word, not for her being asked elsewhere.
-fake.config["appliance"] = {**fake.config["appliance"], "screenOff": "idle"}
-it.bridge.resting(True)
-it.darkness._since -= darkness.IDLE_AFTER_S
+assert it.describe()["clockAfter"] == 180
+it.darkness._since -= 600
 it.darkness.look()
 assert it.darkness.dark and it.describe()["dark"] and asked_of[-1] == "/dispatch dpms off" and Path(darkness.MARK).exists()
 it._heard(json.dumps({"type": "reminder", "set": True}))
@@ -148,18 +155,16 @@ assert not it.darkness.dark and asked_of[-1] == "/dispatch dpms on" and not Path
 it.darkness.look()
 assert not it.darkness.dark
 # And never left off by the mode ending.
-it.darkness._since -= darkness.IDLE_AFTER_S
+it.darkness._since -= 600
 it.darkness.look()
 it.close()
 assert asked_of[-1] == "/dispatch dpms on"
 assert fake.bar.view.shown and fake.bar._health_poll.isActive() and not off.isActive()
 it.rest._made_again()
 assert other._view and fake.launcher._view and fake.settings._view is None
-# When: at night, or after a while, and never with a timer nearly due.
+# When: as Talaris's power settings say, never where they say never, and not with a timer nearly due.
 w = darkness.wanted
-assert w("night", 200, 23, None) and w("night", 200, 3, None) and not w("night", 200, 7, None) and not w("night", 60, 23, None)
-assert w("idle", 560, 12, None) and not w("idle", 559, 12, None) and not w("never", 9999, 3, None)
-assert not w("idle", 9999, 12, 1800) and w("idle", 9999, 12, 7200)
-assert DEFAULTS["appliance"]["screenOff"] in darkness.CHOICES
+assert w(600, 600, None) and not w(600, 599, None) and not w(0, 9999, None)
+assert not w(600, 9999, 1800) and w(600, 9999, 7200)
 assert not it.up and told == ["awake", "sleep"]
 print("ok")

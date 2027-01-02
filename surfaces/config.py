@@ -194,8 +194,8 @@ DEFAULTS = {
                 "color": "", "weather": "today", "events": 3},
     # Morgan Appliance Mode (appliance.py): the whole screen as Morgan's. start: up as Talaris starts.
     # style and color: how she is drawn, chosen on its status page (appliance.py, STYLES and COLORS).
-    # screenOff: "never", "night" or "idle" (darkness.py).
-    "appliance": {"start": False, "style": "pixels", "color": "green", "screenOff": "idle"},
+    # When its clock comes and the screen goes off is "power"'s to say, as on the desktop.
+    "appliance": {"start": False, "style": "pixels", "color": "green"},
     "windows": {"gap": 10, "between": 10, "outline": "focus", "border": 2, "motion": "pop", "speed": "normal", "solid": [], "tiling": "tiles", "tilingIn": {}},
     # A pulled drawer files itself after this long with no input. Idle, not a
     # deadline: a fixed timeout fired mid-scroll in the spike.
