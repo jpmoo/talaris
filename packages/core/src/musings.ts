@@ -21,6 +21,7 @@ import { connections, getEntity, titleOf } from "./entities.js";
 import { canvasName, canvasWords, readCanvas } from "./canvases.js";
 import { makeShortcut } from "./files.js";
 import { textOf } from "./filetext.js";
+import { gutDays } from "./gut.js";
 import { fileLive, liveSoFar } from "./live.js";
 import { localDate } from "./localtime.js";
 import { findTasks } from "./lists.js";
@@ -57,9 +58,10 @@ export interface Look { title: string; url: string; text: string; project: strin
  * What sort of thing was noticed: what you are at is a task (`task`), or a page of a project (`project`), or a note or
  * file that a project should have (`belongs`); a task's work looks finished (`finished`); something said you will do
  * (`promise`); something of yours about the same matter (`earlier`); the meeting being listened to is about a project
- * (`meeting`); a meeting is near, and there is something to look at first (`coming`).
+ * (`meeting`); a meeting is near, and there is something to look at first (`coming`); something of your day
+ * and your health, one against the other (`day`), or the day's gut check still to do (`gut`), both day-notice.ts's.
  */
-export type Kind = "task" | "project" | "belongs" | "finished" | "promise" | "earlier" | "meeting" | "coming";
+export type Kind = "task" | "project" | "belongs" | "finished" | "promise" | "earlier" | "meeting" | "coming" | "day" | "gut";
 /** Where a thing opens, as the desktop is asked for it (desktop_api.py). */
 type Open = { do: "open"; kind: string; project: string; where: string } | { do: "glance"; key: string };
 /** One musing. `target` is a task's id, or a project's (its workspace, where a page is saved; for a meeting, its card), or what is opened. */
@@ -92,7 +94,7 @@ export function pageKey(url: string, title = ""): string {
   const doc = u.hostname === "docs.google.com" ? /\/d\/([\w-]+)/.exec(u.pathname)?.[1] : undefined;
   return doc ? `docs.google.com/${doc}` : `${u.hostname}${u.pathname}${u.search}`;
 }
-const idOf = (page: string, target: string) => `mu_${createHash("sha256").update(`${page}\n${target}`).digest("hex").slice(0, 16)}`;
+export const idOf = (page: string, target: string) => `mu_${createHash("sha256").update(`${page}\n${target}`).digest("hex").slice(0, 16)}`;
 
 const COMMON = new Set(("a an and the to of for on in at by with from about into over up out it its is be are was this that i you we my our your "
   + "do get go make send set see check follow need new next document untitled google docs page").split(" "));
@@ -160,7 +162,7 @@ export function named(name: string, page: Set<string>): number {
 }
 
 /** Kept now, but those past their time. */
-function kept(now: number): Musing[] {
+export function kept(now: number): Musing[] {
   const key = storeKey(); // locked stops here
   if (!existsSync(FILE())) return [];
   let all: Musing[];
@@ -168,7 +170,7 @@ function kept(now: number): Musing[] {
   return all.filter((m) => now - m.at <= (m.answer === "no" ? KEEP_NO : KEEP));
 }
 /** One kept, in place of any of its id; those past their time go with the writing. */
-function keep(m: Musing, now: number): void {
+export function keep(m: Musing, now: number): void {
   writeAtomic(FILE(), seal(storeKey(), JSON.stringify([...kept(now).filter((x) => x.id !== m.id), m])));
 }
 
@@ -313,7 +315,7 @@ async function matched(look: Look, now: number): Promise<Musing | null | undefin
 // ------------------------------------------------------------ what else there is to notice
 
 /** Morgan asked one thing more of it (heymorgan's `notice`, 1.29): null, not reached or from before it could. A test puts its own here. */
-export let notice = async (ask: { op: "finished" | "promises" | "earlier" } & Record<string, unknown>): Promise<Record<string, unknown> | null> => {
+export let notice = async (ask: { op: "finished" | "promises" | "earlier" | "day" } & Record<string, unknown>): Promise<Record<string, unknown> | null> => {
   const got = await morganCommand(`notice ${JSON.stringify(ask)}`, 130_000);
   return got?.ok === true ? got : null;
 };
@@ -506,8 +508,10 @@ export function musings(now = Date.now()): MusingRow[] {
         name = isComplete(o) || (m.kind === "task" && pinnedAt(o, new Date(now))) || o.archived ? undefined : titleOf(o);
       } catch { name = undefined; }
     }
+    // Its gut check said meanwhile.
+    if (m.kind === "gut" && (gutDays(day, day)[day] as Record<string, unknown> | undefined)?.[m.target] != null) return [];
     // The same thing from two pages (an email written, then read as sent) is one.
-    const key = m.kind === "promise" ? m.id : m.kind === "coming" ? m.page : m.target;
+    const key = m.kind === "promise" || m.kind === "day" ? m.id : m.kind === "coming" ? m.page : m.target;
     if (seen.has(key)) return [];
     seen.add(key);
     const app = m.app ?? appOf(m.url);

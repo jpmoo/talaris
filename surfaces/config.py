@@ -101,10 +101,11 @@ DEFAULTS = {
     # documents: those in other programs too (musings.py).
     # Each other kind of thing noticed, by itself, while they are on: finished (a task's work looks done), promises (what
     # you wrote you will do), earlier (something written before), belongs (a note in no project), meetings (what the one
-    # listened to is about), coming (what to look at before the next). pictures: a window whose words can't be had read
+    # listened to is about), coming (what to look at before the next), day (your health and gut check
+    # beside how full the day is), gut (the gut check still to do). pictures: a window whose words can't be had read
     # from a picture of it, for the programs named in pictureApps alone, and only ever if turned on.
     "musings": {"enabled": False, "never": [], "documents": False, "finished": True, "promises": True, "earlier": True, "belongs": True,
-                "meetings": True, "coming": True, "pictures": False, "pictureApps": [],
+                "meetings": True, "coming": True, "day": True, "gut": True, "pictures": False, "pictureApps": [],
                 # What a program is for, where its title does not say: "Artisan: coffee, roasting".
                 "keywords": []},
     # Health from a tracker (the core's fitness.ts, Settings › Health): what the bar's Health item shows — steps,

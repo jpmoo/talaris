@@ -119,6 +119,8 @@ class Link(QObject):
     mute = Signal(bool)
     #: The camera watched on this machine, or not (`watching`, heymorgan's 1.32).
     camera = Signal(bool)
+    #: A musing she has said aloud, by its key.
+    said = Signal(str)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -190,10 +192,16 @@ class Link(QObject):
         """Nothing said unasked while notifications are snoozed."""
         self._tell("camera quiet" if on else "camera quiet off")
 
-    def mention(self, words: str) -> None:
-        """A musing, said aloud if Morgan sees the user there and may (its own to judge)."""
-        if self.watching:
-            self._tell("mention " + " ".join(words.split()))
+    def mention(self, musing: dict) -> None:
+        """A musing ({key, text…}, heymorgan's `mention`), said aloud if Morgan sees the user there and may; `said` once it is."""
+        def tell() -> None:
+            try:
+                answer = json.loads(command("mention " + json.dumps(musing), timeout=60))
+            except ValueError:
+                return
+            if isinstance(answer, dict) and answer.get("said") is True:
+                self.said.emit(musing["key"])
+        threading.Thread(target=tell, daemon=True).start()
 
     def _tell(self, line: str) -> None:
         threading.Thread(target=lambda: command(line, timeout=60), daemon=True).start()

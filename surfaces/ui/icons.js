@@ -22,9 +22,11 @@ const Icons = (() => {
   const search = () => svg('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>');
 
   // Morgan: a ring with a center — someone there, listening.
-  const morgan = () => svg('<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none"/>');
+  // Its center is open while the camera is watched (`sees`), and filled otherwise.
+  const pupil = (sees) => (sees ? '<circle cx="8" cy="8" r="1.5" stroke-width="1"/>' : '<circle cx="8" cy="8" r="1.7" fill="currentColor" stroke="none"/>');
+  const morgan = (sees = false) => svg(`<circle cx="8" cy="8" r="5.5"/>${pupil(sees)}`);
   // And on the bar while it listens for its name: the same center, with arcs to either side in place of the ring.
-  const morganHears = () => svg('<circle cx="8" cy="8" r="1.7" fill="currentColor" stroke="none"/><path d="M10.7 5.3a3.8 3.8 0 0 1 0 5.4M5.3 5.3a3.8 3.8 0 0 0 0 5.4M12.8 3.2a6.8 6.8 0 0 1 0 9.6M3.2 3.2a6.8 6.8 0 0 0 0 9.6"/>');
+  const morganHears = (sees = false) => svg(`${pupil(sees)}<path d="M10.7 5.3a3.8 3.8 0 0 1 0 5.4M5.3 5.3a3.8 3.8 0 0 0 0 5.4M12.8 3.2a6.8 6.8 0 0 1 0 9.6M3.2 3.2a6.8 6.8 0 0 0 0 9.6"/>`);
 
   /** Wi-Fi in four steps; the arcs past the signal are drawn faint. */
   function wifi(signal) {

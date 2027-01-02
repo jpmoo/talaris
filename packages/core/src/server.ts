@@ -7,6 +7,7 @@ import { setCatalog } from "./catalog.js";
 import * as clock from "./clock.js";
 import * as review from "./review.js";
 import * as fitness from "./fitness.js";
+import * as dayNotice from "./day-notice.js";
 import * as gut from "./gut.js";
 import * as newsState from "./newsstate.js";
 import * as predict from "./predict.js";
@@ -1044,6 +1045,8 @@ route("POST", "/tasks/:id/pin", async (req, [id]) => { tasks.pinTask(id!, (await
 route("POST", "/musings/looked", async (req) => musings.looked(await json<musings.Looked>(req)));
 route("POST", "/musings/meeting", () => musings.meetingNow());
 route("POST", "/musings/coming", () => musings.comingUp());
+route("POST", "/musings/day", () => dayNotice.dayNotice());
+route("POST", "/musings/gut", () => dayNotice.gutReminder());
 route("GET", "/musings", () => musings.musings());
 route("POST", "/musings/:id", async (req, [id]) => musings.answerMusing(id!, (await json<{ yes?: boolean }>(req)).yes === true));
 route("POST", "/tasks/:id/shift", async (req, [id]) => tasks.shiftTask(id!, Number((await json<{ days?: number }>(req)).days)));

@@ -92,6 +92,7 @@ const LivePill = (() => {
       case "earlier": return [`${at} is like something you wrote before: `, m.name, ""];
       case "meeting": return ["This meeting seems to be about ", m.name, ""];
       case "coming": return ["Before ", m.name, m.why ? `: ${m.why}` : ""];
+      case "day": case "gut": return ["", m.name, `: ${m.why}`];
       default: return [`${at} looks like part of `, m.name, ""];
     }
   }
@@ -104,6 +105,7 @@ const LivePill = (() => {
       case "promise": return { yes: "Make a task", no, did: "Task made" };
       case "earlier": return { yes: "Open it", no, did: "", opens: true };
       case "meeting": return { yes: "File it there", no, did: `Filed under ${m.name}` };
+      case "day": case "gut": return { yes: "Open today", no: "Dismiss", did: "", opens: true };
       case "coming": return { yes: "Open", no: "Dismiss", did: "", opens: true };
       case "belongs": return m.app === "Notes" ? { yes: "Move it there", no, did: `Moved to ${m.name}`, opens: true } : { yes: "Add a shortcut there", no, did: `Shortcut in ${m.name}` };
       default: return { yes: "Save page there", no, did: `Saved to ${m.name}` };

@@ -59,17 +59,26 @@ def trimmed(items: list) -> list:
     return out
 
 
-def aloud(m: dict) -> str:
-    """A musing as Morgan says it: what it is about, and never more of the words than its name. "" for one said only on the pill."""
-    name = str(m.get("name") or "").strip().rstrip(".")
+def aloud(m: dict) -> dict | None:
+    """A musing as Morgan says it (morgan.py, mention): what it is about, and never more of the words than its name. None for one only shown."""
+    name, kind, why = str(m.get("name") or "").strip().rstrip("."), str(m.get("kind")), str(m.get("why") or "")
     if not name:
-        return ""
-    return {"task": f"It looks like you're working on {name}.",
+        return None
+    text = {"task": f"It looks like you're working on {name}.",
             "project": f"This looks like part of {name}.", "belongs": f"This looks like part of {name}.",
             "finished": f"{name} looks finished.",
             "promise": f"You said you would do something: {name}.",
             "earlier": f"You wrote something like this before: {name}.",
-            "coming": f"Before {name}, there's something worth a look."}.get(str(m.get("kind")), "")
+            "coming": f"Before {name}, there's something worth a look.",
+            "day": why, "gut": why}.get(kind)
+    # Of your health, which Morgan never passes on.
+    return {"key": str(m.get("id")), "text": text, **({"private": True, "asks": text.endswith("?")} if kind in ("day", "gut") else {})} if text else None
+
+
+def reminder(e: dict) -> dict:
+    """An event about to begin, as Morgan says it; in company, only that there is something."""
+    at = time.strftime("%-I:%M", time.localtime(e["start"] / 1000)).removesuffix(":00")
+    return {"key": f"event:{e['start']}:{e['title']}", "text": f"Don't forget, you have {e['title']} at {at}.", "company": f"Don't forget, you have something at {at}."}
 
 
 class Live(QObject):
@@ -99,6 +108,10 @@ class Live(QObject):
         self._musings_read.connect(self._got_musings)
         self._muse_off = self._timer(PIN_MS, self._no_muse)
         self._extra_at = -EXTRA_S
+        self._to_say: dict[str, tuple[float, dict]] = {}  # key → until when, and what Morgan is to say aloud
+        link = getattr(self.desktop, "morgan_link", None)
+        if link:
+            link.said.connect(self._said)
         self._asked: set[int] = set()  # the meetings coming that the core has been asked about, by when they start
         self.seen_by_picture = False
         self._picture_off = self._timer(PICTURE_MS, self._no_picture)
@@ -229,6 +242,9 @@ class Live(QObject):
         if now == had:
             return
         self.musings = now
+        # Answered, or over: no more to say.
+        for key in [k for k in self._to_say if k.startswith("mu_") and k not in {m["id"] for m in now}]:
+            del self._to_say[key]
         # Said once, as it is made. Not those found as Talaris starts, nor one Today, already open, is showing.
         new = [m for m in now if had is not None and m["id"] not in {x["id"] for x in had} | self._seen]
         if new:
@@ -238,14 +254,26 @@ class Live(QObject):
                     self._extra_at = time.monotonic()
                 self.muse = said
                 self._say_muse()
-                snooze = getattr(getattr(self.desktop, "notifications", None), "snooze", None)
-                if aloud(said) and not (snooze and snooze.by):
-                    self.desktop.morgan_link.mention(aloud(said))
+                if aloud(said):
+                    # Of your day, it is worth saying for hours, should you not be there yet; what you are at, for a few minutes.
+                    self._to_say[said["id"]] = (time.time() + (3 * 3600 if said["kind"] in ("day", "gut") else 180), aloud(said))
+                    self._speak()
         elif self.muse and self.muse["id"] not in {m["id"] for m in now}:
             self._muse_off.stop()
             self._held.stop()
             self.muse = None
         self.bar.changed()
+
+    def _speak(self) -> None:
+        """What waits to be said aloud, one at a time, where Morgan sees you (its own to judge): asked again each minute until said, or its time has gone."""
+        for key in [k for k, (until, _m) in self._to_say.items() if until <= time.time()]:
+            del self._to_say[key]
+        snooze = getattr(getattr(self.desktop, "notifications", None), "snooze", None)
+        if self._to_say and self.desktop.morgan_link.watching and not (snooze and snooze.by):
+            self.desktop.morgan_link.mention(min(self._to_say.values(), key=lambda x: x[0])[1])
+
+    def _said(self, key: str) -> None:
+        self._to_say.pop(key, None)
 
     def _may_say(self, m: dict) -> bool:
         """Whether one is said, or only waits in Today: in a meeting, that meeting's own alone; and those that are more for
@@ -261,6 +289,7 @@ class Live(QObject):
         if any(m.get("kind") in ("coming", "meeting") for m in self.musings or []):
             self.read_musings()
         on = self.desktop.config.get("musings", {})
+        self._speak()
         if not followers.reads(self.desktop):
             return
         ask, now = [], int(time.time() * 1000)
@@ -270,6 +299,12 @@ class Live(QObject):
         if on.get("coming", True) is True and near:
             self._asked = near | {s for s in self._asked if s > now}
             ask.append("coming")
+            for e in self.events:
+                if e.get("title") and e["start"] in near and not e["allDay"] and not e["declined"]:
+                    self._to_say[reminder(e)["key"]] = (e["start"] / 1000, reminder(e))
+            self._speak()
+        # Your day, and its gut check (day-notice.ts): the core looks no further where nothing has changed.
+        ask += [k for k in ("day", "gut") if on.get(k, True) is True]
         if not ask:
             return
 

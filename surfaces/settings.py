@@ -281,7 +281,7 @@ def _checked(c: dict) -> str:
             or a.get("share", "summary") not in ("summary", "raw", "local"):
         return "Not an activity setting"
     mu = c.get("musings", {})
-    if not isinstance(mu.get("enabled", False), bool) or not all(isinstance(mu.get(k, False), bool) for k in ("documents", "finished", "promises", "earlier", "belongs", "meetings", "coming", "pictures")) \
+    if not isinstance(mu.get("enabled", False), bool) or not all(isinstance(mu.get(k, False), bool) for k in ("documents", "finished", "promises", "earlier", "belongs", "meetings", "coming", "day", "gut", "pictures")) \
             or not all(isinstance(mu.get(k, []), list) and all(isinstance(x, str) and len(x) <= 200 for x in mu.get(k, [])) for k in ("never", "pictureApps", "keywords")):
         return "Musings are on or off, with the sites never read, the applications read by picture and what applications are for"
     if c.get("projects", {}).get("desktops", "own") not in ("own", "one"):

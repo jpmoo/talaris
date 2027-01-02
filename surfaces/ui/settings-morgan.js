@@ -553,9 +553,8 @@ const Morgan = (() => {
         mgRow("Watch the camera", w.on ? (w.why === "failed" && w.failed) || WHY[w.why] || "" : w.camera ? "" : WHY.none, mgSwitch(w.on, (on) => set({ on }))),
         ...(w.battery ? [mgRow("Only when plugged in", "", mgSwitch(w.plugged, (plugged) => set({ plugged })))] : []),
         el("h3", {}, "Speaks up, when you're there"),
-        mgRow("About what she sees", "", mgSwitch(w.remarks, (remarks) => set({ remarks }))),
-        mgRow("Musings", "", mgSwitch(w.musings, (musings) => set({ musings }))),
-        mgRow("Upcoming events", "Ten minutes before", mgSwitch(w.events, (events) => set({ events }))),
+        mgRow("Hello, and what she sees", "", mgSwitch(w.remarks, (remarks) => set({ remarks }))),
+        mgRow("Musings", "And what's coming up", mgSwitch(w.musings, (musings) => set({ musings }))),
         mgRow("Chat and questions", "Now and then, 8 a.m. to 9 p.m.", mgSwitch(w.chat, (chat) => set({ chat }))),
       ] : [
         mgRow("Recognizing people", w.failed || "66 MB to download", el("button", { class: "t-btn", disabled: w.installing ? "" : null, onclick: async () => { const r = await change("client.watch.install"); if (r) draw(r.watching); } }, w.installing ? "Installing…" : "Install")),

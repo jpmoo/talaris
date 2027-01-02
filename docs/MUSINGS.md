@@ -85,6 +85,9 @@ two are Musings itself.
 | The meeting listened to is about a project (`meetings`) | Morgan's running notes of it, never the words; asked as they grow, unless it is in a project already | File it there: chosen already in the review |
 | A meeting begins within ten minutes (`coming`) | no AI: the notes of last time (or of one of the same name in two months), and your open tasks with who is coming. Nothing, where there is neither | Open them |
 
+| Something of your day (`day`) | day-notice.ts works out how last night, your readings and your gut check sit beside what is usual for you, your calendar and what is due; Morgan judges whether any of it is worth a word, and finds the words. No rule says what. Asked only when something has changed, and told what was said lately; three a day at most | Open today's note |
+| The day's gut check is still to do (`gut`) | no AI: you have been keeping one, and have not said how you are by ten, or how it went by five | Open today's note |
+
 An email is known to be sent by Gmail's own word for it, once the one being written closes (`settle.js`). So not a reply inside
 its thread, nor one sent within twenty seconds of being begun: those are read as any page. *Someone was there who has no card*:
 *Not built*, as the review of a meeting says it.
@@ -143,6 +146,8 @@ to Today only (*Built*); but never a task you are at, which is what this is for.
 - **This computer, the home server and the AI server only. Never the Oracle**, as with the activity log.
 - **Never looked at**: private windows, any page while the screen is shared, the browser's never-read pages and the sites you name, sealed projects while locked, and any application
   you name. Password managers are named from the start.
+- **Your health goes to Morgan's own model alone**, as figures already compared, with no event's or task's name; what she says of it is
+  never given to Claude, nor filed as a memory.
 - **No keystrokes, ever.** A picture of a window only as above: never the whole screen, never in a meeting or while the
   screen is shared, never kept, never sent from this machine; the pill shows when one was read.
 
@@ -156,7 +161,9 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
   are live.py's. Today is today.js's; what each kind says and offers, livepill.js's.
 - `packages/core/src/musings.ts`: the likeness, what Morgan is asked, what was made and turned down; routes under `/musings`. *Built.*
 - Aloud (2027-01-02): a musing as it is said on the pill is handed to Morgan (`mention`, protocol 1.32), who says it only where the
-  camera is watched and sees you there alone, with nothing else going on; not snoozed, never in a meeting, never a page's title. *Built.*
+  camera is watched and sees you there alone, with nothing else going on; not snoozed, never in a meeting, never a page's title. Asked each minute until said, answered or over. Ten minutes before an event
+  she says that too, with nothing to look at first; with others there, only that there is *something* (`reminder`). **What is worth
+  saying of your day is decided here**: her own, by voice, is only hello, what she sees, and small talk. *Built.*
 - heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out (protocol 1.28); and `notice`, for
   what is finished, promised or written before (1.29). *Built.* Morgan down means
   no new musings; what is pinned still works.

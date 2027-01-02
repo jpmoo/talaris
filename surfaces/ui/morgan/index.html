@@ -974,7 +974,8 @@ new QWebChannel(qt.webChannelTransport, (channel) => {
 function replay(items) {
   for (const item of items) {
     try {
-      add(message("you", item.user, "", null, item.asked ?? item.t));
+      // Said unasked, there is nothing of yours before it.
+      if (item.user) add(message("you", item.user, "", null, item.asked ?? item.t));
       for (const step of item.steps ?? []) hear(JSON.stringify(step));
       add(message("morgan", item.morgan, item.oracle ?? "", item, item.t));
     } catch (error) { console.error(error); }

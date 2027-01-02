@@ -118,8 +118,7 @@ class ItemMenus(unittest.TestCase):
         link._tell = sent.append
         for why, on in (("meeting", True), ("sharing", True), ("meeting", False), ("sharing", False)):
             link.hold_camera(why, on)
-        link.mention("It looks like\nyou're working on X.")
-        self.assertEqual(sent, ["camera off hold", "camera on hold", "mention It looks like you're working on X."])
+        self.assertEqual(sent, ["camera off hold", "camera on hold"])
         # Gone: whether it listens is asked again when it is back, not guessed.
         link._lost()
         self.assertEqual((link.muted, link.now, told), (True, "absent", [True]))

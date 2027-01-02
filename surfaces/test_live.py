@@ -28,7 +28,7 @@ class Bar(QObject):
         self.panel = NS(up=False)
         self.may = True
         self.aloud = []
-        self.desktop = NS(config={"bar": {}}, overlays=lambda: [self.panel], morgan_link=NS(mention=self.aloud.append),
+        self.desktop = NS(config={"bar": {}}, overlays=lambda: [self.panel], morgan_link=NS(mention=lambda m: self.aloud.append(m["text"]), watching=True, said=NS(connect=lambda _f: None)),
                           notifications=NS(snooze=NS(by=""), shown=lambda n: self.may))
 
     def changed(self):
@@ -89,10 +89,22 @@ class LivePill(unittest.TestCase):
         self.live._got_musings("[]")
         self.live._got_musings(json.dumps([row("a")]))
         self.assertEqual(self.bar.aloud, ["It looks like you're working on Draft the talk."])
+        # Not said yet (nobody seen there): again, until it is.
+        self.live._speak()
+        self.assertEqual(len(self.bar.aloud), 2)
+        self.live._said("a")
+        self.live._speak()
+        self.assertEqual(len(self.bar.aloud), 2)
         self.bar.desktop.notifications.snooze.by = "you"
         self.live._got_musings(json.dumps([row("b"), row("a")]))
-        self.assertEqual(len(self.bar.aloud), 1, "snoozed, it is only its dot")
-        self.assertEqual(live_mod.aloud(row("c", kind="meeting")), "", "never into a meeting")
+        self.assertEqual(len(self.bar.aloud), 2, "snoozed, it is only its dot")
+        self.assertIsNone(live_mod.aloud(row("c", kind="meeting")), "never into a meeting")
+        day = live_mod.aloud({**row("d", kind="day"), "name": "Short night, full day", "why": "You slept five hours. Want me to move anything?"})
+        self.assertEqual((day["text"], day["asks"], day["private"]), ("You slept five hours. Want me to move anything?", True, True))
+        import time
+        at = time.mktime((2027, 1, 4, 15, 0, 0, 0, 0, -1)) * 1000
+        said = live_mod.reminder({"start": at, "title": "Budget review"})
+        self.assertEqual((said["text"], said["company"]), ("Don't forget, you have Budget review at 3.", "Don't forget, you have something at 3."))
 
     def test_some_only_wait_in_today(self):
         import json
@@ -129,11 +141,14 @@ class LivePill(unittest.TestCase):
         cfg["musings"] = {"enabled": True}
         self.live.notice()
         self.live.notice()
-        self.assertEqual(asked, ["/musings/coming"], "once for each")
+        self.assertEqual([a for a in asked if a == "/musings/coming"], ["/musings/coming"], "once for each")
+        self.assertEqual(asked[1:3], ["/musings/day", "/musings/gut"])
+        cfg["musings"] |= {"day": False, "gut": False}
+        asked[:] = asked[:1]
         self.bar.desktop.listener = NS(up=True)
         self.live.notice()
         self.assertEqual(asked[1:], ["/musings/meeting"])
-        cfg["musings"] = {"enabled": True, "meetings": False, "coming": False}
+        cfg["musings"] = {"enabled": True, "meetings": False, "coming": False, "day": False, "gut": False}
         self.live._asked = set()
         self.live.notice()
         self.assertEqual(len(asked), 2)

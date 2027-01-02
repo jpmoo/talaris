@@ -113,7 +113,7 @@ const System = (() => {
     if (shared.bridge && shared.bridge.activityRead) shared.bridge.activityRead();
   }
   /** What else is noticed, each by its own switch (config.py, `musings`): on unless turned off. */
-  const KINDS = ["finished", "promises", "earlier", "belongs", "meetings", "coming"];
+  const KINDS = ["finished", "promises", "earlier", "belongs", "meetings", "coming", "day", "gut"];
   function showActivity(text) {
     const got = JSON.parse(text);
     $("ac-count").textContent = got.total ? `${got.total} things, since ${Kit.day(got.from)}` : "Nothing yet";

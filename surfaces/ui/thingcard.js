@@ -307,7 +307,7 @@ window.ThingCard = (() => {
     /** A day: typed or picked; a datetime keeps the time it had. */
     function dayField(label, value, put) {
       const { day, time } = readIso(value);
-      const input = el("input", { type: "text", class: "field day", value: day ? dayLabel(day) : "", placeholder: "10/30/1980", spellcheck: "false" });
+      const input = el("input", { type: "text", class: "field day", value: day ? dayLabel(day) : "", placeholder: "mm/dd/yyyy", spellcheck: "false" });
       const save = () => {
         const t = input.value.trim();
         if (!t) { input.classList.remove("bad"); if (day) put(null); return; }

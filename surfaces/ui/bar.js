@@ -184,11 +184,10 @@ function onState(s) {
   $("morgan").classList.toggle("absent", now === "absent");
   $("morgan").classList.toggle("on", !!s.morganOpen);
   // Its icon says whether it listens for its name (its right-click menu stops and starts it): arcs, or its ring.
-  drawn($("morgan-ic"), now === "absent" || s.morganMuted ? Icons.morgan() : Icons.morganHears());
+  drawn($("morgan-ic"), now === "absent" || s.morganMuted ? Icons.morgan(now !== "absent" && !!s.morganSees) : Icons.morganHears(!!s.morganSees));
   $("morgan").title = now === "absent" ? "Morgan is not running"
     : ({ listening: "Morgan is listening", transcribing: "Morgan is listening", thinking: "Morgan is thinking",
          consulting: "Morgan is asking Claude", speaking: "Morgan is speaking" })[now] || (s.morganMuted ? (s.morganWhy === "battery" ? "Morgan isn't listening: on battery" : "Morgan isn't listening") : "Morgan, listening (Super+Shift+M)");
-  $("morgan").classList.toggle("seeing", now !== "absent" && !!s.morganSees);
   if (now !== "absent" && s.morganSees) $("morgan").title += " · camera on";
   for (const [id, kind] of [["vol", "volume"], ["power", "power"], ["net", "network"], ["bt", "bluetooth"], ["bell", "notifications"]]) {
     $(id).classList.toggle("on", s.popup === kind);
