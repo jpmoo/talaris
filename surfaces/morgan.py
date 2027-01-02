@@ -121,6 +121,8 @@ class Link(QObject):
     camera = Signal(bool)
     #: A musing she has said aloud, by its key.
     said = Signal(str)
+    #: What the user said back to one: its key, and whether it is taken up (`answered`).
+    answered = Signal(str, bool)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -259,6 +261,8 @@ class Link(QObject):
                 self.typed = bool(e.get("typed"))
                 self.hers = e.get("unasked") is True
                 self._set(e["state"])
+            elif e.get("type") == "answered" and isinstance(e.get("key"), str):
+                self.answered.emit(e["key"], e.get("yes") is True)
             elif e.get("type") == "watching":
                 self.camera.emit(bool(e.get("watching")))
             elif e.get("type") == "muted":

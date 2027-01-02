@@ -60,19 +60,23 @@ def trimmed(items: list) -> list:
 
 
 def aloud(m: dict) -> dict | None:
-    """A musing as Morgan says it (morgan.py, mention): what it is about, and never more of the words than its name. None for one only shown."""
+    """A musing as Morgan says it (morgan.py, mention): what it is about, and never more of the words than its name. None for one only shown.
+    With `name`, Morgan says that in a few words of her own: a task's is written to be read, and a long title is long to hear."""
     name, kind, why = str(m.get("name") or "").strip().rstrip("."), str(m.get("kind")), str(m.get("why") or "")
     if not name:
         return None
     text = {"task": f"It looks like you're working on {name}.",
             "project": f"This looks like part of {name}.", "belongs": f"This looks like part of {name}.",
-            "finished": f"{name} looks finished.",
+            "finished": f"It looks like you're done with {name}.",
             "promise": f"You said you would do something: {name}.",
             "earlier": f"You wrote something like this before: {name}.",
             "coming": f"Before {name}, there's something worth a look.",
             "day": why, "gut": why}.get(kind)
+    # A task may be pinned on a word, as by its button here; its answer comes back as Morgan's `answered`.
+    asks = {"question": "Want me to pin it?"} if kind == "task" else {}
+    brief = {"name": name} if kind in ("task", "finished", "promise", "earlier") or (len(name) > 40 and kind not in ("day", "gut")) else {}
     # Of your health, which Morgan never passes on.
-    return {"key": str(m.get("id")), "text": text, **({"private": True, "asks": text.endswith("?")} if kind in ("day", "gut") else {})} if text else None
+    return {"key": str(m.get("id")), "text": text, **brief, **asks, **({"private": True, "asks": text.endswith("?")} if kind in ("day", "gut") else {})} if text else None
 
 
 def reminder(e: dict) -> dict:
@@ -85,6 +89,7 @@ class Live(QObject):
     _events_read = Signal(str)
     _pins_read = Signal(str)
     _musings_read = Signal(str)
+    _unpinned = Signal()
 
     def __init__(self, bar) -> None:
         super().__init__(bar)
@@ -106,12 +111,14 @@ class Live(QObject):
         #: One made while a panel covers the bar, and has no bubble to say it in: said once the panel is gone.
         self._held = self._timer(1000, self._say_muse)
         self._musings_read.connect(self._got_musings)
+        self._unpinned.connect(lambda: self.desktop.notifications.own("Not pinned", "Talaris could not pin the task.", [], None))
         self._muse_off = self._timer(PIN_MS, self._no_muse)
         self._extra_at = -EXTRA_S
         self._to_say: dict[str, tuple[float, dict]] = {}  # key → until when, and what Morgan is to say aloud
         link = getattr(self.desktop, "morgan_link", None)
         if link:
             link.said.connect(self._said)
+            link.answered.connect(self._answered)
         self._asked: set[int] = set()  # the meetings coming that the core has been asked about, by when they start
         self.seen_by_picture = False
         self._picture_off = self._timer(PICTURE_MS, self._no_picture)
@@ -274,6 +281,22 @@ class Live(QObject):
 
     def _said(self, key: str) -> None:
         self._to_say.pop(key, None)
+
+    def _answered(self, key: str, yes: bool) -> None:
+        """What you said back to Morgan of one here: taken up, or not this, as if its button had been pressed."""
+        if key not in {m["id"] for m in self.musings or []}:
+            return
+
+        def run() -> None:
+            try:
+                done = call("POST", f"/musings/{key}", json.dumps({"yes": yes}), timeout=20)[0] < 400
+            except OSError:
+                done = False
+            # She has said she is doing it.
+            if yes and not done:
+                self._unpinned.emit()
+            self.read_musings()
+        threading.Thread(target=run, daemon=True).start()
 
     def _may_say(self, m: dict) -> bool:
         """Whether one is said, or only waits in Today: in a meeting, that meeting's own alone; and those that are more for

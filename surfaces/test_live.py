@@ -28,7 +28,7 @@ class Bar(QObject):
         self.panel = NS(up=False)
         self.may = True
         self.aloud = []
-        self.desktop = NS(config={"bar": {}}, overlays=lambda: [self.panel], morgan_link=NS(mention=lambda m: self.aloud.append(m["text"]), watching=True, said=NS(connect=lambda _f: None)),
+        self.desktop = NS(config={"bar": {}}, overlays=lambda: [self.panel], morgan_link=NS(mention=lambda m: self.aloud.append(m["text"]), watching=True, said=NS(connect=lambda _f: None), answered=NS(connect=lambda _f: None)),
                           notifications=NS(snooze=NS(by=""), shown=lambda n: self.may))
 
     def changed(self):
@@ -99,12 +99,33 @@ class LivePill(unittest.TestCase):
         self.live._got_musings(json.dumps([row("b"), row("a")]))
         self.assertEqual(len(self.bar.aloud), 2, "snoozed, it is only its dot")
         self.assertIsNone(live_mod.aloud(row("c", kind="meeting")), "never into a meeting")
+        pin = live_mod.aloud(row("e"))
+        self.assertEqual((pin["name"], pin["question"]), ("Draft the talk", "Want me to pin it?"))
+        self.assertNotIn("question", live_mod.aloud(row("f", kind="project")))
         day = live_mod.aloud({**row("d", kind="day"), "name": "Short night, full day", "why": "You slept five hours. Want me to move anything?"})
         self.assertEqual((day["text"], day["asks"], day["private"]), ("You slept five hours. Want me to move anything?", True, True))
         import time
         at = time.mktime((2027, 1, 4, 15, 0, 0, 0, 0, -1)) * 1000
         said = live_mod.reminder({"start": at, "title": "Budget review"})
         self.assertEqual((said["text"], said["company"]), ("Don't forget, you have Budget review at 3.", "Don't forget, you have something at 3."))
+
+    def test_what_is_said_back_to_morgan_answers_it(self):
+        import json
+        import time
+        asked, was = [], live_mod.call
+        live_mod.call = lambda method, path, body, timeout=0: asked.append((path, json.loads(body))) or (200, "[]")
+        try:
+            self.live.read_musings = lambda: None
+            self.live.musings = [{"id": "mu_1", "kind": "task"}]
+            self.live._answered("mu_9", True)
+            self.live._answered("mu_1", True)
+            for _ in range(50):
+                if asked:
+                    break
+                time.sleep(0.02)
+        finally:
+            live_mod.call = was
+        self.assertEqual(asked, [("/musings/mu_1", {"yes": True})], "only one of those here")
 
     def test_some_only_wait_in_today(self):
         import json
