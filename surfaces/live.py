@@ -59,6 +59,27 @@ def trimmed(items: list) -> list:
     return out
 
 
+#: What Morgan offers after saying one: its first button (livepill.js, museDoes) as a question, what she says to a yes, and
+#: what is said here if it could not be done.
+OFFERS = {
+    "task": ("Want me to pin it?", "Okay, pinning it.", "pin the task"),
+    "finished": ("Want me to check it off?", "Okay, checking it off.", "check off the task"),
+    "promise": ("Want me to make a task for it?", "Okay, making a task.", "make the task"),
+    "project": ("Want me to save the page there?", "Okay, saving it there.", "save the page"),
+    "note": ("Want me to move it there?", "Okay, moving it there.", "move the note"),
+    "belongs": ("Want me to put a shortcut there?", "Okay, putting a shortcut there.", "make the shortcut"),
+    "earlier": ("Want me to open it?", "Okay, opening it.", "open it"),
+    "coming": ("Want me to open it?", "Okay, opening it.", "open it"),
+    "day": ("Want me to open today's note?", "Okay, opening it.", "open today's note"),
+    "gut": ("Want me to open today's note?", "Okay, opening it.", "open today's note"),
+}
+
+
+def offer(m: dict) -> tuple[str, str, str] | None:
+    """What a yes to a musing does, as Morgan puts it. A note is moved to its project; any other file gets a shortcut there."""
+    return OFFERS.get("note" if m.get("kind") == "belongs" and m.get("app") == "Notes" else str(m.get("kind")))
+
+
 def aloud(m: dict) -> dict | None:
     """A musing as Morgan says it (morgan.py, mention): what it is about, and never more of the words than its name. None for one only shown.
     With `name`, Morgan says that in a few words of her own: a task's is written to be read, and a long title is long to hear."""
@@ -71,12 +92,16 @@ def aloud(m: dict) -> dict | None:
             "promise": f"You said you would do something: {name}.",
             "earlier": f"You wrote something like this before: {name}.",
             "coming": f"Before {name}, there's something worth a look.",
-            "day": why, "gut": why}.get(kind)
-    # A task may be pinned on a word, as by its button here; its answer comes back as Morgan's `answered`.
-    asks = {"question": "Want me to pin it?"} if kind == "task" else {}
+            # Asked as it is in print, it would be two questions running.
+            "day": why, "gut": "You haven't said how today went." if why.startswith("How did") else "You haven't said how you're doing today."}.get(kind)
+    if not text:
+        return None
+    # Taken up on a word, as by its button here: the answer comes back as Morgan's `answered`. Where what is said of your day
+    # is a question already, that is the one she asks.
+    asks = {} if text.endswith("?") else dict(zip(("question", "done"), offer(m) or ()))
     brief = {"name": name} if kind in ("task", "finished", "promise", "earlier") or (len(name) > 40 and kind not in ("day", "gut")) else {}
     # Of your health, which Morgan never passes on.
-    return {"key": str(m.get("id")), "text": text, **brief, **asks, **({"private": True, "asks": text.endswith("?")} if kind in ("day", "gut") else {})} if text else None
+    return {"key": str(m.get("id")), "text": text, **brief, **asks, **({"private": True, "asks": text.endswith("?")} if kind in ("day", "gut") else {})}
 
 
 def reminder(e: dict) -> dict:
@@ -89,7 +114,7 @@ class Live(QObject):
     _events_read = Signal(str)
     _pins_read = Signal(str)
     _musings_read = Signal(str)
-    _unpinned = Signal()
+    _undone = Signal(str)
 
     def __init__(self, bar) -> None:
         super().__init__(bar)
@@ -111,7 +136,7 @@ class Live(QObject):
         #: One made while a panel covers the bar, and has no bubble to say it in: said once the panel is gone.
         self._held = self._timer(1000, self._say_muse)
         self._musings_read.connect(self._got_musings)
-        self._unpinned.connect(lambda: self.desktop.notifications.own("Not pinned", "Talaris could not pin the task.", [], None))
+        self._undone.connect(lambda what: self.desktop.notifications.own("Not done", f"Talaris could not {what}.", [], None))
         self._muse_off = self._timer(PIN_MS, self._no_muse)
         self._extra_at = -EXTRA_S
         self._to_say: dict[str, tuple[float, dict]] = {}  # key → until when, and what Morgan is to say aloud
@@ -284,8 +309,10 @@ class Live(QObject):
 
     def _answered(self, key: str, yes: bool) -> None:
         """What you said back to Morgan of one here: taken up, or not this, as if its button had been pressed."""
-        if key not in {m["id"] for m in self.musings or []}:
+        m = next((m for m in self.musings or [] if m["id"] == key), None)
+        if not m:
             return
+        what = (offer(m) or ("", "", "do that"))[2]
 
         def run() -> None:
             try:
@@ -294,7 +321,7 @@ class Live(QObject):
                 done = False
             # She has said she is doing it.
             if yes and not done:
-                self._unpinned.emit()
+                self._undone.emit(what)
             self.read_musings()
         threading.Thread(target=run, daemon=True).start()
 

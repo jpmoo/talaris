@@ -101,7 +101,16 @@ class LivePill(unittest.TestCase):
         self.assertIsNone(live_mod.aloud(row("c", kind="meeting")), "never into a meeting")
         pin = live_mod.aloud(row("e"))
         self.assertEqual((pin["name"], pin["question"]), ("Draft the talk", "Want me to pin it?"))
-        self.assertNotIn("question", live_mod.aloud(row("f", kind="project")))
+        # Each offers what its button does.
+        asks = lambda kind, **more: live_mod.aloud(row("f", kind=kind, **more)).get("question")  # noqa: E731
+        self.assertEqual(asks("project"), "Want me to save the page there?")
+        self.assertEqual(asks("belongs", app="Notes"), "Want me to move it there?")
+        self.assertEqual(asks("belongs", app="Writer"), "Want me to put a shortcut there?")
+        self.assertEqual(asks("finished"), "Want me to check it off?")
+        self.assertEqual(asks("day", why="A short night, and a full day."), "Want me to open today's note?")
+        self.assertIsNone(asks("day", why="A short night. How are you holding up?"), "one question at a time")
+        gut = live_mod.aloud(row("g", kind="gut", why="You haven't said how you're doing today. How's your energy?"))
+        self.assertEqual((gut["text"], gut["question"]), ("You haven't said how you're doing today.", "Want me to open today's note?"))
         day = live_mod.aloud({**row("d", kind="day"), "name": "Short night, full day", "why": "You slept five hours. Want me to move anything?"})
         self.assertEqual((day["text"], day["asks"], day["private"]), ("You slept five hours. Want me to move anything?", True, True))
         import time

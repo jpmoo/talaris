@@ -162,7 +162,7 @@ The bubble can be read over your shoulder: one about a person, or from a sealed 
 - `packages/core/src/musings.ts`: the likeness, what Morgan is asked, what was made and turned down; routes under `/musings`. *Built.*
 - Aloud (2027-01-02): a musing as it is said on the pill is handed to Morgan (`mention`, protocol 1.32), who says it only where the
   camera is watched and sees you there alone, with nothing else going on; not snoozed, never in a meeting, never a page's title. Asked each minute until said, answered or over. Ten minutes before an event
-  she says that too, with nothing to look at first; with others there, only that there is *something* (`reminder`). **What is worth
+  she says that too, with nothing to look at first; with others there, only that there is *something* (`reminder`). She then offers what its button in Today does (`OFFERS`: pin it, check it off, move it there, open it), and a yes does it. **What is worth
   saying of your day is decided here**: her own, by voice, is only hello, what she sees, and small talk. *Built.*
 - heymorgan: one command, `muse`: what you are at and the likeliest few in, `{which, why}` or none out (protocol 1.28); and `notice`, for
   what is finished, promised or written before (1.29). *Built.* Morgan down means
