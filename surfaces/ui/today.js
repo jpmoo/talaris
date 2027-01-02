@@ -134,7 +134,7 @@ const Today = (() => {
     box("td-proj").querySelector(".lbl").textContent = p ? p.title : "Project";
     box("td-proj").classList.toggle("none", !p);
   }
-  /** Chosen from a menu under the line. The panel is only as tall as what is in it, so it is made taller while the menu is out. */
+  /** Chosen from a menu under the line, which may hang past the panel's edge: the window is given room for it, and the panel stays the size it is. */
   async function pickProject() {
     const b = box("td-proj"), panel = box("today"), MENU = 300;
     if (Kit.openedBy() === b) { Kit.popAway(); return; }
@@ -143,11 +143,21 @@ const Today = (() => {
     const items = [...(project ? [{ label: "No project", act: () => choose(null) }, "sep"] : []),
       ...projects.map((p) => ({ label: p.title, on: Boolean(project) && p.id === project.id, act: () => choose(p) }))];
     if (!items.length) { Kit.say(box("td-msg"), "No projects"); refit(); return; }
+    const resized = () => new Promise((done) => { addEventListener("resize", done, { once: true }); setTimeout(done, 250); refit(); });
+    const held = panel.style.height = `${panel.getBoundingClientRect().height}px`;
+    panel.style.bottom = "auto";
     if (innerHeight - b.getBoundingClientRect().bottom < MENU) {
-      panel.style.minHeight = `${Math.ceil(b.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + MENU)}px`;
-      await new Promise((done) => { addEventListener("resize", done, { once: true }); setTimeout(done, 250); refit(); });
+      panel.dataset.room = String(Math.ceil(b.getBoundingClientRect().bottom + MENU));
+      await resized();
     }
-    Kit.menu(b, items, { dots: true, onClose: () => { panel.style.minHeight = ""; refit(); } });
+    Kit.menu(b, items, { dots: true, onClose: async () => {
+      delete panel.dataset.room;
+      // Held until the window is its size again: let go of before, it would fill the room for a moment.
+      await resized();
+      if (panel.dataset.room || Kit.openedBy() === b || panel.style.height !== held) return;
+      panel.style.height = panel.style.bottom = "";
+      refit();
+    } });
   }
   async function add() {
     const q = Kit.quickTask(box("td-add").value);

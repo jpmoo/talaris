@@ -26,7 +26,8 @@ function fit() {
   const was = panel.style.bottom;
   panel.style.bottom = "auto";
   // A few pixels to spare: a fraction lost to rounding cuts a row off.
-  const height = Math.ceil(panel.getBoundingClientRect().height + 34 + 4);
+  // And room under it for a menu that hangs past its edge (today.js): the window's, with nothing drawn in it.
+  const height = Math.max(Math.ceil(panel.getBoundingClientRect().height + 34 + 4), Number(panel.dataset.room) || 0);
   panel.style.bottom = was;
   bridge.fit(height);
   // The folded tray's pane is as wide as its icons, a row of up to eight, and
