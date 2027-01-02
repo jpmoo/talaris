@@ -12,6 +12,8 @@ window.Thought = window.Thought || (() => {
   box-shadow: var(--menu-shadow); animation: muse .25s ease-out; }
 #muse[hidden] { display: none; }
 #muse .m-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#muse .m-t span { display: inline-block; }
+#muse .m-t.goes { text-overflow: clip; }
 #muse button { flex: none; }
 #muse i { position: absolute; border-radius: 50%; background: var(--surface); border: 1px solid var(--accent); }
 #muse i:nth-of-type(1) { width: 11px; height: 11px; left: calc(50% - 12px); top: -10px; }
@@ -19,9 +21,23 @@ window.Thought = window.Thought || (() => {
 #muse i:nth-of-type(3) { width: 4px; height: 4px; left: calc(50% + 3px); top: -24px; }
 @keyframes muse { from { opacity: 0; transform: translate(-50%, 6px); } }
 html[data-motion="none"] #muse { animation: none; }`;
-  let box = null, timer = 0;
-  const hide = () => { clearTimeout(timer); if (box) box.hidden = true; };
-  const wait = () => { clearTimeout(timer); timer = setTimeout(hide, 20000); };
+  const SHOWN = 20000, HOLD = 1500, PER_PX = 1000 / 45; // how long it is up; before the words move, and once they have; and how fast they go (as on the bar)
+  let box = null, timer = 0, going = null, stay = SHOWN;
+  const still = () => { if (going) going.cancel(); going = null; if (box) box.querySelector(".m-t").classList.remove("goes"); };
+  const hide = () => { clearTimeout(timer); still(); if (box) box.hidden = true; };
+  const wait = () => { clearTimeout(timer); timer = setTimeout(hide, stay); };
+  /** Words longer than the bubble go by, once it has been looked at a moment, and come back to their start; then again. */
+  function scroll() {
+    still();
+    const t = box.querySelector(".m-t"), words = t.firstChild, over = words.offsetWidth - t.clientWidth;
+    stay = SHOWN;
+    if (over < 2 || document.documentElement.dataset.motion === "none" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const all = HOLD * 2 + over * PER_PX, end = `translateX(${-over}px)`;
+    // Up long enough to be read through twice.
+    stay = Math.max(SHOWN, all * 2);
+    t.classList.add("goes");
+    going = words.animate([{ transform: "none", offset: 0 }, { transform: "none", offset: HOLD / all }, { transform: end, offset: 1 - HOLD / all }, { transform: end, offset: 1 }], { duration: all, iterations: Infinity });
+  }
   function make() {
     const style = document.createElement("style");
     style.textContent = CSS;
@@ -31,7 +47,7 @@ html[data-motion="none"] #muse { animation: none; }`;
     box.setAttribute("role", "status");
     box.innerHTML = '<span class="m-t"></span><button class="t-btn small primary"></button><button class="t-btn small">Ignore</button><i></i><i></i><i></i>';
     box.onmouseenter = () => clearTimeout(timer);
-    box.onmouseleave = wait;
+    box.onmouseleave = () => wait();
     // Not in the body: in most pages that is the panel, and moves as it comes and goes.
     document.documentElement.append(box);
   }
@@ -39,7 +55,9 @@ html[data-motion="none"] #muse { animation: none; }`;
     if (!box) make();
     const [yes, no] = box.querySelectorAll("button");
     const reply = (ok) => { hide(); if (window.talarisMuse) window.talarisMuse(m.id, ok); };
-    box.querySelector(".m-t").textContent = LivePill.museSaid(m, 40);
+    const words = document.createElement("span");
+    words.textContent = LivePill.museSaid(m, 40);
+    box.querySelector(".m-t").replaceChildren(words);
     box.querySelector(".m-t").title = LivePill.museSaid(m);
     const does = LivePill.museDoes(m);
     yes.textContent = does.yes;
@@ -47,6 +65,9 @@ html[data-motion="none"] #muse { animation: none; }`;
     yes.onclick = () => reply(true);
     no.onclick = () => reply(false);
     box.hidden = false;
+    scroll();
+    // Measured again in its own face, if that was still coming.
+    if (document.fonts.status !== "loaded") document.fonts.ready.then(() => { if (!box.hidden) { scroll(); wait(); } });
     const panel = document.querySelector("[data-arrives]") || document.body;
     // Over the panel; or, no room there, just inside its top.
     box.style.top = `${Math.max(28, panel.getBoundingClientRect().top - box.offsetHeight - 7)}px`;

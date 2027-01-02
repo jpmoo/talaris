@@ -345,7 +345,7 @@ class Live(QObject):
             else:
                 self._held.start()
             return
-        self._muse_off.start(said_for(f"“{(self.muse.get('title') or '')[:40]}” in {self.muse.get('app') or ''} looks like part of {self.muse['name']}{self.muse.get('why') or '' if self.muse['kind'] == 'coming' else ''}"))
+        self._muse_off.start(said_for(f"“{(self.muse.get('title') or '')[:40]}” in {self.muse.get('app') or ''} looks like part of {self.muse['name']}{self.muse.get('why') or '' if self.muse['kind'] in ('coming', 'day', 'gut') else ''}"))
         self.bar.changed()
 
     def _no_muse(self) -> None:
