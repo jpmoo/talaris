@@ -24,11 +24,14 @@ function fit() {
   const panel = document.getElementById(document.body.dataset.popup);
   if (!panel || !bridge) return;
   const was = panel.style.bottom;
+  panel.style.maxHeight = "none";
   panel.style.bottom = "auto";
   // A few pixels to spare: a fraction lost to rounding cuts a row off.
-  // And room under it for a menu that hangs past its edge (today.js): the window's, with nothing drawn in it.
-  const height = Math.max(Math.ceil(panel.getBoundingClientRect().height + 34 + 4), Number(panel.dataset.room) || 0);
+  // And, past Today's edge, room for its menu of projects, with nothing drawn in it: there from the start, since the
+  // compositor plays a window's change of size, and one made as the menu opened looked like the panel opening again.
+  const height = Math.ceil(panel.getBoundingClientRect().height + 34 + 4) + (panel.id === "today" ? MENU_ROOM : 0);
   panel.style.bottom = was;
+  panel.style.maxHeight = "";
   bridge.fit(height);
   // The folded tray's pane is as wide as its icons, a row of up to eight, and
   // no narrower than its heading (with the 18 either side for its shadow).
@@ -45,6 +48,11 @@ function fit() {
   }
 }
 const TRAY_ROW = 8;
+const MENU_ROOM = 260;
+// A press in that room is one off the panel, and puts it away as any other does; with the menu out, only the menu.
+document.addEventListener("pointerdown", (e) => {
+  if (document.body.dataset.popup === "today" && !Kit.isOpen() && !e.target.closest(".panel, .kit-pop") && bridge) bridge.file();
+}, true);
 // Measured once the typeface is in — the fallback is shorter, and a menu sized
 // to it was cut off — and again whenever what is in a panel changes size.
 const refit = () => document.fonts.ready.then(() => requestAnimationFrame(fit));
@@ -299,6 +307,7 @@ function onState(s) {
   if (s.popup === "notifications") drawSnooze(s.snoozed);
   if (s.popup === "notifications" && bridge && s.shown !== noticesShown) { noticesShown = s.shown; drawNotices(); bridge.remindersRead(); }
   document.body.dataset.popup = s.popup || "";
+  document.body.dataset.edge = s.edge || "top";
   if (s.popup) refit();
   // Two frames on, said: a page that is not being drawn never gets there, and the process mends it (bar.py, _check_drawn).
   if (s.popup && bridge && bridge.shownDrawn) { const shown = s.shown; requestAnimationFrame(() => requestAnimationFrame(() => bridge.shownDrawn(shown))); }

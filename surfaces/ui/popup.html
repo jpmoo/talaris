@@ -58,7 +58,9 @@ body[data-popup="tray"] #tray, body[data-popup="today"] #today, body[data-popup=
 #bat-rows .kv span:first-child { color: var(--muted); }
 #bat-profiles { align-self: flex-start; margin: 6px 10px 2px; }
 /* Today, from the live pill (today.js): what is on, the day's events, what is due. */
-#today { gap: 2px; }
+/* As tall as what is in it, beside the bar; the rest of the window is room for its menu (popup.js, MENU_ROOM). */
+#today { gap: 2px; bottom: auto; max-height: calc(100% - 34px); }
+body[data-edge="bottom"] #today { top: auto; bottom: 30px; }
 #today .hint { flex: none; }
 #td-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #td-now, #td-pinned, #td-musings { flex: none; }

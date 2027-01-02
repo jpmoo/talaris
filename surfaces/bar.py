@@ -668,7 +668,7 @@ class Popup(QObject):
 
     def describe(self) -> dict:
         # `shown`: which showing this is — a popup opened again on the same kind is a new one to its page.
-        return {"popup": self.kind, "shown": self.shown_at, "theme": self.desktop.config["theme"],
+        return {"popup": self.kind, "shown": self.shown_at, "theme": self.desktop.config["theme"], "edge": self.bar.edge,
                 "clock": self.desktop.config.get("clock", {}),
                 # The power menu's "Task manager…", where one is installed.
                 "taskManager": task_manager() if self.kind == "power" else None,
