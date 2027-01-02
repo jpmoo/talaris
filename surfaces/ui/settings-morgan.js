@@ -555,7 +555,7 @@ const Morgan = (() => {
         el("h3", {}, "Speaks up, when you're there"),
         mgRow("Hello, and what she sees", "", mgSwitch(w.remarks, (remarks) => set({ remarks }))),
         mgRow("Musings", "And what's coming up", mgSwitch(w.musings, (musings) => set({ musings }))),
-        mgRow("Chat and questions", "Now and then, 8 a.m. to 9 p.m.", mgSwitch(w.chat, (chat) => set({ chat }))),
+        mgRow("Chat and questions", "Now and then, when you're alone", mgSwitch(w.chat, (chat) => set({ chat }))),
       ] : [
         mgRow("Recognizing people", w.failed || "66 MB to download", el("button", { class: "t-btn", disabled: w.installing ? "" : null, onclick: async () => { const r = await change("client.watch.install"); if (r) draw(r.watching); } }, w.installing ? "Installing…" : "Install")),
       ]));
