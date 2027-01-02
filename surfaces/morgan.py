@@ -119,6 +119,9 @@ class Link(QObject):
     mute = Signal(bool)
     #: The camera watched on this machine, or not (`watching`, heymorgan's 1.32).
     camera = Signal(bool)
+    #: Who it makes out there has changed (`present`): in `people` and `unknown` by then. `_sight` brings it to Qt's thread.
+    sight = Signal()
+    _sight = Signal(str)
     #: A musing she has said aloud, by its key.
     said = Signal(str)
     #: What the user said back to one: its key, and whether it is taken up (`answered`).
@@ -131,6 +134,10 @@ class Link(QObject):
         #: Whether its camera is watched now; and what holds it: a meeting listened to, the screen shared.
         self.watching = False
         self._watch_holds: set[str] = set()
+        #: Those it knows there, by name, and how many it does not.
+        self.people: list[str] = []
+        self.unknown = 0
+        self._sight.connect(self._sight_told)
         #: Why not, when it is not: `off` (the user), `held` (a meeting), `battery`.
         self.why = ""
         self.mute.connect(self._mute_told)
@@ -219,6 +226,7 @@ class Link(QObject):
                 return
             if isinstance(answer, dict) and "watching" in answer:
                 self.camera.emit(bool(answer["watching"]))
+                self._sight.emit(json.dumps(answer.get("present")))
                 snooze = getattr(getattr(self.parent(), "notifications", None), "snooze", None)
                 if snooze and snooze.by:
                     command("camera quiet", timeout=10)
@@ -226,6 +234,19 @@ class Link(QObject):
 
     def _camera_told(self, on: bool) -> None:
         self.watching = on
+
+    def _sight_told(self, text: str) -> None:
+        v = json.loads(text)
+        v = v if isinstance(v, dict) else {}
+        now = [str(n) for n in v.get("names") or []], int(v.get("unknown") or 0)
+        if now != (self.people, self.unknown):
+            self.people, self.unknown = now
+            self.sight.emit()
+
+    def sees(self) -> dict:
+        """What a screen shows of it: watched or not, and who is there."""
+        on = self.watching and self.now != "absent"
+        return {"on": on, "names": self.people if on else [], "unknown": self.unknown if on else 0}
 
     def _mute_told(self, on: bool) -> None:
         self.muted = on
@@ -263,6 +284,10 @@ class Link(QObject):
                 self._set(e["state"])
             elif e.get("type") == "answered" and isinstance(e.get("key"), str):
                 self.answered.emit(e["key"], e.get("yes") is True)
+            elif e.get("type") == "present":
+                # A brain tells of every device's: only this one's own.
+                if e.get("here") is True:
+                    self._sight.emit(text)
             elif e.get("type") == "watching":
                 self.camera.emit(bool(e.get("watching")))
             elif e.get("type") == "muted":

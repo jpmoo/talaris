@@ -864,6 +864,7 @@ class Bar(QObject):
         desktop.morgan_link.state.connect(lambda _now: self.bridge.state.emit(json.dumps(self.describe())))
         desktop.morgan_link.mute.connect(lambda _on: self.bridge.state.emit(json.dumps(self.describe())))
         desktop.morgan_link.camera.connect(lambda _on: self.bridge.state.emit(json.dumps(self.describe())))
+        desktop.morgan_link.sight.connect(lambda: self.bridge.state.emit(json.dumps(self.describe())))
         # Morgan's timers and reminders: beside the bell, and in its list. Asked when Morgan says one was set, changed
         # or went off, when its stream comes back, and each minute (one cancelled by voice says nothing).
         self.timers: list[dict] = []
@@ -1010,6 +1011,7 @@ class Bar(QObject):
             "morganMuted": self.desktop.morgan_link.muted,
             "morganWhy": self.desktop.morgan_link.why,
             "morganSees": self.desktop.morgan_link.watching,
+            "morganSight": self.desktop.morgan_link.sees(),
             "morganHere": self.desktop.morgan_here,
             # Turning with the device (rotation.py): its button, and whether the screen is held.
             "rotation": self.desktop.rotation.describe() if getattr(self.desktop, "rotation", None) else {},

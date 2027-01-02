@@ -199,6 +199,8 @@ class Appliance(QObject):
         desktop.morgan_link.event.connect(self._heard)
         desktop.morgan_link.state.connect(self._state)
         desktop.morgan_link.mute.connect(lambda _on: self._tell())
+        desktop.morgan_link.camera.connect(lambda _on: self._tell())
+        desktop.morgan_link.sight.connect(self._tell)
         desktop.bar.popup.bridge.reminders.connect(lambda text: self.up and self.bridge.reminders.emit(text))
         desktop.news.bridge.stories.connect(self._stories)
         desktop.location.appliance_weather.connect(lambda text: self.up and self.bridge.weather.emit(text))
@@ -223,7 +225,7 @@ class Appliance(QObject):
     def describe(self) -> dict:
         link = self.desktop.morgan_link
         color, style = self.settings().get("color"), self.settings().get("style")
-        return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked,
+        return {"up": self.up, "state": link.now, "typed": link.typed, "muted": bool(link.muted), "linked": self.linked, "sees": link.sees(),
                 "clockAfter": self.times().get("display", 0), "dark": self.darkness.dark,
                 "color": color if color in COLORS else "green", "style": style if style in STYLES else "pixels", "clock": self.desktop.config["clock"]}
 

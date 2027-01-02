@@ -151,19 +151,33 @@ const Appliance = (() => {
   let beside = 0; // her face: 0 alone, filling the screen; 1 smaller, at the left of what is being said; between, on its way
   /** Her face as large as it goes there, its middle where it should be: 32 blocks by 24. */
   function face(d, spec, by) { const c = Math.round(30 - 8 * by); d.face(spec, Math.round(640 - 318 * by) - 16 * c, 400 - 12 * c, c); }
+  const EYE = ["  #####  ", " #     # ", "#  ###  #", "#  ###  #", " #     # ", "  #####  "];
+  /** Who she makes out: each by their first name, and anyone not known. "" for nobody. */
+  function sight() {
+    const { names = [], unknown = 0 } = s.sees || {}, known = names.map((n) => n.split(" ")[0]);
+    return [...known.slice(0, 2), ...(known.length > 2 ? [`${known.length - 2} more`] : []), ...(unknown ? [known.length ? `${unknown} unknown` : unknown > 1 ? `${unknown} people` : "Someone"] : [])].join(", ");
+  }
+  /** In the corner, her camera on: an eye, faint while nobody is there; and with it who is. */
+  function eye(p) {
+    if (!(s.sees || {}).on) return;
+    const who = sight();
+    p.sprite(40, 28, EYE, 5, who ? .9 : .35);
+    if (who) p.text(100, 29, short(who, 34), 4, .9);
+  }
   const CHARS = 31, LINE = 31, TALK = { x: 690, y: 60, w: 560, h: 680 };
   const draw = {
     asleep: {
       every: 120,
-      sig: (t) => JSON.stringify(dozing(t, {})),
-      paint(p, t, ctx) { const d = Pen.pen(ctx, look(), true); face(d, dozing(t, {}), 0); },
+      sig: (t) => JSON.stringify([dozing(t, {}), s.sees]),
+      paint(p, t, ctx) { const d = Pen.pen(ctx, look(), true); face(d, dozing(t, {}), 0); eye(d); },
     },
     morgan: {
       every: 80,
-      sig: (t) => JSON.stringify([mood(t), Math.round(beside * 200), said, scroll.morgan || 0]),
+      sig: (t) => JSON.stringify([mood(t), Math.round(beside * 200), said, scroll.morgan || 0, s.sees]),
       paint(p, t, ctx) {
         const spec = mood(t), d = spec.dim ? Pen.pen(ctx, look(), true) : p;
         face(d, spec, beside);
+        eye(d);
         if (!said.length || beside < .95) return;
         const lines = said.flatMap((l, k) => [...(k ? [null] : []), ...wrap(l.text, CHARS).map((w) => [w, l.who])]);
         most.morgan = Math.max(0, lines.length * LINE - TALK.h);
@@ -199,7 +213,7 @@ const Appliance = (() => {
     },
     clock: {
       every: 200,
-      sig: () => JSON.stringify([clockOf(new Date()), new Date().getDate(), weather && weather.fetched, running().map((t) => [t.text, left(t.at - Date.now())]), now() < ringing && Math.floor(now() / 160) % 2, pressing().length > 0]),
+      sig: () => JSON.stringify([clockOf(new Date()), new Date().getDate(), weather && weather.fetched, running().map((t) => [t.text, left(t.at - Date.now())]), now() < ringing && Math.floor(now() / 160) % 2, pressing().length > 0, s.sees]),
       paint: paintClock,
     },
   };
@@ -408,6 +422,7 @@ const Appliance = (() => {
   // ---------------------------------------------------------------- left alone: the clock
 
   function paintClock(p) {
+    eye(p);
     const d = new Date(), time = clockOf(d), some = running(), c = some.length ? 19 : 22, mid = weather ? 410 : W / 2;
     const lift = pressing().length ? (some.length ? 32 : TICKER.h / 2) : 0; // the headlines have the foot of it
     const y = (some.length ? 124 : 278) - lift; // either way, as much above it all as below
@@ -741,6 +756,6 @@ const Appliance = (() => {
     });
   }
   return { start, take, wrap, left, go: (k) => { go(PAGES.indexOf(k), true); slide = 0; }, tap, PAGES, pressing,
-    rest: () => { touched = -1e9; soon(); }, seen: () => ({ page: PAGES[at], resting, said, asleep, style: s.style, color: s.color, chosen }), use: (b) => { bridge = b; } };
+    rest: () => { touched = -1e9; soon(); }, seen: () => ({ page: PAGES[at], resting, said, asleep, sight: sight(), style: s.style, color: s.color, chosen }), use: (b) => { bridge = b; } };
 })();
 if (typeof window !== "undefined" && document.getElementById("stage")) Appliance.start();

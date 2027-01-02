@@ -56,6 +56,7 @@ class Any(QObject):
     event = Signal(str)
     mute = Signal(bool)
     camera = Signal(bool)
+    sight = Signal()
     now, typed, muted = "idle", False, False
 
     def __getattr__(self, name):

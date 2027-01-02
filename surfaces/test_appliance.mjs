@@ -143,3 +143,12 @@ test("the clock comes when Talaris's idle screen would, and being touched is tol
   p.a.take.state({}); p.t += 90_000; run();
   assert.equal(p.a.seen().resting, true);
 });
+
+test("who she sees is named, and nobody when there is nobody", () => {
+  const p = page(), sees = (names, unknown = 0) => { p.a.take.state({ sees: { on: true, names, unknown } }); return p.a.seen().sight; };
+  assert.equal(p.a.seen().sight, "");
+  assert.equal(sees([]), "");
+  assert.equal(sees(["Ann Leddy"]), "Ann");
+  assert.equal(sees([], 1), "Someone");
+  assert.equal(sees(["Ann Leddy", "Ben"], 1), "Ann, Ben, 1 unknown");
+});
