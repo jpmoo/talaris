@@ -564,7 +564,9 @@ const Morgan = (() => {
       const r = host.isConnected ? await ask("client.get") : {};
       if (r.watching) draw(r.watching);
     };
-    const drawFaces = (r) => faces.replaceChildren(...(r.faces || []).map((f) => mgRow(f.name, f.person ? "" : "No card in Talaris",
+    const drawFaces = (r) => faces.replaceChildren(...(r.faces || []).map((f) => mgRow(f.name, [f.me ? "You" : "", f.person ? "" : "No card in Talaris"].filter(Boolean).join(" · "),
+      // Which is the user's: she learns it by their voice, or is told. An older Morgan does not say, and is not asked.
+      f.me === false ? el("button", { class: "t-btn", onclick: async () => { const now = await change("faces.mine", { id: f.id }, `${f.name} is you`); if (now) drawFaces(now); } }, "This is me") : null,
       twiceBtn("Forget", "Forget on every device?", async () => { const now = await change("faces.forget", { id: f.id }, `${f.name} forgotten`); if (now) drawFaces(now); }))),
     ...((r.faces || []).length ? [] : [Kit.empty(r.ok ? "None yet" : r.error || "Morgan did not say")]));
     drawFaces(known);
